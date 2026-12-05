@@ -1,6 +1,6 @@
 import { LEVELS, maxLevelBonus, upgradeUnlockLevel } from '../../sim/data/levels';
 import { getUpgrade, levelEffect, totalUpgradeEffect, UPGRADES, upgradeTier } from '../../sim/data/upgrades';
-import { RATING_BONUS_SATURATION, ratingBonusAppeal, ratingBonusPrice } from '../../sim/policies';
+import { ratingBonusAppeal } from '../../sim/policies';
 import { isUnlocked, weekDay } from '../../sim/progression';
 import {
   DECOR_REFUND_SHARE,
@@ -118,28 +118,25 @@ function priceText(cost: number, tickets: number): string {
   return tickets > 0 ? `${formatMoney(cost)} + ${tickets} Tem` : formatMoney(cost);
 }
 
-/** "Tem: 3/15 → Cây xanh · kiếm Tem từ …" (TEM_SOURCES_TEXT) toward the next level that costs Tem, or "Tem: 3 · …" when none does. */
+/** "Tem: 3 · Cây xanh cần 15 · kiếm Tem từ …" (TEM_SOURCES_TEXT) toward the next level that costs Tem, or "Tem: 3 · …" when none does; never "3/15", read as a fraction (UX-504). */
 export function ticketGoalText(state: GameState): string {
   const have = state.retention?.tickets ?? 0;
   const next = nextTicketUpgrade(state);
-  return `${next ? `Tem: ${have}/${next.tickets} → ${getUpgrade(next.id).name}` : `Tem: ${have}`} · ${TEM_SOURCES_TEXT}`;
-}
-
-/** "Giá bán +6,5% nhờ nâng cấp": the sell-price bonus of every owned level; empty (line hidden) while it is 0. */
-export function priceBonusText(state: GameState): string {
-  const bonus = ownedPriceBonus(state);
-  return bonus > 0 ? `Giá bán +${pctDec(bonus)} nhờ nâng cấp` : '';
+  return `Tem: ${have}${next ? ` · ${getUpgrade(next.id).name} cần ${next.tickets}` : ''} · ${TEM_SOURCES_TEXT}`;
 }
 
 /**
- * "+sao từ nâng cấp: 1,15 · phần trên 0,5 thêm 4% khách và giá bán +2,3%":
- * past RATING_BONUS_SATURATION +sao no longer lifts reviews or the day score,
- * it brings customers and sell price instead (#89). Empty (line hidden) up to it.
+ * "Nâng cấp đang cộng: giá bán +6,5%, khách +12%" (UX-504): one line for what
+ * every owned level adds, each total as the sim charges it: the sell price of
+ * ownedPriceBonus and the arrivals of customers.ts (decor appeal plus the +sao
+ * past RATING_BONUS_SATURATION, #89). A part at 0 is left out; empty (line hidden) when both are.
  */
-export function ratingBonusText(state: GameState): string {
-  const bonus = totalUpgradeEffect(state.upgrades ?? {}).ratingBonus;
-  if (bonus <= RATING_BONUS_SATURATION) return '';
-  return `+sao từ nâng cấp: ${dec(bonus)} · phần trên ${dec(RATING_BONUS_SATURATION)} thêm ${pct(ratingBonusAppeal(bonus))} khách và giá bán +${pctDec(ratingBonusPrice(bonus))}`;
+export function upgradeBonusText(state: GameState): string {
+  const effect = totalUpgradeEffect(state.upgrades ?? {});
+  const price = ownedPriceBonus(state);
+  const guests = effect.appeal + ratingBonusAppeal(effect.ratingBonus);
+  const parts = [price > 0 ? `giá bán +${pctDec(price)}` : '', Math.round(guests * 100) > 0 ? `khách +${pct(guests)}` : ''].filter(Boolean);
+  return parts.length > 0 ? `Nâng cấp đang cộng: ${parts.join(', ')}` : '';
 }
 
 /** How long "Gỡ" stays armed waiting for a second click, ms (as "Về mặc định" in Cài đặt). */
@@ -353,20 +350,15 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
     progress.hidden = text === '';
     toStyles.hidden = !text.startsWith('Đã nâng hết') || (s.retention?.tickets ?? 0) === 0;
   });
-  // Tem goal and the price bonus owned so far, above the groups.
+  // Tem goal and what the owned levels add, above the groups.
   const ticketGoal = h('p', { attrs: { 'data-summary': 'tickets' } });
-  const priceBonus = h('p', { attrs: { 'data-summary': 'price' } });
+  const bonus = h('p', { attrs: { 'data-summary': 'bonus' } });
   w.watch(ticketGoalText, (text) => (ticketGoal.textContent = text));
-  w.watch(priceBonusText, (text) => {
-    priceBonus.textContent = text;
-    priceBonus.hidden = text === '';
+  w.watch(upgradeBonusText, (text) => {
+    bonus.textContent = text;
+    bonus.hidden = text === '';
   });
-  const saoExcess = h('p', { attrs: { 'data-summary': 'sao' } });
-  w.watch(ratingBonusText, (text) => {
-    saoExcess.textContent = text;
-    saoExcess.hidden = text === '';
-  });
-  const summary = h('div', { class: 'intro' }, progress, ticketGoal, priceBonus, saoExcess);
+  const summary = h('div', { class: 'intro' }, progress, bonus, ticketGoal);
   body.append(h('div', { class: 'prep' }, summary, ...groups.map((g) => g.section), later, maxedGroup));
   const state = ctx.getState();
   if (state) w.run(state);
