@@ -238,3 +238,16 @@ describe('UX-510 day-1 walkout counter says what to do', () => {
     expect(hint.hidden).toBe(true);
   });
 });
+
+describe('UX-502 serving label over the HUD bar', () => {
+  it('comes after the HUD bar in the DOM (paints over it) and before the side panel, report and toasts', () => {
+    const { root, shell: s } = boot(createMemoryStorage());
+    const order = [...root.children];
+    const at = (el: Element): number => order.indexOf(el);
+    const hint = root.querySelector('.serve-hint')!;
+    expect(at(hint)).toBeGreaterThan(at(s.hud.el));
+    expect(at(hint)).toBeLessThan(at(s.hud.panelEl));
+    expect(at(hint)).toBeLessThan(at(s.report.el));
+    expect(at(hint)).toBeLessThan(at(s.toasts.el));
+  });
+});

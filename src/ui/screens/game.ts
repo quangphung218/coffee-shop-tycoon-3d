@@ -241,9 +241,12 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     },
   });
   // Under the screens, as when the whole shell was built at once: they share
-  // a stacking level and the later element paints on top.
+  // a stacking level and the later element paints on top. The serving label
+  // comes after the HUD bar, so a target near the top of a zoomed-in
+  // landscape view (UX-502) keeps its label over the clusters; the side panel,
+  // report and toasts still cover it.
   const firstScreen = screens.get('menu')?.el ?? null;
-  for (const el of [serveHints.el, serveHints.walkoutEl, carryHint.el, serveNext.el, hud.el, hud.panelEl, report.el, toasts.el]) root.insertBefore(el, firstScreen);
+  for (const el of [carryHint.el, serveNext.el, hud.el, serveHints.el, serveHints.walkoutEl, hud.panelEl, report.el, toasts.el]) root.insertBefore(el, firstScreen);
 
   // UX-406: under an open screen (Settings, Tạm dừng, ...) or the report the
   // dock is inert: no focus, no clicks, out of the accessibility tree. CSS
