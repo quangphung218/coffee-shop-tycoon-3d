@@ -2460,6 +2460,19 @@ legend {
     border-radius: var(--radius-lg);
   }
 }
+/* Phone held landscape (#78): between the two HUD rows and the dock a panel
+   was a 40–170 px strip. While open it takes the full height, over the HUD
+   and the dock on its side, so its list and its main button show; Đóng or
+   Esc brings them back. No z-index: the panel follows the HUD in the DOM
+   (game.ts), so it already paints over them and stays under the report,
+   the toasts and Tạm dừng / Cài đặt. Placed after the 640 px block so its
+   top and bottom win there too (568×320: full width and full height). */
+@media (max-height: 500px) {
+  #ui > .panel {
+    top: var(--space-2);
+    bottom: var(--space-2);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   #ui *,
