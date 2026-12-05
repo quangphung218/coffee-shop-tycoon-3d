@@ -337,22 +337,31 @@ function missionCash(r: DailyReport): number {
  * bought or used from before, upgrades, other rewards), named with its amount,
  * so the numbers on screen add up (UX-509). Old reports keep "Tiền hiện có".
  */
+/** What the "chênh" on the money line is made of (UX-509). */
+const REST_WHY = 'nhập hàng, nâng cấp, thưởng khác, hàng có sẵn';
+
 function cashLines(r: DailyReport, reward: number): HTMLElement[] {
   if (typeof r.moneyStart !== 'number' || !Number.isFinite(r.moneyStart)) {
     return [h('p', { class: 'rpt-muted rpt-cash' }, 'Tiền hiện có: ', h('b', { text: formatMoney(r.money) }))];
   }
   const rest = r.money - r.moneyStart - r.profit - reward;
   return [
-    h('p', { class: 'rpt-muted rpt-cash' }, 'Tiền: ', h('b', { text: `${formatMoney(r.moneyStart)} → ${formatMoney(r.money)}` })),
-    ...(rest === 0
-      ? []
-      : [
-          h(
-            'p',
-            { class: 'rpt-muted rpt-rest', attrs: { 'data-block': 'money-rest' } },
-            `Chênh ${signedMoney(rest)}: tiền nhập hàng, nâng cấp, thưởng khác và nguyên liệu có sẵn từ trước, không tính vào lợi nhuận.`,
+    h(
+      'p',
+      { class: 'rpt-muted rpt-cash' },
+      'Tiền: ',
+      h('b', { text: `${formatMoney(r.moneyStart)} → ${formatMoney(r.money)}` }),
+      // One line with the cash, so a level-up day still fits 1280×720.
+      rest === 0
+        ? null
+        : h(
+            'span',
+            { attrs: { 'data-block': 'money-rest', title: REST_WHY } },
+            ` · chênh ${signedMoney(rest)}`,
+            // The sources show on a phone, where the summary scrolls; from 1024 px they are the title (report.css).
+            h('span', { class: 'rpt-rest-why', text: ` (${REST_WHY})` }),
           ),
-        ]),
+    ),
   ];
 }
 
@@ -366,11 +375,12 @@ function money(r: DailyReport): HTMLElement {
       'dl',
       { class: 'rpt-stats', attrs: { 'data-block': 'money' } },
       statRow('Doanh thu', `+${formatMoney(r.revenue)}`, 'pos'),
-      statRow('Nguyên liệu đã dùng', cost(r.ingredientCost), r.ingredientCost > 0 ? 'neg' : ''),
-      statRow('Lương nhân viên', cost(r.wages), r.wages > 0 ? 'neg' : ''),
-      statRow('Marketing', cost(r.marketingCost), r.marketingCost > 0 ? 'neg' : ''),
+      // A cost of 0 adds nothing to the sum: its row is left out, so the reward row fits (UX-509).
+      r.ingredientCost > 0 ? statRow('Nguyên liệu đã dùng', cost(r.ingredientCost), 'neg') : null,
+      r.wages > 0 ? statRow('Lương nhân viên', cost(r.wages), 'neg') : null,
+      r.marketingCost > 0 ? statRow('Marketing', cost(r.marketingCost), 'neg') : null,
       // Reports saved before rent existed have no rent line.
-      typeof r.rent === 'number' ? statRow('Tiền thuê mặt bằng', cost(r.rent), r.rent > 0 ? 'neg' : '') : null,
+      typeof r.rent === 'number' && r.rent > 0 ? statRow('Tiền thuê mặt bằng', cost(r.rent), 'neg') : null,
       statRow('Lợi nhuận', signedMoney(r.profit), r.profit > 0 ? 'pos' : r.profit < 0 ? 'neg' : '', true),
       reward > 0 ? statRow('Thưởng nhiệm vụ', `+${formatMoney(reward)}`, 'pos') : null,
     ),
@@ -389,9 +399,21 @@ const MISSION_RESULT: Record<Mission['status'], { label: string; badge: string; 
 
 /** Today's missions, reached or missed, with their rewards, plus the XP earned. Old saves lack both. */
 function missionsBlock(r: DailyReport): HTMLElement[] {
-  // UX-520: "KN" spelled out once here, where the report adds it up.
-  const xp = typeof r.xpGained === 'number' ? h('span', { class: 'rpt-xp', attrs: { 'data-block': 'xp' } }, ' · ', h('b', { text: `+${r.xpGained} KN` }), ' (kinh nghiệm)') : null;
   const missions = r.missions;
+  // UX-520: "KN" spelled out once here, with the part beyond the missions, so the numbers add up.
+  const rest = xpBeyondMissions(r, missions ?? []);
+  const xp =
+    typeof r.xpGained === 'number'
+      ? h(
+          'span',
+          { class: 'rpt-xp', attrs: { 'data-block': 'xp' } },
+          ' · ',
+          h('b', { text: `+${r.xpGained} KN` }),
+          ' (kinh nghiệm',
+          rest > 0 ? h('span', { attrs: { 'data-block': 'xp-rest' }, text: `, +${rest} ngoài nhiệm vụ` }) : null,
+          ')',
+        )
+      : null;
   if (!missions) return [cap(MISSION_ICON, 'Nhiệm vụ ngày', xp), muted('Báo cáo này lưu từ bản cũ, chưa có nhiệm vụ ngày.')];
   if (missions.length === 0) return [cap(MISSION_ICON, 'Nhiệm vụ ngày', xp), muted('Ngày này chưa có nhiệm vụ.')];
   return [
@@ -412,20 +434,17 @@ function missionsBlock(r: DailyReport): HTMLElement[] {
         );
       }),
     ),
-    ...xpRestLine(r, missions),
   ];
 }
 
 /**
  * The KN of the day beyond the missions reached (served customers, good
- * reviews), so the mission rewards and this line add up to the total in the
- * heading (UX-520). Nothing when the missions account for all of it.
+ * reviews), so the mission rewards and it add up to the total (UX-520); 0
+ * without a total or when the missions account for all of it.
  */
-function xpRestLine(r: DailyReport, missions: readonly Mission[]): HTMLElement[] {
-  if (typeof r.xpGained !== 'number') return [];
-  const rest = r.xpGained - missions.reduce((sum, m) => sum + (m.status === 'completed' ? m.rewardXp : 0), 0);
-  if (rest <= 0) return [];
-  return [h('p', { class: 'rpt-muted rpt-xp-rest', attrs: { 'data-block': 'xp-rest' }, text: `+${rest} KN ngoài nhiệm vụ: khách đã phục vụ và đánh giá tốt.` })];
+function xpBeyondMissions(r: DailyReport, missions: readonly Mission[]): number {
+  if (typeof r.xpGained !== 'number') return 0;
+  return Math.max(0, r.xpGained - missions.reduce((sum, m) => sum + (m.status === 'completed' ? m.rewardXp : 0), 0));
 }
 
 function topSellers(r: DailyReport): Child[] {
@@ -473,7 +492,7 @@ function milestonesLine(list: readonly ReportMilestone[]): HTMLElement {
   );
 }
 
-/** Best sellers, then stock-outs, each on its own line: no "·" left at a line end (UX-514). */
+/** Best sellers, then stock-outs, as two items with no "·" between them to be left at a line end (UX-514). */
 function goodsLine(r: DailyReport): HTMLElement {
   return h(
     'div',

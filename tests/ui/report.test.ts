@@ -756,9 +756,15 @@ describe('UX-509 the money block adds up', () => {
     const money = q(el, '[data-block="money"]');
     expect(money.textContent).toContain('Thưởng nhiệm vụ+220.000đ');
     const cash = q(el, '.rpt-cash');
-    expect(cash.textContent).toBe('Tiền: 2.000.000đ → 1.850.000đ');
     // −377.350 + 220.000 = −157.350, the money fell 150.000: 7.350đ left, said with its amount.
-    expect(q(el, '[data-block="money-rest"]').textContent).toContain('+7.350đ');
+    expect(cash.textContent).toBe('Tiền: 2.000.000đ → 1.850.000đ · chênh +7.350đ (nhập hàng, nâng cấp, thưởng khác, hàng có sẵn)');
+    const rest = q(cash, '[data-block="money-rest"]');
+    expect(rest.textContent).toContain('+7.350đ');
+    // From 1024 px the sources are the title (the summary fits 1280×720); on a phone they show.
+    expect(rest.title).toBe('nhập hàng, nâng cấp, thưởng khác, hàng có sẵn');
+    // Costs of 0 (wages, marketing) have no row; the rows left still add up to the profit.
+    const rows = [...money.querySelectorAll('.rpt-stat dt')].map((d) => d.textContent);
+    expect(rows).toEqual(['Doanh thu', 'Nguyên liệu đã dùng', 'Tiền thuê mặt bằng', 'Lợi nhuận', 'Thưởng nhiệm vụ']);
   });
 
   it('adds up exactly: no rest line', () => {

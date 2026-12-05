@@ -386,6 +386,12 @@
 .rpt-cash {
   margin-top: var(--space-1);
 }
+/* UX-509: from 1024 px the summary must fit one screen; the sources of the "chênh" move to its title. */
+@media (min-width: 1024px) {
+  .rpt-rest-why {
+    display: none;
+  }
+}
 .rpt-line {
   display: flex;
   flex-wrap: wrap;
@@ -393,11 +399,12 @@
   gap: var(--space-1);
   font-size: var(--font-size-label);
 }
-/* Best sellers, then stock-outs: two lines (UX-514). */
+/* Best sellers and stock-outs: two items side by side when they fit, else
+   the second wraps under the first; no "·" between them to be left at a line end (UX-514). */
 .rpt-goods {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
   margin-top: var(--space-1);
 }
 .rpt-goods-out {
