@@ -33,9 +33,11 @@ const STARTER_STOCK: Partial<Record<IngredientId, number>> = {
   cup: 50,
 };
 
-export function createDayStats(day: number, rating: number): DayStats {
+/** A fresh day; `moneyStart` is the money in hand as it begins (UX-509), left out when unknown. */
+export function createDayStats(day: number, rating: number, moneyStart?: number): DayStats {
   return {
     day,
+    ...(moneyStart === undefined ? {} : { moneyStart }),
     revenue: 0,
     ingredientCost: 0,
     wages: 0,
@@ -146,7 +148,7 @@ export function createNewGame(shopName: string, difficulty: Difficulty, seed: nu
     upgrades: {},
     campaigns: [],
     spawnAccumulator: 0,
-    today: createDayStats(1, diff.startRating),
+    today: createDayStats(1, diff.startRating, diff.startMoney),
     history: [],
     reviews: [],
     week: { length: WEEK_LENGTH, index: 1, startedDay: 1, plan: rollWeekPlan(normSeed, 1), goal: weekGoal(difficulty, 1) },

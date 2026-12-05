@@ -123,6 +123,7 @@ export function buildDailyReport(state: GameState, prog?: ProgressionResult): Da
     rentNext: dailyRent(state),
     profit: profit(t),
     money: state.money,
+    ...(typeof t.moneyStart === 'number' ? { moneyStart: t.moneyStart } : {}),
     customersArrived: t.customersArrived,
     customersServed: t.customersServed,
     customersLost: t.customersLost,

@@ -404,6 +404,8 @@ export interface Review {
 
 export interface DayStats {
   day: number;
+  /** Money in hand when the day began (preparation), before any purchase (UX-509). Absent in old saves. */
+  moneyStart?: number;
   revenue: number;
   ingredientCost: number;
   wages: number;
@@ -549,6 +551,8 @@ export interface DailyReport {
   /** revenue − ingredientCost − wages − marketingCost − rent. */
   profit: number;
   money: number;
+  /** Money when the day began (DayStats.moneyStart), for "Tiền: A → B" (UX-509); absent in old reports. */
+  moneyStart?: number;
   customersArrived: number;
   customersServed: number;
   customersLost: number;

@@ -326,7 +326,38 @@ function challengeLine(v: ChallengeView): HTMLElement {
 
 // ── Money | missions, sellers, stock-outs ───────────────────────────────────
 
+/** Cash rewards of the missions reached today, paid at the close on top of the profit (UX-509). */
+function missionCash(r: DailyReport): number {
+  return (r.missions ?? []).reduce((sum, m) => sum + (m.status === 'completed' ? m.rewardMoney : 0), 0);
+}
+
+/**
+ * "Tiền: A → B" when the report knows the money the day began with, and the
+ * part of the change that profit and mission rewards do not explain (stock
+ * bought or used from before, upgrades, other rewards), named with its amount,
+ * so the numbers on screen add up (UX-509). Old reports keep "Tiền hiện có".
+ */
+function cashLines(r: DailyReport, reward: number): HTMLElement[] {
+  if (typeof r.moneyStart !== 'number' || !Number.isFinite(r.moneyStart)) {
+    return [h('p', { class: 'rpt-muted rpt-cash' }, 'Tiền hiện có: ', h('b', { text: formatMoney(r.money) }))];
+  }
+  const rest = r.money - r.moneyStart - r.profit - reward;
+  return [
+    h('p', { class: 'rpt-muted rpt-cash' }, 'Tiền: ', h('b', { text: `${formatMoney(r.moneyStart)} → ${formatMoney(r.money)}` })),
+    ...(rest === 0
+      ? []
+      : [
+          h(
+            'p',
+            { class: 'rpt-muted rpt-rest', attrs: { 'data-block': 'money-rest' } },
+            `Chênh ${signedMoney(rest)}: tiền nhập hàng, nâng cấp, thưởng khác và nguyên liệu có sẵn từ trước, không tính vào lợi nhuận.`,
+          ),
+        ]),
+  ];
+}
+
 function money(r: DailyReport): HTMLElement {
+  const reward = missionCash(r);
   return h(
     'div',
     { class: 'rpt-col' },
@@ -341,8 +372,9 @@ function money(r: DailyReport): HTMLElement {
       // Reports saved before rent existed have no rent line.
       typeof r.rent === 'number' ? statRow('Tiền thuê mặt bằng', cost(r.rent), r.rent > 0 ? 'neg' : '') : null,
       statRow('Lợi nhuận', signedMoney(r.profit), r.profit > 0 ? 'pos' : r.profit < 0 ? 'neg' : '', true),
+      reward > 0 ? statRow('Thưởng nhiệm vụ', `+${formatMoney(reward)}`, 'pos') : null,
     ),
-    h('p', { class: 'rpt-muted rpt-cash' }, 'Tiền hiện có: ', h('b', { text: formatMoney(r.money) })),
+    ...cashLines(r, reward),
     typeof r.rentNext === 'number'
       ? h('p', { class: 'rpt-muted rpt-rent', attrs: { 'data-block': 'rent-next' } }, 'Tiền thuê ngày mai (trừ lúc đóng cửa): ', h('b', { text: formatMoney(r.rentNext) }))
       : null,

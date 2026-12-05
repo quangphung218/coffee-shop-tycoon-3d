@@ -733,3 +733,45 @@ describe('UX-514 dotJoin', () => {
     expect(one.textContent).toBe('Americano 1 ly');
   });
 });
+
+describe('UX-509 the money block adds up', () => {
+  const mission = (status: 'completed' | 'failed', rewardMoney: number) =>
+    ({ id: 'serve_customers', target: 10, progress: 12, rewardXp: 60, rewardMoney, status }) as const;
+
+  it('day 1: lists the mission reward and the money before → after; the rest is named with its amount', () => {
+    // Designer's day 1: loss 377.350đ, missions +220.000đ, 7.350đ of stock used that was there from the start.
+    const r = report({
+      day: 1,
+      revenue: 0,
+      ingredientCost: 7_350,
+      wages: 0,
+      marketingCost: 0,
+      rent: 370_000,
+      profit: -377_350,
+      money: 1_850_000,
+      moneyStart: 2_000_000,
+      missions: [mission('completed', 120_000), mission('completed', 100_000), mission('failed', 80_000)],
+    });
+    const { el } = mountReport(atReport(r));
+    const money = q(el, '[data-block="money"]');
+    expect(money.textContent).toContain('Thưởng nhiệm vụ+220.000đ');
+    const cash = q(el, '.rpt-cash');
+    expect(cash.textContent).toBe('Tiền: 2.000.000đ → 1.850.000đ');
+    // −377.350 + 220.000 = −157.350, the money fell 150.000: 7.350đ left, said with its amount.
+    expect(q(el, '[data-block="money-rest"]').textContent).toContain('+7.350đ');
+  });
+
+  it('adds up exactly: no rest line', () => {
+    const r = report({ profit: 600_000, money: 2_700_000, moneyStart: 2_000_000, missions: [mission('completed', 100_000)] });
+    const { el } = mountReport(atReport(r));
+    expect(q(el, '.rpt-cash').textContent).toBe('Tiền: 2.000.000đ → 2.700.000đ');
+    expect(el.querySelector('[data-block="money-rest"]')).toBeNull();
+  });
+
+  it('a report saved before moneyStart keeps "Tiền hiện có", and no mission reward row without a reward', () => {
+    const { el } = mountReport(atReport(report({ missions: [mission('failed', 100_000)] })));
+    expect(q(el, '.rpt-cash').textContent).toBe('Tiền hiện có: 2.600.000đ');
+    expect(q(el, '[data-block="money"]').textContent).not.toContain('Thưởng nhiệm vụ');
+    expect(el.querySelector('[data-block="money-rest"]')).toBeNull();
+  });
+});
