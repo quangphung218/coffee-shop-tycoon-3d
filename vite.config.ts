@@ -85,6 +85,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     target: 'es2022',
+    // three.js alone is ~505 kB minified (~127 kB gzip) and sits in its own
+    // chunk on purpose (manualChunks below), so Vite's 500 kB warning fired on
+    // every build and could hide a real one. 520 kB leaves room for a three.js
+    // patch release; any other chunk passing it still warns.
+    chunkSizeWarningLimit: 520,
     rollupOptions: {
       output: {
         // The menu needs neither: main.ts imports src/render lazily. three.js
