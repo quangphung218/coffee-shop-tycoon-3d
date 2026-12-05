@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { step } from '../../src/sim';
+import { createNewGame } from '../../src/sim/state';
+import { createMemoryStorage } from '../../src/save/storage';
+import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { ANGRY_HINT, ANGRY_HINT_DAY1 } from '../../src/ui/screens/game';
+import { openTaskCount } from '../../src/ui/panels';
+import { dayTasks } from '../../src/ui/panels/tasks';
+import { SERVE_HINT_TEXT } from '../../src/ui/hud/serveHints';
+
+// UX-501: day 1 teaches self-service. Nothing on day 1 pushes the player to
+// hire (open question, Việc, first walkout toast), and the serving lessons
+// keep running when the player hires someone anyway.
+
+const FRAME = 1 / 60;
+let shell: Shell | null = null;
+
+afterEach(() => {
+  shell?.dispose();
+  shell = null;
+  document.body.replaceChildren();
+});
+
+function boot(): Shell {
+  const root = document.createElement('div');
+  document.body.append(root);
+  shell = createShell({ root, storage: createMemoryStorage(), seed: () => 7, locateHint: () => ({ x: 100, y: 200 }) });
+  return shell;
+}
+
+function frame(s: Shell): void {
+  step(s.state!, FRAME);
+  s.update();
+  s.handleEvents(s.state!.events);
+  s.state!.events = [];
+}
+
+describe('UX-501 Việc on day 1', () => {
+  it('day 1 with no staff: the staff task is done and says hire from day 2', () => {
+    const s = createNewGame('Quán Một', 'normal', 7);
+    const staff = dayTasks(s).find((t) => t.id === 'staff')!;
+    expect(staff.done).toBe(true);
+    expect(staff.detail).toBe('Hôm nay tự phục vụ để học cách làm; tuyển Pha chế từ ngày 2.');
+    expect(dayTasks(s).filter((t) => !t.done).map((t) => t.id)).not.toContain('staff');
+  });
+
+  it('day 2 with no staff: the staff task is open again and asks for a Pha chế', () => {
+    const s = createNewGame('Quán Hai', 'normal', 7);
+    s.day = 2;
+    const staff = dayTasks(s).find((t) => t.id === 'staff')!;
+    expect(staff.done).toBe(false);
+    expect(staff.detail).toContain('Tuyển ít nhất một Pha chế');
+    expect(openTaskCount(s)).toBeGreaterThan(0);
+  });
+});
+
+describe('UX-501 serving lessons with staff on day 1', () => {
+  it('a barista hired on day 1 does not turn the lessons off', () => {
+    const s = boot();
+    const game = createNewGame('Quán Thuê', 'normal', 7);
+    s.startGame(game);
+    expect(s.dispatch({ type: 'hire_staff', candidateId: game.candidates[0]!.id, role: 'barista' })).toBe(true);
+    s.hud.el.querySelector<HTMLButtonElement>('header.hud [data-action="open"]')!.click();
+    expect(s.state!.phase).not.toBe('preparation');
+    const hint = document.querySelector<HTMLElement>('.serve-hint')!;
+    const seen = new Set<string>();
+    const end = s.state!.minute + 120;
+    while (s.state!.minute < end && seen.size === 0) {
+      frame(s);
+      if (!hint.hidden) seen.add(hint.textContent ?? '');
+    }
+    expect([...seen]).toContain(SERVE_HINT_TEXT.order);
+  });
+});
+
+describe('UX-501 first walkout toast', () => {
+  const texts = (s: Shell): string[] => [...s.toasts.el.querySelectorAll('.toast')].map((t) => t.textContent ?? '');
+
+  it('day 1 says tap the customer, never hire; day 2 then gets the hire line once', () => {
+    const s = boot();
+    s.startGame(createNewGame('Quán Giận', 'normal', 7));
+    s.handleEvents([{ type: 'angry', customerId: 1 }]);
+    expect(texts(s)[0]).toContain(ANGRY_HINT_DAY1);
+    expect(texts(s)[0]).not.toMatch(/thuê|tuyển/i);
+    s.toasts.clear();
+    s.state!.day = 2;
+    s.handleEvents([{ type: 'angry', customerId: 2 }]);
+    expect(texts(s).filter((t) => t.includes(ANGRY_HINT))).toHaveLength(1);
+  });
+});

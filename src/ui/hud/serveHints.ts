@@ -4,7 +4,7 @@ import { h } from '../core/dom';
 import { SERVE_NEXT_KEY_LABEL } from './serveNext';
 
 /**
- * First-minute serving hints (E-15, E-20): on day 1 with no staff, a text
+ * First-minute serving hints (E-15, E-20): on day 1, staff or not (UX-501), a text
  * label over what to tap next, one step at a time: the first customer in
  * line, the coffee machine, the customer whose drink is ready, then a table
  * with money on it and a dirty table. Each step is done after its first
@@ -62,9 +62,9 @@ export function serveHintTarget(state: GameState, step: ServeHintStep): ServeHin
   return ready ? { kind: 'customer', id: ready.customerId } : null;
 }
 
-/** The hints apply to this state: day 1, nobody hired, doors open. */
+/** The hints apply to this state: day 1, doors open. Hiring someone does not end them (UX-501). */
 export function serveHintsApply(state: GameState): boolean {
-  return state.day === 1 && state.staff.length === 0 && (state.phase === 'opening' || state.phase === 'peak' || state.phase === 'closing');
+  return state.day === 1 && (state.phase === 'opening' || state.phase === 'peak' || state.phase === 'closing');
 }
 
 export interface ServeHints {
@@ -73,7 +73,7 @@ export interface ServeHints {
   readonly step: ServeHintStep | null;
   /** Day-1 walkout counter, shown after the first walkout's toast. */
   readonly walkoutEl: HTMLElement;
-  /** A run starts, new or loaded: day 1 with no staff gets the steps not done yet. */
+  /** A run starts, new or loaded: day 1 gets the steps not done yet. */
   start(state: GameState): void;
   /** Stops showing hints (back to the menu). */
   stop(): void;
@@ -137,7 +137,7 @@ export function createServeHints(
       readDone();
       walkouts = 0;
       walkoutEl.hidden = true;
-      active = state.day === 1 && state.staff.length === 0 && done.size < SERVE_HINT_STEPS.length;
+      active = state.day === 1 && done.size < SERVE_HINT_STEPS.length;
       keyboard = false;
       listen(active);
       hide();

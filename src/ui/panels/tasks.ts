@@ -46,6 +46,8 @@ export function dayTasks(state: GameState): DayTask[] {
   const unassigned = state.staff.filter((m) => m.role === 'none');
   const campaigns = state.campaigns.filter((c) => c.daysLeft > 0);
   const names = (ids: string[]): string => (ids.length > 3 ? `${ids.slice(0, 3).join(', ')}…` : ids.join(', '));
+  // UX-501: day 1 is self-service; hiring is a task from day 2.
+  const selfServe = state.staff.length === 0 && state.day === 1;
 
   return [
     {
@@ -74,10 +76,11 @@ export function dayTasks(state: GameState): DayTask[] {
     {
       id: 'staff',
       title: 'Phân vai nhân viên',
-      done: state.staff.length > 0 && unassigned.length === 0,
+      done: selfServe || (state.staff.length > 0 && unassigned.length === 0),
       warn: false,
-      detail:
-        state.staff.length === 0
+      detail: selfServe
+        ? 'Hôm nay tự phục vụ để học cách làm; tuyển Pha chế từ ngày 2.'
+        : state.staff.length === 0
           ? 'Chưa có nhân viên; bạn tự làm mọi việc. Tuyển ít nhất một Pha chế.'
           : unassigned.length > 0
             ? `${names(unassigned.map((m) => m.name))} chưa có vai.`

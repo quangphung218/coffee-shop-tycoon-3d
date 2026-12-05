@@ -7,7 +7,7 @@ import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import { SERVE_HINT_KEY, SERVE_HINT_TEXT, type ServeHintTarget } from '../../src/ui/hud/serveHints';
-import { ANGRY_HINT } from '../../src/ui/screens/game';
+import { ANGRY_HINT_DAY1 } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 
 const FRAME = 2 / 60;
@@ -58,8 +58,9 @@ function until(s: Shell, done: () => boolean, maxMinutes = 120): void {
 }
 
 function openShop(root: HTMLElement, s: Shell): void {
+  // Day 1 opens at once: no staff is not a warning that day (UX-501).
   s.hud.el.querySelector<HTMLButtonElement>('header.hud [data-action="open"]')!.click();
-  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Vẫn mở cửa')!.click();
+  expect([...root.querySelectorAll<HTMLButtonElement>('button')].some((b) => b.textContent === 'Vẫn mở cửa')).toBe(false);
   expect(s.state!.phase).not.toBe('preparation');
   s.handleEvents(s.state!.events);
   s.state!.events = [];
@@ -166,7 +167,7 @@ describe('E-20 day-1 walkout toast fold', () => {
     s.handleEvents([{ type: 'angry', customerId: 1 }]);
     s.update();
     expect(angryToasts(s)).toHaveLength(1);
-    expect(angryToasts(s)[0]).toContain(ANGRY_HINT);
+    expect(angryToasts(s)[0]).toContain(ANGRY_HINT_DAY1);
     expect(counter.hidden).toBe(true);
 
     s.toasts.clear();
