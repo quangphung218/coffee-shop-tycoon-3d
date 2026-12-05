@@ -581,12 +581,15 @@ describe('rescue slots (#112)', () => {
     expect(storage.getItem(saveKey('1'))).toBe('{broken');
   });
 
-  it('an older build\'s file without the mark loads as a slot the player saved', () => {
+  it('reads the mark from a save of any version; a file without it is a slot the player saved', () => {
     const r = migrate({ version: SAVE_VERSION, savedAt: 1, analyticsConsent: 'unasked', state: at('run-a', 'A', 1, 500) });
     expect(r.ok && r.value.rescue).toBeUndefined();
     const m = migrate({ version: SAVE_VERSION, savedAt: 1, analyticsConsent: 'unasked', rescue: true, state: at('run-a', 'A', 1, 500) });
     expect(m.ok && m.value.rescue).toBe(true);
     const odd = migrate({ version: SAVE_VERSION, savedAt: 1, analyticsConsent: 'unasked', rescue: 'yes', state: at('run-a', 'A', 1, 500) });
     expect(odd.ok && odd.value.rescue).toBeUndefined();
+    // An older version's steps rebuild the wrapper: the mark is read before them.
+    const older = migrate({ version: 6, savedAt: 1, rescue: true, state: at('run-a', 'A', 1, 500) });
+    expect(older.ok && older.value.rescue).toBe(true);
   });
 });
