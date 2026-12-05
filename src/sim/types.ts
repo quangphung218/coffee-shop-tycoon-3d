@@ -769,29 +769,20 @@ export interface ActiveCampaign {
   daysLeft: number;
 }
 
-/** A save a line of a run was opened from: its line and moment. */
-export interface BranchPoint {
-  branchId: string;
-  day: number;
-  minute: number;
-}
-
 export interface GameState {
   /**
-   * Which run (one game from Ván mới or Chơi lại) this state belongs to, so
-   * the autosave of this run is told from another's. Set by the UI when the
-   * run starts; a save without one gets it from the seed and shop name.
+   * Which run (one game from Ván mới or Chơi lại) this state belongs to. Set
+   * by the UI when the run starts; a save without one gets it from the seed
+   * and shop name. The sim never reads it.
    */
   runId?: string;
   /**
-   * Which line of the run this is (#112): every time a run is opened (Ván
-   * mới, Tiếp tục, a load) it plays on as a new line, so two tabs, or a load
-   * of an older save, never share one. Absent in saves from before: their
-   * line is the runId. Set by the UI and save layer; the sim never reads it.
+   * Which line of the run this is (#120): every start of a run (Ván mới,
+   * Chơi lại, Tiếp tục, a load) plays on as a new line with a new id, and
+   * autosaves only into its own slot, `cst3d:save:line:<branchId>`. Set by the
+   * UI; the sim never reads it.
    */
   branchId?: string;
-  /** The saves this line was opened from, newest first (save.ts branchOff); absent for a line that never was. */
-  lineage?: BranchPoint[];
   shopName: string;
   difficulty: Difficulty;
   /** Original seed the game started from; daily missions hash from it, never from rngState. */

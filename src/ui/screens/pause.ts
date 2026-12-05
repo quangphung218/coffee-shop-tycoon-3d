@@ -1,4 +1,4 @@
-import type { SaveSlot } from '../../save/save';
+import { MANUAL_SLOTS, type ManualSlot } from '../../save/slots';
 import { h, setChildren, uid } from '../core/dom';
 import { icon } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
@@ -6,7 +6,7 @@ import { screenLayer, type Screen } from '../core/screens';
 export interface PauseActions {
   onResume(): void;
   /** Saves into a manual slot; returns an error message or null on success. */
-  onSave(slot: SaveSlot): string | null;
+  onSave(slot: ManualSlot): string | null;
   onSettings(): void;
   /**
    * Saves the run and goes back to the main menu (#84); returns null when it
@@ -17,8 +17,6 @@ export interface PauseActions {
   /** "Ngày 12 · 11:42 · Cao điểm" */
   subtitle(): string;
 }
-
-const MANUAL_SLOTS: readonly SaveSlot[] = ['1', '2', '3'];
 
 /** Pause overlay: resume, save into slot 1–3 in place, settings, back to the main menu. */
 export function createPause(actions: PauseActions): Screen {

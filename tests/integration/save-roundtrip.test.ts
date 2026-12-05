@@ -44,6 +44,10 @@ function flakyStorage(): StorageLike & { failWrites: boolean } {
       inner.setItem(k, v);
     },
     removeItem: (k) => inner.removeItem(k),
+    get length() {
+      return inner.length;
+    },
+    key: (i) => inner.key(i),
   };
 }
 

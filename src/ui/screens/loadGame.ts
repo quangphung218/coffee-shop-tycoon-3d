@@ -1,4 +1,4 @@
-import { autosaveAtRisk, branchOff, deleteSave, listSlots, loadGame, type SaveErrorKind, type SaveSlot, type SlotInfo } from '../../save/save';
+import { deleteSave, isAutosaveSlot, listSlots, openSave, type SaveErrorKind, type SaveSlot, type SlotInfo } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
@@ -8,12 +8,13 @@ import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
 
 export interface LoadGameActions {
-  onLoaded(state: GameState, slot: SaveSlot): void;
+  /** `text` is the exact bytes the game was read from. */
+  onLoaded(state: GameState, slot: SaveSlot, text: string): void;
   onBack(): void;
 }
 
 export function slotLabel(slot: SaveSlot): string {
-  return slot === 'auto' ? 'Tự lưu' : `Ô lưu ${slot}`;
+  return isAutosaveSlot(slot) ? 'Tự lưu' : `Ô lưu ${slot}`;
 }
 
 const BROKEN_TEXT: Record<SaveErrorKind, string> = {
@@ -22,12 +23,14 @@ const BROKEN_TEXT: Record<SaveErrorKind, string> = {
   invalid: 'Dữ liệu thiếu thông tin cần thiết.',
   version_unsupported: 'Bản lưu từ phiên bản game mới hơn.',
   storage: 'Trình duyệt không cho đọc bộ nhớ.',
+  quota: 'Bộ nhớ trình duyệt đã đầy.',
 };
 
 /**
- * Load Game: the autosave first, then slots 1–3. A broken slot says what is
- * wrong and keeps its data; deleting it is a separate, confirmed action done
- * in place (focus lands on "Huỷ" first).
+ * Load Game: every line's autosave, newest first (no limit, #120), then slots
+ * 1–3. Loading never overwrites another game, so it never asks. A broken
+ * slot says what is wrong and keeps its data; deleting any entry is a
+ * separate, confirmed action done in place (focus lands on "Huỷ" first).
  */
 export function createLoadGame(storage: StorageLike, actions: LoadGameActions, scene: SceneGate = new SceneGate()): Screen {
   const titleId = uid('load-title');
@@ -44,41 +47,15 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   );
 
   function load(info: SlotInfo, item: HTMLElement): void {
-    const r = loadGame(info.slot, storage);
+    const r = openSave(info.slot, storage);
     if (r.ok) {
-      actions.onLoaded(r.value, info.slot);
+      actions.onLoaded(r.value.state, info.slot, r.value.text);
       return;
     }
     // Loading failed after the list was built: say so in the slot, keep the data.
     item.className = 'slot slot-broken';
     const msg = h('div', { class: 'reason reason-danger', attrs: { role: 'alert' } }, icon('i-error', { size: 16 }), `Không mở được bản lưu. ${BROKEN_TEXT[r.error.kind]}`);
     item.querySelector('.slot-detail')?.replaceWith(msg);
-  }
-
-  /**
-   * Slot 1–3 while the autosave holds a game no slot can keep (save.ts
-   * autosaveAtRisk): loading it means the first autosave replaces that game,
-   * so ask in place first (focus on "Huỷ").
-   */
-  function confirmLoad(info: SlotInfo, item: HTMLElement, actionsRow: HTMLElement, risk: SlotInfo): void {
-    const label = slotLabel(info.slot);
-    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
-    const confirm = h('button', { class: 'btn btn-primary', attrs: { type: 'button' } }, icon('i-speed-1'), 'Vẫn tải');
-    const game = risk.shopName ? `ván ${risk.shopName} (ngày ${risk.day})` : 'một ván không đọc được';
-    const box = h(
-      'div',
-      { class: 'confirm', attrs: { role: 'group', 'aria-label': `Xác nhận tải ${label}` } },
-      h('p', {}, icon('i-warning'), `Ô Tự lưu đang giữ ${game}, Ô lưu 1–3 đều đã có ván. Hết ngày đầu, ${label} sẽ ghi đè ô Tự lưu.`),
-      cancel,
-      confirm,
-    );
-    cancel.addEventListener('click', () => {
-      box.replaceWith(actionsRow);
-      actionsRow.querySelector<HTMLElement>('.btn-primary')?.focus();
-    });
-    confirm.addEventListener('click', () => load(info, item));
-    actionsRow.replaceWith(box);
-    cancel.focus();
   }
 
   function confirmDelete(info: SlotInfo, actionsRow: HTMLElement): void {
@@ -154,8 +131,6 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
           icon('i-coin', { size: 16 }),
           `${formatMoney(info.money ?? 0)}${info.savedAt ? ` · Lưu ${formatSavedAt(info.savedAt)}` : ''}`,
         ),
-        // #112: a copy of the Tự lưu slot, kept before another game's autosave went there; a later moment of the same line replaces it.
-        info.rescue ? h('div', { class: 'slot-meta', attrs: { 'data-rescue': '' }, text: 'Bản chép từ ô Tự lưu, giữ lại trước khi ván khác tự lưu đè lên. Lưu tay vào ô này để giữ hẳn.' }) : null,
       ),
     );
     const loadBtn = h(
@@ -166,11 +141,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         on: {
           click: () => {
             if (isAriaDisabled(loadBtn)) return;
-            const run = info.slot === 'auto' ? null : loadGame(info.slot, storage);
-            // The line it will play (startGame opens it as a new line): only where it left matters, not its new id.
-            const risk = run === null ? null : autosaveAtRisk(storage, run.ok ? branchOff(run.value) : undefined);
-            if (risk) confirmLoad(info, item, actionsRow, risk);
-            else load(info, item);
+            load(info, item);
           },
         },
       },
@@ -179,8 +150,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     );
     // Loading drops straight into the shop, so it waits for the 3D scene.
     scene.bind(loadBtn);
-    actionsRow.append(loadBtn);
-    if (info.slot !== 'auto') actionsRow.append(del);
+    actionsRow.append(loadBtn, del);
     item.append(actionsRow);
     return item;
   }

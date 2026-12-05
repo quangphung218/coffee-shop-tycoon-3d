@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAudio, soundForEvent } from '../../src/audio';
-import { saveGame, saveKey } from '../../src/save/save';
+import { lineSlot, saveGame, saveKey } from '../../src/save/save';
 import { DEFAULT_SETTINGS, loadSettings, type Settings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { INGREDIENTS } from '../../src/sim/data/ingredients';
@@ -237,7 +237,7 @@ describe('Load Game', () => {
   it('reports a broken slot without deleting it and loads good ones', () => {
     const storage = createMemoryStorage();
     storage.setItem(saveKey('3'), '{not json');
-    saveGame(game('Tự Động'), 'auto', storage, 2000);
+    saveGame(game('Tự Động'), 'line:a', storage, 2000);
     const onLoaded = vi.fn();
     const screen = createLoadGame(storage, { onLoaded, onBack: vi.fn() });
     mount(screen.el);
@@ -251,7 +251,7 @@ describe('Load Game', () => {
     expect(storage.getItem(saveKey('3'))).toBe('{not json');
 
     expect(q(screen.el, '[data-slot="1"]').classList.contains('slot-empty')).toBe(true);
-    button(q(screen.el, '[data-slot="auto"]'), 'Tải tự lưu').click();
+    button(q(screen.el, '[data-slot="line:a"]'), 'Tải tự lưu').click();
     expect(onLoaded).toHaveBeenCalledOnce();
     expect(onLoaded.mock.calls[0]![0].shopName).toBe('Tự Động');
   });
@@ -880,7 +880,7 @@ describe('no emoji on the screens', () => {
 
     const storage = createMemoryStorage();
     saveGame(game(), '1', storage, 1000);
-    saveGame(game(), 'auto', storage, 2000);
+    saveGame(game(), 'line:a', storage, 2000);
     storage.setItem(saveKey('3'), '{not json');
     const menu = createMainMenu(storage, { onContinue: vi.fn(), onNewGame: vi.fn(), onLoad: vi.fn(), onSettings: vi.fn() });
     mount(menu.el);
@@ -1012,7 +1012,7 @@ describe('Shell', () => {
       { type: 'low_stock', ingredientId: 'milk' },
       { type: 'dayEnded', day: 1 },
     ]);
-    expect(storage.getItem(saveKey('auto'))).toContain('Ngày Một');
+    expect(storage.getItem(saveKey(lineSlot(shell.state!.branchId!)))).toContain('Ngày Một');
     const text = root.querySelector('.toasts')?.textContent ?? '';
     expect(text).toContain('Quán đã mở cửa!');
     expect(text).toContain('Sắp hết');
@@ -1020,218 +1020,36 @@ describe('Shell', () => {
     expect(text).not.toContain('Đã tự lưu');
   });
 
-  describe('a new run and the autosave of the last one', () => {
-    /** The 'auto' slot holds day 20 of "Quán Cũ", saved only by autosave. */
+  describe('a new run and the autosave of the last one (#120)', () => {
+    /** The last run's line holds day 20 of "Quán Cũ". */
     function oldRun(storage: StorageLike = createMemoryStorage()): StorageLike {
       const old = game('Quán Cũ');
       old.day = 20;
-      saveGame(old, 'auto', storage);
+      saveGame(old, lineSlot('old'), storage);
       return storage;
     }
 
-    /** The autosave text as kept in a manual slot: the file as written, marked as a rescue copy (#112). */
-    const asRescue = (text: string | null): string => JSON.stringify({ ...(JSON.parse(text!) as object), rescue: true });
-
-    function newRun(root: HTMLElement, name: string): void {
-      button(root, 'Ván mới').click();
-      q<HTMLInputElement>(root, 'input[type="text"]').value = name;
-      submit(q<HTMLFormElement>(root, 'form'));
-    }
-
-    it('copies the old run to an empty slot before the new run autosaves over it', () => {
+    it('a new run autosaves into a key of its own and leaves the last run where it is, without a copy or a toast', () => {
       const { root, storage, shell } = boot(oldRun());
-      const before = storage.getItem(saveKey('auto'));
-      newRun(root, 'Quán Mới');
+      const before = storage.getItem(saveKey(lineSlot('old')));
+      button(root, 'Ván mới').click();
+      q<HTMLInputElement>(root, 'input[type="text"]').value = 'Quán Mới';
+      submit(q<HTMLFormElement>(root, 'form'));
       shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
-      expect(storage.getItem(saveKey('auto'))).toContain('Quán Mới');
-      expect(storage.getItem(saveKey('1'))).toBe(asRescue(before));
-      expect(root.querySelector('.toasts')?.textContent).toContain('Đã chép bản tự lưu cũ sang Ô lưu 1');
-      // Later days of the same run only autosave.
-      shell.handleEvents([{ type: 'dayEnded', day: 2 }]);
-      expect(storage.getItem(saveKey('2'))).toBeNull();
+      expect(storage.getItem(saveKey(lineSlot(shell.state!.branchId!)))).toContain('Quán Mới');
+      expect(storage.getItem(saveKey(lineSlot('old')))).toBe(before);
+      for (const slot of ['1', '2', '3'] as const) expect(storage.getItem(saveKey(slot))).toBeNull();
+      expect(root.querySelector('.toasts')?.textContent ?? '').toBe('');
     });
 
-    it('does the same for "Chơi lại" and skips a copy that is already in a slot', () => {
-      const storage = oldRun();
-      storage.setItem(saveKey('3'), storage.getItem(saveKey('auto'))!);
-      const { shell } = boot(storage);
-      shell.startGame(game('Quán Chơi Lại'));
-      shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
-      expect(storage.getItem(saveKey('1'))).toBeNull();
-      expect(storage.getItem(saveKey('2'))).toBeNull();
-      expect(storage.getItem(saveKey('auto'))).toContain('Quán Chơi Lại');
-    });
-
-    it('keeps autosaving in place for a run continued from the autosave', () => {
+    it('Tiếp tục plays the last run on as a new line, whose first autosave retires the one it opened', () => {
       const { root, storage, shell } = boot(oldRun());
       button(root, 'Tiếp tục').click();
       expect(shell.state?.day).toBe(20);
+      expect(shell.state?.branchId).not.toBe('old');
       shell.handleEvents([{ type: 'dayEnded', day: 20 }]);
-      expect(storage.getItem(saveKey('1'))).toBeNull();
-    });
-
-    /** Old run in 'auto'; slots 1–3 hold other games, slot 1 saved last. */
-    function fullSlots(): StorageLike {
-      const storage = oldRun();
-      for (const slot of ['3', '2', '1'] as const) saveGame(game(`Slot ${slot}`), slot, storage, Date.now() + (4 - Number(slot)) * 1000);
-      return storage;
-    }
-
-    it('asks before loading slot 1–3 over an autosave no slot can keep', () => {
-      const storage = fullSlots();
-      const before = storage.getItem(saveKey('auto'));
-      const { root, shell } = boot(storage);
-      button(root, 'Tải game').click();
-      const load = (): HTMLButtonElement => q(root, '[data-slot="1"] .btn-primary');
-      load().click();
-      expect(shell.state).toBeNull();
-      const box = q(root, '[data-slot="1"] .confirm');
-      expect(box.textContent).toContain('Quán Cũ');
-      expect(box.textContent).toContain('ghi đè');
-      button(box, 'Huỷ').click();
-      expect(root.querySelector('[data-slot="1"] .confirm')).toBeNull();
-      expect(storage.getItem(saveKey('auto'))).toBe(before);
-
-      load().click();
-      button(q(root, '[data-slot="1"] .confirm'), 'Vẫn tải').click();
-      expect(shell.state?.shopName).toBe('Slot 1');
-      shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
-      expect(storage.getItem(saveKey('auto'))).toContain('Slot 1');
-    });
-
-    it('loads the autosave itself without asking', () => {
-      const { root, shell } = boot(fullSlots());
-      button(root, 'Tải game').click();
-      q<HTMLButtonElement>(root, '[data-slot="auto"] .btn-primary').click();
-      expect(shell.state?.shopName).toBe('Quán Cũ');
-    });
-
-    it('does not autosave over that game after Tiếp tục opens slot 1–3, and says why', () => {
-      const storage = fullSlots();
-      const before = storage.getItem(saveKey('auto'));
-      const { root, shell } = boot(storage);
-      button(root, 'Tiếp tục').click();
-      expect(shell.state?.shopName).toBe('Slot 1');
-      shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
-      expect(storage.getItem(saveKey('auto'))).toBe(before);
-      const text = root.querySelector('.toasts [role="alert"]')?.textContent ?? '';
-      expect(text).toContain('Chưa tự lưu');
-      expect(text).toContain('Ô lưu 1–3');
-
-      // A slot freed later lets the next day keep the old run and autosave.
-      storage.removeItem(saveKey('3'));
-      shell.handleEvents([{ type: 'dayEnded', day: 2 }]);
-      expect(storage.getItem(saveKey('3'))).toBe(asRescue(before));
-      expect(storage.getItem(saveKey('auto'))).toContain('Slot 1');
-    });
-
-    it('does not autosave over the old run when copying it fails', () => {
-      const storage = oldRun();
-      const before = storage.getItem(saveKey('auto'));
-      const setItem = storage.setItem.bind(storage);
-      storage.setItem = (key, value) => {
-        if (key !== saveKey('auto')) throw new Error('quota');
-        setItem(key, value);
-      };
-      const { shell, root } = boot(storage);
-      shell.startGame(game('Quán Mới'));
-      shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
-      expect(storage.getItem(saveKey('auto'))).toBe(before);
-      expect(root.querySelector('.toasts [role="alert"]')?.textContent).toContain('Chưa tự lưu');
-    });
-
-    describe('one run over many sessions (Slot 1 by hand, then Tiếp tục)', () => {
-      const day = (storage: StorageLike, slot: 'auto' | '1' | '2' | '3'): number | null => {
-        const text = storage.getItem(saveKey(slot));
-        return text === null ? null : (JSON.parse(text) as { state: GameState }).state.day;
-      };
-
-      /** One browser session: open the game, end day `d` (autosave), save by hand mid-day d+1, close the tab. */
-      function session(storage: StorageLike, d: number, start: (root: HTMLElement) => void): string {
-        const root = document.createElement('div');
-        document.body.append(root);
-        const s = createShell({ root, storage, settings: { ...DEFAULT_SETTINGS }, seed: () => 7 });
-        try {
-          start(root);
-          expect(s.state?.shopName).toBe('Quán Một');
-          s.state!.day = d;
-          vi.setSystemTime(Date.now() + 60_000);
-          s.handleEvents([{ type: 'dayEnded', day: d }]);
-          s.state!.day = d + 1;
-          vi.setSystemTime(Date.now() + 60_000);
-          s.openPause();
-          q<HTMLButtonElement>(root, '.ui-screen:not([hidden]) [data-save-slot="1"]').click();
-          vi.setSystemTime(Date.now() + 60_000);
-          return root.querySelector('.toasts')?.textContent ?? '';
-        } finally {
-          s.dispose();
-          root.remove();
-        }
-      }
-
-      it('S1–S5: keeps autosaving the same run in place, copies nothing and never holds it back', () => {
-        vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-        const storage = createMemoryStorage();
-        const newGame = (root: HTMLElement): void => {
-          button(root, 'Ván mới').click();
-          q<HTMLInputElement>(root, 'input[type="text"]').value = 'Quán Một';
-          submit(q<HTMLFormElement>(root, 'form'));
-        };
-        const resume = (root: HTMLElement): void => button(root, 'Tiếp tục').click();
-        for (let d = 1; d <= 5; d++) {
-          const toasts = session(storage, d, d === 1 ? newGame : resume);
-          expect(day(storage, 'auto'), `S${d} auto`).toBe(d);
-          expect(day(storage, '1'), `S${d} slot 1`).toBe(d + 1);
-          expect(day(storage, '2'), `S${d} slot 2`).toBeNull();
-          expect(day(storage, '3'), `S${d} slot 3`).toBeNull();
-          expect(toasts).not.toContain('Đã chép');
-          expect(toasts).not.toContain('Chưa tự lưu');
-        }
-      });
-
-      it('treats an older save of the same run without a runId as the same run', () => {
-        vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-        const storage = createMemoryStorage();
-        const old = game('Quán Một');
-        old.day = 3;
-        saveGame(old, 'auto', storage);
-        old.day = 4;
-        vi.setSystemTime(Date.now() + 60_000);
-        saveGame(old, '1', storage);
-        for (const slot of ['auto', '1'] as const) expect(storage.getItem(saveKey(slot))).not.toContain('runId');
-        vi.setSystemTime(Date.now() + 60_000);
-        session(storage, 4, (root) => button(root, 'Tiếp tục').click());
-        expect(day(storage, 'auto')).toBe(4);
-        expect(day(storage, '2')).toBeNull();
-      });
-    });
-
-    it('still keeps another run with the same shop name, seed and day', () => {
-      const storage = createMemoryStorage();
-      saveGame(game('Quán Cũ'), 'auto', storage);
-      const before = storage.getItem(saveKey('auto'));
-      const { root, shell } = boot(storage);
-      newRun(root, 'Quán Cũ');
-      shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
-      expect(storage.getItem(saveKey('1'))).toBe(asRescue(before));
-      expect(shell.state?.runId).toBeTruthy();
-      expect(storage.getItem(saveKey('auto'))).toContain(shell.state!.runId!);
-    });
-
-    it('warns on Ván mới when every slot is full and the autosave would be lost', () => {
-      const storage = oldRun();
-      for (const slot of ['1', '2', '3'] as const) saveGame(game(`Slot ${slot}`), slot, storage);
-      const { root } = boot(storage);
-      button(root, 'Ván mới').click();
-      const note = q(root, '[data-autosave-warning]');
-      expect(note.hidden).toBe(false);
-      expect(note.textContent).toContain('Quán Cũ');
-      expect(note.textContent).toContain('ngày 20');
-
-      storage.removeItem(saveKey('2'));
-      button(root, 'Quay lại').click();
-      button(root, 'Ván mới').click();
-      expect(q(root, '[data-autosave-warning]').hidden).toBe(true);
+      expect(storage.getItem(saveKey(lineSlot('old')))).toBeNull();
+      expect(storage.getItem(saveKey(lineSlot(shell.state!.branchId!)))).toContain('Quán Cũ');
     });
   });
 
@@ -1240,7 +1058,7 @@ describe('Shell', () => {
     let writes = 0;
     const setItem = storage.setItem.bind(storage);
     storage.setItem = (key, value) => {
-      if (key === saveKey('auto')) writes++;
+      if (key.startsWith('cst3d:save:line:')) writes++;
       setItem(key, value);
     };
     const { shell } = boot(storage);

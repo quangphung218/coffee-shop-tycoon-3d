@@ -118,6 +118,8 @@ describe('play log', () => {
       },
       setItem: () => undefined,
       removeItem: () => undefined,
+      length: 0,
+      key: () => null,
     };
     expect(readPlayLogStatus(blocked)).toEqual({ ok: false, reason: 'blocked' });
   });
@@ -142,6 +144,8 @@ describe('play log', () => {
       removeItem: () => {
         throw new Error('denied');
       },
+      length: 0,
+      key: () => null,
     };
     expect(appendPlayLog(entry(), broken)).toBe(false);
     expect(readPlayLog(broken)).toEqual([]);

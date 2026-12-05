@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { saveGame, slotConsent } from '../../src/save/save';
+import { lineSlot, saveGame, slotConsent } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame } from '../../src/sim/state';
@@ -79,11 +79,11 @@ describe('consent strip and Settings toggle (E-23 T-81)', () => {
   it('Đồng ý applies yes, counts the session, saves at once and hides the strip for good', () => {
     const { root, a, f, storage, shell: s } = mount();
     toDayOneReport(s);
-    expect(slotConsent('auto', storage)).toBe('unasked');
+    expect(slotConsent(lineSlot(s.state!.branchId!), storage)).toBe('unasked');
     strip(root).querySelector<HTMLElement>('[data-action="consent-yes"]')!.click();
     expect(a.consent()).toBe('yes');
     expect(f.paths()).toContain('/session-start');
-    expect(slotConsent('auto', storage)).toBe('yes');
+    expect(slotConsent(lineSlot(s.state!.branchId!), storage)).toBe('yes');
     expect(strip(root).hidden).toBe(true);
     s.update();
     expect(strip(root).hidden).toBe(true);
@@ -95,14 +95,14 @@ describe('consent strip and Settings toggle (E-23 T-81)', () => {
     toDayOneReport(s);
     strip(root).querySelector<HTMLElement>('[data-action="consent-no"]')!.click();
     expect(a.consent()).toBe('no');
-    expect(slotConsent('auto', storage)).toBe('no');
+    expect(slotConsent(lineSlot(s.state!.branchId!), storage)).toBe('no');
     expect(f.paths()).toEqual([]);
     expect(strip(root).hidden).toBe(true);
   });
 
   it('is not shown once a choice is saved, nor on reports after day 1', () => {
     const storage = createMemoryStorage();
-    saveGame(createNewGame('Test', 'normal', 1), 'auto', storage, 1, 'no');
+    saveGame(createNewGame('Test', 'normal', 1), lineSlot('seed'), storage, 1, 'no');
     const asked = mount(storage);
     toDayOneReport(asked.shell);
     expect(asked.shell.report.visible).toBe(true);
@@ -138,7 +138,7 @@ describe('consent strip and Settings toggle (E-23 T-81)', () => {
     radios[1]!.checked = true;
     radios[1]!.dispatchEvent(new Event('change'));
     expect(a.consent()).toBe('no');
-    expect(slotConsent('auto', storage)).toBe('no');
+    expect(slotConsent(lineSlot(s.state!.branchId!), storage)).toBe('no');
   });
 
   it('Settings on the main menu applies the choice to the session; neither option is checked while unasked', () => {

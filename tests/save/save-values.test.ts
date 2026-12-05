@@ -12,17 +12,17 @@ import type { GameState } from '../../src/sim/types';
 function storeAuto(edit: (state: Record<string, unknown>) => void, raw?: (text: string) => string): StorageLike {
   const storage = createMemoryStorage();
   const state = createNewGame('Quán Sửa', 'normal', 7);
-  saveGame(state, 'auto', storage);
-  const file = JSON.parse(storage.getItem(saveKey('auto'))!) as { state: Record<string, unknown> };
+  saveGame(state, '1', storage);
+  const file = JSON.parse(storage.getItem(saveKey('1'))!) as { state: Record<string, unknown> };
   edit(file.state);
   const text = JSON.stringify(file);
-  storage.setItem(saveKey('auto'), raw ? raw(text) : text);
+  storage.setItem(saveKey('1'), raw ? raw(text) : text);
   return storage;
 }
 
 /** Loader, Load screen and Main Menu agree the slot is Hỏng ('invalid'). */
 function expectBroken(storage: StorageLike): void {
-  const r = loadGame('auto', storage);
+  const r = loadGame('1', storage);
   expect(r.ok).toBe(false);
   if (!r.ok) expect(r.error.kind).toBe('invalid');
   expect(listSlots(storage)[0]!.error).toBe('invalid');
@@ -30,7 +30,7 @@ function expectBroken(storage: StorageLike): void {
 }
 
 function load(storage: StorageLike): GameState {
-  const r = loadGame('auto', storage);
+  const r = loadGame('1', storage);
   if (!r.ok) throw new Error(r.error.message);
   expect(listSlotSummaries(storage)[0]!.error).toBeUndefined();
   return r.value;
@@ -90,22 +90,22 @@ describe('#86 values inside a save', () => {
   it('saveGame refuses a state with a number that is not finite and keeps the last good save', () => {
     const storage = createMemoryStorage();
     const state = createNewGame('Quán NaN', 'normal', 7);
-    expect(saveGame(state, 'auto', storage).ok).toBe(true);
-    const before = storage.getItem(saveKey('auto'));
+    expect(saveGame(state, '1', storage).ok).toBe(true);
+    const before = storage.getItem(saveKey('1'));
     for (const key of ['money', 'xp', 'rating', 'day', 'minute'] as const) {
       const bad = { ...state, [key]: Number.NaN };
-      const r = saveGame(bad, 'auto', storage);
+      const r = saveGame(bad, '1', storage);
       expect(r.ok, key).toBe(false);
       if (!r.ok) expect(r.error.kind).toBe('invalid');
-      expect(storage.getItem(saveKey('auto'))).toBe(before);
+      expect(storage.getItem(saveKey('1'))).toBe(before);
     }
-    expect(storage.getItem(saveKey('auto'))).not.toMatch(/"(money|xp|rating|day|minute)":null/);
+    expect(storage.getItem(saveKey('1'))).not.toMatch(/"(money|xp|rating|day|minute)":null/);
   });
 
   it('a save the game wrote itself loads unchanged (no repair needed)', () => {
     const storage = createMemoryStorage();
     const state = createNewGame('Quán Lành', 'normal', 7);
-    saveGame(state, 'auto', storage);
+    saveGame(state, '1', storage);
     const loaded = load(storage);
     expect(JSON.stringify({ ...loaded, runId: undefined })).toBe(JSON.stringify({ ...JSON.parse(JSON.stringify({ ...state, events: [] })), runId: undefined }));
     expect(SAVE_VERSION).toBeGreaterThan(0);

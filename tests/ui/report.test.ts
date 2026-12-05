@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadGame, saveGame, saveKey } from '../../src/save/save';
+import { lineSlot, loadGame, saveGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { WEEK_LENGTH } from '../../src/sim/data/week';
 import { buildDailyReport } from '../../src/sim/report';
@@ -658,7 +658,7 @@ describe('Shell wiring', () => {
       shell.handleEvents(events);
 
       expect(shell.report.visible).toBe(true);
-      expect(storage.getItem(saveKey('auto'))).toContain('Quán Ca');
+      expect(storage.getItem(saveKey(lineSlot(state.branchId!)))).toContain('Quán Ca');
       expect(text(root, '[data-save]')).toContain('Đã tự lưu ngày 1');
 
       // Pause covers the report; resuming brings it back.

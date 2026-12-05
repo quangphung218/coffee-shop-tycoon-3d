@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { SAVE_SLOTS, listSlots, saveGame, saveKey, type SlotInfo } from '../../src/save/save';
+import { listSlots, saveGame, saveKey, type SaveSlot, type SlotInfo } from '../../src/save/save';
 import { listSlotSummaries } from '../../src/save/slots';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { createNewGame } from '../../src/sim/state';
@@ -87,7 +87,7 @@ describe('listSlotSummaries', () => {
     it(`matches listSlots for ${name}`, () => {
       const summaries = listSlotSummaries(storageWith(text));
       expect(summaries).toEqual(listSlots(storageWith(text)));
-      expect(summaries[2]).toEqual(expected);
+      expect(summaries.find((s) => s.slot === '2')).toEqual(expected);
     });
   }
 
@@ -98,6 +98,8 @@ describe('listSlotSummaries', () => {
       },
       setItem: () => {},
       removeItem: () => {},
+      length: 0,
+      key: () => null,
     };
     const summaries = listSlotSummaries(broken);
     expect(summaries).toEqual(listSlots(broken));
@@ -108,15 +110,15 @@ describe('listSlotSummaries', () => {
     const text = JSON.stringify({ version: 3, savedAt: 99, state: { shopName: 'Quán Hỏng', day: 9, money: 1 } });
     const summaries = listSlotSummaries(storageWith(text));
     expect(summaries).toEqual(listSlots(storageWith(text)));
-    expect(summaries[2]).toEqual({ slot: '2', empty: false, error: 'invalid' });
+    expect(summaries.find((s) => s.slot === '2')).toEqual({ slot: '2', empty: false, error: 'invalid' });
   });
 
   it('reports a v3 save with a field of the wrong type as invalid', () => {
     const raw = plain();
     raw.rngState = 'x';
     const text = JSON.stringify({ version: 3, savedAt: 1, state: raw });
-    expect(listSlotSummaries(storageWith(text))[2]?.error).toBe('invalid');
-    expect(listSlots(storageWith(text))[2]?.error).toBe('invalid');
+    expect(listSlotSummaries(storageWith(text)).find((s) => s.slot === '2')?.error).toBe('invalid');
+    expect(listSlots(storageWith(text)).find((s) => s.slot === '2')?.error).toBe('invalid');
   });
 
   const versions: Record<string, () => string> = { v0: v0Text, v1: v1Text, v2: v2Text, v3: v3Text };
@@ -150,7 +152,7 @@ describe('listSlotSummaries', () => {
     it(`reports ${version} without ${field} as ${loadable ? 'loadable' : 'invalid'}`, () => {
       const file = JSON.parse(make()) as Record<string, unknown>;
       delete ((version === 'v0' ? file : file.state) as Record<string, unknown>)[field];
-      const summary = listSlotSummaries(storageWith(JSON.stringify(file)))[2]!;
+      const summary = listSlotSummaries(storageWith(JSON.stringify(file))).find((s) => s.slot === '2')!;
       expect(summary.error).toBe(loadable ? undefined : 'invalid');
     });
   }
@@ -169,15 +171,22 @@ describe('listSlotSummaries', () => {
   it('never writes to storage', () => {
     const inner = createMemoryStorage();
     const texts: string[] = [v0Text(), v1Text(), v2Text(), '{oops'];
-    SAVE_SLOTS.forEach((slot, i) => inner.setItem(saveKey(slot), texts[i]!));
+    // The older builds' autosave, Ô lưu 1–2 and a line: listing reads all of them, migrateLayout is not its job.
+    const slots: SaveSlot[] = ['auto', '1', '2', 'line:x'];
+    slots.forEach((slot, i) => inner.setItem(saveKey(slot), texts[i]!));
     const writes: string[] = [];
     const storage: StorageLike = {
       getItem: (key) => inner.getItem(key),
       setItem: (key) => writes.push(`set ${key}`),
       removeItem: (key) => writes.push(`remove ${key}`),
+      get length() {
+        return inner.length;
+      },
+      key: (i) => inner.key(i),
     };
     listSlotSummaries(storage);
     expect(writes).toEqual([]);
-    SAVE_SLOTS.forEach((slot, i) => expect(inner.getItem(saveKey(slot))).toBe(texts[i]));
+    expect(listSlotSummaries(storage).map((s) => s.slot)).toEqual(['auto', 'line:x', '1', '2', '3']);
+    slots.forEach((slot, i) => expect(inner.getItem(saveKey(slot))).toBe(texts[i]));
   });
 });

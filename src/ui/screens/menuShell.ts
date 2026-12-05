@@ -1,4 +1,5 @@
 import { loadSettings, type Settings } from '../../save/settings';
+import { migrateLayout } from '../../save/lines';
 import type { SaveSlot } from '../../save/slots';
 import { defaultStorage, type StorageLike } from '../../save/storage';
 import type { GameState, StyleSlot } from '../../sim/types';
@@ -82,6 +83,8 @@ export interface MenuShell {
 
 export function createMenuShell(options: ShellOptions): MenuShell {
   const storage = options.storage ?? defaultStorage();
+  // Before the menu reads a slot: the older builds' shared autosave and rescue copies move to line slots (#120).
+  migrateLayout(storage);
   let settings: Settings = options.settings ?? loadSettings(storage);
   let settingsReturn: ShellScreen = 'menu';
   let game: GameMount | null = null;

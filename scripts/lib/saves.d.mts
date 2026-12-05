@@ -22,8 +22,8 @@ export interface SimModules {
 }
 
 export interface SaveModule {
-  saveGame(state: GameState, slot: 'auto', storage: unknown, now: number): { ok: true } | { ok: false; error: { message: string } };
-  saveKey(slot: 'auto'): string;
+  saveGame(state: GameState, slot: '1', storage: unknown, now: number): { ok: true } | { ok: false; error: { message: string } };
+  saveKey(slot: 'auto' | '1'): string;
 }
 
 export interface LoadModule extends SaveModule {

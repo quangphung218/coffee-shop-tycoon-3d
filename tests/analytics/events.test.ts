@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { saveGame, saveKey, slotConsent } from '../../src/save/save';
+import { lineSlot, saveGame, saveKey, slotConsent } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame } from '../../src/sim/state';
@@ -150,7 +150,7 @@ describe('game shell sends analytics (E-23)', () => {
 
   it('reads consent from the autosave slot at start and counts the session', () => {
     const storage = createMemoryStorage();
-    saveGame(createNewGame('Test', 'normal', 1), 'auto', storage, 1, 'yes');
+    saveGame(createNewGame('Test', 'normal', 1), lineSlot('seed'), storage, 1, 'yes');
     const { f, a } = mount(storage);
     expect(a.consent()).toBe('yes');
     expect(f.paths()).toEqual(['/session-start']);
@@ -172,8 +172,8 @@ describe('game shell sends analytics (E-23)', () => {
     const events = playDay(state);
     s.handleEvents(events);
     expect(f.paths()).toEqual(['/session-start', '/first-staff-hire', '/day-end-1']);
-    expect(slotConsent('auto', storage)).toBe('yes');
-    expect(storage.getItem(saveKey('auto'))).not.toBeNull();
+    expect(slotConsent(lineSlot(s.state!.branchId!), storage)).toBe('yes');
+    expect(storage.getItem(saveKey(lineSlot(s.state!.branchId!)))).not.toBeNull();
 
     s.dispatch({ type: 'next_day' });
     s.dispatch({ type: 'start_day' });
