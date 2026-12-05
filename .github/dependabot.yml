@@ -7,8 +7,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Runtime packages (three, fonts) ship to players: "fix(deps): …" makes
+    # scripts/release.mjs cut a patch. Dev tools: "build(deps-dev): …", no release (#113).
     commit-message:
-      prefix: build
+      prefix: fix
+      prefix-development: build
       include: scope
     groups:
       dev-dependencies:
