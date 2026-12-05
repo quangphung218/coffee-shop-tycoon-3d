@@ -82,6 +82,22 @@ describe('UX-407 consent: what is sent, status line, place to change it', () => 
     expect(line.hidden).toBe(true);
   });
 
+  it('UX-508: a redrawn Tổng kết keeps the strip, then the status line, at its end', () => {
+    const { root, s } = toDayOneReport();
+    const summary = root.querySelector<HTMLElement>('#rpt-summary')!;
+    // A new report object redraws the summary body (setChildren).
+    s.state!.lastReport = { ...s.state!.lastReport! };
+    s.update();
+    expect(strip(root).hidden).toBe(false);
+    expect(summary.lastElementChild).toBe(status(root));
+    expect(strip(root).closest('#rpt-summary')).toBe(summary);
+    strip(root).querySelector<HTMLElement>('[data-action="consent-yes"]')!.click();
+    s.state!.lastReport = { ...s.state!.lastReport! };
+    s.update();
+    expect(status(root).hidden).toBe(false);
+    expect(status(root).closest('#rpt-summary')).toBe(summary);
+  });
+
   it('Settings has the Số liệu ẩn danh row with the same promise, and a change shows a status line', () => {
     const { root, s, a } = toDayOneReport();
     strip(root).querySelector<HTMLElement>('[data-action="consent-yes"]')!.click();
