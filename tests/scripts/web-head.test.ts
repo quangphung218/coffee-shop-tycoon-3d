@@ -60,6 +60,7 @@ function pngPixels(path: string): { width: number; height: number; rgba: Uint8Ar
   const rows = new Uint8Array(height * stride);
   for (let y = 0; y < height; y++) {
     const filter = raw[y * (stride + 1)]!;
+    expect(filter, `${path} row ${y} filter`).toBeLessThanOrEqual(4);
     for (let x = 0; x < stride; x++) {
       const v = raw[y * (stride + 1) + 1 + x]!;
       const a = x >= channels ? rows[y * stride + x - channels]! : 0;
@@ -67,9 +68,8 @@ function pngPixels(path: string): { width: number; height: number; rgba: Uint8Ar
       const c = x >= channels && y > 0 ? rows[(y - 1) * stride + x - channels]! : 0;
       const p = a + up - c;
       const paeth = Math.abs(p - a) <= Math.abs(p - up) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - up) <= Math.abs(p - c) ? up : c;
-      const pred = [0, a, up, (a + up) >> 1, paeth][filter];
-      expect(pred, `${path} filter ${filter}`).toBeDefined();
-      rows[y * stride + x] = (v + pred!) & 0xff;
+      const pred = filter === 0 ? 0 : filter === 1 ? a : filter === 2 ? up : filter === 3 ? (a + up) >> 1 : paeth;
+      rows[y * stride + x] = (v + pred) & 0xff;
     }
   }
   const rgba = new Uint8Array(width * height * 4);
@@ -89,7 +89,7 @@ function artOutside(path: string, background: string, r: number): { outside: num
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      const art = rgba[i + 3]! < 250 || bg.some((v, k) => Math.abs(rgba[i + k]! - v) > 2);
+      const art = rgba[i + 3]! < 250 || Math.abs(rgba[i]! - bg[0]!) > 2 || Math.abs(rgba[i + 1]! - bg[1]!) > 2 || Math.abs(rgba[i + 2]! - bg[2]!) > 2;
       if (!art) continue;
       // Distance of the pixel's far corner from the centre, so a pixel touching the circle counts.
       const d = Math.hypot(Math.abs(x + 0.5 - width / 2) + 0.5, Math.abs(y + 0.5 - height / 2) + 0.5);
