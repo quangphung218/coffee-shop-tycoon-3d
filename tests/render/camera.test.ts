@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Scene, Vector3 } from 'three';
+import { Plane, Raycaster, Scene, Vector2, Vector3 } from 'three';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { CameraRotateSpeed } from '../../src/save/settings';
 import {
@@ -500,15 +500,36 @@ describe('CameraController touch (#77)', () => {
     expect(cam.camera.zoom).toBeCloseTo(cam.minZoom, 3);
   });
 
+  /** The point on the ground (y = 0) under canvas pixel (x, y). */
+  function groundAt(cam: CameraController, x: number, y: number): Vector3 {
+    cam.camera.updateMatrixWorld();
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2((x / 390) * 2 - 1, 1 - (y / 844) * 2), cam.camera);
+    return ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3())!;
+  }
+  /** Canvas pixel where world point `p` is drawn. */
+  function screenOf(cam: CameraController, p: Vector3): { x: number; y: number } {
+    cam.camera.updateMatrixWorld();
+    const v = p.clone().project(cam.camera);
+    return { x: ((v.x + 1) / 2) * 390, y: ((1 - v.y) / 2) * 844 };
+  }
+
   it('pans with a two-finger drag, within the shop bounds plus margin', () => {
     const { cam, canvas } = make();
     cam.setBounds(-5, 5, -5, 5);
-    pinch(canvas, 120, 120, 195, 400, 295, 400);
+    run(cam, 0.1);
+    // A diagonal drag, so a flipped sign on either screen axis shows.
+    const grabbed = groundAt(cam, 195, 400);
+    pinch(canvas, 120, 120, 195, 400, 275, 470);
     run(cam, 2);
     expect(cam.camera.zoom).toBeCloseTo(1, 3);
     expect(cam.yaw).toBeCloseTo(DEFAULT_YAW, 6);
     const moved = cam.center;
     expect(Math.hypot(moved.x, moved.z)).toBeGreaterThan(1);
+    // The ground the fingers grabbed is still under their midpoint.
+    const now = screenOf(cam, grabbed);
+    expect(Math.abs(now.x - 275)).toBeLessThanOrEqual(3);
+    expect(Math.abs(now.y - 470)).toBeLessThanOrEqual(3);
     // Far drags stop at the bounds (shop ± 6) like the keys.
     for (let i = 0; i < 20; i++) pinch(canvas, 120, 120, 50, 100, 350, 800);
     run(cam, 2);
