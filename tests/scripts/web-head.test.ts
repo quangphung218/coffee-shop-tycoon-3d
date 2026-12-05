@@ -79,3 +79,73 @@ describe('page icons and build output (#82)', () => {
     expect(limit).toBeLessThanOrEqual(600);
   });
 });
+
+describe('description, link preview, theme colour and manifest (#92)', () => {
+  it('has a Vietnamese description shared with og:description', () => {
+    const text = meta('description');
+    expect(text).toMatch(/quán cà phê/);
+    expect(meta('og:description')).toBe(text);
+  });
+
+  it('colours the mobile browser bar with the cream of the loading screen', () => {
+    expect(meta('theme-color')).toBe('#f6e7d2');
+    expect(html).toMatch(/#boot \{[^}]*background: #f6e7d2;/);
+  });
+
+  it('has Open Graph and Twitter card tags with absolute URLs to the Pages site', () => {
+    expect(meta('og:type')).toBe('website');
+    expect(meta('og:title')).toBe('Coffee Shop Tycoon 3D');
+    expect(meta('og:url')).toBe(PAGES);
+    const image = meta('og:image')!;
+    expect(image.startsWith(PAGES)).toBe(true);
+    expect(meta('twitter:card')).toBe('summary_large_image');
+    const file = `public/${image.slice(PAGES.length)}`;
+    expect(fs.existsSync(file), file).toBe(true);
+    expect(jpegSize(file)).toEqual([Number(meta('og:image:width')), Number(meta('og:image:height'))]);
+    expect(jpegSize(file)).toEqual([1200, 630]);
+  });
+
+  it('links a standalone web app manifest whose icons exist at their stated size', () => {
+    expect(link('manifest')?.href).toBe('./manifest.webmanifest');
+    const manifest = JSON.parse(fs.readFileSync(publicFile(link('manifest')!.href), 'utf8')) as {
+      name: string;
+      short_name: string;
+      lang: string;
+      start_url: string;
+      scope: string;
+      display: string;
+      background_color: string;
+      theme_color: string;
+      icons: { src: string; sizes: string; type: string; purpose: string }[];
+    };
+    expect(manifest).toMatchObject({
+      name: 'Coffee Shop Tycoon 3D',
+      lang: 'vi',
+      start_url: './',
+      scope: './',
+      display: 'standalone',
+      background_color: '#f6e7d2',
+      theme_color: '#f6e7d2',
+    });
+    expect(manifest.short_name.length).toBeLessThanOrEqual(12);
+    const sizes = new Set<string>();
+    for (const icon of manifest.icons) {
+      // Relative to the manifest, so the icons resolve under the Pages sub-path too.
+      expect(icon.src).not.toMatch(/^(\/|https?:)/);
+      const file = `public/${icon.src}`;
+      expect(fs.existsSync(file), file).toBe(true);
+      if (icon.type === 'image/png') {
+        const [w, h] = pngSize(file);
+        expect(`${w}x${h}`, file).toBe(icon.sizes);
+        sizes.add(icon.sizes);
+      }
+    }
+    expect(sizes).toEqual(new Set(['192x192', '512x512']));
+    expect(manifest.icons.some((i) => i.purpose === 'maskable')).toBe(true);
+  });
+
+  it('registers no service worker (offline play is out of scope)', () => {
+    expect(html).not.toMatch(/serviceWorker/);
+    expect(fs.existsSync('public/sw.js')).toBe(false);
+  });
+});
