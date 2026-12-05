@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
+import { dotJoin } from '../../src/ui/panels/widgets';
 import { lineSlot, loadGame, saveGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { WEEK_LENGTH } from '../../src/sim/data/week';
@@ -177,9 +178,12 @@ describe('Daily Report', () => {
     expect([...goods.querySelectorAll<HTMLElement>('[data-block="top"] [data-item]')].map((li) => li.dataset.item)).toEqual(['latte', 'croissant', 'mocha']);
     expect(q(goods, '[data-block="out"] [data-item="mocha"]')).toBeTruthy();
     expect(q(goods, '.rpt-goods-out').classList.contains('is-warn')).toBe(true);
-    // One line of text, not two blocks.
     expect(el.querySelectorAll('#rpt-summary [data-block="top"]')).toHaveLength(1);
-    expect(goods.tagName).toBe('P');
+    // UX-514: Bán chạy and Hết nguyên liệu are two lines, with no "·" left at the end of the first.
+    expect([...goods.children].map((c) => c.tagName)).toEqual(['P', 'P']);
+    expect(goods.children[0]!.textContent).toMatch(/^Bán chạy: /);
+    expect(goods.children[1]!.textContent).toMatch(/^Hết nguyên liệu: /);
+    expect(goods.textContent).not.toContain('·');
   });
 
   it('says so on the goods line when nothing sold or ran out', () => {
@@ -723,5 +727,17 @@ describe('Daily Report: rent', () => {
     const { el } = mountReport(atReport(report()));
     expect(el.textContent).not.toContain('Tiền thuê');
     expect(el.querySelector('[data-block="rent-next"]')).toBeNull();
+  });
+});
+
+describe('UX-514 dotJoin', () => {
+  it('puts "·" only between parts, never after the last one', () => {
+    const p = document.createElement('p');
+    p.append(...dotJoin(['Americano 1 ly', 'Hết nguyên liệu']));
+    expect(p.textContent).toBe('Americano 1 ly · Hết nguyên liệu');
+    expect(p.textContent!.trim().endsWith('·')).toBe(false);
+    const one = document.createElement('p');
+    one.append(...dotJoin(['Americano 1 ly']));
+    expect(one.textContent).toBe('Americano 1 ly');
   });
 });

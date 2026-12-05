@@ -393,8 +393,11 @@
   gap: var(--space-1);
   font-size: var(--font-size-label);
 }
-/* Best sellers · stock-outs: one line of text that wraps only when narrow. */
+/* Best sellers, then stock-outs: two lines (UX-514). */
 .rpt-goods {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin-top: var(--space-1);
 }
 .rpt-goods-out {

@@ -427,9 +427,14 @@ function milestonesLine(list: readonly ReportMilestone[]): HTMLElement {
   );
 }
 
-/** Best sellers and stock-outs as one line of text. */
+/** Best sellers, then stock-outs, each on its own line: no "·" left at a line end (UX-514). */
 function goodsLine(r: DailyReport): HTMLElement {
-  return h('p', { class: 'rpt-line rpt-goods', attrs: { 'data-block': 'goods' } }, ...topSellers(r), h('span', { class: 'rpt-muted', text: '·' }), outOfStock(r));
+  return h(
+    'div',
+    { class: 'rpt-goods', attrs: { 'data-block': 'goods' } },
+    h('p', { class: 'rpt-line' }, ...topSellers(r)),
+    h('p', { class: 'rpt-line' }, outOfStock(r)),
+  );
 }
 
 /** One tip on one line next to its heading; the full text is in the title and on the Chỉ số tab. */
