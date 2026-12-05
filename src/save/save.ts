@@ -529,6 +529,70 @@ export function keepAutosave(storage: StorageLike = defaultStorage(), runId?: st
   }
 }
 
+/** Raw text a slot holds (what was written, byte for byte); null when empty or storage cannot be read. */
+export function slotText(slot: SaveSlot, storage: StorageLike = defaultStorage()): string | null {
+  try {
+    return storage.getItem(saveKey(slot));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a run may do with the 'auto' slot right before it autosaves (#83):
+ * 'write' (with `kept` when the slot's game was first copied to a manual
+ * slot), or hold the save: 'no_room' (a game this run must not overwrite and
+ * Slot 1–3 are full), 'newer' (another tab played this same run further on),
+ * 'failed' (storage threw).
+ */
+export type AutosaveCheck =
+  | { kind: 'write'; kept?: { slot: SaveSlot; copied: boolean } }
+  | { kind: 'no_room' }
+  | { kind: 'newer' }
+  | { kind: 'failed' };
+
+/** Whether `a` is further on in its run than `b`: a later day, or later in the same day. */
+function isFurther(a: Pick<GameState, 'day' | 'minute'>, b: Pick<GameState, 'day' | 'minute'>): boolean {
+  return a.day > b.day || (a.day === b.day && a.minute > b.minute);
+}
+
+/**
+ * Call before EVERY write of the 'auto' slot. `seen` is the slot's text this
+ * tab last wrote or loaded (null when it never did): any other text means
+ * another tab, or another run, wrote there since.
+ *
+ * - Empty, or still what this tab saw: write.
+ * - This tab never held the slot (a new run, or one loaded from Slot 1–3):
+ *   the same run no further on is overwritten in place; anything else (another
+ *   run, data that does not load, this run further on) is first copied to an
+ *   empty manual slot (keepAutosave).
+ * - This tab held the slot and someone wrote since: this same run further on
+ *   is never overwritten ('newer'); anything else is copied to an empty manual
+ *   slot first, even this run at an earlier moment, so the two tabs never
+ *   overwrite each other in silence.
+ */
+export function checkAutosave(storage: StorageLike, game: Pick<GameState, 'runId' | 'day' | 'minute'>, seen: string | null): AutosaveCheck {
+  let text: string | null;
+  try {
+    text = storage.getItem(saveKey('auto'));
+  } catch {
+    return { kind: 'failed' };
+  }
+  if (text === null || text === seen) return { kind: 'write' };
+  const held = readSlot('auto', storage);
+  const sameRun = held.ok && game.runId !== undefined && held.value.state.runId === game.runId;
+  if (sameRun) {
+    const further = isFurther(held.value.state, game);
+    if (seen === null && !further) return { kind: 'write' };
+    if (seen !== null && further) return { kind: 'newer' };
+  }
+  const kept = keepAutosave(storage);
+  if (kept.kind === 'kept') return { kind: 'write', kept: { slot: kept.slot, copied: kept.copied } };
+  if (kept.kind === 'none') return { kind: 'write' };
+  if (kept.kind === 'no_room') return { kind: 'no_room' };
+  return { kind: 'failed' };
+}
+
 /**
  * The autosave the run `runId` (none for a new run) would overwrite with
  * nothing to keep it in: another run's game in the 'auto' slot that no manual
