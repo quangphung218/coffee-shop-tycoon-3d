@@ -78,7 +78,8 @@ describe('dependency advisories', () => {
     const ver = (name: string) => lock.packages[`node_modules/${name}`]?.version.split('.').map(Number) ?? [];
     const atLeast = (v: number[], min: number[]) => v[0]! > min[0]! || (v[0] === min[0] && (v[1]! > min[1]! || (v[1] === min[1] && v[2]! >= min[2]!)));
     // ws 8.0.0–8.22.2: GHSA-37g9-w4hg-h9qr. @vitest/mocker ≤ 4.1.11: GHSA-qxg6-89mg-rqv8, GHSA-xp26-3454-mjgp.
-    expect(atLeast(ver('ws'), [8, 22, 3]), `ws ${ver('ws').join('.')}`).toBe(true);
+    // jsdom 31 dropped ws: no copy in the lockfile is also safe.
+    expect(ver('ws').length === 0 || atLeast(ver('ws'), [8, 22, 3]), `ws ${ver('ws').join('.')}`).toBe(true);
     expect(atLeast(ver('@vitest/mocker'), [4, 1, 12]), `@vitest/mocker ${ver('@vitest/mocker').join('.')}`).toBe(true);
   });
 });

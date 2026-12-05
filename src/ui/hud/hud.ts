@@ -862,7 +862,8 @@ export function createHud(actions: HudActions): Hud {
     panelEl.scrollTop = 0;
     panelBody.scrollTop = 0;
     // The head stays in view: focusing the first control must not scroll it away.
-    panelBody.querySelector<HTMLElement>('button, input, select, [tabindex]')?.focus({ preventScroll: true });
+    // Skip controls under [hidden] (e.g. the menu's "Đặt lại giá Cao" notice): they cannot take focus.
+    [...panelBody.querySelectorAll<HTMLElement>('button, input, select, [tabindex]')].find((el) => !el.closest('[hidden]'))?.focus({ preventScroll: true });
   }
 
   const offPanels = onPanelsChanged(() => {
