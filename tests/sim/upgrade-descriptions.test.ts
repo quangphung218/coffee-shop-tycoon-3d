@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getUpgrade } from '../../src/sim/data/upgrades';
 import { arrivalRate } from '../../src/sim/customers';
-import { RATING_BONUS_SATURATION } from '../../src/sim/policies';
+import { EXCESS_BONUS_PRICE_MAX, RATING_BONUS_SATURATION, sellPriceMult } from '../../src/sim/policies';
 import { dayScore } from '../../src/sim/rating';
 import { rateExperience } from '../../src/sim/reviews';
 import { createNewGame } from '../../src/sim/state';
@@ -35,6 +35,15 @@ describe('better_machine description matches its effect', () => {
     const before = arrivalRate(s);
     s.upgrades.better_machine = def.maxLevel;
     expect(arrivalRate(s)).toBeGreaterThan(before);
+  });
+
+  it('states that +sao past 0,5 raises the sell price up to EXCESS_BONUS_PRICE_MAX, as sellPriceMult does (#89)', () => {
+    expect(def.description).toContain(`tăng giá bán (tối đa +${String(Math.round(EXCESS_BONUS_PRICE_MAX * 1000) / 10).replace('.', ',')}%)`);
+    const s = createNewGame('Quán Máy', 'normal', 11);
+    s.upgrades = { plants: 3, paintings: 3, lights: 2 };
+    const before = sellPriceMult(s);
+    s.upgrades.better_machine = def.maxLevel;
+    expect(sellPriceMult(s)).toBeGreaterThan(before);
   });
 
   it('adds the stated stars to the day score per level', () => {

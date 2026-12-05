@@ -27,7 +27,8 @@ export function policyLevel(state: GameState, policy: PolicyId): PolicyLevel {
 /**
  * +sao (upgrade ratingBonus) at which its other uses are full: a review's
  * extra-star chance (reviews.ts) and the high-price premium (policies.ts) both
- * stop growing here, and a well-run day already scores 5 (#89).
+ * stop growing here, and a well-run day already scores 5 (#89). Past it the
+ * +sao brings arrivals (ratingBonusAppeal) and a higher sell price (ratingBonusPrice).
  */
 export const RATING_BONUS_SATURATION = 0.5;
 /** Most extra arrivals the +sao past saturation can bring (+15%). */
@@ -46,9 +47,32 @@ export function ratingBonusAppeal(ratingBonus: number): number {
   return EXCESS_BONUS_APPEAL_MAX * (1 - Math.exp(-excess / EXCESS_BONUS_APPEAL_SCALE));
 }
 
-/** Sell price multiplier: the price policy times the upgrades' price bonus (E-05 premium levels and decor). */
+/** Most extra sell price the +sao past saturation can add (+3.5%; 4% leaves the E-05 spender short of things to buy in week 3). */
+export const EXCESS_BONUS_PRICE_MAX = 0.035;
+/** +sao past saturation at which the extra sell price reaches EXCESS_BONUS_PRICE_MAX. */
+export const EXCESS_BONUS_PRICE_FULL = 1.0;
+
+/**
+ * Extra sell price (share of the price) from the +sao past
+ * RATING_BONUS_SATURATION: 0 up to it, then the same amount for every further
+ * +sao up to EXCESS_BONUS_PRICE_FULL past it. A shop that is already full
+ * cannot turn ratingBonusAppeal's extra arrivals into sales, but it still
+ * earns this on every cup (#89).
+ */
+export function ratingBonusPrice(ratingBonus: number): number {
+  const excess = Math.max(0, ratingBonus - RATING_BONUS_SATURATION);
+  return EXCESS_BONUS_PRICE_MAX * Math.min(1, excess / EXCESS_BONUS_PRICE_FULL);
+}
+
+/** Sell price multiplier of the owned upgrades: their price bonus (E-05 premium levels and decor) times the +sao past saturation (ratingBonusPrice). */
+export function upgradePriceMult(state: GameState): number {
+  const effect = totalUpgradeEffect(state.upgrades ?? {});
+  return (1 + effect.priceBonus) * (1 + ratingBonusPrice(effect.ratingBonus));
+}
+
+/** Sell price multiplier: the price policy times the upgrades' (upgradePriceMult). */
 export function sellPriceMult(state: GameState): number {
-  return PRICE_POLICY[policyLevel(state, 'price')].priceMult * (1 + totalUpgradeEffect(state.upgrades ?? {}).priceBonus);
+  return PRICE_POLICY[policyLevel(state, 'price')].priceMult * upgradePriceMult(state);
 }
 
 export function priceStarBonus(state: GameState): number {
