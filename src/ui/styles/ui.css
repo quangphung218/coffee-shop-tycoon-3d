@@ -488,8 +488,12 @@ kbd {
   .menu-keys {
     display: none;
   }
-  /* Settings' Điều khiển group (camera keys, mouse rotate, Phím tắt) too (UX-412). */
+  /* Settings' Điều khiển group (camera keys, mouse rotate, Phím tắt) too
+     (UX-412), and the "phím 1 / 2 / 3" hint under Tốc độ mặc định (UX-517). */
   .set-group-keys {
+    display: none;
+  }
+  .set-hint-keys {
     display: none;
   }
 }
