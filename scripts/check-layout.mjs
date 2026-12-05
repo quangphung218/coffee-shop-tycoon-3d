@@ -1427,8 +1427,8 @@ async function checkMainMenu(browser, viewport, save, results) {
     if (wrapped.count < 4) fails.push(`${wrapped.count} menu button labels shown, expected 4`);
     const detail = await page.locator(`${root} .menu-list .btn-sm-text`).first().textContent();
     if (!/đang mở cửa/.test(detail ?? '')) fails.push(`"Tiếp tục" detail "${detail}" is not the open-door one`);
-    results.push({ viewport: size, screen: 'Menu chính: nhãn nút một dòng', pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
-    await checkScreen(page, results, size, 'Menu chính', { frame: root, scrollers: [root] });
+    results.push({ viewport: size, screen: 'Màn hình chính: nhãn nút một dòng', pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
+    await checkScreen(page, results, size, 'Màn hình chính', { frame: root, scrollers: [root] });
   } finally {
     await context.close();
   }
@@ -1829,7 +1829,7 @@ async function main() {
         await checkMainMenu(browser, viewport, menu, overflow);
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
-        overflow.push({ viewport: size, screen: 'Menu chính', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+        overflow.push({ viewport: size, screen: 'Màn hình chính', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     const resetSave = part('reset') ? highExpirySave(mods) : null;

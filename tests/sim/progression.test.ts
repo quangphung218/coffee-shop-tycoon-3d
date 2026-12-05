@@ -259,7 +259,7 @@ describe('levels and XP', () => {
 
 describe('unlock gating', () => {
   it('reports which items and upgrades the level allows', () => {
-    const s = createNewGame('Quán Khóa', 'normal', 1);
+    const s = createNewGame('Quán Khoá', 'normal', 1);
     expect(s.shopLevel).toBe(1);
     expect(isUnlocked(s, 'menu', 'espresso')).toBe(true);
     expect(isUnlocked(s, 'menu', 'cappuccino')).toBe(false);
@@ -271,7 +271,7 @@ describe('unlock gating', () => {
   });
 
   it('refuses to enable a locked menu item through dispatch', () => {
-    const s = createNewGame('Quán Khóa', 'normal', 1);
+    const s = createNewGame('Quán Khoá', 'normal', 1);
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cappuccino', enabled: true })).toBe(false);
     expect(s.menu.find((m) => m.id === 'cappuccino')!.enabled).toBe(false);
     // Turning a locked item off is a no-op that still succeeds.
@@ -283,7 +283,7 @@ describe('unlock gating', () => {
   });
 
   it('refuses to buy a locked upgrade through dispatch', () => {
-    const s = createNewGame('Quán Khóa', 'normal', 1);
+    const s = createNewGame('Quán Khoá', 'normal', 1);
     s.money = 1e12;
     expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'fast_machine' })).toBe(false);
     expect(s.upgrades.fast_machine ?? 0).toBe(0);

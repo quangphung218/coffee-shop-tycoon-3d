@@ -69,7 +69,7 @@ describe('Main Menu "Tiếp tục"', () => {
     const savedDay = state.day;
 
     shell.openPause();
-    button(root, 'Về Main Menu').click();
+    button(root, 'Về màn hình chính').click();
     expect(shell.screen).toBe('menu');
     const menu = q(root, '.ui-screen:not([hidden])');
     const cont = button(menu, 'Tiếp tục');
@@ -94,7 +94,7 @@ describe('week 1 into week 2', () => {
       const events = playDay(state, { play: true });
       shell.update();
       shell.handleEvents(events);
-      if (d < WEEK_LENGTH) button(shell.report.el, 'Ngày tiếp theo').click();
+      if (d < WEEK_LENGTH) button(shell.report.el, 'Sang ngày mới').click();
     }
     expect(state.day).toBe(WEEK_LENGTH);
     expect(state.week?.result).toBeDefined();

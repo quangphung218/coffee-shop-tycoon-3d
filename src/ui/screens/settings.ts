@@ -76,7 +76,7 @@ const CAMERA_KEY_OPTIONS: readonly { value: CameraKeys; label: string }[] = [
 const RESET_CONFIRM_MS = 3000;
 
 function playLogPhaseLabel(phase: PlayLogPhase): string {
-  if (phase === 'menu') return 'Menu chính';
+  if (phase === 'menu') return 'Màn hình chính';
   if (phase === 'week_end') return 'Kết tuần';
   return phaseLabel(phase);
 }
@@ -167,7 +167,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   const sfx = range('i-sound', 'Hiệu ứng', 'Chuông cửa, máy pha, tiếng tiền.', 'sfxVolume');
   const quality = seg(
     'i-quality',
-    'Chất lượng đồ họa',
+    'Chất lượng đồ hoạ',
     'Thấp: không bóng đổ, phố thưa. Cao: bóng đổ, phố đông xe và người.',
     'quality',
     QUALITY_OPTIONS,
@@ -177,7 +177,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   const motion = seg(
     'i-rest',
     'Giảm chuyển động',
-    'Tắt bớt hoạt họa. "Theo máy" dùng cài đặt của hệ điều hành.',
+    'Tắt bớt hoạt hoạ. "Theo máy" dùng cài đặt của hệ điều hành.',
     'reducedMotion',
     MOTION_OPTIONS,
     () => value.reducedMotion,

@@ -7,7 +7,15 @@
 import type { AnalyticsConsent } from '../save/save';
 
 export const GOATCOUNTER_ENDPOINT = 'https://coffeeshop-qp.goatcounter.com/count';
-export const GOATCOUNTER_SCRIPT = '//gc.zgo.at/count.js';
+/**
+ * A fixed GoatCounter release, not the moving count.js alias: the browser runs
+ * it only if its bytes match GOATCOUNTER_SRI (sha384 of the file fetched when
+ * pinned). Moving to a new count.vN.js is a deliberate change of both lines:
+ * `curl -s https://gc.zgo.at/count.vN.js | openssl dgst -sha384 -binary | openssl base64 -A`.
+ * The page's CSP (vite.config.ts) allows scripts from this origin only.
+ */
+export const GOATCOUNTER_SCRIPT = 'https://gc.zgo.at/count.v5.js';
+export const GOATCOUNTER_SRI = 'sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ';
 export const GOATCOUNTER_SETTINGS = '{"no_onload":true}';
 
 interface GoatCounter {
@@ -66,6 +74,9 @@ export function createAnalytics(env: () => AnalyticsEnv | null = browserEnv, ini
     if (inserted) return;
     const s = e.document.createElement('script');
     s.async = true;
+    // SRI on a cross-origin script needs a CORS fetch; gc.zgo.at sends Access-Control-Allow-Origin: *.
+    s.integrity = GOATCOUNTER_SRI;
+    s.crossOrigin = 'anonymous';
     s.src = GOATCOUNTER_SCRIPT;
     s.setAttribute('data-goatcounter', GOATCOUNTER_ENDPOINT);
     s.setAttribute('data-goatcounter-settings', GOATCOUNTER_SETTINGS);

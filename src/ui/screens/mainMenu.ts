@@ -154,7 +154,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   const persistent = isPersistentStorage(storage);
   const card = h(
     'nav',
-    { class: 'card w-menu', attrs: { 'aria-label': 'Menu chính' } },
+    { class: 'card w-menu', attrs: { 'aria-label': 'Màn hình chính' } },
     h(
       'div',
       { class: 'logo' },
@@ -172,7 +172,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
       h('span', { class: 'app-version', text: VERSION_LABEL }),
     ),
   );
-  const el = screenLayer(card, { variant: 'menu', label: 'Menu chính' });
+  const el = screenLayer(card, { variant: 'menu', label: 'Màn hình chính' });
 
   function refresh(): void {
     const slots = listSlotSummaries(storage);

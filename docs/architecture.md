@@ -268,7 +268,7 @@ Món cần dụng cụ (`MENU_REQUIRES` trong `src/sim/upgrades.ts`, cùng mẫu
 | `cold_brew` Cold brew | `cold_brew_tower` ≥ 1 | `set_menu_item` bật món bị từ chối, `notify` lỗi "Cần Tháp cold brew" (`menuBlockedReason`) | `buyUpgrade` bật món nếu đã mở khóa, `notify` info "Món mới: Cold brew đã lên Menu" |
 | `cookie` Bánh quy sô-cô-la | `oven` ≥ 1 | "Cần Lò nướng" | "Món mới: Bánh quy sô-cô-la đã lên Menu" |
 
-Tắt món không cần dụng cụ. Món chưa mở khóa theo cấp vẫn báo "chưa mở khóa ở cấp quán này" trước. Dụng cụ không gỡ được nên điều kiện không mất.
+Tắt món không cần dụng cụ. Món chưa mở khóa theo cấp vẫn báo "chưa mở khoá ở cấp quán này" trước. Dụng cụ không gỡ được nên điều kiện không mất.
 
 Gỡ trang trí (`removeDecor`) áp cho mọi `decor` không có `capacity` (`isRemovableDecor`): cây, tranh, đèn và 4 nội thất trên; `window_bar` có bàn nên không gỡ được. Gỡ giảm 1 cấp, hoàn `DECOR_REFUND_SHARE` = 50% tiền của cấp đó theo `priceMult`, không hoàn Tem. `appeal`, `ratingBonus` và chỗ đặt trong `layout.decor` giảm theo cấp.
 
@@ -571,7 +571,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 
 Âm thanh tổng hợp bằng Web Audio, không có file, nên không có trong danh sách. `AudioContext` chỉ tạo ở cử chỉ đầu tiên. `watchAudioUnlock` nghe `pointerdown`, `pointerup`, `keydown` suốt đời trang và gọi `unlock()` mỗi khi `audio.running()` là false: iOS có thể suspend hay interrupt context bất cứ lúc nào (#90). `watchAudioVisibility` gọi `audio.setHidden()` theo `visibilitychange`: trang ẩn thì `ctx.suspend()` và dừng timer nhạc; trang hiện thì resume (kể cả khi đang Tạm dừng), nhạc chạy tiếp sau ô nhịp đã xếp; cử chỉ lúc trang ẩn không resume (#80).
 
-- Trong lúc tải, Main Menu, Ván mới và Tải game có dòng tiến độ: thanh tổng %, mỗi thành phần một dòng (icon trạng thái, tên, %) và một mẹo. Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải slot**) bị `aria-disabled`, tô dần theo tổng % và ghi "Đang chuẩn bị N%". **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
+- Trong lúc tải, Main Menu, Ván mới và Tải game có dòng tiến độ: thanh tổng %, mỗi thành phần một dòng (icon trạng thái, tên, %) và một mẹo. Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải ô lưu**) bị `aria-disabled`, tô dần theo tổng % và ghi "Đang chuẩn bị N%". **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
 - Cảnh sẵn sàng (100%, mở nút vào quán) chỉ khi mọi mục đã xong.
 - Sau 8 s chưa xong: dòng chữ đổi thành "Mạng đang chậm, game vẫn đang tải…".
 - Một mục lỗi: dòng tiến độ báo lỗi, mục đó có nút **Thử lại**. Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: gọi lại `import()` cho cả chunk game và chunk cảnh (`retryModule`); trình duyệt có thể giữ lỗi của module cũ, nên nếu vẫn lỗi mà trang trả lời được thì tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
@@ -582,24 +582,24 @@ Không import `src/render` hay `three` tĩnh từ `main.ts`, `src/ui`, `src/sim`
 
 Không import tĩnh `src/sim`, `src/ui/hud`, `src/ui/report`, `src/ui/panels`, `src/audio` hay `src/save/save.ts` từ `main.ts` và các màn của menu (`menuShell.ts`, `mainMenu.ts`, `settings.ts`): làm vậy kéo phần game trở lại chunk chính. Chỉ `import type` được phép. `tests/scripts/startup-graph.test.ts` chặn việc này.
 
-Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Atlas icon ghi theo file nguồn `public/icons3d/…`; `npm run build` chép nguyên tên sang `dist/icons3d/…`, trang tải qua URL tương đối `icons3d/…`.
+Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo dưới đây theo `npm run build` của v0.44.0 (Vite 7.3, 1 kB = 1000 byte, như Vite in ra); sau mỗi đợt làm to bundle thì đo lại bảng này. Atlas icon ghi theo file nguồn `public/icons3d/…`; `npm run build` chép nguyên tên sang `dist/icons3d/…`, trang tải qua URL tương đối `icons3d/…`.
 
 | Chunk (`npm run build`) hoặc file nguồn | Raw | Gzip | Tải khi |
 | --- | --- | --- | --- |
-| `index-*.js` (chunk chính; từ `public/icons3d/atlas.json` chỉ lấy số đo lưới) | 38,2 kB | 15,0 kB | Ngay khi mở trang, cần cho Main Menu |
-| `index-*.css` | 53,3 kB | 9,6 kB | Ngay khi mở trang |
-| `game-*.js` (`src/game.ts`) | 120,0 kB | 40,8 kB | Sau khi Main Menu đã vẽ |
-| `game-*.css` (`src/ui/panels/panels.css`, `src/ui/report/report.css`) | 30,4 kB | 5,2 kB | Cùng chunk game |
-| `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 66,0 kB | 24,0 kB | Sau khi Main Menu đã vẽ |
-| `index-*.js` (`src/render`) | 98,8 kB | 36,4 kB | Sau khi Main Menu đã vẽ |
-| `three-*.js` | 504,5 kB | 126,5 kB | Sau khi Main Menu đã vẽ; tách riêng để giữ cache giữa các lần deploy |
+| `index-*.js` (chunk chính; từ `public/icons3d/atlas.json` chỉ lấy số đo lưới) | 44,7 kB | 17,5 kB | Ngay khi mở trang, cần cho Main Menu |
+| `index-*.css` | 58,6 kB | 10,2 kB | Ngay khi mở trang |
+| `game-*.js` (`src/game.ts`) | 197,0 kB | 65,6 kB | Sau khi Main Menu đã vẽ |
+| `game-*.css` (`src/ui/panels/panels.css`, `src/ui/report/report.css`) | 44,8 kB | 7,2 kB | Cùng chunk game |
+| `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 146,9 kB | 49,4 kB | Sau khi Main Menu đã vẽ |
+| `index-*.js` (`src/render`) | 123,4 kB | 44,3 kB | Sau khi Main Menu đã vẽ |
+| `three-*.js` | 505,4 kB | 125,8 kB | Sau khi Main Menu đã vẽ; tách riêng để giữ cache giữa các lần deploy. Lớn hơn mức cảnh báo mặc định 500 kB của Vite, nên `build.chunkSizeWarningLimit` là 520 kB |
 | `confetti-*.js` (`src/ui/fx/confetti.ts`) | 2,3 kB | 1,2 kB | Daily Report đầu tiên có lên cấp, khi không giảm chuyển động |
 | `nunito-*.woff2` (4 file: latin, vietnamese × 400, 700) | 44,6 kB | (đã nén) | Khi trang dùng tới chữ; không chặn Main Menu |
-| `public/icons3d/atlas@1x.webp` | 116,1 kB | (đã nén) | Sau khi Main Menu đã vẽ, ngay sau lệnh xin chunk cảnh, `priority: 'low'`; không chặn Main Menu |
-| `public/icons3d/atlas@2x.webp` | 288,7 kB | (đã nén) | Sau `cst:world` trên màn 2x, hoặc khi nhãn 3D cần; một lần cho cả hai |
-| `public/icons3d/tiers.json` + `public/icons3d/tiers@1x.webp` hoặc `public/icons3d/tiers@2x.webp` (tải từ `TIER_ATLAS_URLS`) | 8,8 kB + 40,6 kB hoặc 95,7 kB | (ảnh đã nén) | Lần đầu mở bảng Nâng cấp; @2x khi `html.icons-hd` đã có, hoặc thêm @2x khi `icons-hd` bật sau |
+| `public/icons3d/atlas@1x.webp` | 119,3 kB | (đã nén) | Sau khi Main Menu đã vẽ, ngay sau lệnh xin chunk cảnh, `priority: 'low'`; không chặn Main Menu |
+| `public/icons3d/atlas@2x.webp` | 294,5 kB | (đã nén) | Sau `cst:world` trên màn 2x, hoặc khi nhãn 3D cần; một lần cho cả hai |
+| `public/icons3d/tiers.json` + `public/icons3d/tiers@1x.webp` hoặc `public/icons3d/tiers@2x.webp` (tải từ `TIER_ATLAS_URLS`) | 10,0 kB + 47,0 kB hoặc 110,7 kB | (ảnh đã nén) | Lần đầu mở bảng Nâng cấp; @2x khi `html.icons-hd` đã có, hoặc thêm @2x khi `icons-hd` bật sau |
 
-Trước khi tách, mọi thứ nằm trong một file `index-*.js` 653,1 kB (180,3 kB gzip), và menu chỉ hiện sau khi dựng cảnh và vẽ xong khung hình 3D đầu tiên. JS cần trước khi thấy menu giảm từ 180,3 kB xuống 44,8 kB gzip.
+Trước khi tách, mọi thứ nằm trong một file `index-*.js` 653,1 kB (180,3 kB gzip), và menu chỉ hiện sau khi dựng cảnh và vẽ xong khung hình 3D đầu tiên. JS cần trước khi thấy menu giảm từ 180,3 kB xuống 44,8 kB gzip (số đo lúc tách).
 
 Thời gian tính từ lúc mở trang, bản build qua `vite preview`, Chrome headless không cache trên Apple M2 (ANGLE Metal), trung vị 3 lần:
 

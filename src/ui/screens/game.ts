@@ -173,13 +173,13 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       return { status: { day, ok: false } as SaveStatus, written: false };
     };
     const check = checkAutosave(storage, game, autoSeen);
-    if (check.kind === 'failed') return held('Không chép được bản tự lưu của ván trước sang slot trống. Lưu tay ván này trong Tạm dừng.');
+    if (check.kind === 'failed') return held('Không chép được bản tự lưu của ván trước sang ô lưu trống. Lưu tay ván này trong Tạm dừng.');
     if (check.kind === 'newer') return held('Ô Tự lưu đang giữ ván này ở thời điểm sau (chơi tiếp ở tab khác hoặc trước khi tải bản cũ), nên chưa ghi đè. Muốn giữ bản đang chơi thì lưu tay trong Tạm dừng.');
     if (check.kind === 'no_room' && (autoSeen !== null || !mayReplaceAutosave)) {
       return held(
         autoSeen !== null
-          ? 'Một tab khác vừa tự lưu ván khác vào ô Tự lưu và Slot 1–3 đã đầy. Xoá một slot trong Tải game, hoặc lưu tay trong Tạm dừng.'
-          : 'Ô Tự lưu đang giữ ván khác và Slot 1–3 đã đầy. Xoá một slot trong Tải game, hoặc lưu tay trong Tạm dừng.',
+          ? 'Một tab khác vừa tự lưu ván khác vào ô Tự lưu và Ô lưu 1–3 đã đầy. Xoá một ô lưu trong Tải game, hoặc lưu tay trong Tạm dừng.'
+          : 'Ô Tự lưu đang giữ ván khác và Ô lưu 1–3 đã đầy. Xoá một ô lưu trong Tải game, hoặc lưu tay trong Tạm dừng.',
       );
     }
     if (check.kind === 'write' && check.kept?.copied) {

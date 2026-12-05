@@ -42,20 +42,20 @@ export function createPause(actions: PauseActions): Screen {
         'button',
         {
           class: 'btn btn-secondary',
-          attrs: { type: 'button', 'data-save-slot': slot, 'aria-label': `Lưu vào slot ${slot}` },
+          attrs: { type: 'button', 'data-save-slot': slot, 'aria-label': `Lưu vào ô lưu ${slot}` },
           on: {
             click: () => {
               const error = actions.onSave(slot);
               status.classList.toggle('is-error', error !== null);
-              setChildren(status, icon(error ? 'i-warning' : 'i-ok', { size: 16 }), error ?? `Đã lưu vào Slot ${slot}`);
+              setChildren(status, icon(error ? 'i-warning' : 'i-ok', { size: 16 }), error ?? `Đã lưu vào Ô lưu ${slot}`);
             },
           },
         },
-        `Slot ${slot}`,
+        `Ô lưu ${slot}`,
       ),
     ),
   );
-  const menuBtn = h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => leave() } }, icon('i-home'), 'Về Main Menu');
+  const menuBtn = h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => leave() } }, icon('i-home'), 'Về màn hình chính');
   const menuRow = h('div', {}, menuBtn);
   function leave(): void {
     const error = actions.onMenu();
@@ -63,12 +63,12 @@ export function createPause(actions: PauseActions): Screen {
   }
   /** The save before leaving failed: ask in place (focus on "Hủy"), as the Load screen does. */
   function confirmLeave(error: string): void {
-    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Hủy');
-    const anyway = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-home'), 'Vẫn về Main Menu');
+    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
+    const anyway = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-home'), 'Vẫn về màn hình chính');
     const box = h(
       'div',
-      { class: 'confirm', attrs: { role: 'group', 'aria-label': 'Xác nhận về Main Menu' } },
-      h('p', {}, icon('i-warning'), `${error} Về Main Menu bây giờ thì tiến độ từ lần lưu trước sẽ mất.`),
+      { class: 'confirm', attrs: { role: 'group', 'aria-label': 'Xác nhận về màn hình chính' } },
+      h('p', {}, icon('i-warning'), `${error} Về màn hình chính bây giờ thì tiến độ từ lần lưu trước sẽ mất.`),
       cancel,
       anyway,
     );

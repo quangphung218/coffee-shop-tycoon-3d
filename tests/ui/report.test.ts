@@ -227,7 +227,7 @@ describe('Daily Report', () => {
     expect(reportResult(report({ profit: 50_000, customersArrived: 0 })).kind).toBe('none');
   });
 
-  it('"Ngày tiếp theo" sends next_day and "Xem reviews" switches to the reviews tab', () => {
+  it('"Sang ngày mới" sends next_day and "Xem reviews" switches to the reviews tab', () => {
     const state = atReport(report(), [review(2, 5, 'nice_decor'), review(3, 2, 'out_of_stock')]);
     const { view, sent, el } = mountReport(state);
 
@@ -276,8 +276,8 @@ describe('Daily Report', () => {
     const next = q(el, '.rpt-foot [data-action="next-day"]');
     expect(toggle.getAttribute('aria-label')).toBe('Xem đánh giá');
     expect(text(toggle, '.rpt-btn-text')).toBe('Xem đánh giá');
-    expect(next.getAttribute('aria-label')).toBe('Ngày tiếp theo');
-    expect(text(next, '.rpt-btn-text')).toBe('Ngày tiếp theo');
+    expect(next.getAttribute('aria-label')).toBe('Sang ngày mới');
+    expect(text(next, '.rpt-btn-text')).toBe('Sang ngày mới');
     toggle.click();
     expect(toggle.getAttribute('aria-label')).toBe('Về Tổng kết');
   });
@@ -381,11 +381,11 @@ describe('Daily Report against yesterday and the week', () => {
     expect(q(week, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe(String(Math.min(100, pct)));
   });
 
-  it('turns "Ngày tiếp theo" into "Xem tổng kết tuần" on the last week day', () => {
+  it('turns "Sang ngày mới" into "Xem tổng kết tuần" on the last week day', () => {
     const days = Array.from({ length: WEEK_LENGTH }, (_, i) => day(i + 1, 600_000, 40, 4));
     const mid = mountReport(onReport(days.slice(0, 3)));
     const next = q<HTMLButtonElement>(mid.el, '.rpt-foot .btn-primary');
-    expect(next.textContent).toBe('Ngày tiếp theo');
+    expect(next.textContent).toBe('Sang ngày mới');
     expect(next.dataset.action).toBe('next-day');
     mid.el.remove();
 

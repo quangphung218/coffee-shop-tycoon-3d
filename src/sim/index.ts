@@ -128,7 +128,7 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       const entry = state.menu.find((m) => m.id === cmd.itemId);
       if (!entry) return false;
       if (cmd.enabled && !isUnlocked(state, 'menu', cmd.itemId)) {
-        state.events.push({ type: 'notify', level: 'error', text: `${getMenuItem(cmd.itemId).name} chưa mở khóa ở cấp quán này` });
+        state.events.push({ type: 'notify', level: 'error', text: `${getMenuItem(cmd.itemId).name} chưa mở khoá ở cấp quán này` });
         return false;
       }
       const blocked = cmd.enabled ? menuBlockedReason(state, cmd.itemId) : null;
@@ -150,7 +150,7 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       return true;
     case 'buy_upgrade':
       if (!isUnlocked(state, 'upgrade', cmd.upgradeId)) {
-        state.events.push({ type: 'notify', level: 'error', text: `${getUpgrade(cmd.upgradeId).name} chưa mở khóa ở cấp quán này` });
+        state.events.push({ type: 'notify', level: 'error', text: `${getUpgrade(cmd.upgradeId).name} chưa mở khoá ở cấp quán này` });
         return false;
       }
       return buyUpgrade(state, cmd.upgradeId).ok;

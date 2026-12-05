@@ -69,7 +69,7 @@ describe('P23 flow: report, week summary, next week', { timeout: 300_000 }, () =
     expect(figures(shell).querySelectorAll('[data-fig]').length).toBeGreaterThan(0);
     expect(figures(shell).querySelector('[data-vs]')).toBeNull();
     expect(shell.report.el.querySelector('.rpt-fig-delta')).toBeNull();
-    expect(mainButton(shell).textContent).toBe('Ngày tiếp theo');
+    expect(mainButton(shell).textContent).toBe('Sang ngày mới');
 
     mainButton(shell).click();
     expect(state.day).toBe(2);
@@ -91,7 +91,7 @@ describe('P23 flow: report, week summary, next week', { timeout: 300_000 }, () =
     for (let d = 1; d < WEEK_LENGTH; d++) {
       playToday(shell, state);
       const btn = mainButton(shell);
-      expect(btn.textContent).toBe('Ngày tiếp theo');
+      expect(btn.textContent).toBe('Sang ngày mới');
       btn.click();
     }
     expect(state.day).toBe(WEEK_LENGTH);

@@ -13,11 +13,11 @@ export interface LoadGameActions {
 }
 
 export function slotLabel(slot: SaveSlot): string {
-  return slot === 'auto' ? 'Tự lưu' : `Slot ${slot}`;
+  return slot === 'auto' ? 'Tự lưu' : `Ô lưu ${slot}`;
 }
 
 const BROKEN_TEXT: Record<SaveErrorKind, string> = {
-  not_found: 'Slot này đang trống.',
+  not_found: 'Ô lưu này đang trống.',
   corrupt: 'Dữ liệu bị ghi dở hoặc hỏng.',
   invalid: 'Dữ liệu thiếu thông tin cần thiết.',
   version_unsupported: 'Bản lưu từ phiên bản game mới hơn.',
@@ -27,7 +27,7 @@ const BROKEN_TEXT: Record<SaveErrorKind, string> = {
 /**
  * Load Game: the autosave first, then slots 1–3. A broken slot says what is
  * wrong and keeps its data; deleting it is a separate, confirmed action done
- * in place (focus lands on "Hủy" first).
+ * in place (focus lands on "Huỷ" first).
  */
 export function createLoadGame(storage: StorageLike, actions: LoadGameActions, scene: SceneGate = new SceneGate()): Screen {
   const titleId = uid('load-title');
@@ -37,7 +37,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     'div',
     { class: 'card w-wide', attrs: { role: 'region', 'aria-labelledby': titleId } },
     h('h2', { id: titleId }, icon('i-load', { size: 32 }), 'Tải game'),
-    h('p', { class: 'card-sub', text: 'Dữ liệu lưu trong trình duyệt này (localStorage). Xóa dữ liệu trình duyệt sẽ mất bản lưu.' }),
+    h('p', { class: 'card-sub', text: 'Dữ liệu lưu trong trình duyệt này (localStorage). Xoá dữ liệu trình duyệt sẽ mất bản lưu.' }),
     list,
     scene.statusLine(),
     h('div', { class: 'foot' }, back),
@@ -58,17 +58,17 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   /**
    * Slot 1–3 while the autosave holds a game no slot can keep (save.ts
    * autosaveAtRisk): loading it means the first autosave replaces that game,
-   * so ask in place first (focus on "Hủy").
+   * so ask in place first (focus on "Huỷ").
    */
   function confirmLoad(info: SlotInfo, item: HTMLElement, actionsRow: HTMLElement, risk: SlotInfo): void {
     const label = slotLabel(info.slot);
-    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Hủy');
+    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
     const confirm = h('button', { class: 'btn btn-primary', attrs: { type: 'button' } }, icon('i-speed-1'), 'Vẫn tải');
     const game = risk.shopName ? `ván ${risk.shopName} (ngày ${risk.day})` : 'một ván không đọc được';
     const box = h(
       'div',
       { class: 'confirm', attrs: { role: 'group', 'aria-label': `Xác nhận tải ${label}` } },
-      h('p', {}, icon('i-warning'), `Ô Tự lưu đang giữ ${game}, Slot 1–3 đều đã có ván. Hết ngày đầu, ${label} sẽ ghi đè ô Tự lưu.`),
+      h('p', {}, icon('i-warning'), `Ô Tự lưu đang giữ ${game}, Ô lưu 1–3 đều đã có ván. Hết ngày đầu, ${label} sẽ ghi đè ô Tự lưu.`),
       cancel,
       confirm,
     );
@@ -83,12 +83,12 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
 
   function confirmDelete(info: SlotInfo, actionsRow: HTMLElement): void {
     const label = slotLabel(info.slot);
-    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Hủy');
-    const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-delete'), 'Xóa vĩnh viễn');
+    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
+    const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-delete'), 'Xoá vĩnh viễn');
     const box = h(
       'div',
-      { class: 'confirm', attrs: { role: 'group', 'aria-label': `Xác nhận xóa ${label}` } },
-      h('p', {}, icon('i-delete'), `Xóa ${label}? Không hoàn tác được.`),
+      { class: 'confirm', attrs: { role: 'group', 'aria-label': `Xác nhận xoá ${label}` } },
+      h('p', {}, icon('i-delete'), `Xoá ${label}? Không hoàn tác được.`),
       cancel,
       confirm,
     );
@@ -117,7 +117,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       );
       return item;
     }
-    const del = h('button', { class: 'btn btn-danger', attrs: { type: 'button' }, on: { click: () => confirmDelete(info, actionsRow) } }, icon('i-delete'), `Xóa ${label}`);
+    const del = h('button', { class: 'btn btn-danger', attrs: { type: 'button' }, on: { click: () => confirmDelete(info, actionsRow) } }, icon('i-delete'), `Xoá ${label}`);
     if (info.error) {
       const reasonId = uid('r-broken');
       item.classList.add('slot-broken');
@@ -127,8 +127,8 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
           'div',
           {},
           h('div', { class: 'slot-title' }, label, h('span', { class: 'badge badge-danger' }, icon('i-error', { size: 16 }), 'Hỏng')),
-          h('div', { text: `Không đọc được dữ liệu của slot này. ${BROKEN_TEXT[info.error]}` }),
-          h('div', { class: 'slot-meta', text: 'Dữ liệu vẫn được giữ nguyên; slot khác vẫn dùng được.' }),
+          h('div', { text: `Không đọc được dữ liệu của ô lưu này. ${BROKEN_TEXT[info.error]}` }),
+          h('div', { class: 'slot-meta', text: 'Dữ liệu vẫn được giữ nguyên; ô lưu khác vẫn dùng được.' }),
         ),
       );
       actionsRow.append(

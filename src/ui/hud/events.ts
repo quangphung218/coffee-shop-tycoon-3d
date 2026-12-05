@@ -172,7 +172,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
         level: 'success',
         icon: LEVEL_ICON,
         title: `Lên Cấp ${event.level} · ${levelDef(event.level).name}`,
-        text: unlocks ? `Mở khóa ${unlocks}.` : 'Quán của bạn ngày càng lớn mạnh!',
+        text: unlocks ? `Mở khoá ${unlocks}.` : 'Quán của bạn ngày càng lớn mạnh!',
         key: 'level_up',
       };
     }
@@ -181,7 +181,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
       return {
         level: 'success',
         icon: 'i-sparkle',
-        title: `Ngày ${event.day}: mở khóa mới`,
+        title: `Ngày ${event.day}: mở khoá mới`,
         text: names ? `${names}.` : 'Có thứ mới trong quán hôm nay.',
         key: 'week_unlocks',
       };
@@ -204,7 +204,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
         level: 'warning',
         icon: INGREDIENT_ICONS[event.ingredientId],
         title: level === 'out' ? `Hết ${def.name}` : `Sắp hết ${def.name}`,
-        text: `Còn ${qty} ${def.unit}. Nhập thêm trước khi món bị khóa.`,
+        text: `Còn ${qty} ${def.unit}. Nhập thêm trước khi món bị khoá.`,
         key: `low:${event.ingredientId}`,
       };
     }

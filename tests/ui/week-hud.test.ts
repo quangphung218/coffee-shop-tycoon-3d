@@ -158,7 +158,7 @@ describe('Task Board "Hôm nay" block', () => {
 
   it("names what today's calendar opens", () => {
     const body = mountTasks(onWeekDay(game(), 2));
-    expect(body.querySelector('[data-week="unlocks"]')!.textContent).toBe('Mới mở khóa hôm nay: Cappuccino, Máy xay hạt, Máy làm đá.');
+    expect(body.querySelector('[data-week="unlocks"]')!.textContent).toBe('Mới mở khoá hôm nay: Cappuccino, Máy xay hạt, Máy làm đá.');
   });
 
   it('says the shop has expanded on day 7, with no tomorrow line', () => {
@@ -177,7 +177,7 @@ describe('Task Board "Hôm nay" block', () => {
 describe('week unlock toast', () => {
   it('names what the day opens', () => {
     const t = toastForEvent({ type: 'week_unlocks', day: 3, unlocks: { menu: ['orange_juice'], upgrades: [], tools: ['pastry_case'] } }, game());
-    expect(t).toMatchObject({ level: 'success', title: 'Ngày 3: mở khóa mới' });
+    expect(t).toMatchObject({ level: 'success', title: 'Ngày 3: mở khoá mới' });
     expect(t!.text).toContain('Nước cam');
   });
 });

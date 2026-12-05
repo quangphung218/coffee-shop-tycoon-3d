@@ -152,7 +152,7 @@ describe('#83 two tabs and the autosave slot', () => {
     saveGame(run, 'auto', storage, Date.now() - 60_000);
     const { root, shell } = tab(storage);
     button(root, 'Tải game').click();
-    button(root.querySelector('[data-slot="1"]')!, 'Tải slot 1').click();
+    button(root.querySelector('[data-slot="1"]')!, 'Tải ô lưu 1').click();
     expect(shell.state?.day).toBe(3);
     endDay(shell, 3);
     expect(slot(storage, 'auto')?.day).toBe(3);
@@ -171,7 +171,7 @@ describe('#83 two tabs and the autosave slot', () => {
     saveGame(run, 'auto', storage, Date.now() - 60_000);
     const { root, shell } = tab(storage);
     button(root, 'Tải game').click();
-    button(root.querySelector('[data-slot="1"]')!, 'Tải slot 1').click();
+    button(root.querySelector('[data-slot="1"]')!, 'Tải ô lưu 1').click();
     expect(shell.state?.day).toBe(3);
     endDay(shell, 3);
     expect(slot(storage, 'auto')?.day).toBe(8);
@@ -217,7 +217,7 @@ describe('#84 Về Main Menu from pause', () => {
     playUntil(shell, 13 * 60);
     const at = { day: shell.state!.day, minute: shell.state!.minute, staff: shell.state!.staff.length, money: shell.state!.money };
     shell.openPause();
-    button(root, 'Về Main Menu').click();
+    button(root, 'Về màn hình chính').click();
     expect(shell.state).toBeNull();
     expect(shell.screen).toBe('menu');
     button(root, 'Tiếp tục').click();
@@ -234,7 +234,7 @@ describe('#84 Về Main Menu from pause', () => {
     shell.state!.bankrupt = true;
     shell.state!.day = 2;
     shell.openPause();
-    button(root, 'Về Main Menu').click();
+    button(root, 'Về màn hình chính').click();
     expect(storage.getItem(saveKey('auto'))).toBe(before);
   });
 
@@ -246,15 +246,15 @@ describe('#84 Về Main Menu from pause', () => {
       throw new Error('quota');
     };
     shell.openPause();
-    button(root, 'Về Main Menu').click();
+    button(root, 'Về màn hình chính').click();
     expect(shell.state).not.toBeNull();
     expect(shell.screen).toBe('pause');
     const box = root.querySelector('.ui-screen:not([hidden]) .confirm')!;
     expect(box.textContent).toContain('Chưa lưu được');
-    button(box, 'Hủy').click();
+    button(box, 'Huỷ').click();
     expect(shell.screen).toBe('pause');
     expect(root.querySelector('.ui-screen:not([hidden]) .confirm')).toBeNull();
-    button(root, 'Về Main Menu').click();
+    button(root, 'Về màn hình chính').click();
     button(root.querySelector('.ui-screen:not([hidden]) .confirm')!, 'Vẫn về').click();
     expect(shell.state).toBeNull();
     expect(shell.screen).toBe('menu');
@@ -271,7 +271,7 @@ describe('#84 Về Main Menu from pause', () => {
     other.runId = 'run-x';
     saveGame(other, 'auto', storage);
     shell.openPause();
-    button(root, 'Về Main Menu').click();
+    button(root, 'Về màn hình chính').click();
     expect(allSlots(storage)).toContain('Quán Khác@1');
     expect(allSlots(storage)).toContain('Cuối Tuần@1');
   });
@@ -329,7 +329,7 @@ describe('#85 storage that does not last', () => {
     newRun(root, 'Riêng Tư');
     endDay(shell, 1);
     shell.openPause();
-    button(root, 'Về Main Menu').click();
+    button(root, 'Về màn hình chính').click();
     expect(shell.screen).toBe('menu');
     button(root, 'Tiếp tục').click();
     expect(shell.state?.shopName).toBe('Riêng Tư');

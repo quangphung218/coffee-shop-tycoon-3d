@@ -44,7 +44,7 @@ describe('createMenuShell', () => {
     const { menu } = setup();
     expect(menu.attached).toBe(false);
     expect(menu.screens.current).toBe('menu');
-    expect(visibleScreen(menu.root)?.getAttribute('aria-label')).toBe('Menu chính');
+    expect(visibleScreen(menu.root)?.getAttribute('aria-label')).toBe('Màn hình chính');
     expect(menu.root.querySelector('.hud')).toBeNull();
     expect(button(menu.root, 'Tiếp tục').hidden).toBe(true);
   });

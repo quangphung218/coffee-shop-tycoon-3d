@@ -73,7 +73,7 @@ describe('MENU_REQUIRES', () => {
   it('says the item is locked, not the tool, below the shop level', () => {
     const s = rich(FULL_UNLOCK_LEVEL);
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cookie', enabled: true })).toBe(false);
-    expect(notes(s).at(-1)!.text).toBe(`${getMenuItem('cookie').name} chưa mở khóa ở cấp quán này`);
+    expect(notes(s).at(-1)!.text).toBe(`${getMenuItem('cookie').name} chưa mở khoá ở cấp quán này`);
   });
 
   it('puts Cold brew on the menu with one info note when the tower level 1 is bought', () => {

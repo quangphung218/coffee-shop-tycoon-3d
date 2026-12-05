@@ -66,7 +66,7 @@ describe('consent strip and Settings toggle (E-23 T-81)', () => {
     expect(EMOJI.test(el.textContent!)).toBe(false);
   });
 
-  it('never blocks play: Ngày tiếp theo works without an answer', () => {
+  it('never blocks play: Sang ngày mới works without an answer', () => {
     const { root, a, shell: s } = mount();
     toDayOneReport(s);
     root.querySelector<HTMLElement>('.rpt-layer [data-action="next-day"]')!.click();

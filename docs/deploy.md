@@ -24,6 +24,8 @@ Trang này hướng dẫn build game, tăng version và đưa bản build lên G
 
 - `vite.config.ts` đặt `base: './'`, nên `dist/` chạy được ở mọi đường dẫn con, kể cả `https://<owner>.github.io/<repo>/`.
 - Đo tốc độ mở trang: xem [Kiến trúc → Khởi động](architecture.md#khởi-động).
+- `dist/index.html` có `<meta http-equiv="Content-Security-Policy">` do `contentSecurityPolicy()` trong `vite.config.ts` sinh lúc build (GitHub Pages không gửi header được). Script inline của màn chờ được cho phép theo hash của đúng bản build; ngoài file của game chỉ cho `https://gc.zgo.at` (script thống kê) và endpoint GoatCounter. Thêm dịch vụ ngoài nào thì sửa hàm đó và `tests/scripts/csp.test.ts`. `npm run dev` không có CSP.
+- Script thống kê ghim bản `count.vN.js` kèm `integrity` (`GOATCOUNTER_SCRIPT`, `GOATCOUNTER_SRI` trong `src/ui/analytics.ts`). Lên bản mới thì đổi cả hai trong một PR.
 
 ## Version và phát hành
 
