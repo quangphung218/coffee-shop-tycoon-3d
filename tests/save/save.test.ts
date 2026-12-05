@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SAVE_VERSION, autosave, autosaveAtRisk, checkAutosave, deleteSave, keepAutosave, listSlots, loadGame, migrate, saveGame, saveKey } from '../../src/save/save';
+import { SAVE_VERSION, autosave, autosaveAtRisk, branchOff, checkAutosave, deleteSave, keepAutosave, listSlots, loadGame, migrate, saveGame, saveKey } from '../../src/save/save';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, loadSettings, saveSettings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { dispatch, isUnlocked, step } from '../../src/sim';
 import { levelForXp, xpToReach } from '../../src/sim/data/levels';
 import { CHAIR_OFFSET, buildNavGrid, isWalkable } from '../../src/sim/nav';
 import { createDayStats, createNewGame, tablePosition } from '../../src/sim/state';
-import type { Customer, Vec2 } from '../../src/sim/types';
+import type { Customer, GameState, Vec2 } from '../../src/sim/types';
 import { getShopLayout } from '../../src/sim/upgrades';
 
 function sampleState() {
@@ -459,8 +459,8 @@ describe('runId', () => {
     expect(keepAutosave(storage, 'run-1')).toEqual({ kind: 'same_run' });
     expect(storage.getItem(saveKey('1'))).toBeNull();
     for (const slot of ['1', '2', '3'] as const) saveGame(createNewGame(`Slot ${slot}`, 'normal', 1), slot, storage);
-    expect(autosaveAtRisk(storage, 'run-1')).toBeNull();
-    expect(autosaveAtRisk(storage, 'run-2')).toMatchObject({ slot: 'auto', shopName: 'Quán Một' });
+    expect(autosaveAtRisk(storage, s)).toBeNull();
+    expect(autosaveAtRisk(storage, { ...s, runId: 'run-2' })).toMatchObject({ slot: 'auto', shopName: 'Quán Một' });
     expect(keepAutosave(storage, 'run-2')).toEqual({ kind: 'no_room' });
   });
 });
@@ -568,9 +568,10 @@ describe('rescue slots (#112)', () => {
     expect(keepAutosave(storage)).toMatchObject({ kind: 'kept', slot: '3' });
     autosave(at('run-b', 'B', 1, 500), storage);
     // Run A at 09:00 is about to write: its rescue copy at 08:20 makes way for B.
-    expect(autosaveAtRisk(storage, 'run-a', { day: 1, minute: 540 })).toBeNull();
-    expect(autosaveAtRisk(storage, 'run-c', { day: 1, minute: 540 })).toMatchObject({ shopName: 'B' });
-    expect(autosaveAtRisk(storage, 'run-a')).toMatchObject({ shopName: 'B' });
+    expect(autosaveAtRisk(storage, at('run-a', 'A', 1, 540))).toBeNull();
+    expect(autosaveAtRisk(storage, at('run-c', 'C', 1, 540))).toMatchObject({ shopName: 'B' });
+    // A tab of run A behind its rescue copy may not go over it.
+    expect(autosaveAtRisk(storage, at('run-a', 'A', 1, 499))).toMatchObject({ shopName: 'B' });
     expect(checkAutosave(storage, at('run-a', 'A', 1, 540), null)).toEqual({ kind: 'write', kept: { slot: '3', copied: true, replaced: true } });
     expect(file(storage, '3')).toMatchObject({ rescue: true, state: { runId: 'run-b' } });
     // A tab of run B behind its own rescue copy does not write over it.
@@ -602,5 +603,146 @@ describe('rescue slots (#112)', () => {
     // An older version's steps rebuild the wrapper: the mark is read before them.
     const older = migrate({ version: 6, savedAt: 1, rescue: true, state: at('run-a', 'A', 1, 500) });
     expect(older.ok && older.value.rescue).toBe(true);
+  });
+});
+
+describe('lines of one run (#112): a rescue copy is replaced only by a later moment of its own line', () => {
+  type Point = { branchId: string; day: number; minute: number };
+  /** Run `runId` on line `branchId` at `day`/`minute`, loaded earlier from the points in `lineage`. */
+  function line(runId: string, branchId: string, day: number, minute: number, lineage: Point[] = [], name = runId) {
+    const s = createNewGame(name, 'normal', 5);
+    Object.assign(s, { runId, branchId, day, minute, ...(lineage.length ? { lineage } : {}) });
+    return s;
+  }
+  const put = (storage: StorageLike, slot: '1' | '2' | '3' | 'auto', state: GameState, rescue = false) =>
+    storage.setItem(saveKey(slot), JSON.stringify({ version: SAVE_VERSION, savedAt: 1, analyticsConsent: 'unasked', ...(rescue ? { rescue: true } : {}), state }));
+  const day = (storage: StorageLike, slot: '1' | '2' | '3' | 'auto') => {
+    const text = storage.getItem(saveKey(slot));
+    return text === null ? null : (JSON.parse(text) as { state: { branchId?: string; day: number } }).state;
+  };
+
+  it('P1: another line of the run in the autosave goes to an empty slot, never over the first line\'s only copy', () => {
+    const storage = createMemoryStorage();
+    put(storage, '1', line('run-r', 'r-a', 5, 600), true);
+    put(storage, '2', line('run-r', 'r-0', 2, 600));
+    put(storage, 'auto', line('run-r', 'r-b', 6, 600, [{ branchId: 'r-0', day: 2, minute: 600 }]));
+    expect(checkAutosave(storage, line('run-s', 'run-s', 1, 600), 'seen')).toEqual({ kind: 'write', kept: { slot: '3', copied: true } });
+    expect(day(storage, '1')).toMatchObject({ branchId: 'r-a', day: 5 });
+    expect(day(storage, '3')).toMatchObject({ branchId: 'r-b', day: 6 });
+  });
+
+  it('P2: a run loaded from the player\'s own save never writes over another line\'s rescue copy, and the warning names the game that goes', () => {
+    const storage = createMemoryStorage();
+    put(storage, '1', line('own-1', 'own-1', 1, 600));
+    put(storage, '2', line('run-w', 'w-0', 2, 600));
+    put(storage, '3', line('run-w', 'w-a', 5, 600, [{ branchId: 'w-0', day: 2, minute: 600 }]), true);
+    put(storage, 'auto', line('run-x', 'run-x', 1, 600, [], 'X'));
+    const loaded = line('run-w', 'w-b', 2, 600, [{ branchId: 'w-0', day: 2, minute: 600 }]);
+    expect(autosaveAtRisk(storage, loaded)).toMatchObject({ slot: 'auto', shopName: 'X' });
+    const rescue = storage.getItem(saveKey('3'));
+    expect(checkAutosave(storage, { ...loaded, day: 6 }, null)).toEqual({ kind: 'no_room' });
+    expect(storage.getItem(saveKey('3'))).toBe(rescue);
+  });
+
+  it('another line at the same day and minute does not replace a rescue copy', () => {
+    const storage = createMemoryStorage();
+    put(storage, '1', line('run-r', 'r-a', 5, 600), true);
+    put(storage, 'auto', line('run-r', 'r-b', 5, 600));
+    expect(checkAutosave(storage, line('run-s', 'run-s', 1, 600), 'seen')).toEqual({ kind: 'write', kept: { slot: '2', copied: true } });
+    expect(day(storage, '1')?.branchId).toBe('r-a');
+  });
+
+  it('with no slot free, the writing run goes over a rescue copy of its own line only', () => {
+    const storage = createMemoryStorage();
+    put(storage, '1', line('own-1', 'own-1', 1, 600));
+    put(storage, '2', line('own-2', 'own-2', 1, 600));
+    put(storage, '3', line('run-r', 'r-a', 3, 600), true);
+    put(storage, 'auto', line('run-x', 'run-x', 1, 600));
+    const other = line('run-r', 'r-b', 5, 600);
+    expect(autosaveAtRisk(storage, other)).toMatchObject({ slot: 'auto' });
+    expect(checkAutosave(storage, other, null)).toEqual({ kind: 'no_room' });
+    // A line that was loaded from r-a at 3/600 or later passed through that copy: it may go.
+    const after = line('run-r', 'r-c', 5, 600, [{ branchId: 'r-a', day: 3, minute: 600 }]);
+    expect(autosaveAtRisk(storage, after)).toBeNull();
+    expect(checkAutosave(storage, after, null)).toEqual({ kind: 'write', kept: { slot: '3', copied: true, replaced: true } });
+  });
+
+  it('a rescue copy of an ancestor line, several loads back, is replaced by its later line', () => {
+    const storage = createMemoryStorage();
+    put(storage, '1', line('run-r', 'r-1', 4, 600), true);
+    put(storage, 'auto', line('run-r', 'r-3', 9, 600, [{ branchId: 'r-2', day: 8, minute: 600 }, { branchId: 'r-1', day: 6, minute: 600 }]));
+    expect(checkAutosave(storage, line('run-s', 'run-s', 1, 600), 'seen')).toEqual({ kind: 'write', kept: { slot: '1', copied: true, replaced: true } });
+    expect(storage.getItem(saveKey('2'))).toBeNull();
+    // The ancestor's copy past the point this line left it is another line: kept.
+    put(storage, '1', line('run-r', 'r-1', 7, 600), true);
+    put(storage, 'auto', line('run-r', 'r-3', 10, 600, [{ branchId: 'r-1', day: 6, minute: 600 }]));
+    expect(checkAutosave(storage, line('run-s', 'run-s', 1, 600), 'seen')).toEqual({ kind: 'write', kept: { slot: '2', copied: true } });
+  });
+
+  describe('checkAutosave: {own line, other line} × {never held, held} × {autosave further on, not}', () => {
+    const Y = (day: number) => line('run-r', 'r-y', day, 600, [{ branchId: 'r-0', day: 2, minute: 600 }]);
+    const cases: [string, ReturnType<typeof line>, string | null, unknown][] = [
+      ['own line, never held, earlier: overwritten in place', line('run-r', 'r-y', 4, 600), null, { kind: 'write' }],
+      ['own line passed through by loading, never held: overwritten in place', line('run-r', 'r-0', 2, 500), null, { kind: 'write' }],
+      ['own line, never held, further: kept first', line('run-r', 'r-y', 9, 600), null, { kind: 'write', kept: { slot: '1', copied: true } }],
+      ['own line, held, earlier: kept first', line('run-r', 'r-y', 4, 600), 'seen', { kind: 'write', kept: { slot: '1', copied: true } }],
+      ['own line, held, further: held', line('run-r', 'r-y', 9, 600), 'seen', { kind: 'newer' }],
+      ['other line, never held, earlier: kept first', line('run-r', 'r-z', 4, 600), null, { kind: 'write', kept: { slot: '1', copied: true } }],
+      ['ancestor past the load point, never held: kept first', line('run-r', 'r-0', 3, 600), null, { kind: 'write', kept: { slot: '1', copied: true } }],
+      ['other line, never held, further: kept first', line('run-r', 'r-z', 9, 600), null, { kind: 'write', kept: { slot: '1', copied: true } }],
+      ['other line, held, earlier: kept first', line('run-r', 'r-z', 4, 600), 'seen', { kind: 'write', kept: { slot: '1', copied: true } }],
+      ['other line, held, further: held', line('run-r', 'r-z', 9, 600), 'seen', { kind: 'newer' }],
+    ];
+    for (const [name, x, seen, expected] of cases) {
+      it(name, () => {
+        const storage = createMemoryStorage();
+        put(storage, 'auto', x);
+        expect(checkAutosave(storage, Y(5), seen)).toEqual(expected);
+      });
+    }
+
+    it('with no slot free: another line further on is held, one not further on is no_room', () => {
+      const storage = createMemoryStorage();
+      for (const s of ['1', '2', '3'] as const) put(storage, s, line(`own-${s}`, `own-${s}`, 1, 600));
+      put(storage, 'auto', line('run-r', 'r-z', 9, 600));
+      expect(checkAutosave(storage, Y(5), null)).toEqual({ kind: 'newer' });
+      expect(autosaveAtRisk(storage, Y(5))).toBeNull();
+      put(storage, 'auto', line('run-r', 'r-z', 4, 600));
+      expect(checkAutosave(storage, Y(5), null)).toEqual({ kind: 'no_room' });
+      expect(autosaveAtRisk(storage, Y(5))).toMatchObject({ slot: 'auto' });
+    });
+  });
+
+  it('branchOff starts a new line that remembers where it left, newest first, at most 32 points', () => {
+    const s = line('run-r', 'r-1', 4, 600, [{ branchId: 'r-0', day: 2, minute: 500 }]);
+    const next = branchOff(s, 'r-2');
+    expect(next).toMatchObject({ runId: 'run-r', branchId: 'r-2', lineage: [{ branchId: 'r-1', day: 4, minute: 600 }, { branchId: 'r-0', day: 2, minute: 500 }] });
+    expect(s.branchId).toBe('r-1');
+    // A save from before lines: its line is the run itself.
+    const old = createNewGame('Cũ', 'normal', 5);
+    old.runId = 'run-o';
+    expect(branchOff(old, 'o-1').lineage).toEqual([{ branchId: 'run-o', day: old.day, minute: old.minute }]);
+    let long = s;
+    for (let i = 0; i < 40; i++) long = branchOff(long, `r-${i + 10}`);
+    expect(long.lineage).toHaveLength(32);
+    expect(long.lineage?.[0]?.branchId).toBe('r-48');
+  });
+
+  it('loads a save without branchId or lineage unchanged, and drops lineage points it cannot read', () => {
+    const plain = line('run-r', 'x', 3, 600);
+    delete (plain as Partial<GameState>).branchId;
+    const r = migrate({ version: 6, savedAt: 1, state: plain });
+    expect(r.ok && r.value.state.branchId).toBeUndefined();
+    expect(r.ok && r.value.state.lineage).toBeUndefined();
+    const odd = migrate({
+      version: SAVE_VERSION,
+      savedAt: 1,
+      analyticsConsent: 'unasked',
+      state: { ...line('run-r', 'r-2', 3, 600), lineage: [{ branchId: 'r-1', day: 2, minute: 500 }, null, { branchId: 3, day: 1, minute: 1 }, { branchId: 'r-0', day: 'x', minute: 1 }] },
+    });
+    expect(odd.ok && odd.value.state.lineage).toEqual([{ branchId: 'r-1', day: 2, minute: 500 }]);
+    const notList = migrate({ version: SAVE_VERSION, savedAt: 1, analyticsConsent: 'unasked', state: { ...line('run-r', 'r-2', 3, 600), lineage: 'x', branchId: 7 } });
+    expect(notList.ok && notList.value.state.lineage).toBeUndefined();
+    expect(notList.ok && notList.value.state.branchId).toBeUndefined();
   });
 });

@@ -1,5 +1,5 @@
 import { appendPlayLog, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
-import { autosaveAtRisk, checkAutosave, loadGame, saveGame, slotConsent, slotText, type SaveError, type SaveSlot } from '../../save/save';
+import { autosaveAtRisk, branchOff, checkAutosave, loadGame, newRunId, saveGame, slotConsent, slotText, type SaveError, type SaveSlot } from '../../save/save';
 import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
@@ -62,13 +62,6 @@ export const DAY1_WALKOUT_TOAST_MS = 6000;
 export const INVALID_SAVE = 'Dữ liệu ván đang lỗi nên chưa lưu, bản lưu trước được giữ nguyên';
 /** The regular milestone toast's button (UX-310). */
 export const MILESTONE_ACTION = 'Xem chuyện';
-
-/** Random id for a play-log run and, separately, a game run (state.runId); never tied to the player. */
-function newRunId(): string {
-  const c = globalThis.crypto;
-  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
-  return Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
 
 /**
  * The game part of the overlay UI on top of the menu shell: new game, load,
@@ -287,9 +280,14 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   }
 
   function startGame(next: GameState, from?: SaveSlot): void {
-    state = next;
     // A new run (Ván mới, Chơi lại) gets its id here; a loaded one keeps its own.
-    state.runId ??= newRunId();
+    next.runId ??= newRunId();
+    // Opened from a slot (Tải game, Tiếp tục, the bankrupt screen's load), the
+    // run plays on as a new line of its own (#112, save.ts branchOff); a new
+    // run's first line is the run itself.
+    if (from) Object.assign(next, branchOff(next));
+    next.branchId ??= next.runId;
+    state = next;
     // A loaded slot brings its choice; a slot never asked keeps this session's.
     const consent = from && !consentChosen ? slotConsent(from, storage) : 'unasked';
     tracking.setConsent(consent === 'unasked' ? tracking.analytics.consent() : consent);

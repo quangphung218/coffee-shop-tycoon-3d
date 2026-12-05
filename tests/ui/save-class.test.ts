@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { saveGame, saveKey, type SaveSlot } from '../../src/save/save';
+import { SAVE_VERSION, saveGame, saveKey, type SaveSlot } from '../../src/save/save';
 import { DEFAULT_SETTINGS, saveSettings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { step } from '../../src/sim';
@@ -617,5 +617,154 @@ describe('#112 switching tabs between runs', () => {
     expect(heldAlert(a)).toContain('Chưa tự lưu');
     expect(slot(storage, 'auto')?.shopName).toBe('Quán B');
     expect((['1', '2', '3'] as const).map((s) => storage.getItem(saveKey(s)))).toEqual(own);
+  });
+});
+
+describe('#112 lines of one run: each time a run is opened it is a new line', () => {
+  /** Writes `state` into `s` as the game would; `rescue` marks it a rescue copy. */
+  function put(storage: StorageLike, s: SaveSlot, state: GameState, savedAt: number, rescue = false): void {
+    storage.setItem(saveKey(s), JSON.stringify({ version: SAVE_VERSION, savedAt, analyticsConsent: 'unasked', ...(rescue ? { rescue: true } : {}), state }));
+  }
+  const money = (storage: StorageLike): (number | null)[] =>
+    (['1', '2', '3'] as const).map((s) => {
+      const text = storage.getItem(saveKey(s));
+      return text === null ? null : (JSON.parse(text) as { state: GameState }).state.money;
+    });
+  const texts = (storage: StorageLike) => (['1', '2', '3'] as const).map((s) => storage.getItem(saveKey(s)));
+  const alert = (root: HTMLElement): string => root.querySelector('.toasts [role="alert"]')?.textContent ?? '';
+  function close(...ts: { shell: Shell }[]): void {
+    for (const t of ts) {
+      shells.splice(shells.indexOf(t.shell), 1);
+      t.shell.dispose();
+    }
+  }
+  function run(name: string, runId: string, day: number, extra: Partial<GameState> = {}): GameState {
+    const s = createNewGame(name, 'normal', 7);
+    Object.assign(s, { runId, day, ...extra });
+    return s;
+  }
+
+  it('two tabs on Tiếp tục of one autosave: after both close and a new run saves, both tabs\' games are still kept', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    saveGame(run('Quán Chung', 'run-1', 4), 'auto', storage);
+    const a = tab(storage);
+    button(a.root, 'Tiếp tục').click();
+    const b = tab(storage);
+    button(b.root, 'Tiếp tục').click();
+    a.shell.state!.money = 111_000;
+    b.shell.state!.money = 222_000;
+    endDay(a.shell, 5);
+    endDay(b.shell, 5);
+    endDay(a.shell, 6);
+    endDay(a.shell, 7);
+    close(a, b);
+    const s = tab(storage);
+    newRun(s.root, 'Quán S');
+    endDay(s.shell, 1);
+    expect(slot(storage, 'auto')?.shopName).toBe('Quán S');
+    expect(money(storage)).toContain(222_000);
+    expect(allSlots(storage)).toContain('Quán Chung@7');
+  });
+
+  it('loading a rescue copy while its line played on elsewhere keeps that further-on copy', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    put(storage, '1', run('Quán Q', 'run-q', 5, { branchId: 'q-b' }), Date.now() - 120_000, true);
+    put(storage, 'auto', run('Quán Q', 'run-q', 8, { branchId: 'q-b', money: 888_000 }), Date.now() - 60_000);
+    const { root, shell } = tab(storage);
+    button(root, 'Tải game').click();
+    button(root.querySelector('[data-slot="1"]')!, 'Tải ô lưu 1').click();
+    expect(shell.state?.day).toBe(5);
+    endDay(shell, 9);
+    expect(slot(storage, 'auto')?.day).toBe(9);
+    expect(money(storage)).toContain(888_000);
+  });
+
+  it('a run loaded from the player\'s own save never writes over another line\'s rescue copy; the load warning names the game that goes', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    put(storage, '1', run('Của tôi', 'own-1', 1), Date.now() - 300_000);
+    put(storage, '2', run('Quán W', 'run-w', 2, { branchId: 'w-0' }), Date.now() - 240_000);
+    put(storage, '3', run('Quán W', 'run-w', 5, { branchId: 'w-a', money: 555_000, lineage: [{ branchId: 'w-0', day: 2, minute: 420 }] }), Date.now() - 180_000, true);
+    put(storage, 'auto', run('Quán X', 'run-x', 1), Date.now() - 60_000);
+    const rescue = storage.getItem(saveKey('3'));
+    const { root, shell } = tab(storage);
+    button(root, 'Tải game').click();
+    button(root.querySelector('[data-slot="2"]')!, 'Tải ô lưu 2').click();
+    expect(root.querySelector('[data-slot="2"] .confirm')?.textContent).toContain('Quán X');
+    button(root.querySelector('[data-slot="2"]')!, 'Vẫn tải').click();
+    endDay(shell, 6);
+    expect(slot(storage, 'auto')).toMatchObject({ shopName: 'Quán W', day: 6 });
+    expect(storage.getItem(saveKey('3'))).toBe(rescue);
+  });
+
+  /** Ô lưu 1 = the player's save of a run at 5/09:00; the autosave = the end of day 4 of that same line; Ô lưu 2–3 full. */
+  function reloadSetup(): StorageLike {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    put(storage, 'auto', run('Quán R', 'run-r', 4, { branchId: 'r-1', minute: 22 * 60 }), Date.now() - 300_000);
+    put(storage, '1', run('Quán R', 'run-r', 5, { branchId: 'r-1', minute: 9 * 60 }), Date.now() - 60_000);
+    for (const s of ['2', '3'] as const) put(storage, s, run(`Của tôi ${s}`, `own-${s}`, 1), Date.now() - 200_000);
+    return storage;
+  }
+  const reloadPaths: [string, (t: ReturnType<typeof tab>) => void][] = [
+    ['Tải game', (t) => {
+      button(t.root, 'Tải game').click();
+      button(t.root.querySelector('[data-slot="1"]')!, 'Tải ô lưu 1').click();
+      expect(t.root.querySelector('[data-slot="1"] .confirm')).toBeNull();
+    }],
+    ['Tiếp tục', (t) => button(t.root, 'Tiếp tục').click()],
+    ['Tải bản lưu gần nhất after going bankrupt', (t) => {
+      const broke = run('Quán Nợ', 'run-n', 9, { bankrupt: true, phase: 'report' });
+      t.shell.startGame(broke);
+      t.root.querySelector<HTMLElement>('[data-action="load-latest"]')!.click();
+    }],
+  ];
+  for (const [path, open] of reloadPaths) {
+    it(`reloading the player's own save over an earlier autosave of that line (${path}) asks nothing, copies nothing, and keeps autosaving`, () => {
+      const storage = reloadSetup();
+      const before = texts(storage);
+      const t = tab(storage);
+      open(t);
+      expect(t.shell.state).toMatchObject({ shopName: 'Quán R', day: 5 });
+      endDay(t.shell, 5);
+      expect(slot(storage, 'auto')).toMatchObject({ shopName: 'Quán R', day: 5 });
+      expect(texts(storage)).toEqual(before);
+      expect(alert(t.root)).not.toContain('Chưa tự lưu');
+    });
+  }
+
+  it('switching tabs between two runs over three sessions of Tiếp tục and Tải game never fills Ô lưu 1–3', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    let a = tab(storage);
+    newRun(a.root, 'Quán A');
+    let b = tab(storage);
+    newRun(b.root, 'Quán B');
+    endDay(a.shell, 1);
+    endDay(b.shell, 1);
+    endDay(a.shell, 2);
+    close(a, b);
+    for (let session = 0; session < 3; session++) {
+      const where = (name: string) => (['auto', '1', '2', '3'] as const).find((s) => slot(storage, s)?.shopName === name)!;
+      const open = (name: string) => {
+        const t = tab(storage);
+        button(t.root, 'Tải game').click();
+        const from = where(name);
+        button(t.root.querySelector(`[data-slot="${from}"]`)!, from === 'auto' ? 'Tải tự lưu' : `Tải ô lưu ${from}`).click();
+        expect(t.shell.state?.shopName).toBe(name);
+        return t;
+      };
+      a = open('Quán A');
+      b = open('Quán B');
+      const d = a.shell.state!.day;
+      endDay(b.shell, b.shell.state!.day + 1);
+      endDay(a.shell, d + 1);
+      endDay(b.shell, b.shell.state!.day + 1);
+      expect(alert(a.root) + alert(b.root)).not.toContain('Chưa tự lưu');
+      close(a, b);
+      expect(slot(storage, '3'), `session ${session}`).toBeNull();
+    }
   });
 });
