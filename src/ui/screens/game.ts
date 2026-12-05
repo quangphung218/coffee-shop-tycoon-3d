@@ -1,5 +1,5 @@
 import { appendPlayLog, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
-import { autosaveAtRisk, keepAutosave, loadGame, saveGame, slotConsent, type SaveSlot } from '../../save/save';
+import { autosaveAtRisk, keepAutosave, loadGame, saveGame, slotConsent, type SaveError, type SaveSlot } from '../../save/save';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
 import { createNewGame as createGameState } from '../../sim/state';
@@ -56,6 +56,8 @@ export const SPEED_HINT_ACTION = 'Chuyển 2x';
 export const ANGRY_HINT = 'Chạm vào khách đang chờ, hoặc thuê pha chế.';
 /** Day 1: the "Khách bỏ đi" toast hides by itself after this long (UX-306). */
 export const DAY1_WALKOUT_TOAST_MS = 6000;
+/** A save refused because the running game holds values a save cannot (#86); the slot keeps its last good save. */
+export const INVALID_SAVE = 'Dữ liệu ván đang lỗi nên chưa lưu, bản lưu trước được giữ nguyên';
 /** The regular milestone toast's button (UX-310). */
 export const MILESTONE_ACTION = 'Xem chuyện';
 
@@ -150,8 +152,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   let mayReplaceAutosave = true;
   /** Why the last autosave was held back to keep another run, or null. */
   let autosaveHeld: string | null = null;
+  /** Why the last autosave failed: 'invalid' (the run's data went bad), else storage. */
+  let autosaveFault: SaveError['kind'] | null = null;
   function runAutosave(game: GameState, day: number): SaveStatus {
     autosaveHeld = null;
+    autosaveFault = null;
     if (!ownsAutosave) {
       const kept = keepAutosave(storage, game.runId);
       if (kept.kind === 'kept' && kept.copied) {
@@ -164,8 +169,12 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       if (autosaveHeld) return { day, ok: false };
     }
     const r = saveGame(game, 'auto', storage, Date.now(), tracking.saveConsent());
-    if (r.ok) ownsAutosave = true;
-    return r.ok ? { day, ok: true, savedAt: r.value.savedAt } : { day, ok: false };
+    if (!r.ok) {
+      autosaveFault = r.error.kind;
+      return { day, ok: false };
+    }
+    ownsAutosave = true;
+    return { day, ok: true, savedAt: r.value.savedAt };
   }
   // "Thử lưu lại" on the Daily Report and "Thử lại" on the week end save the same day;
   // each tells the other screen the new result.
@@ -327,7 +336,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       onSave: (slot: SaveSlot) => {
         if (!state) return 'Chưa có ván nào đang chơi';
         const r = saveGame(state, slot, storage, Date.now(), tracking.saveConsent());
-        return r.ok ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
+        if (!r.ok) return r.error.kind === 'invalid' ? INVALID_SAVE : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
+        return null;
       },
       onSettings: () => base.openSettings(),
       onMenu: showMenu,
@@ -513,7 +523,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
             toasts.show(
               autosaveHeld
                 ? { level: 'error', icon: 'i-save', title: 'Chưa tự lưu, để giữ ván trước', text: autosaveHeld }
-                : { level: 'error', icon: 'i-save', title: 'Không tự lưu được', text: 'Bộ nhớ trình duyệt đầy hoặc bị chặn. Thử lưu tay trong Tạm dừng.' },
+                : autosaveFault === 'invalid'
+                  ? { level: 'error', icon: 'i-save', title: 'Không tự lưu được', text: `${INVALID_SAVE}.` }
+                  : { level: 'error', icon: 'i-save', title: 'Không tự lưu được', text: 'Bộ nhớ trình duyệt đầy hoặc bị chặn. Thử lưu tay trong Tạm dừng.' },
             );
           }
         }

@@ -10,7 +10,7 @@ import { WEEK_LENGTH } from '../sim/data/week';
 import { settleActors } from '../sim/index';
 import { coverLevel, deriveSeed, historyXp, rollMissions } from '../sim/progression';
 import { createDayStats } from '../sim/state';
-import type { GameState, MenuEntry, ShopStyles, UpgradeId, WeekSummary } from '../sim/types';
+import type { DayStats, GameState, MenuEntry, ShopStyles, UpgradeId, WeekSummary } from '../sim/types';
 import { relayoutTables } from '../sim/upgrades';
 import { SAVE_SLOTS, SAVE_VERSION, isObject, isValidState, saveKey, type SaveErrorKind, type SaveSlot, type SlotInfo } from './slots';
 import { defaultStorage, type StorageLike } from './storage';
@@ -221,6 +221,7 @@ export function migrate(raw: unknown): Result<SaveFile> {
     version = file.version as number;
   }
   if (!isValidState(file.state)) return fail('invalid', 'Save data is missing required game fields');
+  repairValues(file.state);
   addMissingMenuItems(file.state);
   dropUnknownItems(file.state);
   dropUnknownChallenge(file.state);
@@ -246,6 +247,57 @@ export function migrate(raw: unknown): Result<SaveFile> {
     value: { version, savedAt: typeof file.savedAt === 'number' ? file.savedAt : 0, analyticsConsent: consentOf(file.analyticsConsent), state: file.state },
   };
 }
+
+/** Lists of records: an entry that is not an object (null, a number) would throw wherever the game reads it. */
+const RECORD_LISTS = ['customers', 'staff', 'candidates', 'tables', 'orders', 'inventory', 'missions', 'playerTasks', 'campaigns', 'history', 'reviews'] as const;
+
+function isFiniteNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+/**
+ * Repairs values inside a save that isValidState let through, so a damaged or
+ * hand-edited save loads into a run that plays on (#86): entries of the record
+ * lists that are not objects are dropped; a menu price that is not a finite
+ * number goes back to the item's default (a text price would turn money into
+ * NaN at the first sale, and the next autosave into a save that no longer
+ * loads), an `enabled` that is not true/false becomes false; any field of
+ * today that is missing or of the wrong kind is taken from a fresh day. Saves
+ * the game wrote itself pass through unchanged.
+ */
+function repairValues(state: GameState): void {
+  const raw = state as unknown as Raw;
+  for (const key of RECORD_LISTS) {
+    const list = raw[key];
+    if (Array.isArray(list) && !list.every(isObject)) raw[key] = list.filter(isObject);
+  }
+  const defaults = new Map<unknown, number>(MENU.map((m) => [m.id, m.price]));
+  state.menu = state.menu.filter(isObject).map((m) => {
+    const entry: Raw = m as unknown as Raw;
+    if (isFiniteNumber(entry.price) && typeof entry.enabled === 'boolean') return m;
+    return { ...m, price: isFiniteNumber(entry.price) ? entry.price : (defaults.get(entry.id) ?? 0), enabled: entry.enabled === true };
+  });
+  const fresh = createDayStats(state.day, state.rating) as unknown as Raw;
+  const today: Raw = { ...(state.today as unknown as Raw) };
+  for (const [key, value] of Object.entries(fresh)) {
+    const saved = today[key];
+    // A field older saves never had stays absent: the report reads its absence as "no data".
+    if (saved === undefined && OPTIONAL_DAY_FIELDS.has(key)) continue;
+    const fits = Array.isArray(value)
+      ? Array.isArray(saved) && saved.length === value.length && saved.every(isFiniteNumber)
+      : isObject(value)
+        ? isObject(saved)
+        : isFiniteNumber(saved);
+    if (!fits) today[key] = value;
+  }
+  for (const key of OPTIONAL_DAY_NUMBERS) if (today[key] !== undefined && !isFiniteNumber(today[key])) delete today[key];
+  state.today = today as unknown as DayStats;
+}
+
+/** DayStats fields createDayStats sets that older saves may lack (optional in the type). */
+const OPTIONAL_DAY_FIELDS: ReadonlySet<string> = new Set(['missedDemand', 'arrivalsByHour', 'revenueByHour', 'waitMinutesSum', 'waitCount', 'seatMinutesUsed', 'wasteCost', 'soldRevenue']);
+/** Optional DayStats numbers createDayStats does not set; a broken one is dropped, as in a save that never had it. */
+const OPTIONAL_DAY_NUMBERS = ['firedWages', 'rent', 'ingredientsUsed', 'waitShareSum', 'dirtyTableHits', 'regularsServed'] as const;
 
 /**
  * Adds the menu items the game gained after the save was written (the frappe
@@ -407,6 +459,8 @@ export function saveGame(
   now: number = Date.now(),
   analyticsConsent?: AnalyticsConsent,
 ): Result<SaveFile> {
+  // A state the loader would refuse (NaN money, unknown phase) is not written: the slot keeps its last good save (#86).
+  if (!isValidState(state)) return fail('invalid', 'Game state has values a save cannot hold');
   const consent = analyticsConsent ?? slotConsent(slot, storage);
   const file: SaveFile = { version: SAVE_VERSION, savedAt: now, analyticsConsent: consent, state: { ...state, events: [] } };
   try {
