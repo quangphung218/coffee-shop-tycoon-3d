@@ -1,13 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalRate } from '../../src/sim/customers';
-import { EXCESS_BONUS_APPEAL_MAX, RATING_BONUS_SATURATION, ratingBonusAppeal } from '../../src/sim/policies';
-import { dispatch, step } from '../../src/sim/index';
+import { arrivalRate, canAdmit } from '../../src/sim/customers';
+import { totalUpgradeEffect } from '../../src/sim/data/upgrades';
+import {
+  EXCESS_BONUS_APPEAL_MAX,
+  EXCESS_BONUS_PRICE_MAX,
+  PRICE_POLICY,
+  RATING_BONUS_SATURATION,
+  ratingBonusAppeal,
+  ratingBonusPrice,
+  sellPriceMult,
+} from '../../src/sim/policies';
+import { dispatch, nextUpgradeCost, step } from '../../src/sim/index';
 import { MISSION_POOL, makeMission, missionProgress, scoreProgression } from '../../src/sim/progression';
 import { buildDailyReport } from '../../src/sim/report';
 import { QUALITY_SAMPLE_SHARE, dayQuality, dayScore } from '../../src/sim/rating';
 import { createNewGame } from '../../src/sim/state';
-import type { Difficulty, GameState, MissionId } from '../../src/sim/types';
-import { DAY_GUARD, autoPlay } from '../integration/helpers';
+import { ownedPriceBonus } from '../../src/sim/upgrades';
+import type { Difficulty, GameState, MissionId, PolicyLevel, UpgradeId } from '../../src/sim/types';
+import { DAY_GUARD, autoPlay, playDay } from '../integration/helpers';
+import { STRATEGIES, playWeeks } from '../longsim/run';
 
 const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 const SEEDS = [1, 42, 7] as const;
@@ -231,5 +242,129 @@ describe('#89 +sao past the review and price-premium caps still helps', () => {
     const plain = arrivalRate(s);
     s.upgrades = { better_machine: 2 }; // 0.4, no appeal of its own
     expect(arrivalRate(s)).toBe(plain);
+  });
+});
+
+/** Upgrade levels with the +sao of the key, built from real levels (no priceBonus of their own). */
+const BONUS_LEVELS: Record<string, Partial<Record<UpgradeId, number>>> = {
+  '0.4': { better_machine: 2 },
+  '0.5': { better_machine: 2, plants: 2 },
+  '0.6': { better_machine: 3 },
+  '1.0': { better_machine: 3, plants: 3, paintings: 3, lights: 2 },
+};
+
+/** Sums of the 8 days after the end of week `week` of b_steady2, with better_machine bought up to 3 or not. */
+function fullShopWeek(difficulty: Difficulty, week: number) {
+  let snap: GameState | null = null;
+  playWeeks(difficulty, 1, STRATEGIES.b_steady2, week, (s) => {
+    if (s.day === week * 7) snap = structuredClone(s);
+  });
+  const base = snap! as GameState;
+  base.money += 50_000_000; // same money in both branches, enough for the machine
+  const play = (s: GameState) => {
+    let revenue = 0;
+    let profit = 0;
+    let served = 0;
+    let open = 0;
+    let full = 0;
+    let peak = 0;
+    let peakFull = 0;
+    for (let i = 0; i < 8; i++) {
+      expect(dispatch(s, { type: 'next_day' })).toBe(true);
+      dispatch(s, { type: 'apply_restock' });
+      playDay(s, {
+        onMinute: (m) => {
+          if (m.phase !== 'opening' && m.phase !== 'peak') return;
+          open++;
+          if (!canAdmit(m)) full++;
+          if (m.phase === 'peak') {
+            peak++;
+            if (!canAdmit(m)) peakFull++;
+          }
+        },
+      });
+      const t = s.today;
+      revenue += t.revenue;
+      profit += t.revenue - t.ingredientCost - t.wages - (t.firedWages ?? 0) - t.marketingCost - (t.rent ?? 0);
+      served += t.customersServed;
+    }
+    return { revenue, profit, served, fullShare: full / open, peakFullShare: peakFull / peak };
+  };
+  const a = structuredClone(base);
+  const b = structuredClone(base);
+  while ((b.upgrades.better_machine ?? 0) < 3 && nextUpgradeCost(b, 'better_machine') !== null) {
+    expect(dispatch(b, { type: 'buy_upgrade', upgradeId: 'better_machine' })).toBe(true);
+  }
+  return { a: play(a), b: play(b), bonus: [totalUpgradeEffect(a.upgrades).ratingBonus, totalUpgradeEffect(b.upgrades).ratingBonus] };
+}
+
+describe('#89 +sao past saturation still pays in a full shop', () => {
+  it('adds no sell price up to saturation, the same share for every further +sao, and stops at EXCESS_BONUS_PRICE_MAX', () => {
+    expect(ratingBonusPrice(0)).toBe(0);
+    expect(ratingBonusPrice(RATING_BONUS_SATURATION)).toBe(0);
+    const step = ratingBonusPrice(RATING_BONUS_SATURATION + 0.2);
+    expect(step).toBeGreaterThan(0);
+    expect(ratingBonusPrice(RATING_BONUS_SATURATION + 0.4)).toBeCloseTo(2 * step, 12);
+    for (let b = 0.55; b <= 4.0001; b += 0.05) {
+      expect(ratingBonusPrice(b), `bonus ${b.toFixed(2)}`).toBeGreaterThanOrEqual(ratingBonusPrice(b - 0.05));
+      expect(ratingBonusPrice(b), `bonus ${b.toFixed(2)}`).toBeLessThanOrEqual(EXCESS_BONUS_PRICE_MAX);
+    }
+    expect(ratingBonusPrice(100)).toBe(EXCESS_BONUS_PRICE_MAX);
+  });
+
+  it('table: price policy × +sao 0.4 / 0.5 / 0.6 / 1.0 from real levels', () => {
+    for (const level of ['low', 'standard', 'high'] as PolicyLevel[]) {
+      for (const [key, upgrades] of Object.entries(BONUS_LEVELS)) {
+        const s = createNewGame('Quán Giá', 'normal', 1);
+        s.policies = { price: level, wage: 'standard' };
+        s.upgrades = { ...upgrades };
+        const effect = totalUpgradeEffect(s.upgrades);
+        expect(effect.ratingBonus, key).toBeCloseTo(Number(key), 9);
+        expect(effect.priceBonus, key).toBe(0);
+        const plain = PRICE_POLICY[level].priceMult;
+        const label = `${level} +sao ${key}`;
+        if (Number(key) <= RATING_BONUS_SATURATION) expect(sellPriceMult(s), label).toBe(plain);
+        else expect(sellPriceMult(s), label).toBeCloseTo(plain * (1 + ratingBonusPrice(effect.ratingBonus)), 12);
+        if (key === '0.6') expect(sellPriceMult(s), label).toBeGreaterThan(plain * 1.003);
+        if (key === '1.0') expect(sellPriceMult(s), label).toBeGreaterThan(plain * 1.015);
+      }
+    }
+  });
+
+  it('the upgrades panel line counts the +sao part of the price, as sellPrice charges it', () => {
+    const s = createNewGame('Quán Giá', 'normal', 1);
+    s.upgrades = { ...BONUS_LEVELS['1.0'] };
+    expect(ownedPriceBonus(s)).toBeCloseTo(ratingBonusPrice(1.0), 12);
+    expect(sellPriceMult(s)).toBeCloseTo(1 + ownedPriceBonus(s), 12);
+    s.policies = { price: 'high', wage: 'standard' };
+    expect(sellPriceMult(s)).toBeCloseTo(PRICE_POLICY.high.priceMult * (1 + ownedPriceBonus(s)), 12);
+  });
+
+  it('each better_machine level bought past saturation raises the sell price', () => {
+    const s = createNewGame('Quán Máy', 'normal', 1);
+    s.upgrades = { plants: 3, paintings: 3, lights: 2, better_machine: 1 }; // 0.6 +sao
+    let mult = sellPriceMult(s);
+    for (const level of [2, 3, 4]) {
+      s.upgrades.better_machine = level;
+      expect(sellPriceMult(s), `better_machine ${level}`).toBeGreaterThan(mult * 1.005);
+      mult = sellPriceMult(s);
+    }
+  });
+
+  it('b_steady2 Normal end of week 14 (full shop, machine 1 → 3): 8 days earn ≥ 1.5% more profit and more revenue', () => {
+    const { a, b, bonus } = fullShopWeek('normal', 14);
+    expect(bonus[0]).toBeGreaterThan(RATING_BONUS_SATURATION);
+    // Full: the door turns arrivals away about half of the peak (a quarter of the open hours), so extra arrivals add few sales.
+    expect(a.fullShare).toBeGreaterThan(0.2);
+    expect(a.peakFullShare).toBeGreaterThan(0.4);
+    expect(b.served).toBeLessThan(a.served * 1.01);
+    expect(b.revenue).toBeGreaterThan(a.revenue);
+    expect(b.profit).toBeGreaterThanOrEqual(a.profit * 1.015);
+  });
+
+  it('b_steady2 Easy end of week 9 (machine 0 → 3): 8 days earn ≥ 1.5% more profit and more revenue', () => {
+    const { a, b } = fullShopWeek('easy', 9);
+    expect(b.revenue).toBeGreaterThan(a.revenue);
+    expect(b.profit).toBeGreaterThanOrEqual(a.profit * 1.015);
   });
 });

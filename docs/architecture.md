@@ -246,7 +246,7 @@ Mọi ván mới chơi liên tục từng tuần 7 ngày, mỗi tuần có sự 
 | `foodBrewSpeed` | Làm món ăn nhanh hơn | `orders.ts` |
 | `cleanSpeed` | Dọn bàn nhanh hơn | `orders.ts` (`cleanMinutes`) |
 | `iceCostReduction` | Giảm chi phí đá cho đồ lạnh | `inventory.ts` |
-| `ratingBonus` | +sao cộng vào mỗi đơn; phần tổng vượt `RATING_BONUS_SATURATION` = 0,5 (mức review và premium giá cao đã kịch) thành lượt khách, lợi suất giảm dần, tối đa +15% (`ratingBonusAppeal`, #89) | `reviews.ts`, `rating.ts`, `customers.ts` (`arrivalRate`) |
+| `ratingBonus` | +sao cộng vào mỗi đơn; phần tổng vượt `RATING_BONUS_SATURATION` = 0,5 (mức review và premium giá cao đã kịch) thành lượt khách, lợi suất giảm dần, tối đa +15% (`ratingBonusAppeal`), và thành giá bán: +3,5% cho mỗi 1 sao vượt, tối đa +3,5% (`ratingBonusPrice`). Kênh giá có lợi cả khi quán đã kín chỗ (#89) | `reviews.ts`, `rating.ts`, `customers.ts` (`arrivalRate`), `policies.ts` (`sellPriceMult`) |
 
 Dụng cụ (`grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`, `cold_brew_tower`, `oven`) là nâng cấp `category: 'equipment'`; chúng chỉ khác ở chỗ `LEVELS.tools` liệt kê riêng để UI xếp vào nhóm Dụng cụ. Mua một cấp gọi `buyUpgrade`; cấp có `capacity` thì thêm bàn và chạy `relayoutTables`. Ở Vừa, cấp 1 của mỗi dụng cụ cấp 2–6 hoàn vốn trong ≤ 15 ngày (`tests/integration/level-balance.test.ts`). Trong tuần 7 ngày mọi dụng cụ cấp 2–6 mở muộn nhất ngày 5 (`WEEK_UNLOCKS`); Tháp cold brew và Lò nướng không có trong lịch, chỉ mở theo cấp quán (7 và 8); máy làm đá (ngày 2, giá gốc 60k) và máy rửa ly (ngày 4, giá gốc 400k) hoàn vốn trong tuần ở Dễ (`tests/sim/week-tool-payback.test.ts`: máy làm đá lãi ở mọi seed, máy rửa ly lãi trung bình ở Dễ và lãi ít nhất một seed ở Thường).
 
@@ -312,6 +312,8 @@ Phản hồi khi quán tiến bộ nằm ở render và UI, sim không đổi; s
 | Giá: khách đến × | 1,06 | 1 | 0,92 | `customers.ts` (`arrivalRate`) |
 | Lương (`WAGE_POLICY`): lương × | 0,85 | 1 | 1,2 | `economy.ts` (`totalWages`) |
 | Lương: tốc độ làm × | 0,88 | 1 | 1,12 | `staff.ts` (`workSpeed`) |
+
+Giá bán = giá menu × `PRICE_POLICY` × (1 + `priceBonus` của đồ nâng cấp) × (1 + `ratingBonusPrice`) (`sellPriceMult`).
 
 Tổng `ratingBonus` + sao của giá âm thì mỗi review có cơ hội bị trừ 1 sao (tối đa 50%), dương thì cơ hội cộng 1 sao như cũ.
 

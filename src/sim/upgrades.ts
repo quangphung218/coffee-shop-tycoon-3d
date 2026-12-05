@@ -2,8 +2,9 @@ import { DOOR_POS, PICKUP_POS, totalSeats } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
 import { maxLevelBonus } from './data/levels';
 import { getMenuItem } from './data/menu';
-import { UPGRADES, getUpgrade, levelEffect, totalUpgradeEffect, upgradeCost, upgradeTier } from './data/upgrades';
+import { UPGRADES, getUpgrade, levelEffect, upgradeCost, upgradeTier } from './data/upgrades';
 import { BOOKSHELF_SIZE, CHAIR_OFFSET, PIANO_SIZE, SOFA_SIZE } from './nav/footprints';
+import { upgradePriceMult } from './policies';
 import { isUnlocked } from './progression';
 import { ensureRetention } from './retention';
 import { SEATS_PER_TABLE, TABLE_PITCH, TABLE_ROW_PITCH, TABLE_ROW_Z, tablePosition } from './state';
@@ -316,9 +317,12 @@ export function nextUpgradeTicketCost(state: GameState, id: UpgradeId): number |
   return def.ticketCost?.[level] ?? 0;
 }
 
-/** Sell-price bonus of every owned upgrade level together (0.1 = +10%), before the price policy. */
+/**
+ * Sell-price bonus of every owned upgrade level together (0.1 = +10%), before
+ * the price policy: their priceBonus and the +sao past saturation (#89), as sellPrice charges it.
+ */
 export function ownedPriceBonus(state: GameState): number {
-  return totalUpgradeEffect(state.upgrades).priceBonus;
+  return upgradePriceMult(state) - 1;
 }
 
 /**

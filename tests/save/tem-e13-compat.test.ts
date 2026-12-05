@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_VERSION, loadGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
-import { getUpgrade } from '../../src/sim/data/upgrades';
+import { getUpgrade, totalUpgradeEffect } from '../../src/sim/data/upgrades';
+import { ratingBonusPrice } from '../../src/sim/policies';
 import { createNewGame } from '../../src/sim/state';
 import { ensureRetention } from '../../src/sim/retention';
 import type { GameState } from '../../src/sim/types';
@@ -39,7 +40,11 @@ describe('saves from before the E-13 Tem prices', () => {
     expect(s.upgrades).toMatchObject({ better_machine: 4, plants: 3, paintings: 2, lights: 2 });
     // The owned espresso level 4 now adds its E-13 bonus.
     expect(getUpgrade('better_machine').extraLevels![0]!.effect.priceBonus).toBe(0.06);
-    expect(ownedPriceBonus(s)).toBeCloseTo(0.06);
+    expect(totalUpgradeEffect(s.upgrades).priceBonus).toBeCloseTo(0.06);
+    // Its +sao (1,15 with the decor) past 0,5 also raises the price (#89).
+    const bonus = totalUpgradeEffect(s.upgrades).ratingBonus;
+    expect(ratingBonusPrice(bonus)).toBeGreaterThan(0);
+    expect(ownedPriceBonus(s)).toBeCloseTo(1.06 * (1 + ratingBonusPrice(bonus)) - 1, 12);
   });
 
   it('price the next levels at the new money and Tem, paid from the kept balance', () => {
