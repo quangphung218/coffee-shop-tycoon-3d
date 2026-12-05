@@ -389,7 +389,8 @@ const MISSION_RESULT: Record<Mission['status'], { label: string; badge: string; 
 
 /** Today's missions, reached or missed, with their rewards, plus the XP earned. Old saves lack both. */
 function missionsBlock(r: DailyReport): HTMLElement[] {
-  const xp = typeof r.xpGained === 'number' ? h('span', { class: 'rpt-xp', attrs: { 'data-block': 'xp' } }, ' · ', h('b', { text: `+${r.xpGained} KN` })) : null;
+  // UX-520: "KN" spelled out once here, where the report adds it up.
+  const xp = typeof r.xpGained === 'number' ? h('span', { class: 'rpt-xp', attrs: { 'data-block': 'xp' } }, ' · ', h('b', { text: `+${r.xpGained} KN` }), ' (kinh nghiệm)') : null;
   const missions = r.missions;
   if (!missions) return [cap(MISSION_ICON, 'Nhiệm vụ ngày', xp), muted('Báo cáo này lưu từ bản cũ, chưa có nhiệm vụ ngày.')];
   if (missions.length === 0) return [cap(MISSION_ICON, 'Nhiệm vụ ngày', xp), muted('Ngày này chưa có nhiệm vụ.')];
@@ -411,7 +412,20 @@ function missionsBlock(r: DailyReport): HTMLElement[] {
         );
       }),
     ),
+    ...xpRestLine(r, missions),
   ];
+}
+
+/**
+ * The KN of the day beyond the missions reached (served customers, good
+ * reviews), so the mission rewards and this line add up to the total in the
+ * heading (UX-520). Nothing when the missions account for all of it.
+ */
+function xpRestLine(r: DailyReport, missions: readonly Mission[]): HTMLElement[] {
+  if (typeof r.xpGained !== 'number') return [];
+  const rest = r.xpGained - missions.reduce((sum, m) => sum + (m.status === 'completed' ? m.rewardXp : 0), 0);
+  if (rest <= 0) return [];
+  return [h('p', { class: 'rpt-muted rpt-xp-rest', attrs: { 'data-block': 'xp-rest' }, text: `+${rest} KN ngoài nhiệm vụ: khách đã phục vụ và đánh giá tốt.` })];
 }
 
 function topSellers(r: DailyReport): Child[] {

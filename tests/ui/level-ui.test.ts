@@ -394,7 +394,9 @@ describe('daily report: missions, XP and level-up', () => {
     expect(done.textContent).toContain('100.000đ');
     expect(q(list, '[data-mission="food_cost"] .badge').textContent).toContain('Hụt');
     expect(root.textContent).toContain('đạt 1/2');
-    expect(q(root, '[data-block="xp"]').textContent).toContain('+150 KN');
+    // UX-520: KN is spelled out once, and the KN beyond the missions (150 − 60) is its own line, so they add up.
+    expect(q(root, '[data-block="xp"]').textContent).toContain('+150 KN (kinh nghiệm)');
+    expect(q(root, '[data-block="xp-rest"]').textContent).toBe('+90 KN ngoài nhiệm vụ: khách đã phục vụ và đánh giá tốt.');
     expect(root.querySelector('[data-block="level-up"]')).toBeNull();
   });
 

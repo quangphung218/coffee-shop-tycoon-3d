@@ -23,8 +23,9 @@ export function seasonVariantsUnbought(state: GameState, week: number): StyleDef
 /**
  * Week-end line about week `nextWeek`: "Mùa X: N kiểu mới bằng Tem, bán tới hết
  * tuần M." when it starts a season (with "K bản màu mới từ T Tem" for unbought
- * colour variants, E-33), "Mùa X hết sau tuần này." when it is the season's
- * last; null otherwise or when every style and variant of the season is owned.
+ * colour variants, E-33), "Mùa X hết sau tuần M (tuần tới)." when it is the
+ * season's last (UX-520: the week by number, since the summary closes the
+ * week before); null otherwise or when every style and variant of the season is owned.
  */
 export function seasonWeekEndLine(state: GameState, nextWeek: number): { kind: 'start' | 'last'; text: string } | null {
   const season = seasonFor(nextWeek);
@@ -32,7 +33,7 @@ export function seasonWeekEndLine(state: GameState, nextWeek: number): { kind: '
   const n = seasonUnbought(state, nextWeek).length;
   const variants = seasonVariantsUnbought(state, nextWeek);
   if (n === 0 && variants.length === 0) return null;
-  if (season.weeksLeft === 1) return { kind: 'last', text: `${season.name} hết sau tuần này.` };
+  if (season.weeksLeft === 1) return { kind: 'last', text: `${season.name} hết sau tuần ${season.endWeek} (tuần tới).` };
   if (nextWeek !== season.startWeek) return null;
   const parts: string[] = [];
   if (n > 0) parts.push(`${n} kiểu mới bằng Tem`);

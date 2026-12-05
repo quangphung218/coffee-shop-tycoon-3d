@@ -17,7 +17,7 @@ import { NOTHING_TO_BUY, PICK_HINT, renderInventoryPanel } from '../../src/ui/pa
 import { renderMarketingPanel } from '../../src/ui/panels/marketing';
 import { renderMenuPanel } from '../../src/ui/panels/menu';
 import { renderStaffPanel } from '../../src/ui/panels/staff';
-import { renderTasksPanel } from '../../src/ui/panels/tasks';
+import { dayTasks, renderTasksPanel } from '../../src/ui/panels/tasks';
 import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
 
 // The project has no Node types: read panels.css through a dynamically named
@@ -783,6 +783,14 @@ describe('task board', () => {
     expect(q(row, '.item-meta').textContent).toMatch(/^Nên nhập thêm: /);
     const link = q<HTMLButtonElement>(row, '[data-goto="inventory"]');
     expect(link.textContent).toBe('Mở Kho');
+  });
+
+  it('UX-520: a cut list of more than 3 ends in "…", not "…."', () => {
+    const state = game();
+    for (const i of state.inventory) i.qty = 0;
+    expect(autoRestockSuggestion(state).items.length).toBeGreaterThan(3);
+    const restock = dayTasks(state).find((t) => t.id === 'restock')!;
+    expect(restock.detail).toMatch(/^Nên nhập thêm: [^.]+…$/);
   });
 
   it('shows the week lines as plain text, not framed rows', () => {
