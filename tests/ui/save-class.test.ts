@@ -380,3 +380,242 @@ describe('#86 a run whose state went bad', () => {
     expect(root.querySelector('.ui-screen:not([hidden]) .status-line')!.textContent).not.toContain('bộ nhớ trình duyệt');
   });
 });
+
+describe('#112 switching tabs between runs', () => {
+  type Tab = ReturnType<typeof tab>;
+
+  /** Ván mới then Mở cửa, as the issue's steps do. */
+  function openRun(t: Tab, name: string): void {
+    newRun(t.root, name);
+    const hire = t.shell.state!.candidates[0]!;
+    expect(t.shell.dispatch({ type: 'hire_staff', candidateId: hire.id, role: hire.role })).toBe(true);
+    expect(t.shell.dispatch({ type: 'start_day' })).toBe(true);
+    t.shell.handleEvents(t.shell.state!.events);
+    t.shell.state!.events = [];
+  }
+
+  /**
+   * Tab `t` goes to the background, so it autosaves mid-day. Every shell
+   * hears the one document's visibilitychange: the other tabs are made to
+   * skip their save (a bankrupt run is not saved), as they are not the tab
+   * being hidden.
+   */
+  function switchAway(t: Tab, all: Tab[]): void {
+    const others = all.filter((x) => x !== t && x.shell.state);
+    for (const o of others) o.shell.state!.bankrupt = true;
+    vi.setSystemTime(Date.now() + 60_000);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockRestore();
+    for (const o of others) o.shell.state!.bankrupt = false;
+  }
+
+  /** Back on tab `t`: Tạm dừng opened when it was hidden; play on. */
+  function playOn(t: Tab, minute: number): void {
+    if (t.shell.screen === 'pause') button(t.root, 'Tiếp tục').click();
+    playUntil(t.shell, minute);
+  }
+
+  /** Shop names in Ô lưu 1–3, in slot order. */
+  function manual(storage: StorageLike): (string | null)[] {
+    return (['1', '2', '3'] as const).map((s) => slot(storage, s)?.shopName ?? null);
+  }
+
+  /** The one manual slot holding the run, or fails when it is in none or in more than one. */
+  function slotOf(storage: StorageLike, name: string): SaveSlot {
+    const found = (['1', '2', '3'] as const).filter((s) => slot(storage, s)?.shopName === name);
+    expect(found, `${name} in Ô lưu ${found.join(', ')}`).toHaveLength(1);
+    return found[0]!;
+  }
+
+  const heldAlert = (t: Tab): string => t.root.querySelector('.toasts [role="alert"]')?.textContent ?? '';
+
+  it('issue steps: five switches between Quán A and Quán B keep one rescue slot per run, each with its latest copy, and both keep autosaving', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    const a = tab(storage);
+    const b = tab(storage);
+    const all = [a, b];
+    const last: Record<string, number> = {};
+    const away = (t: Tab, name: string): void => {
+      switchAway(t, all);
+      last[name] = t.shell.state!.minute;
+      expect(slot(storage, 'auto'), `after ${name} left`).toMatchObject({ shopName: name, minute: last[name] });
+    };
+    // 1. Tab A: Ván mới, Mở cửa, play to 08:30, switch away.
+    openRun(a, 'Quán A');
+    playOn(a, 8 * 60 + 30);
+    away(a, 'Quán A');
+    // 2. Tab B: Ván mới, play to 08:30, switch away: Quán A is copied to Ô lưu 1.
+    openRun(b, 'Quán B');
+    playOn(b, 8 * 60 + 30);
+    away(b, 'Quán B');
+    expect(manual(storage)).toEqual(['Quán A', null, null]);
+    expect(toastText(b.root)).toContain('Ô lưu 1');
+    // 3. Back to A, play to 09:30, switch away: Quán B is copied to Ô lưu 2.
+    playOn(a, 9 * 60 + 30);
+    away(a, 'Quán A');
+    expect(manual(storage)).toEqual(['Quán A', 'Quán B', null]);
+    // 4. Back to B, play to 09:30, switch away: Quán A's newer copy replaces its own Ô lưu 1.
+    playOn(b, 9 * 60 + 30);
+    away(b, 'Quán B');
+    expect(manual(storage)).toEqual(['Quán A', 'Quán B', null]);
+    expect(slot(storage, '1')).toMatchObject({ shopName: 'Quán A', minute: last['Quán A'] });
+    // Updating a run's own rescue copy is not news: no second toast.
+    expect(toastText(b.root)).not.toContain('Một tab khác vừa tự lưu');
+    // 5. Back to A, play to 10:30, switch away: saved, not held.
+    playOn(a, 10 * 60 + 30);
+    away(a, 'Quán A');
+    expect(heldAlert(a)).not.toContain('Chưa tự lưu');
+    expect(slot(storage, slotOf(storage, 'Quán B'))?.minute).toBe(last['Quán B']);
+    expect(manual(storage)).toEqual(['Quán A', 'Quán B', null]);
+
+    // And on: ten more switches never fill the slots or hold a save.
+    for (let i = 0; i < 10; i++) {
+      const [t, name] = i % 2 === 0 ? [b, 'Quán B'] : [a, 'Quán A'];
+      playOn(t, t.shell.state!.minute + 20);
+      away(t, name);
+      expect(heldAlert(t)).not.toContain('Chưa tự lưu');
+      const other = name === 'Quán A' ? 'Quán B' : 'Quán A';
+      expect(slot(storage, slotOf(storage, other))?.minute).toBe(last[other]);
+      expect(manual(storage)).toContain(null);
+    }
+  });
+
+  it('never writes a rescue copy over the player\'s own save, even one of the same run', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    const a = tab(storage);
+    const b = tab(storage);
+    const all = [a, b];
+    openRun(a, 'Quán A');
+    playOn(a, 8 * 60);
+    // The player saves Quán A by hand into Ô lưu 1.
+    a.shell.openPause();
+    a.root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-save-slot="1"]')!.click();
+    const own = storage.getItem(saveKey('1'));
+    expect(own).toContain('Quán A');
+    playOn(a, 8 * 60 + 30);
+    switchAway(a, all);
+    openRun(b, 'Quán B');
+    for (let i = 0; i < 6; i++) {
+      const t = i % 2 === 0 ? b : a;
+      playOn(t, t.shell.state!.minute + 20);
+      switchAway(t, all);
+      expect(heldAlert(t)).not.toContain('Chưa tự lưu');
+    }
+    expect(storage.getItem(saveKey('1'))).toBe(own);
+    // One rescue copy each, in Ô lưu 2–3.
+    expect(manual(storage).slice(1).sort()).toEqual(['Quán A', 'Quán B']);
+  });
+
+  /** Ô lưu `own` hold the player's saves; `names.length` tabs take turns `rounds` times. Nothing is ever held. */
+  function turnsWithOwnSaves(own: readonly ('1' | '2' | '3')[], names: readonly string[], rounds: number): StorageLike {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    for (const s of own) saveGame(createNewGame(`Của tôi ${s}`, 'normal', 1), s, storage);
+    const kept = own.map((s) => storage.getItem(saveKey(s)));
+    const tabs = names.map(() => tab(storage));
+    tabs.forEach((t, i) => {
+      openRun(t, names[i]!);
+      playOn(t, 8 * 60);
+      switchAway(t, tabs);
+      expect(heldAlert(t), `${names[i]} first save`).not.toContain('Chưa tự lưu');
+    });
+    for (let round = 0; round < rounds; round++) {
+      tabs.forEach((t, i) => {
+        playOn(t, t.shell.state!.minute + 10);
+        switchAway(t, tabs);
+        expect(heldAlert(t), `${names[i]} round ${round}`).not.toContain('Chưa tự lưu');
+        expect(slot(storage, 'auto')).toMatchObject({ shopName: names[i], minute: t.shell.state!.minute });
+      });
+    }
+    expect(own.map((s) => storage.getItem(saveKey(s)))).toEqual(kept);
+    return storage;
+  }
+
+  it('two runs and two of the player\'s own saves: the last slot is shared, and neither run is ever held', () => {
+    const storage = turnsWithOwnSaves(['1', '2'], ['Quán A', 'Quán B'], 5);
+    // The run not in the autosave slot is in Ô lưu 3.
+    expect(slot(storage, '3')?.shopName).toBe('Quán A');
+    // Tải game says which slot is a rescue copy.
+    const menu = tab(storage);
+    button(menu.root, 'Tải game').click();
+    const rescued = (s: string): boolean => menu.root.querySelector(`[data-slot="${s}"] [data-rescue]`) !== null;
+    expect(['1', '2', '3'].map(rescued)).toEqual([false, false, true]);
+    expect(menu.root.querySelector('[data-slot="3"] [data-rescue]')?.textContent).toContain('ô Tự lưu');
+  });
+
+  it('three runs and one of the player\'s own saves: nothing is held, nothing of the player\'s is touched', () => {
+    turnsWithOwnSaves(['2'], ['Quán A', 'Quán B', 'Quán C'], 4);
+  });
+
+  it('three tabs taking turns use one rescue slot per run and all keep autosaving', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    const tabs = [tab(storage), tab(storage), tab(storage)];
+    const names = ['Quán A', 'Quán B', 'Quán C'];
+    tabs.forEach((t, i) => {
+      openRun(t, names[i]!);
+      playOn(t, 8 * 60);
+      switchAway(t, tabs);
+    });
+    for (let round = 0; round < 4; round++) {
+      tabs.forEach((t, i) => {
+        playOn(t, t.shell.state!.minute + 15);
+        switchAway(t, tabs);
+        expect(heldAlert(t), `${names[i]} round ${round}`).not.toContain('Chưa tự lưu');
+        expect(slot(storage, 'auto')?.shopName).toBe(names[i]);
+        // The two runs not in the autosave slot each sit in exactly one manual slot.
+        for (const other of names) if (other !== names[i]) slotOf(storage, other);
+      });
+    }
+  });
+
+  it('loading a run from its own rescue slot does not ask, and its first autosave keeps the other run there', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    for (const s of ['1', '2'] as const) saveGame(createNewGame(`Của tôi ${s}`, 'normal', 1), s, storage);
+    const runA = createNewGame('Quán A', 'normal', 7);
+    runA.runId = 'run-a';
+    saveGame(runA, 'auto', storage);
+    const runB = createNewGame('Quán B', 'normal', 8);
+    runB.runId = 'run-b';
+    // Quán B takes the slot: Quán A goes to Ô lưu 3 as a rescue copy.
+    const b = tab(storage);
+    b.shell.startGame(runB);
+    endDay(b.shell, 1);
+    expect(manual(storage)).toEqual(['Của tôi 1', 'Của tôi 2', 'Quán A']);
+    const { root, shell } = tab(storage);
+    button(root, 'Tải game').click();
+    button(root.querySelector('[data-slot="3"]')!, 'Tải ô lưu 3').click();
+    expect(root.querySelector('[data-slot="3"] .confirm')).toBeNull();
+    expect(shell.state?.shopName).toBe('Quán A');
+    endDay(shell, 1);
+    expect(slot(storage, 'auto')?.shopName).toBe('Quán A');
+    expect(manual(storage)).toEqual(['Của tôi 1', 'Của tôi 2', 'Quán B']);
+    expect(heldAlert({ root, shell })).not.toContain('Chưa tự lưu');
+  });
+
+  it('holds the save and says so only when the player\'s own saves fill Ô lưu 1–3', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    for (const s of ['1', '2', '3'] as const) saveGame(createNewGame(`Của tôi ${s}`, 'normal', 1), s, storage);
+    const own = (['1', '2', '3'] as const).map((s) => storage.getItem(saveKey(s)));
+    const a = tab(storage);
+    const b = tab(storage);
+    const all = [a, b];
+    // Ván mới warned that the autosave would be replaced; A writes nothing it did not warn about.
+    openRun(a, 'Quán A');
+    playOn(a, 8 * 60);
+    switchAway(a, all);
+    openRun(b, 'Quán B');
+    playOn(b, 8 * 60);
+    switchAway(b, all);
+    playOn(a, 8 * 60 + 30);
+    switchAway(a, all);
+    expect(heldAlert(a)).toContain('Chưa tự lưu');
+    expect(slot(storage, 'auto')?.shopName).toBe('Quán B');
+    expect((['1', '2', '3'] as const).map((s) => storage.getItem(saveKey(s)))).toEqual(own);
+  });
+});

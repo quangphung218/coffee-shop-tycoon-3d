@@ -150,7 +150,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // this run never held the slot. Checked before every autosave (#83), so a
   // run another tab wrote there in the meantime is kept or the save is held,
   // never overwritten in silence. A new run (or one loaded from a manual slot)
-  // first copies what is there to an empty slot. With no slot free it is
+  // first keeps what is there in a manual slot (save.ts rescuePlan: one
+  // rescue slot per run, never a slot the player saved). With no slot free it is
   // replaced only when the player was warned first (Ván mới, the load
   // confirm, Chơi lại); "Tiếp tục" into slot 1–3 was not, so that run skips
   // autosaving until a slot is free.
@@ -182,7 +183,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           : 'Ô Tự lưu đang giữ ván khác và Ô lưu 1–3 đã đầy. Xoá một ô lưu trong Tải game, hoặc lưu tay trong Tạm dừng.',
       );
     }
-    if (check.kind === 'write' && check.kept?.copied) {
+    // Only a copy that takes an empty slot is news: updating a rescue copy (the
+    // same run's older copy, or this run's own) happens at every tab switch (#112).
+    if (check.kind === 'write' && check.kept?.copied && !check.kept.replaced) {
       toasts.show(
         autoSeen !== null
           ? { level: 'info', icon: 'i-save', title: `Một tab khác vừa tự lưu, đã chép bản đó sang ${slotLabel(check.kept.slot)}`, text: 'Mở lại trong Tải game.' }

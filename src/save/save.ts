@@ -34,6 +34,12 @@ export interface SaveFile {
   /** Epoch milliseconds. */
   savedAt: number;
   analyticsConsent: AnalyticsConsent;
+  /**
+   * Set only on a copy keepAutosave made of the 'auto' slot (#112): a later
+   * copy of the same run may replace it. A save the player made never has it,
+   * so it is never written over. Older builds ignore it.
+   */
+  rescue?: true;
   state: GameState;
 }
 
@@ -210,6 +216,8 @@ function archivedWeek(state: Raw, week: Raw, result: Raw): WeekSummary {
 /** Brings a parsed save of any known version up to SAVE_VERSION. */
 export function migrate(raw: unknown): Result<SaveFile> {
   if (!isObject(raw)) return fail('invalid', 'Save data is not an object');
+  // Read before the steps below: the older ones rebuild the wrapper without it.
+  const rescue = raw.rescue === true;
   let file: Raw = raw;
   let version = typeof file.version === 'number' ? file.version : 0;
   if (!Number.isInteger(version) || version < 0) return fail('invalid', `Bad save version: ${String(file.version)}`);
@@ -244,7 +252,13 @@ export function migrate(raw: unknown): Result<SaveFile> {
   }
   return {
     ok: true,
-    value: { version, savedAt: typeof file.savedAt === 'number' ? file.savedAt : 0, analyticsConsent: consentOf(file.analyticsConsent), state: file.state },
+    value: {
+      version,
+      savedAt: typeof file.savedAt === 'number' ? file.savedAt : 0,
+      analyticsConsent: consentOf(file.analyticsConsent),
+      ...(rescue ? { rescue: true as const } : {}),
+      state: file.state,
+    },
   };
 }
 
@@ -489,13 +503,14 @@ const MANUAL_SLOTS = SAVE_SLOTS.filter((slot) => slot !== 'auto');
  * What keepAutosave did: 'none' when the autosave slot is empty, 'same_run'
  * when it holds the running game's own run (overwrite it), 'kept' with the
  * slot that now holds another run's autosave (copied: false when a slot
- * already had the same data), 'no_room' when every manual slot is taken,
- * 'failed' when storage threw.
+ * already had it, or that run further on; replaced when the copy went over a
+ * rescue copy rather than into an empty slot), 'no_room' when there is
+ * nowhere to keep it, 'failed' when storage threw.
  */
 export type KeptAutosave =
   | { kind: 'none' }
   | { kind: 'same_run' }
-  | { kind: 'kept'; slot: SaveSlot; copied: boolean }
+  | { kind: 'kept'; slot: SaveSlot; copied: boolean; replaced?: true }
   | { kind: 'no_room' }
   | { kind: 'failed' };
 
@@ -505,28 +520,93 @@ export function slotRunId(slot: SaveSlot, storage: StorageLike = defaultStorage(
   return r.ok ? (r.value.state.runId ?? null) : null;
 }
 
-/**
- * Call before a run first autosaves: unless the 'auto' slot holds this run
- * (`runId`), copies whatever it holds (another run's game, even data that no
- * longer loads) as is to the first empty manual slot, so it is not overwritten.
- */
-export function keepAutosave(storage: StorageLike = defaultStorage(), runId?: string): KeptAutosave {
+/** The run about to write the 'auto' slot, at the moment it writes. */
+type Writer = Pick<GameState, 'runId' | 'day' | 'minute'>;
+
+/** Where the 'auto' slot's game is kept: already in `slot`, to be written there, nowhere, or nothing to keep. */
+type RescuePlan =
+  | { kind: 'none' }
+  | { kind: 'have'; slot: SaveSlot }
+  | { kind: 'write'; slot: SaveSlot; text: string; replaced: boolean }
+  | { kind: 'no_room' };
+
+/** The file text marked as a rescue copy, the rest as written; null when it is not a JSON object. */
+function rescueText(text: string): string | null {
   try {
-    const text = storage.getItem(saveKey('auto'));
-    if (text === null) return { kind: 'none' };
-    if (runId !== undefined && slotRunId('auto', storage) === runId) return { kind: 'same_run' };
-    let empty: SaveSlot | null = null;
-    for (const slot of MANUAL_SLOTS) {
-      const other = storage.getItem(saveKey(slot));
-      if (other === text) return { kind: 'kept', slot, copied: false };
-      if (other === null) empty ??= slot;
+    const raw: unknown = JSON.parse(text);
+    return isObject(raw) ? JSON.stringify({ ...raw, rescue: true }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where to keep the 'auto' slot's game X before it is overwritten (#83, #112).
+ * A slot is a rescue slot only by the `rescue` mark in its file, never by
+ * where it is. In order:
+ * 1. a manual slot already holds X (as is, or marked): kept there;
+ * 2. a rescue slot holds X's run: X replaces it, unless that copy is further
+ *    on in the run (then X, an earlier moment of it, is not copied);
+ * 3. the first empty manual slot gets X, marked when it loads (data that does
+ *    not load is copied byte for byte, unmarked, and so never replaced);
+ * 4. a rescue slot of the writing run no further on than `writer`: X replaces
+ *    it, as the writer's newer moment goes into the 'auto' slot;
+ * 5. otherwise no room. A slot the player saved, or another run's rescue
+ *    copy, is never written over.
+ * Throws when storage does.
+ */
+function rescuePlan(storage: StorageLike, writer?: Writer): RescuePlan {
+  const text = storage.getItem(saveKey('auto'));
+  if (text === null) return { kind: 'none' };
+  const held = readSlot('auto', storage);
+  const marked = held.ok ? rescueText(text) : null;
+  const slots = MANUAL_SLOTS.map((slot) => {
+    const r = readSlot(slot, storage);
+    return { slot, text: storage.getItem(saveKey(slot)), rescued: r.ok && r.value.rescue === true ? r.value.state : null };
+  });
+  const have = slots.find((s) => s.text !== null && (s.text === text || s.text === marked));
+  if (have) return { kind: 'have', slot: have.slot };
+  const rescueOf = (runId: string | undefined) => (runId === undefined ? undefined : slots.find((s) => s.rescued?.runId === runId));
+  if (held.ok && marked !== null) {
+    const own = rescueOf(held.value.state.runId);
+    if (own?.rescued) {
+      return isFurther(own.rescued, held.value.state) ? { kind: 'have', slot: own.slot } : { kind: 'write', slot: own.slot, text: marked, replaced: true };
     }
-    if (empty === null) return { kind: 'no_room' };
-    storage.setItem(saveKey(empty), text);
-    return { kind: 'kept', slot: empty, copied: true };
+  }
+  const copy = marked ?? text;
+  const empty = slots.find((s) => s.text === null);
+  if (empty) return { kind: 'write', slot: empty.slot, text: copy, replaced: false };
+  const mine = writer ? rescueOf(writer.runId) : undefined;
+  if (writer && mine?.rescued && !isFurther(mine.rescued, writer)) return { kind: 'write', slot: mine.slot, text: copy, replaced: true };
+  return { kind: 'no_room' };
+}
+
+/** Carries out rescuePlan. */
+function keepFor(storage: StorageLike, writer?: Writer): KeptAutosave {
+  try {
+    const plan = rescuePlan(storage, writer);
+    if (plan.kind === 'have') return { kind: 'kept', slot: plan.slot, copied: false };
+    if (plan.kind !== 'write') return plan;
+    storage.setItem(saveKey(plan.slot), plan.text);
+    return plan.replaced ? { kind: 'kept', slot: plan.slot, copied: true, replaced: true } : { kind: 'kept', slot: plan.slot, copied: true };
   } catch {
     return { kind: 'failed' };
   }
+}
+
+/**
+ * Call before a run first autosaves: unless the 'auto' slot holds this run
+ * (`runId`), keeps whatever it holds (another run's game, even data that no
+ * longer loads) in a manual slot under rescuePlan, so it is not overwritten.
+ */
+export function keepAutosave(storage: StorageLike = defaultStorage(), runId?: string): KeptAutosave {
+  try {
+    if (storage.getItem(saveKey('auto')) === null) return { kind: 'none' };
+    if (runId !== undefined && slotRunId('auto', storage) === runId) return { kind: 'same_run' };
+  } catch {
+    return { kind: 'failed' };
+  }
+  return keepFor(storage);
 }
 
 /** Raw text a slot holds (what was written, byte for byte); null when empty or storage cannot be read. */
@@ -546,7 +626,7 @@ export function slotText(slot: SaveSlot, storage: StorageLike = defaultStorage()
  * 'failed' (storage threw).
  */
 export type AutosaveCheck =
-  | { kind: 'write'; kept?: { slot: SaveSlot; copied: boolean } }
+  | { kind: 'write'; kept?: { slot: SaveSlot; copied: boolean; replaced?: true } }
   | { kind: 'no_room' }
   | { kind: 'newer' }
   | { kind: 'failed' };
@@ -564,13 +644,14 @@ function isFurther(a: Pick<GameState, 'day' | 'minute'>, b: Pick<GameState, 'day
  * - Empty, or still what this tab saw: write.
  * - This tab never held the slot (a new run, or one loaded from Slot 1–3):
  *   the same run no further on is overwritten in place; anything else (another
- *   run, data that does not load, this run further on) is first copied to an
- *   empty manual slot (keepAutosave); this run further on with no slot free
- *   is held ('newer'), never overwritten.
+ *   run, data that does not load, this run further on) is first kept in a
+ *   manual slot (rescuePlan); this run further on with nowhere to keep it is
+ *   held ('newer'), never overwritten.
  * - This tab held the slot and someone wrote since: this same run further on
- *   is never overwritten ('newer'); anything else is copied to an empty manual
- *   slot first, even this run at an earlier moment, so the two tabs never
- *   overwrite each other in silence.
+ *   is never overwritten ('newer'); anything else is kept in a manual slot
+ *   first, even this run at an earlier moment, so the two tabs never
+ *   overwrite each other in silence. Each run has one rescue slot at most, so
+ *   switching between tabs does not fill Ô lưu 1–3 (#112).
  */
 export function checkAutosave(storage: StorageLike, game: Pick<GameState, 'runId' | 'day' | 'minute'>, seen: string | null): AutosaveCheck {
   let text: string | null;
@@ -587,8 +668,8 @@ export function checkAutosave(storage: StorageLike, game: Pick<GameState, 'runId
     if (seen === null && !further) return { kind: 'write' };
     if (seen !== null && further) return { kind: 'newer' };
   }
-  const kept = keepAutosave(storage);
-  if (kept.kind === 'kept') return { kind: 'write', kept: { slot: kept.slot, copied: kept.copied } };
+  const kept = keepFor(storage, game);
+  if (kept.kind === 'kept') return { kind: 'write', kept: { slot: kept.slot, copied: kept.copied, ...(kept.replaced ? { replaced: true as const } : {}) } };
   if (kept.kind === 'none') return { kind: 'write' };
   // This run further on with nowhere to copy it: never overwritten, whatever
   // the player was warned about (that warning covers other runs only).
@@ -597,16 +678,16 @@ export function checkAutosave(storage: StorageLike, game: Pick<GameState, 'runId
 }
 
 /**
- * The autosave the run `runId` (none for a new run) would overwrite with
- * nothing to keep it in: another run's game in the 'auto' slot that no manual
- * slot holds, while all of them are taken. Null when it is this run's own,
- * keepAutosave can keep it, or there is nothing to keep.
+ * The autosave the run `runId` (none for a new run), at moment `at`, would
+ * overwrite with nothing to keep it in: another run's game in the 'auto' slot
+ * that rescuePlan finds no room for. Null when it is this run's own,
+ * rescuePlan can keep it, or there is nothing to keep.
  */
-export function autosaveAtRisk(storage: StorageLike = defaultStorage(), runId?: string): SlotInfo | null {
+export function autosaveAtRisk(storage: StorageLike = defaultStorage(), runId?: string, at?: Pick<GameState, 'day' | 'minute'>): SlotInfo | null {
   try {
-    const text = storage.getItem(saveKey('auto'));
-    if (text === null || MANUAL_SLOTS.some((slot) => [null, text].includes(storage.getItem(saveKey(slot))))) return null;
+    if (storage.getItem(saveKey('auto')) === null) return null;
     if (runId !== undefined && slotRunId('auto', storage) === runId) return null;
+    if (rescuePlan(storage, runId !== undefined && at ? { runId, day: at.day, minute: at.minute } : undefined).kind !== 'no_room') return null;
   } catch {
     return null;
   }
@@ -633,7 +714,7 @@ export function listSlots(storage: StorageLike = defaultStorage()): SlotInfo[] {
     const r = readSlot(slot, storage);
     if (r.ok) {
       const { state, savedAt } = r.value;
-      return { slot, empty: false, shopName: state.shopName, day: state.day, money: state.money, savedAt };
+      return { slot, empty: false, shopName: state.shopName, day: state.day, money: state.money, savedAt, ...(r.value.rescue ? { rescue: true } : {}) };
     }
     if (r.error.kind === 'not_found') return { slot, empty: true };
     return { slot, empty: false, error: r.error.kind };

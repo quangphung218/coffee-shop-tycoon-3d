@@ -117,7 +117,8 @@ describe('autosave when the tab is hidden', () => {
     const s = boot(storage).shell;
     s.startGame(createNewGame('Quán Mới', 'normal', 7));
     hideTab();
-    expect(storage.getItem('cst3d:save:1')).toBe(before);
+    // Kept as written, marked as a rescue copy (#112).
+    expect(storage.getItem('cst3d:save:1')).toBe(JSON.stringify({ ...(JSON.parse(before!) as object), rescue: true }));
     const r = loadGame('auto', storage);
     expect(r.ok && r.value.shopName).toBe('Quán Mới');
   });

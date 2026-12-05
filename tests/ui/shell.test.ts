@@ -1029,6 +1029,9 @@ describe('Shell', () => {
       return storage;
     }
 
+    /** The autosave text as kept in a manual slot: the file as written, marked as a rescue copy (#112). */
+    const asRescue = (text: string | null): string => JSON.stringify({ ...(JSON.parse(text!) as object), rescue: true });
+
     function newRun(root: HTMLElement, name: string): void {
       button(root, 'Ván mới').click();
       q<HTMLInputElement>(root, 'input[type="text"]').value = name;
@@ -1041,7 +1044,7 @@ describe('Shell', () => {
       newRun(root, 'Quán Mới');
       shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
       expect(storage.getItem(saveKey('auto'))).toContain('Quán Mới');
-      expect(storage.getItem(saveKey('1'))).toBe(before);
+      expect(storage.getItem(saveKey('1'))).toBe(asRescue(before));
       expect(root.querySelector('.toasts')?.textContent).toContain('Đã chép bản tự lưu cũ sang Ô lưu 1');
       // Later days of the same run only autosave.
       shell.handleEvents([{ type: 'dayEnded', day: 2 }]);
@@ -1118,7 +1121,7 @@ describe('Shell', () => {
       // A slot freed later lets the next day keep the old run and autosave.
       storage.removeItem(saveKey('3'));
       shell.handleEvents([{ type: 'dayEnded', day: 2 }]);
-      expect(storage.getItem(saveKey('3'))).toBe(before);
+      expect(storage.getItem(saveKey('3'))).toBe(asRescue(before));
       expect(storage.getItem(saveKey('auto'))).toContain('Slot 1');
     });
 
@@ -1210,7 +1213,7 @@ describe('Shell', () => {
       const { root, shell } = boot(storage);
       newRun(root, 'Quán Cũ');
       shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
-      expect(storage.getItem(saveKey('1'))).toBe(before);
+      expect(storage.getItem(saveKey('1'))).toBe(asRescue(before));
       expect(shell.state?.runId).toBeTruthy();
       expect(storage.getItem(saveKey('auto'))).toContain(shell.state!.runId!);
     });

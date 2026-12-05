@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAVE_VERSION, autosave, autosaveAtRisk, deleteSave, keepAutosave, listSlots, loadGame, migrate, saveGame, saveKey } from '../../src/save/save';
+import { SAVE_VERSION, autosave, autosaveAtRisk, checkAutosave, deleteSave, keepAutosave, listSlots, loadGame, migrate, saveGame, saveKey } from '../../src/save/save';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, loadSettings, saveSettings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { dispatch, isUnlocked, step } from '../../src/sim';
@@ -462,5 +462,131 @@ describe('runId', () => {
     expect(autosaveAtRisk(storage, 'run-1')).toBeNull();
     expect(autosaveAtRisk(storage, 'run-2')).toMatchObject({ slot: 'auto', shopName: 'Quán Một' });
     expect(keepAutosave(storage, 'run-2')).toEqual({ kind: 'no_room' });
+  });
+});
+
+describe('rescue slots (#112)', () => {
+  /** A run at a moment: `day`, `minute`. */
+  function at(runId: string, name: string, day: number, minute: number) {
+    const s = createNewGame(name, 'normal', 5);
+    s.runId = runId;
+    s.day = day;
+    s.minute = minute;
+    return s;
+  }
+  const file = (storage: StorageLike, slot: '1' | '2' | '3' | 'auto') => {
+    const text = storage.getItem(saveKey(slot));
+    return text === null ? null : (JSON.parse(text) as { rescue?: boolean; state: { runId: string; minute: number; day: number } });
+  };
+
+  it('marks the copy as a rescue copy in the file, and only that copy', () => {
+    const storage = createMemoryStorage();
+    autosave(at('run-a', 'A', 1, 500), storage);
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: true });
+    expect(file(storage, '1')).toMatchObject({ rescue: true, state: { runId: 'run-a', minute: 500 } });
+    expect(file(storage, 'auto')?.rescue).toBeUndefined();
+    // The rest of the file is as written, byte for byte once parsed; listSlots tells the copy apart.
+    const { rescue, ...rest } = JSON.parse(storage.getItem(saveKey('1'))!) as Record<string, unknown>;
+    expect(rescue).toBe(true);
+    expect(rest).toEqual(JSON.parse(storage.getItem(saveKey('auto'))!));
+    expect(listSlots(storage).map((s) => s.rescue === true)).toEqual([false, true, false, false]);
+  });
+
+  it('a newer copy of the same run replaces its own rescue slot, not an empty one', () => {
+    const storage = createMemoryStorage();
+    autosave(at('run-a', 'A', 1, 500), storage);
+    keepAutosave(storage);
+    autosave(at('run-a', 'A', 1, 560), storage);
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: true, replaced: true });
+    expect(file(storage, '1')).toMatchObject({ rescue: true, state: { minute: 560 } });
+    expect(storage.getItem(saveKey('2'))).toBeNull();
+    // Same moment again: nothing to write.
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: false });
+    // A later day counts as further on, whatever the minute.
+    autosave(at('run-a', 'A', 2, 430), storage);
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: true, replaced: true });
+  });
+
+  it('keeps the rescue slot when it is further on than the autosave of the same run', () => {
+    const storage = createMemoryStorage();
+    autosave(at('run-a', 'A', 2, 600), storage);
+    keepAutosave(storage);
+    const before = storage.getItem(saveKey('1'));
+    autosave(at('run-a', 'A', 2, 540), storage);
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: false });
+    expect(storage.getItem(saveKey('1'))).toBe(before);
+    expect(storage.getItem(saveKey('2'))).toBeNull();
+  });
+
+  it('never writes over a slot the player saved, even one of the same run', () => {
+    const storage = createMemoryStorage();
+    saveGame(at('run-a', 'A', 1, 450), '1', storage);
+    const own = storage.getItem(saveKey('1'));
+    autosave(at('run-a', 'A', 1, 600), storage);
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '2', copied: true });
+    expect(storage.getItem(saveKey('1'))).toBe(own);
+    saveGame(at('x', 'X', 1, 1), '3', storage);
+    // Ô lưu 2 is the player's now: saving by hand drops the rescue mark.
+    saveGame(at('run-a', 'A', 1, 610), '2', storage);
+    expect(file(storage, '2')?.rescue).toBeUndefined();
+    autosave(at('run-a', 'A', 1, 700), storage);
+    expect(keepAutosave(storage)).toEqual({ kind: 'no_room' });
+    expect(autosaveAtRisk(storage)).toMatchObject({ slot: 'auto', shopName: 'A' });
+  });
+
+  it('never writes over another run\'s rescue slot', () => {
+    const storage = createMemoryStorage();
+    for (const [id, slot] of [['run-a', '1'], ['run-b', '2'], ['run-c', '3']] as const) {
+      autosave(at(id, id, 1, 500), storage);
+      expect(keepAutosave(storage)).toMatchObject({ kind: 'kept', slot });
+    }
+    autosave(at('run-d', 'D', 1, 500), storage);
+    expect(keepAutosave(storage)).toEqual({ kind: 'no_room' });
+    expect(['1', '2', '3'].map((s) => file(storage, s as '1')?.state.runId)).toEqual(['run-a', 'run-b', 'run-c']);
+    // A run that has its rescue slot is still kept there when the others are full.
+    autosave(at('run-b', 'run-b', 1, 900), storage);
+    expect(autosaveAtRisk(storage)).toBeNull();
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '2', copied: true, replaced: true });
+  });
+
+  it('with no slot free, another run goes over the writing run\'s own rescue copy, only when that copy is no further on', () => {
+    const storage = createMemoryStorage();
+    saveGame(at('own-1', 'Của tôi', 1, 1), '1', storage);
+    saveGame(at('own-2', 'Của tôi', 1, 1), '2', storage);
+    autosave(at('run-a', 'A', 1, 500), storage);
+    expect(keepAutosave(storage)).toMatchObject({ kind: 'kept', slot: '3' });
+    autosave(at('run-b', 'B', 1, 500), storage);
+    // Run A at 09:00 is about to write: its rescue copy at 08:20 makes way for B.
+    expect(autosaveAtRisk(storage, 'run-a', { day: 1, minute: 540 })).toBeNull();
+    expect(autosaveAtRisk(storage, 'run-c', { day: 1, minute: 540 })).toMatchObject({ shopName: 'B' });
+    expect(autosaveAtRisk(storage, 'run-a')).toMatchObject({ shopName: 'B' });
+    expect(checkAutosave(storage, at('run-a', 'A', 1, 540), null)).toEqual({ kind: 'write', kept: { slot: '3', copied: true, replaced: true } });
+    expect(file(storage, '3')).toMatchObject({ rescue: true, state: { runId: 'run-b' } });
+    // A tab of run B behind its own rescue copy does not write over it.
+    autosave(at('run-c', 'C', 1, 500), storage);
+    const before = storage.getItem(saveKey('3'));
+    expect(checkAutosave(storage, at('run-b', 'B', 1, 499), null)).toEqual({ kind: 'no_room' });
+    expect(storage.getItem(saveKey('3'))).toBe(before);
+    expect(storage.getItem(saveKey('1'))).toContain('own-1');
+    expect(storage.getItem(saveKey('2'))).toContain('own-2');
+  });
+
+  it('an autosave that does not load is copied byte for byte, unmarked, and never replaced', () => {
+    const storage = createMemoryStorage();
+    storage.setItem(saveKey('auto'), '{broken');
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: true });
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: false });
+    autosave(at('run-a', 'A', 1, 500), storage);
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '2', copied: true });
+    expect(storage.getItem(saveKey('1'))).toBe('{broken');
+  });
+
+  it('an older build\'s file without the mark loads as a slot the player saved', () => {
+    const r = migrate({ version: SAVE_VERSION, savedAt: 1, analyticsConsent: 'unasked', state: at('run-a', 'A', 1, 500) });
+    expect(r.ok && r.value.rescue).toBeUndefined();
+    const m = migrate({ version: SAVE_VERSION, savedAt: 1, analyticsConsent: 'unasked', rescue: true, state: at('run-a', 'A', 1, 500) });
+    expect(m.ok && m.value.rescue).toBe(true);
+    const odd = migrate({ version: SAVE_VERSION, savedAt: 1, analyticsConsent: 'unasked', rescue: 'yes', state: at('run-a', 'A', 1, 500) });
+    expect(odd.ok && odd.value.rescue).toBeUndefined();
   });
 });

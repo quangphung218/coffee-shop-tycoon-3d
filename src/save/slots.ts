@@ -19,6 +19,8 @@ export interface SlotInfo {
   giftLastDate?: string;
   /** Daily gift streak day last claimed (retention.login.streak). */
   giftStreak?: number;
+  /** Set when the slot holds a copy of the 'auto' slot kept when another tab or run wrote there (SaveFile.rescue). */
+  rescue?: boolean;
 
   /** Set when the slot holds data that cannot be loaded. */
   error?: SaveErrorKind;

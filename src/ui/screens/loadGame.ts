@@ -1,4 +1,4 @@
-import { autosaveAtRisk, deleteSave, listSlots, loadGame, slotRunId, type SaveErrorKind, type SaveSlot, type SlotInfo } from '../../save/save';
+import { autosaveAtRisk, deleteSave, listSlots, loadGame, type SaveErrorKind, type SaveSlot, type SlotInfo } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
@@ -154,6 +154,8 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
           icon('i-coin', { size: 16 }),
           `${formatMoney(info.money ?? 0)}${info.savedAt ? ` · Lưu ${formatSavedAt(info.savedAt)}` : ''}`,
         ),
+        // #112: a copy of the Tự lưu slot, kept when another tab saved there; a later copy of the same run replaces it.
+        info.rescue ? h('div', { class: 'slot-meta', attrs: { 'data-rescue': '' }, text: 'Bản chép từ ô Tự lưu khi đổi tab. Lưu tay vào ô này để giữ hẳn.' }) : null,
       ),
     );
     const loadBtn = h(
@@ -164,7 +166,8 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         on: {
           click: () => {
             if (isAriaDisabled(loadBtn)) return;
-            const risk = info.slot === 'auto' ? null : autosaveAtRisk(storage, slotRunId(info.slot, storage) ?? undefined);
+            const run = info.slot === 'auto' ? null : loadGame(info.slot, storage);
+            const risk = run === null ? null : autosaveAtRisk(storage, run.ok ? run.value.runId : undefined, run.ok ? run.value : undefined);
             if (risk) confirmLoad(info, item, actionsRow, risk);
             else load(info, item);
           },
