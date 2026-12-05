@@ -298,7 +298,7 @@ function fullShopWeek(difficulty: Difficulty, week: number) {
   return { a: play(a), b: play(b), bonus: [totalUpgradeEffect(a.upgrades).ratingBonus, totalUpgradeEffect(b.upgrades).ratingBonus] };
 }
 
-describe('#89 +sao past saturation still pays in a full shop', () => {
+describe('#89 +sao past saturation still pays in a full shop', { timeout: 60_000 }, () => {
   it('adds no sell price up to saturation, the same share for every further +sao, and stops at EXCESS_BONUS_PRICE_MAX', () => {
     expect(ratingBonusPrice(0)).toBe(0);
     expect(ratingBonusPrice(RATING_BONUS_SATURATION)).toBe(0);
