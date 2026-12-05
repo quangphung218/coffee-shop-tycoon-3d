@@ -1392,7 +1392,8 @@ async function checkPreviewBar(page, results, size) {
       const box = el.getBoundingClientRect();
       const text = (sel) => (bar.querySelector(sel)?.textContent ?? '').trim();
       if (!text('.item-title')) fails.push('no style name in the bar');
-      if (!/đ/.test(text('.item-meta'))) fails.push(`price "${text('.item-meta')}" has no đ`);
+      // A sum from 10 triệu shows compact ("60,0 tr", UX-513).
+      if (!/đ| tr\b| tỷ\b/.test(text('.item-meta'))) fails.push(`price "${text('.item-meta')}" has no đ, tr or tỷ`);
       if (text('[data-action="unpreview"]') !== 'Bỏ xem thử') fails.push(`unpreview button reads "${text('[data-action="unpreview"]')}"`);
       if (text('[data-action="buy"]') !== 'Mua') fails.push(`buy button reads "${text('[data-action="buy"]')}"`);
       for (const sel of ['.panel-head', '.style-list']) if (el.querySelector(sel)?.checkVisibility()) fails.push(`${sel} still shown`);
