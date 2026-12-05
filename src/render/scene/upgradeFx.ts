@@ -177,6 +177,11 @@ export class UpgradeFx {
     this.step(time);
   }
 
+  /** True while a burst is on screen (it moves every frame, paused or not). */
+  get active(): boolean {
+    return this.live.length > 0;
+  }
+
   /** Live bursts and pool sizes (tests). */
   stats(): { live: number; free: number; created: number } {
     return { live: this.pool.liveCount, free: this.pool.freeCount, created: this.pool.created };

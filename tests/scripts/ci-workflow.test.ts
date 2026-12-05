@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nextVersion, parseCommit } from '../../scripts/release.mjs';
 
 // #91: every PR and push to main runs the same gate CLAUDE.md requires
 // (`npm run check`), with a read-only token, and dependency advisories are
@@ -53,6 +54,23 @@ describe('dependency advisories', () => {
     const cfg = code(read('.github/dependabot.yml'));
     expect(cfg).toMatch(/^version: 2$/m);
     expect(cfg).toMatch(/- package-ecosystem: npm\n {4}directory: \/\n {4}schedule:\n {6}interval: weekly/);
+  });
+
+  // #113: Dependabot titles its commits `<prefix>(deps): …` for runtime
+  // packages and `<prefix-development>(deps-dev): …` for dev ones (with
+  // `include: scope`); scripts/release.mjs reads those types. A runtime bump
+  // changes what players download, so it must cut a patch; a dev bump not.
+  it('titles runtime bumps as a patch for release.mjs and dev bumps as no release', () => {
+    const npm = /- package-ecosystem: npm\n([\s\S]*?)(?=\n {2}- package-ecosystem:|$)/.exec(code(read('.github/dependabot.yml')))?.[1] ?? '';
+    const option = (key: string): string | undefined => new RegExp(`^ {6}${key}: (\\S+)$`, 'm').exec(npm)?.[1];
+    expect(npm).toMatch(/^ {4}commit-message:$/m);
+    expect(option('include')).toBe('scope');
+    const prefix = option('prefix');
+    const devPrefix = option('prefix-development') ?? prefix;
+    const runtime = parseCommit(`${prefix}(deps): bump three from 0.180.0 to 0.181.0`);
+    const dev = parseCommit(`${devPrefix}(deps-dev): bump the dev-dependencies group with 3 updates`);
+    expect(nextVersion('0.46.0', [runtime])).toBe('0.46.1');
+    expect(nextVersion('0.46.0', [dev])).toBe('0.46.0');
   });
 
   it('the lockfile has no version named in the advisories of #91', () => {
