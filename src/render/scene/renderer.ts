@@ -4,7 +4,7 @@ import {
   HemisphereLight,
   Mesh,
   NeutralToneMapping,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   Scene,
   WebGLRenderer,
 } from 'three';
@@ -93,7 +93,8 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = NeutralToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  // three r186 removed PCFSoftShadowMap (it fell back to PCF with a warning); PCF blurs by sun.shadow.radius.
+  renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
   scene.background = new Color(SKY_COLOR);

@@ -267,7 +267,7 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
     );
     // "Mới" only in an empty label slot; runs after the labels above are set.
     w.watch(
-      () => fresh.has('menu', item.id) && missBadge.hidden && levelBadge.hidden && toolBadge.hidden,
+      () => fresh.has('menu', item.id) && !!missBadge.hidden && !!levelBadge.hidden && !!toolBadge.hidden,
       (on) => setFresh(newBadge, on),
     );
     return li;

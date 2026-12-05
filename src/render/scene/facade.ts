@@ -510,7 +510,7 @@ function staticMesh(parts: BufferGeometry[], shadows: boolean, material: Materia
 }
 
 /** Draws the shop name on a small canvas; null without OffscreenCanvas (tests, jsdom). */
-function signTexture(name: string, colors: FacadeColors): CanvasTexture | null {
+function signTexture(name: string, colors: FacadeColors): CanvasTexture<OffscreenCanvas> | null {
   if (typeof OffscreenCanvas === 'undefined') return null;
   const canvas = new OffscreenCanvas(SIGN_CANVAS.width, SIGN_CANVAS.height);
   const ctx = canvas.getContext('2d');
