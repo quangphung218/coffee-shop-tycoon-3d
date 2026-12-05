@@ -941,11 +941,21 @@ export function createHud(actions: HudActions): Hud {
   // breakpoint can promise that: lay them out in full, and while a cluster
   // starts below Hôm nay try .is-compact (the short words), then .is-stacked
   // (the tablet's two rows). Classes switch before paint, so nothing jumps.
+  // Below 1024 px the grid of ui.css stacks Hôm nay over Tiến độ left of
+  // Điều khiển; from 641 px the full speed group leaves that column too
+  // narrow for some widths and sums (#106: 641–689 px), so while either runs
+  // past Điều khiển's left edge .is-tight takes the phone's short forms.
   const clusters = [...bar.querySelectorAll<HTMLElement>(':scope > .hud-cluster')];
+  const controls = clusters.find((c) => c.dataset.cluster === 'controls');
   const stackedMq = typeof matchMedia === 'function' ? matchMedia('(max-width: 1023px)') : null;
   function fitRow(): void {
-    bar.classList.remove('is-compact', 'is-stacked');
-    if (el.hidden || !stackedMq || stackedMq.matches) return;
+    bar.classList.remove('is-compact', 'is-stacked', 'is-tight');
+    if (el.hidden || !stackedMq) return;
+    if (stackedMq.matches) {
+      const left = controls?.offsetLeft ?? Infinity;
+      if (clusters.some((c) => c !== controls && c.offsetLeft + c.offsetWidth > left)) bar.classList.add('is-tight');
+      return;
+    }
     const oneRow = (): boolean => clusters.every((c) => Math.abs(c.offsetTop - clusters[0]!.offsetTop) < 1);
     if (oneRow()) return;
     bar.classList.add('is-compact');

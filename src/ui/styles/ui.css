@@ -1714,6 +1714,18 @@ legend {
 .hud.is-stacked .hud-controls > .hud-menu-wrap {
   grid-area: menu;
 }
+/* 641–1023 px, when Hôm nay or Tiến độ would run under Điều khiển (#106,
+   hud.ts fitRow sets .is-tight): the phone's one speed button in place of
+   the group, and the level shows its number without the word "Cấp". */
+.hud.is-tight .hud-controls > .speed {
+  display: none;
+}
+.hud.is-tight .hud-controls > .speed-cycle {
+  display: inline-flex;
+}
+.hud.is-tight .hud-level .level-word {
+  display: none;
+}
 
 /* Dock: the seven panel buttons, bottom centre. Ghost buttons in one frame,
    with the HUD clusters' outline and shadow. */
