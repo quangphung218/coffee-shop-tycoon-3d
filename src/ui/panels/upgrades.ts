@@ -22,7 +22,8 @@ import { UPGRADE_ICONS } from '../core/iconMap';
 import { type IconId, loadTierAtlas, tierIcon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
 import { freshBadge, setFresh, unlockHint } from './menu';
-import { inlineConfirm, keepFocus, reasonLine, sender, setIconText, setReason, shortOfMoney, TEM_SOURCES_TEXT, withIcon } from './widgets';
+import { STYLES_PANEL_ID } from './styles';
+import { inlineConfirm, keepFocus, linkBtn, reasonLine, sender, setIconText, setReason, shortOfMoney, TEM_SOURCES_TEXT, withIcon } from './widgets';
 
 /** Heading per upgrade `category` (design/p20 §4): equipment / space / decor. */
 const GROUP_ORDER: readonly { title: string; icon: IconId; category: UpgradeDef['category'] }[] = [
@@ -51,6 +52,32 @@ export const needShopLevel = (level: number): string => `Cần cấp quán ${lev
 
 /** Summary of the collapsed group holding the rows a later shop level opens. */
 export const laterGroupTitle = (n: number): string => `Mở ở cấp sau (${n})`;
+
+/** Summary of the collapsed group holding the rows at their cap for good (UX-503). */
+export const maxedGroupTitle = (n: number): string => `Đã tối đa (${n})`;
+
+/** At its cap and no later shop level raises it: the row shows "Tối đa" and goes to "Đã tối đa" (UX-503). */
+export function isMaxedForGood(state: GameState, id: UpgradeId): boolean {
+  return nextUpgradeCost(state, id) === null && nextBonusShopLevel(state, id) === null && (upgradeLevel(state, id) > 0 || isUnlocked(state, 'upgrade', id));
+}
+
+/** A next level is on sale now (open, not at its cap), whatever money or Tem it needs: such rows lead their group (UX-503). */
+function onSale(state: GameState, id: UpgradeId): boolean {
+  return nextUpgradeCost(state, id) !== null && (upgradeLevel(state, id) > 0 || isUnlocked(state, 'upgrade', id));
+}
+
+/**
+ * The line over the groups once a row is maxed (UX-503): how many rows can
+ * still go up and how many are done; with every row maxed, that it is all
+ * done and the Tem left go to Phong cách. Empty (line hidden) while none is maxed.
+ */
+export function upgradeProgressText(state: GameState): string {
+  const maxed = UPGRADES.filter((u) => isMaxedForGood(state, u.id)).length;
+  if (maxed === 0) return '';
+  if (maxed < UPGRADES.length) return `Còn ${UPGRADES.length - maxed} món nâng được · ${maxed} món đã tối đa.`;
+  const tem = state.retention?.tickets ?? 0;
+  return `Đã nâng hết ${UPGRADES.length} món.${tem > 0 ? ` Còn ${tem} Tem: tiêu ở Phong cách.` : ''}`;
+}
 
 /** Not bought and waiting on the shop level: the row goes to "Mở ở cấp sau". */
 export function waitsForLevel(state: GameState, id: UpgradeId): boolean {
@@ -293,20 +320,39 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
     .map((id, i) => ({ id, i }))
     .sort((a, b) => upgradeUnlockLevel(a.id) - upgradeUnlockLevel(b.id) || a.i - b.i)
     .map((u) => u.id);
+  // UX-503: rows at their cap for good, out of the way in one collapsed group at the end.
+  const maxedSummary = h('summary', { class: 'section-title' });
+  const maxedList = h('ul', { class: 'stack' });
+  const maxedGroup = h('details', { class: 'stack later-group', attrs: { 'data-group': 'maxed' } }, maxedSummary, maxedList);
+  /** Each row's place: L (Mở ở cấp sau), M (Đã tối đa), B (on sale, leads its group) or W (in its group after them). */
+  const place = (s: GameState, id: UpgradeId): string => (waitsForLevel(s, id) ? 'L' : isMaxedForGood(s, id) ? 'M' : onSale(s, id) ? 'B' : 'W');
   w.watch(
-    (s) => laterOrder.filter((id) => waitsForLevel(s, id)).join(','),
+    (s) => laterOrder.map((id) => place(s, id)).join(''),
     (key) => {
-      const waiting = new Set(key ? (key.split(',') as UpgradeId[]) : []);
+      const at = new Map(laterOrder.map((id, i) => [id, key[i]]));
       for (const g of groups) {
-        const open = g.ids.filter((id) => !waiting.has(id));
+        const open = [...g.ids.filter((id) => at.get(id) === 'B'), ...g.ids.filter((id) => at.get(id) === 'W')];
         g.list.replaceChildren(...open.map((id) => rows.get(id)!));
         g.section.hidden = open.length === 0;
       }
-      laterList.replaceChildren(...laterOrder.filter((id) => waiting.has(id)).map((id) => rows.get(id)!));
-      setIconText(laterSummary, 'i-lock', laterGroupTitle(waiting.size));
-      later.hidden = waiting.size === 0;
+      const waiting = laterOrder.filter((id) => at.get(id) === 'L');
+      laterList.replaceChildren(...waiting.map((id) => rows.get(id)!));
+      setIconText(laterSummary, 'i-lock', laterGroupTitle(waiting.length));
+      later.hidden = waiting.length === 0;
+      const maxed = UPGRADE_GROUPS.flatMap((g) => g.ids).filter((id) => at.get(id) === 'M');
+      maxedList.replaceChildren(...maxed.map((id) => rows.get(id)!));
+      setIconText(maxedSummary, 'i-ok', maxedGroupTitle(maxed.length));
+      maxedGroup.hidden = maxed.length === 0;
     },
   );
+  const progressText = h('span');
+  const toStyles = linkBtn('Mở Phong cách', STYLES_PANEL_ID);
+  const progress = h('p', { attrs: { 'data-summary': 'progress' } }, progressText, toStyles);
+  w.watch(upgradeProgressText, (text, s) => {
+    progressText.textContent = text;
+    progress.hidden = text === '';
+    toStyles.hidden = !text.startsWith('Đã nâng hết') || (s.retention?.tickets ?? 0) === 0;
+  });
   // Tem goal and the price bonus owned so far, above the groups.
   const ticketGoal = h('p', { attrs: { 'data-summary': 'tickets' } });
   const priceBonus = h('p', { attrs: { 'data-summary': 'price' } });
@@ -320,8 +366,8 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
     saoExcess.textContent = text;
     saoExcess.hidden = text === '';
   });
-  const summary = h('div', { class: 'intro' }, ticketGoal, priceBonus, saoExcess);
-  body.append(h('div', { class: 'prep' }, summary, ...groups.map((g) => g.section), later));
+  const summary = h('div', { class: 'intro' }, progress, ticketGoal, priceBonus, saoExcess);
+  body.append(h('div', { class: 'prep' }, summary, ...groups.map((g) => g.section), later, maxedGroup));
   const state = ctx.getState();
   if (state) w.run(state);
   return { update: (s) => w.run(s) };
