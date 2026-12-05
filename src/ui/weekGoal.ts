@@ -35,6 +35,9 @@ export interface WeekGoalView {
   size?: { levels: number; profit: number; hint: SizeGoalHint | null };
 }
 
+/** The one name of the upgrade share a week's profit pays (weekUpgradeCharge), on Việc and the week end (UX-511). */
+export const UPGRADE_CHARGE_LABEL = 'Trừ dần tiền nâng cấp';
+
 /** Shown under the bars when the week's goal is scaled. */
 export const SCALED_GOAL_TEXT = 'Quán đã lớn: mục tiêu theo 4 tuần gần nhất';
 
@@ -209,7 +212,7 @@ export function weekGoalBlock(v: WeekGoalView, link?: (text: string, panel: stri
       : null,
     !v.size && v.scaled ? h('p', { class: 'week-goal-line', attrs: { 'data-goal': 'scaled' } }, SCALED_GOAL_TEXT) : null,
     v.upgradeCharge > 0
-      ? h('p', { class: 'week-goal-line', attrs: { 'data-goal': 'charge' } }, `Nâng cấp tuần này gánh: ${formatMoney(v.upgradeCharge)}`)
+      ? h('p', { class: 'week-goal-line', attrs: { 'data-goal': 'charge' } }, `${UPGRADE_CHARGE_LABEL} tuần này: ${formatMoney(v.upgradeCharge)}`)
       : null,
   );
 }

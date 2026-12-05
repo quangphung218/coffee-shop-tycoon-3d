@@ -85,7 +85,7 @@ describe('week profit rule text', () => {
   for (const d of DIFFS) {
     it(`${d}: spreads upgrades over ${SPREAD[d]} weeks, week 1 included`, () => {
       const text = weekProfitRule(d);
-      expect(text).toBe(`Lãi các ngày trừ tiền nâng cấp chia đều ${SPREAD[d]} tuần kể từ tuần mua.`);
+      expect(text).toBe(`Lãi các ngày, sau khi trừ dần tiền nâng cấp: mỗi nâng cấp chia đều ${SPREAD[d]} tuần kể từ tuần mua.`);
       expect(text).not.toContain('toàn bộ');
       expect(text).not.toContain('tuần 1');
     });

@@ -140,13 +140,13 @@ E-09 chỉ đổi giao diện: không đổi số kinh tế nào (mục tiêu, `
 
 - 3 thanh: Doanh thu, Lợi nhuận, Sao, mỗi thanh so với mục tiêu của nó. Lợi nhuận là lãi các ngày đã trừ `weekUpgradeCharge`. Phần trăm = giá trị / mục tiêu, làm tròn; lỗ tính 0%; thanh vẽ tối đa 100%, số có thể vượt.
 - Dòng "Đang hướng tới N cúp · M điểm": cúp và điểm nếu tuần đóng với số hiện tại.
-- Dòng "Nâng cấp tuần này gánh: X đ", chỉ hiện khi `weekUpgradeCharge` > 0.
+- Dòng "Trừ dần tiền nâng cấp tuần này: X đ", chỉ hiện khi `weekUpgradeCharge` > 0. Mọi chữ người chơi thấy gọi khoản này là "trừ dần tiền nâng cấp" (UX-511, `UPGRADE_CHARGE_LABEL`).
 - Save cũ không có `week` không có khối này: tiêu đề và khối trong panel Việc ẩn; dải tuần của báo cáo giữ thanh doanh thu như trước.
 
 **Bảng điểm cuối tuần** (`scoreRows` và `scoreDetail` trong `src/ui/screens/weekEnd.ts`), dưới ô Điểm tuần:
 
 - Bảng Tiêu chí/Điểm: Doanh thu x/25, Lợi nhuận x/55, Sao x/20, dòng Tổng n/100. Mỗi điểm lấy phần nguyên của phần điểm đúng, điểm còn thiếu đến điểm đã lưu chia cho phần dư lớn nhất, nên tổng khớp `result.score`.
-- Dòng công thức: "Lãi các ngày X − khấu hao nâng cấp Y = Z" (X là tổng lãi ngày của tuần, Y = X − lợi nhuận tuần, Z là lợi nhuận tuần; âm ghi dấu −).
+- Dòng công thức: "Lãi các ngày X − trừ dần tiền nâng cấp Y = Z" (X là tổng lãi ngày của tuần, Y = X − lợi nhuận tuần, Z là lợi nhuận tuần; âm ghi dấu −).
 - Dòng luật cúp: "Từ 70 điểm được 2 cúp: thưởng …; từ 90 điểm được 3 cúp: thưởng ….", lấy ngưỡng từ `weekCups` và thưởng từ `weekReward`.
 
 **Khối Lợi nhuận tuần** có thêm thanh tiến độ, huy hiệu đạt hoặc chưa và "N% mục tiêu" như khối Doanh thu. Ba khối Doanh thu, Lợi nhuận, Đánh giá chia 3 cột khi cửa sổ rộng từ 1024px (`.rpt-grid.wk-grid`, `src/ui/report/report.css`); hẹp hơn thì xếp dọc.

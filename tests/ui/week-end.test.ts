@@ -226,7 +226,7 @@ describe('week summary', () => {
     const profitEl = block(el, 'profit');
     expect(profitEl.closest('section')?.textContent).toContain('Lợi nhuận tuần');
     expect(profitEl.textContent).toContain(`${formatMoney(r.profit!)} / mục tiêu ${formatMoney(r.profitTarget!)}`);
-    expect(block(el, 'profit-rule').textContent).toBe('Lãi các ngày trừ tiền nâng cấp chia đều 3 tuần kể từ tuần mua.');
+    expect(block(el, 'profit-rule').textContent).toBe('Lãi các ngày, sau khi trừ dần tiền nâng cấp: mỗi nâng cấp chia đều 3 tuần kể từ tuần mua.');
 
     expect(block(el, 'score').textContent).toContain(`${r.score}/100`);
     const cups = block(el, 'cups');
@@ -267,7 +267,7 @@ describe('week summary', () => {
     expect(state.week!.result!.revenue).toBe(28_000_000);
 
     // Hard spreads upgrades over three weeks.
-    expect(block(el, 'profit-rule').textContent).toBe('Lãi các ngày trừ tiền nâng cấp chia đều 3 tuần kể từ tuần mua.');
+    expect(block(el, 'profit-rule').textContent).toBe('Lãi các ngày, sau khi trừ dần tiền nâng cấp: mỗi nâng cấp chia đều 3 tuần kể từ tuần mua.');
 
     const compare = block(el, 'compare');
     expect(compare.closest('section')?.textContent).toContain('So với tuần 1');
@@ -505,8 +505,9 @@ describe('week summary', () => {
     }
   });
 
-  it('"Về menu" goes back to the main menu', () => {
+  it('"Về màn hình chính" goes back to the main menu', () => {
     const { root, shell } = openWeekEnd();
+    expect(action(weekEndEl(root), 'menu').textContent).toBe('Về màn hình chính');
     action(weekEndEl(root), 'menu').click();
     expect(shell.screen).toBe('menu');
     expect(shell.state).toBeNull();

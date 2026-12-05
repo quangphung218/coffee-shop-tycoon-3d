@@ -954,7 +954,7 @@ describe('#84 Về màn hình chính from pause', () => {
     expect(autos(storage)).toEqual(['Cuối Tuần@1', 'Quán Khác@1']);
   });
 
-  it('"Về menu" on the week-end screen saves the same way before leaving', () => {
+  it('"Về màn hình chính" on the week-end screen saves the same way before leaving', () => {
     const storage = createMemoryStorage();
     const t = tab(storage);
     const done = createNewGame('Hết Tuần', 'normal', 7);

@@ -8,7 +8,10 @@ import { describe, expect, it } from 'vitest';
 //   - the start screen is "Màn hình chính": not "Main Menu", not "Menu chính"
 //     (the dock's "Menu" is the drinks menu);
 //   - new-style tone marks: "xoá", "khoá", "huỷ", "hoạ", "tuỳ", "hoà", "toà", "khoẻ";
-//   - a save place is "Ô lưu N" / "ô lưu", never "Slot" or "slot".
+//   - a save place is "Ô lưu N" / "ô lưu", never "Slot" or "slot";
+//   - the upgrade share a week's profit pays is "trừ dần tiền nâng cấp", never
+//     "khấu hao", "Nâng cấp … gánh" or "trừ tiền nâng cấp" (UX-511);
+//   - a button back to the start screen is "Về màn hình chính", never "Về menu" (UX-511).
 
 // node:fs through a dynamically named import: the project has no Node types.
 const FS_MODULE = 'node:fs';
@@ -120,6 +123,11 @@ const RULES: [string, (text: string) => boolean][] = [
   ['"Slot" → "Ô lưu"', (t) => /\bSlot\b/.test(t)],
   // Lower-case "slot" is also a code word (data-slot, 'slot'); only text with Vietnamese letters counts.
   ['"slot" → "ô lưu"', (t) => NON_ASCII.test(t) && /\bslot\b/.test(t)],
+  ['"khấu hao" → "trừ dần tiền nâng cấp"', (t) => /khấu\s+hao/iu.test(t)],
+  // "gánh" alone is a word of the regulars' stories (gánh hàng rong); only next to "nâng cấp" is it the charge.
+  ['"Nâng cấp … gánh" → "trừ dần tiền nâng cấp"', (t) => /nâng\s+cấp[^.!?]{0,40}gánh|gánh[^.!?]{0,20}nâng\s+cấp/iu.test(t)],
+  ['"trừ tiền nâng cấp" → "trừ dần tiền nâng cấp"', (t) => /trừ\s+tiền\s+nâng\s+cấp/iu.test(t)],
+  ['"Về menu" → "Về màn hình chính"', (t) => /Về\s+menu(?!\p{L})/iu.test(t)],
 ];
 
 function violations(file: string, literals: Literal[]): string[] {
@@ -158,6 +166,14 @@ describe('player-facing copy uses one word per thing (#94)', () => {
     ["'Xoá một slot trong Tải game'", 5],
     ["'Lưu vào\\\n slot 1'", 5],
     ['`Đã lưu vào slot ${n}`', 5],
+    ["`Lãi các ngày ${a} − khấu hao nâng cấp ${b}`", 6],
+    ["'Khấu hao'", 6],
+    ["'khấu\\\n hao'", 6],
+    ['`Nâng cấp tuần này gánh: ${x}`', 7],
+    ["'Quán gánh tiền nâng cấp'", 7],
+    ["'Lãi các ngày trừ tiền nâng cấp chia đều'", 8],
+    ["h('button', {}, icon('i-home'), 'Về menu')", 9],
+    ['"Về Menu"', 9],
   ])('flags %s', (src, rule) => {
     const hits = stringLiterals(src).flatMap(({ text }) => RULES.filter(([, bad]) => bad(text)).map(([name]) => name));
     expect(hits).toContain(RULES[rule as number]![0]);
@@ -172,6 +188,8 @@ describe('player-facing copy uses one word per thing (#94)', () => {
     "'Mở khoá đồng phục'",
     "'Sang ngày mới'",
     "'Về màn hình chính'",
+    "'Trừ dần tiền nâng cấp tuần này'",
+    "'kể về những gánh hàng rong buổi sớm'",
     "'Hoàn tác'",
     "'Nhà toà soạn'",
     "'Quý khách'",

@@ -20,7 +20,7 @@ import type { SaveStatus } from '../report';
 import { starsEl } from '../report/reviews';
 import { highEndsNextWeekLines } from '../highExpiry';
 import { seasonWeekEndLine } from '../seasonHints';
-import { challengeBlock, challengeView, sizeGoalHint, sizeGoalLineText } from '../weekGoal';
+import { UPGRADE_CHARGE_LABEL, challengeBlock, challengeView, sizeGoalHint, sizeGoalLineText } from '../weekGoal';
 
 export interface WeekEndActions {
   /** Game whose finished week is shown; read each time the screen opens. */
@@ -29,7 +29,7 @@ export interface WeekEndActions {
   onNextWeek(): void;
   /** "Chơi lại": a new game with the same shop name and difficulty. */
   onReplay(): void;
-  /** "Về menu", also Esc. */
+  /** "Về màn hình chính", also Esc. */
   onMenu(): void;
   /** "Thử lại" when the last week day's autosave failed, like the Daily Report's. */
   onRetrySave?(): SaveStatus;
@@ -138,7 +138,7 @@ function scoreDetail(state: GameState, r: WeekResult): HTMLElement | null {
       h('tfoot', {}, h('tr', {}, h('td', { class: 'rpt-strong', text: 'Tổng' }), h('td', { class: 'is-num rpt-strong', text: `${r.score}/100` }))),
     ),
     days !== null
-      ? h('p', { attrs: { 'data-line': 'profit-formula' }, text: `Lãi các ngày ${signed(days)} − khấu hao nâng cấp ${formatMoney(days - r.profit!)} = ${signed(r.profit!)}` })
+      ? h('p', { attrs: { 'data-line': 'profit-formula' }, text: `Lãi các ngày ${signed(days)} − ${UPGRADE_CHARGE_LABEL.toLowerCase()} ${formatMoney(days - r.profit!)} = ${signed(r.profit!)}` })
       : null,
     h('p', { class: 'rpt-muted', attrs: { 'data-line': 'cup-rule' }, text: cupRuleText(state) }),
   );
@@ -201,7 +201,7 @@ function revenueBlock(r: WeekResult): HTMLElement {
  * week 1 included, spreads each upgrade over upgradeAmortizeWeeks(difficulty).
  */
 export function weekProfitRule(difficulty: Difficulty): string {
-  return `Lãi các ngày trừ tiền nâng cấp chia đều ${upgradeAmortizeWeeks(difficulty)} tuần kể từ tuần mua.`;
+  return `Lãi các ngày, sau khi ${UPGRADE_CHARGE_LABEL.toLowerCase()}: mỗi nâng cấp chia đều ${upgradeAmortizeWeeks(difficulty)} tuần kể từ tuần mua.`;
 }
 
 /** Week profit the score counts against its target, with the rule; null for weeks scored before profit counted. */
@@ -552,7 +552,7 @@ function weekOneBlock(state: GameState, r: WeekResult, index: number): HTMLEleme
  * and stars against the goal, the figures against the week before (from week
  * 2), revenue per day with the best day marked, and next week's goal and shop
  * level. "Sang tuần N+1" (focused) starts the next week; "Chơi lại" (two
- * clicks) and "Về menu" (also Esc) leave. A failed autosave adds one light line with
+ * clicks) and "Về màn hình chính" (also Esc) leave. A failed autosave adds one light line with
  * "Thử lại" above the buttons.
  */
 export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
@@ -586,7 +586,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
     disarmReplay();
     actions.onReplay();
   });
-  const menu = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'menu' }, on: { click: () => actions.onMenu() } }, icon('i-home'), 'Về menu');
+  const menu = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'menu' }, on: { click: () => actions.onMenu() } }, icon('i-home'), 'Về màn hình chính');
   const dialog = h(
     'div',
     { class: 'rpt-dialog' },
