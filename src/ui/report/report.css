@@ -647,8 +647,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Keeps the leading " · " and wraps on a narrow screen: "(kinh nghiệm, +N ngoài nhiệm vụ)" is long (UX-520). */
 .rpt-xp {
-  white-space: pre;
+  min-width: 0;
+  white-space: pre-wrap;
 }
 
 /* "Đang tổng kết": numbers not in yet */
