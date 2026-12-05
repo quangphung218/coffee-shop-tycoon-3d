@@ -16,7 +16,7 @@ import { fresh } from './ui/core/fresh';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
-import { guardFrame, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock } from './ui/core/startup';
+import { guardFrame, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
 
 /** Game minutes per real second at 1x: a 07:00–21:00 day in about 7 minutes. */
@@ -117,6 +117,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
 
   // Any gesture while the audio is not running (first tap, or after iOS suspended it) unlocks it.
   watchAudioUnlock(window, () => audio);
+  // A hidden page is silent, on the menu and in game; it comes back when shown, paused or not.
+  watchAudioVisibility(document, () => audio);
 
   /** Plugs the game chunk into the menu, once; returns the game part. */
   const useGame = once((m: GameModule): ReturnType<GameModule['mountGame']> => {
@@ -125,6 +127,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
     m.registerReviewsPanel();
     const s = shell.settings;
     audio = m.createAudio({ music: s.musicVolume, sfx: s.sfxVolume });
+    audio.setHidden(document.hidden);
     audio.setMusic(true);
     menuScene = m.createMenuScene();
     game = m.mountGame(shell, options);

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { initialComponents } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
-import { guardFrame, MENU_SPIN, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock } from '../../src/ui/core/startup';
+import { guardFrame, MENU_SPIN, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from '../../src/ui/core/startup';
 
 describe('watchAudioUnlock', () => {
   const tap = (target: EventTarget): void => void target.dispatchEvent(new Event('pointerdown'));
@@ -75,6 +75,35 @@ describe('watchAudioUnlock', () => {
     target.dispatchEvent(new Event('pointerup'));
     target.dispatchEvent(new Event('keydown'));
     expect(fake.unlock).not.toHaveBeenCalled();
+  });
+});
+
+describe('watchAudioVisibility (#80)', () => {
+  function page(hidden: boolean): EventTarget & { hidden: boolean } {
+    return Object.assign(new EventTarget(), { hidden });
+  }
+
+  it('tells the audio when the page hides and shows', () => {
+    const doc = page(false);
+    const setHidden = vi.fn();
+    watchAudioVisibility(doc, () => ({ setHidden }));
+    doc.hidden = true;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    doc.hidden = false;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(setHidden.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('does nothing before the audio is in, and stops when its return value is called', () => {
+    const doc = page(false);
+    const setHidden = vi.fn();
+    let audio: { setHidden(h: boolean): void } | null = null;
+    const stop = watchAudioVisibility(doc, () => audio);
+    doc.dispatchEvent(new Event('visibilitychange'));
+    audio = { setHidden };
+    stop();
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(setHidden).not.toHaveBeenCalled();
   });
 });
 

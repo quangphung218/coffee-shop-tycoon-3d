@@ -89,6 +89,63 @@ function unlocked(): { audio: ReturnType<typeof createAudio>; ctx: FakeContext }
   return { audio, ctx: FakeContext.last! };
 }
 
+describe('audio while the page is hidden (#80)', () => {
+  it('suspends the context and stops the music timer when hidden', () => {
+    const { audio, ctx } = unlocked();
+    expect(ctx.starts.length).toBeGreaterThan(0);
+    audio.setHidden(true);
+    expect(ctx.suspend).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    // A setMusic(true) while hidden does not start the timer again.
+    audio.setMusic(true);
+    expect(vi.getTimerCount()).toBe(0);
+    audio.dispose();
+  });
+
+  it('resumes when visible again, even with no gesture, and restarts the music timer', () => {
+    const { audio, ctx } = unlocked();
+    audio.setHidden(true);
+    audio.setHidden(false);
+    expect(ctx.resume).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(1);
+    audio.dispose();
+  });
+
+  it('does not stack notes on resume: the next bar starts where the last scheduled one ended', () => {
+    const { audio, ctx } = unlocked();
+    // One bar is scheduled from 0.1 s; it plays until 0.1 + BAR_S (3.2 s).
+    const lastBar = Math.max(...ctx.starts);
+    const scheduled = ctx.starts.length;
+    ctx.currentTime = 2.5;
+    audio.setHidden(true);
+    audio.setHidden(false);
+    const added = ctx.starts.slice(scheduled);
+    expect(added.length).toBeGreaterThan(0);
+    for (const t of added) expect(t).toBeGreaterThanOrEqual(lastBar + 3.2 - 1e-9);
+    audio.dispose();
+  });
+
+  it('a gesture while hidden does not resume', () => {
+    const { audio, ctx } = unlocked();
+    audio.setHidden(true);
+    audio.unlock();
+    expect(ctx.resume).not.toHaveBeenCalled();
+    expect(ctx.state).toBe('suspended');
+    audio.dispose();
+  });
+
+  it('first unlock on a hidden page waits: no context until the page shows', () => {
+    const audio = createAudio({ music: 0.5, sfx: 0.5 });
+    audio.setHidden(true);
+    audio.unlock();
+    expect(FakeContext.last).toBeNull();
+    audio.setHidden(false);
+    audio.unlock();
+    expect(FakeContext.last).not.toBeNull();
+    audio.dispose();
+  });
+});
+
 describe('audio after the browser suspends it (#90)', () => {
   it('reports running only while the context runs', () => {
     const audio = createAudio({ music: 0.5, sfx: 0.5 });

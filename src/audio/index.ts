@@ -6,16 +6,19 @@ import type { GameEvent } from '../sim/types';
  * looping chord pad. The AudioContext is only created by unlock(), which
  * main.ts calls on the player's first click or key press (browsers block
  * audio before that), and again on any gesture while it is not running (iOS
- * suspends it on a call or the lock screen).
+ * suspends it on a call or the lock screen). A hidden page is silent:
+ * setHidden(true) suspends the context and stops the music timer.
  */
 
 export type SoundName = 'doorbell' | 'brew' | 'cash' | 'notify' | 'angry' | 'levelup' | 'upgrade';
 
 export interface Audio {
-  /** Creates or resumes the AudioContext; call from a user gesture. */
+  /** Creates or resumes the AudioContext; call from a user gesture. Does nothing while the page is hidden. */
   unlock(): void;
   /** True while the AudioContext exists and runs. */
   running(): boolean;
+  /** Page hidden: suspend and stop the music timer. Shown again: resume and restart the music. */
+  setHidden(hidden: boolean): void;
   /** 0..1 each. */
   setVolumes(music: number, sfx: number): void;
   play(name: SoundName): void;
@@ -83,6 +86,7 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
   let noise: AudioBuffer | null = null;
   let volumes = { ...initial };
   let musicOn = false;
+  let hidden = false;
   let musicTimer: ReturnType<typeof setInterval> | null = null;
   let nextBarAt = 0;
   let bar = 0;
@@ -212,23 +216,26 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
 
   function updateMusic(): void {
     if (!ctx) return;
-    if (musicOn && !musicTimer) {
-      nextBarAt = ctx.currentTime + 0.1;
+    const want = musicOn && !hidden;
+    if (want && !musicTimer) {
+      // Bars already scheduled before a stop still play: start after them, not on top.
+      nextBarAt = Math.max(nextBarAt, ctx.currentTime + 0.1);
       scheduleMusic();
       musicTimer = setInterval(scheduleMusic, 250);
-    } else if (!musicOn && musicTimer) {
+    } else if (!want && musicTimer) {
       clearInterval(musicTimer);
       musicTimer = null;
     }
   }
 
-  /** Resumes a context the browser stopped ('suspended', or iOS 'interrupted'). */
+  /** Resumes a context the browser or setHidden stopped ('suspended', or iOS 'interrupted'). */
   function resume(): void {
     if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
   }
 
   return {
     unlock() {
+      if (hidden) return;
       if (!ctx) {
         const AC = audioContextCtor();
         if (!AC) return;
@@ -250,6 +257,12 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     },
     running() {
       return ctx?.state === 'running';
+    },
+    setHidden(h) {
+      hidden = h;
+      if (hidden) void ctx?.suspend().catch(() => undefined);
+      else resume();
+      updateMusic();
     },
     setVolumes(music, sfx) {
       volumes = { music, sfx };

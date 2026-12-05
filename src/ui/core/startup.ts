@@ -34,6 +34,17 @@ export function watchAudioUnlock(target: EventTarget, getAudio: () => { unlock()
   };
 }
 
+/**
+ * Silences the audio while `doc` is hidden (tab switched, window minimised,
+ * phone locked) and brings it back when it shows, on the menu and in game,
+ * paused or not. Returns a function that stops listening.
+ */
+export function watchAudioVisibility(doc: EventTarget & { readonly hidden: boolean }, getAudio: () => { setHidden(hidden: boolean): void } | null): () => void {
+  const sync = (): void => getAudio()?.setHidden(doc.hidden);
+  doc.addEventListener('visibilitychange', sync);
+  return () => doc.removeEventListener('visibilitychange', sync);
+}
+
 /** One menu frame of the camera spin; none with reduced motion (setting or OS), so the background holds still. */
 export function spinMenuCamera(world: { rotateCamera(dYaw: number): void; reducedMotion(): boolean } | null, dt: number): void {
   if (!world || world.reducedMotion()) return;
