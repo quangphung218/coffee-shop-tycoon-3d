@@ -1,5 +1,6 @@
 import { LEVELS, maxLevelBonus, upgradeUnlockLevel } from '../../sim/data/levels';
-import { getUpgrade, levelEffect, UPGRADES, upgradeTier } from '../../sim/data/upgrades';
+import { getUpgrade, levelEffect, totalUpgradeEffect, UPGRADES, upgradeTier } from '../../sim/data/upgrades';
+import { RATING_BONUS_SATURATION, ratingBonusAppeal, ratingBonusPrice } from '../../sim/policies';
 import { isUnlocked, weekDay } from '../../sim/progression';
 import {
   DECOR_REFUND_SHARE,
@@ -101,6 +102,17 @@ export function ticketGoalText(state: GameState): string {
 export function priceBonusText(state: GameState): string {
   const bonus = ownedPriceBonus(state);
   return bonus > 0 ? `Giá bán +${pctDec(bonus)} nhờ nâng cấp` : '';
+}
+
+/**
+ * "+sao từ nâng cấp: 1,15 · phần trên 0,5 thêm 4% khách và giá bán +2,3%":
+ * past RATING_BONUS_SATURATION +sao no longer lifts reviews or the day score,
+ * it brings customers and sell price instead (#89). Empty (line hidden) up to it.
+ */
+export function ratingBonusText(state: GameState): string {
+  const bonus = totalUpgradeEffect(state.upgrades ?? {}).ratingBonus;
+  if (bonus <= RATING_BONUS_SATURATION) return '';
+  return `+sao từ nâng cấp: ${dec(bonus)} · phần trên ${dec(RATING_BONUS_SATURATION)} thêm ${pct(ratingBonusAppeal(bonus))} khách và giá bán +${pctDec(ratingBonusPrice(bonus))}`;
 }
 
 /** How long "Gỡ" stays armed waiting for a second click, ms (as "Về mặc định" in Cài đặt). */
@@ -303,7 +315,12 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
     priceBonus.textContent = text;
     priceBonus.hidden = text === '';
   });
-  const summary = h('div', { class: 'intro' }, ticketGoal, priceBonus);
+  const saoExcess = h('p', { attrs: { 'data-summary': 'sao' } });
+  w.watch(ratingBonusText, (text) => {
+    saoExcess.textContent = text;
+    saoExcess.hidden = text === '';
+  });
+  const summary = h('div', { class: 'intro' }, ticketGoal, priceBonus, saoExcess);
   body.append(h('div', { class: 'prep' }, summary, ...groups.map((g) => g.section), later));
   const state = ctx.getState();
   if (state) w.run(state);
