@@ -87,6 +87,6 @@ describe('Phong cách: Tem wording (E-31)', () => {
     expect(stylePriceText(sign)).toBe('5.000.000đ + 90 Tem');
     const { body } = mount(state);
     const text = confirmText(body, 'sign_lacquer');
-    expect(text).toContain('Còn lại 15.000.000đ và 110 Tem');
+    expect(text).toContain('Còn lại 15,0 tr và 110 Tem');
   });
 });

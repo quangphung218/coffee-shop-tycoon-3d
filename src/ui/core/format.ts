@@ -15,21 +15,34 @@ export const SHORT_MONEY_FROM = 10_000_000;
 /** Debts from this many đồng show compact in formatMoneyShort (debts are rarely past SHORT_MONEY_FROM). */
 export const SHORT_DEBT_FROM = 1_000_000;
 
+/** "99,9" below 100 of the unit, whole from there ("110"): three figures either way. */
+function threeFigures(units: number): string {
+  const one = Math.round(units * 10) / 10;
+  return one < 100 ? one.toFixed(1).replace('.', ',') : String(Math.round(units));
+}
+
 /**
- * Compact money for the narrow HUD: 109582093 → "109,6tr", 1234567890 →
- * "1,2 tỷ", one decimal; below SHORT_MONEY_FROM the same as formatMoney,
- * except debts from SHORT_DEBT_FROM: −2150000 → "−2,15tr", two decimals.
+ * Compact money, one way wherever a big sum shows (UX-513): 109582093 →
+ * "110 tr", 16021873815 → "16,0 tỷ", 300000000 → "300 tr"; one decimal below
+ * 100 of the unit, whole from 100, a space before "tr" / "tỷ". Below
+ * SHORT_MONEY_FROM the same as formatMoney, except debts from
+ * SHORT_DEBT_FROM: −2150000 → "−2,15 tr", two decimals.
  */
 export function formatMoneyShort(dong: number): string {
   const abs = Math.abs(Math.round(dong));
   if (dong < 0 && abs >= SHORT_DEBT_FROM && abs < SHORT_MONEY_FROM) {
     const tr = Math.round(abs / 10_000) / 100;
-    if (tr < 10) return `−${tr.toFixed(2).replace('.', ',')}tr`;
+    if (tr < 10) return `−${tr.toFixed(2).replace('.', ',')} tr`;
   } else if (abs < SHORT_MONEY_FROM) return formatMoney(dong);
   const sign = dong < 0 ? '−' : '';
-  const tr = Math.round(abs / 100_000) / 10;
-  if (tr < 1000) return `${sign}${tr.toFixed(1).replace('.', ',')}tr`;
-  return `${sign}${(Math.round(abs / 100_000_000) / 10).toFixed(1).replace('.', ',')} tỷ`;
+  const tr = threeFigures(abs / 1_000_000);
+  if (tr.length < 4 || tr.includes(',')) return `${sign}${tr} tr`;
+  return `${sign}${threeFigures(abs / 1_000_000_000)} tỷ`;
+}
+
+/** The full sum for a `title` beside a formatMoneyShort that shortened it (UX-513); empty when nothing was shortened. */
+export function fullMoneyTitle(dong: number | null | undefined): string {
+  return dong != null && formatMoneyShort(dong) !== formatMoney(dong) ? formatMoney(dong) : '';
 }
 
 /** 702 → "11:42". */

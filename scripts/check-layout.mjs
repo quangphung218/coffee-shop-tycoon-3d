@@ -482,7 +482,7 @@ async function runHudOnly(browser, viewport, results) {
 const EVENT_DAY = [
   { width: 390, height: 844 },
   // At 390 px the nine-digit sum overlapped Điều khiển before opening; the
-  // HUD now shows it compact ("109,6tr", formatMoneyShort).
+  // HUD now shows it compact ("110 tr", formatMoneyShort).
   { width: 390, height: 844, late: true },
   // From 1024 px up with LATE_GAME values. Between the tablet grid and one
   // row: two rows (.is-stacked), never Điều khiển alone.

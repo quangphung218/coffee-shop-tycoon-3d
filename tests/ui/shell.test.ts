@@ -84,21 +84,28 @@ describe('format', () => {
     expect(formatRating(3.84)).toBe('3,8');
   });
 
-  it('formats large money compact for the narrow HUD', () => {
+  it('formats large money compact, one way at every size (UX-513): three figures, a space before tr / tỷ', () => {
     expect(formatMoneyShort(9_999_999)).toBe('9.999.999đ');
-    expect(formatMoneyShort(10_000_000)).toBe('10,0tr');
-    expect(formatMoneyShort(109_582_093)).toBe('109,6tr');
-    expect(formatMoneyShort(-12_540_000)).toBe('−12,5tr');
+    expect(formatMoneyShort(10_000_000)).toBe('10,0 tr');
+    expect(formatMoneyShort(99_940_000)).toBe('99,9 tr');
+    // Rounds to 100,0: from 100 on, whole units.
+    expect(formatMoneyShort(99_960_000)).toBe('100 tr');
+    expect(formatMoneyShort(109_582_093)).toBe('110 tr');
+    expect(formatMoneyShort(300_000_000)).toBe('300 tr');
+    expect(formatMoneyShort(-12_540_000)).toBe('−12,5 tr');
     // Debts shorten from 1 triệu, two decimals; positive sums below 10 triệu stay full.
-    expect(formatMoneyShort(-2_150_000)).toBe('−2,15tr');
+    expect(formatMoneyShort(-2_150_000)).toBe('−2,15 tr');
     expect(formatMoneyShort(-999_999)).toBe('−999.999đ');
-    expect(formatMoneyShort(-9_999_999)).toBe('−10,0tr');
+    expect(formatMoneyShort(-9_999_999)).toBe('−10,0 tr');
     expect(formatMoneyShort(2_150_000)).toBe('2.150.000đ');
-    expect(formatMoneyShort(999_949_999)).toBe('999,9tr');
-    // Rounds up to 1000,0tr: shown in tỷ instead.
-    expect(formatMoneyShort(999_960_000)).toBe('1,0 tỷ');
+    expect(formatMoneyShort(999_449_999)).toBe('999 tr');
+    // Rounds up to 1000 tr: shown in tỷ instead.
+    expect(formatMoneyShort(999_500_000)).toBe('1,0 tỷ');
     expect(formatMoneyShort(1_234_567_890)).toBe('1,2 tỷ');
     expect(formatMoneyShort(12_345_678_901)).toBe('12,3 tỷ');
+    expect(formatMoneyShort(16_021_873_815)).toBe('16,0 tỷ');
+    expect(formatMoneyShort(99_960_000_000)).toBe('100 tỷ');
+    expect(formatMoneyShort(123_456_000_000)).toBe('123 tỷ');
   });
 });
 
@@ -510,7 +517,7 @@ describe('HUD', () => {
       state.money = 109_582_093;
       const { hud } = makeHud(state);
       const money = q(hud.el, '[data-stat="money"]');
-      expect(money.textContent).toBe('109,6tr');
+      expect(money.textContent).toBe('110 tr');
       expect(money.getAttribute('role')).toBe('img');
       expect(money.getAttribute('aria-label')).toBe('109.582.093đ');
       expect(money.title).toBe('Tiền: 109.582.093đ');
@@ -529,7 +536,7 @@ describe('HUD', () => {
       // A debt shortens the same way, with the full sum in the label.
       state.money = -2_150_000;
       hud.update(state);
-      expect(money.textContent).toBe('−2,15tr');
+      expect(money.textContent).toBe('−2,15 tr');
       expect(money.getAttribute('aria-label')).toBe('−2.150.000đ');
       expect(money.title).toContain('Tiền: −2.150.000đ.');
       expect(money.classList.contains('hud-money-danger')).toBe(true);

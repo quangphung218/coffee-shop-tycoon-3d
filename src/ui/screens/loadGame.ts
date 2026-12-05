@@ -2,7 +2,7 @@ import { deleteSave, isAutosaveSlot, listSlots, openSave, type SaveErrorKind, ty
 import type { StorageLike } from '../../save/storage';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
-import { formatMoney, formatSavedAt } from '../core/format';
+import { formatMoneyShort, formatSavedAt, fullMoneyTitle } from '../core/format';
 import { icon } from '../core/icons';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
@@ -161,9 +161,9 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         h('div', { text: `${label} · Ngày ${info.day ?? 1}` }),
         h(
           'div',
-          { class: 'slot-meta' },
+          { class: 'slot-meta', attrs: fullMoneyTitle(info.money) ? { title: `Tiền: ${fullMoneyTitle(info.money)}` } : {} },
           icon('i-coin', { size: 16 }),
-          `${formatMoney(info.money ?? 0)}${info.savedAt ? ` · Lưu ${formatSavedAt(info.savedAt)}` : ''}`,
+          `${formatMoneyShort(info.money ?? 0)}${info.savedAt ? ` · Lưu ${formatSavedAt(info.savedAt)}` : ''}`,
         ),
       ),
     );

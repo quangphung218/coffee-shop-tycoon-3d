@@ -16,7 +16,7 @@ import {
 } from '../../sim/upgrades';
 import type { GameState, UpgradeDef, UpgradeEffect, UpgradeId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
-import { formatMoney } from '../core/format';
+import { formatMoneyShort, fullMoneyTitle } from '../core/format';
 import { fresh } from '../core/fresh';
 import { UPGRADE_ICONS } from '../core/iconMap';
 import { type IconId, loadTierAtlas, tierIcon } from '../core/icons';
@@ -115,7 +115,7 @@ export function nextBonusShopLevel(state: GameState, id: UpgradeId): number | nu
 
 /** "50.000đ" or "50.000đ + 5 Tem" for the next level's price. */
 function priceText(cost: number, tickets: number): string {
-  return tickets > 0 ? `${formatMoney(cost)} + ${tickets} Tem` : formatMoney(cost);
+  return tickets > 0 ? `${formatMoneyShort(cost)} + ${tickets} Tem` : formatMoneyShort(cost);
 }
 
 /** "Tem: 3 · Cây xanh cần 15 · kiếm Tem từ …" (TEM_SOURCES_TEXT) toward the next level that costs Tem, or "Tem: 3 · …" when none does; never "3/15", read as a fraction (UX-504). */
@@ -173,7 +173,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
     let timer: ReturnType<typeof setTimeout> | null = null;
     let refund = 0;
     const paint = (): void => {
-      btn.textContent = armed ? 'Bấm lần nữa để gỡ' : `Gỡ (+${formatMoney(refund)})`;
+      btn.textContent = armed ? 'Bấm lần nữa để gỡ' : `Gỡ (+${formatMoneyShort(refund)})`;
     };
     const disarm = (): void => {
       armed = false;
@@ -235,7 +235,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
       showBuy(false);
       li.append(
         inlineConfirm(
-          `Mua ${def.name} cấp ${upgradeLevel(s, id) + 1} với ${priceText(cost, nextUpgradeTicketCost(s, id) ?? 0)}? Còn lại ${formatMoney(s.money - cost)}.`,
+          `Mua ${def.name} cấp ${upgradeLevel(s, id) + 1} với ${priceText(cost, nextUpgradeTicketCost(s, id) ?? 0)}? Còn lại ${formatMoneyShort(s.money - cost)}.`,
           'Mua',
           'btn-primary',
           () => {
@@ -258,6 +258,10 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
         const tickets = nextUpgradeTicketCost(s, id) ?? 0;
         // The level only; the look tier shows in the icon.
         meta.textContent = `${cost === null ? '' : `Giá ${priceText(cost, tickets)} · `}Cấp ${lv}/${max} · ${levelEffectText(def, lv, cost !== null)}`;
+        // The full price beside a shortened one (UX-513).
+        const full = fullMoneyTitle(cost);
+        if (full) meta.title = `Giá ${full}`;
+        else meta.removeAttribute('title');
         // Not open yet: a flat "Mở ngày N" / "Cần cấp quán N" label, Mua disabled with the reason.
         const locked = lv === 0 && !isUnlocked(s, 'upgrade', id);
         li.classList.toggle('is-locked', locked);
@@ -282,7 +286,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
           const have = s.retention?.tickets ?? 0;
           const short =
             upgradeBlockedReason(s, id) ??
-            (s.money < cost ? shortOfMoney(cost, s.money, formatMoney) : null) ??
+            (s.money < cost ? shortOfMoney(cost, s.money, formatMoneyShort) : null) ??
             (have < tickets ? `Thiếu ${tickets - have} Tem` : null);
           setAriaDisabled(buy, short !== null);
           setReason(why, buy, short);
