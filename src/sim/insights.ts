@@ -115,7 +115,7 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
   const hasBarista = state.staff.some((s) => s.role === 'barista');
   const waitAdvice = hasBarista
     ? 'Khách chờ lâu: tuyển thêm phục vụ hoặc nâng máy espresso 2 group.'
-    : 'Khách chờ lâu: tuyển barista để pha nhanh hơn.';
+    : 'Khách chờ lâu: tuyển Pha chế để pha nhanh hơn.';
   metrics.push({ id: 'avg_wait', value: avgWait, status: waitStatus, ...hint(waitStatus, waitAdvice, 'staff') });
 
   const wasteDong = stats.wasteCost !== undefined ? Math.round(stats.wasteCost * priceMult) : null;

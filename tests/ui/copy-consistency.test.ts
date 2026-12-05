@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 //   - the start screen is "Màn hình chính": not "Main Menu", not "Menu chính"
 //     (the dock's "Menu" is the drinks menu);
 //   - new-style tone marks: "xoá", "khoá", "huỷ", "hoạ", "tuỳ", "hoà", "toà", "khoẻ";
-//   - a save place is "Ô lưu N" / "ô lưu", never "Slot" or "slot".
+//   - a save place is "Ô lưu N" / "ô lưu", never "Slot" or "slot";
+//   - the drink-making role is "Pha chế" (Nhân viên, Việc), never "barista" (UX-515).
 
 // node:fs through a dynamically named import: the project has no Node types.
 const FS_MODULE = 'node:fs';
@@ -120,6 +121,8 @@ const RULES: [string, (text: string) => boolean][] = [
   ['"Slot" → "Ô lưu"', (t) => /\bSlot\b/.test(t)],
   // Lower-case "slot" is also a code word (data-slot, 'slot'); only text with Vietnamese letters counts.
   ['"slot" → "ô lưu"', (t) => NON_ASCII.test(t) && /\bslot\b/.test(t)],
+  // "barista" is also a code word (role id, hire_barista); only text with Vietnamese letters counts.
+  ['"barista" → "Pha chế"', (t) => NON_ASCII.test(t) && /barista/i.test(t)],
 ];
 
 function violations(file: string, literals: Literal[]): string[] {
@@ -158,6 +161,8 @@ describe('player-facing copy uses one word per thing (#94)', () => {
     ["'Xoá một slot trong Tải game'", 5],
     ["'Lưu vào\\\n slot 1'", 5],
     ['`Đã lưu vào slot ${n}`', 5],
+    ["'Khách chờ lâu: tuyển barista để pha nhanh hơn.'", 6],
+    ['`${n} khách bỏ về vì chờ lâu: tuyển Barista`', 6],
   ])('flags %s', (src, rule) => {
     const hits = stringLiterals(src).flatMap(({ text }) => RULES.filter(([, bad]) => bad(text)).map(([name]) => name));
     expect(hits).toContain(RULES[rule as number]![0]);
@@ -178,6 +183,8 @@ describe('player-facing copy uses one word per thing (#94)', () => {
     "'Huyền'",
     '`${slotLabel(x.slot)} · Ngày ${x.day}`',
     '`Ngày ${s.slot ? `${a}` : \'\'}`',
+    "{ kind: 'hire_barista' }",
+    "'Tuyển Pha chế'",
   ])('lets %s through', (src) => {
     const hits = stringLiterals(src).flatMap(({ text }) => RULES.filter(([, bad]) => bad(text)).map(([name]) => name));
     expect(hits).toEqual([]);
