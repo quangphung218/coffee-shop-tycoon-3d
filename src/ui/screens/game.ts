@@ -1,5 +1,6 @@
 import { appendPlayLog, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
-import { isAutosaveSlot, latestLineConsent, newRunId, openSave, saveGame, slotConsent, slotText, writeLine, type LineParent, type SaveError, type SaveSlot } from '../../save/save';
+import { isAutosaveSlot, latestLineConsent, newRunId, openSave, saveGame, slotConsent, slotInfo, slotText, writeLine, type LineParent, type ManualSlot, type SaveError, type SaveSlot } from '../../save/save';
+import { isValidState } from '../../save/slots';
 import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
@@ -22,7 +23,7 @@ import { createBankrupt, latestPlayableSave } from './bankrupt';
 import { createLoadGame } from './loadGame';
 import type { GameMount, MenuShell, ShellOptions, ShellScreen } from './menuShell';
 import { createNewGame } from './newGame';
-import { createPause } from './pause';
+import { createPause, type Overwrite } from './pause';
 import { createWeekEnd } from './weekEnd';
 
 export interface Shell {
@@ -150,6 +151,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // (save.ts writeLine, #120). Every line writes only its own slot, so no
   // autosave overwrites another game.
   let parent: LineParent | undefined;
+  // The bytes this line last wrote into each Ô lưu (ca 22): saving there again
+  // asks nothing while the slot still holds them. Cleared by every start, so a
+  // slot written by another tab, another line or another game is named first.
+  const manualWrites = new Map<ManualSlot, string>();
   /** Why the last autosave failed: 'invalid' (the run's data went bad), 'quota' (storage full), 'memory' (storage does not last), else storage. */
   let autosaveFault: SaveError['kind'] | 'memory' | null = null;
   /**
@@ -272,6 +277,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     // Opened from an autosave: the first write of this line retires it (Ô 1–3 never).
     const opened = from !== undefined && isAutosaveSlot(from) ? (text ?? slotText(from, storage)) : null;
     parent = from !== undefined && isAutosaveSlot(from) && opened !== null ? { slot: from, text: opened } : undefined;
+    manualWrites.clear();
     state.speed = base.settings.gameSpeed;
     state.paused = false;
     state.events = [];
@@ -342,18 +348,41 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     'pause',
     createPause({
       onResume: resume,
-      onSave: (slot) => {
-        if (!state) return 'Chưa có ván nào đang chơi';
-        const r = saveGame(state, slot, storage, Date.now(), tracking.saveConsent());
-        if (!r.ok) return r.error.kind === 'invalid' ? INVALID_SAVE : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
-        // The in-memory fallback "saves" but loses it with the tab (#85).
-        return isPersistentStorage(storage) ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
-      },
+      overwrite,
+      onSave: saveToSlot,
       onSettings: () => base.openSettings(),
       onMenu: quitToMenu,
       subtitle: () => (state ? `${state.shopName} · Ngày ${state.day} · ${formatClock(state.minute)} · ${phaseLabel(state.phase)}` : ''),
     }),
   );
+  /**
+   * What "Lưu vào Ô lưu N" would write over (ca 22): null when it may save at
+   * once (the slot is empty, or holds what this line last wrote there), else
+   * the question naming the game there, or saying it does not load (storage
+   * that cannot be read too). A state saveGame refuses asks nothing: the save
+   * fails and says why (#86).
+   */
+  function overwrite(slot: ManualSlot): Overwrite | null {
+    if (!state || !isValidState(state)) return null;
+    const info = slotInfo(slot, storage);
+    if (info.empty) return null;
+    const text = slotText(slot, storage);
+    if (text !== null && text === manualWrites.get(slot)) return null;
+    const question = info.error
+      ? `Ô lưu ${slot} đang giữ một bản lưu không đọc được. Ghi đè?`
+      : `Ô lưu ${slot} đang giữ ván ${info.shopName ?? ''} (ngày ${info.day ?? ''}). Ghi đè?`;
+    return { question, text };
+  }
+  /** Lưu vào Ô lưu N; null on success, else why it was not kept. */
+  function saveToSlot(slot: ManualSlot): string | null {
+    if (!state) return 'Chưa có ván nào đang chơi';
+    const r = saveGame(state, slot, storage, Date.now(), tracking.saveConsent());
+    if (!r.ok) return r.error.kind === 'invalid' ? INVALID_SAVE : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
+    // The bytes saveGame wrote; set before the #85 check, as the slot holds this line even in memory.
+    manualWrites.set(slot, JSON.stringify(r.value));
+    // The in-memory fallback "saves" but loses it with the tab (#85).
+    return isPersistentStorage(storage) ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
+  }
   // A new game for the same shop name and difficulty, on a fresh seed.
   function replay(): void {
     if (!state) return;

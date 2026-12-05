@@ -3,8 +3,18 @@ import { h, setChildren, uid } from '../core/dom';
 import { icon } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
 
+/** A save into Ô lưu N that writes over a game this line did not write there (ca 22). */
+export interface Overwrite {
+  /** "Ô lưu 2 đang giữ ván Quán Q (ngày 4). Ghi đè?" */
+  question: string;
+  /** The slot's bytes when asked (null when they cannot be read). */
+  text: string | null;
+}
+
 export interface PauseActions {
   onResume(): void;
+  /** What saving into `slot` would write over; null when it may save at once (empty, or this line's own save). */
+  overwrite(slot: ManualSlot): Overwrite | null;
   /** Saves into a manual slot; returns an error message or null on success. */
   onSave(slot: ManualSlot): string | null;
   onSettings(): void;
@@ -41,18 +51,56 @@ export function createPause(actions: PauseActions): Screen {
         {
           class: 'btn btn-secondary',
           attrs: { type: 'button', 'data-save-slot': slot, 'aria-label': `Lưu vào ô lưu ${slot}` },
-          on: {
-            click: () => {
-              const error = actions.onSave(slot);
-              status.classList.toggle('is-error', error !== null);
-              setChildren(status, icon(error ? 'i-warning' : 'i-ok', { size: 16 }), error ?? `Đã lưu vào Ô lưu ${slot}`);
-            },
-          },
+          on: { click: () => trySave(slot) },
         },
         `Ô lưu ${slot}`,
       ),
     ),
   );
+  const saveArea = h('div', {}, saveRow);
+  const slotButton = (slot: ManualSlot): HTMLElement | null => saveRow.querySelector<HTMLElement>(`[data-save-slot="${slot}"]`);
+  /** Saves at once into an empty slot or this line's own; asks first over any other game. */
+  function trySave(slot: ManualSlot): void {
+    const asked = actions.overwrite(slot);
+    if (asked) confirmOverwrite(slot, asked);
+    else save(slot);
+  }
+  function save(slot: ManualSlot): void {
+    const error = actions.onSave(slot);
+    setChildren(saveArea, saveRow);
+    status.classList.toggle('is-error', error !== null);
+    setChildren(status, icon(error ? 'i-warning' : 'i-ok', { size: 16 }), error ?? `Đã lưu vào Ô lưu ${slot}`);
+    slotButton(slot)?.focus();
+  }
+  /**
+   * Asks in place (focus on "Huỷ") before writing over the game the slot
+   * holds. "Ghi đè" writes only while the slot still holds the bytes asked
+   * about: another tab that saved there meanwhile gets its game named anew.
+   */
+  function confirmOverwrite(slot: ManualSlot, asked: Overwrite): void {
+    status.textContent = '';
+    status.classList.remove('is-error');
+    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
+    const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-save'), 'Ghi đè');
+    const box = h(
+      'div',
+      { class: 'confirm', attrs: { role: 'group', 'aria-label': `Xác nhận ghi đè Ô lưu ${slot}` } },
+      h('p', {}, icon('i-warning'), asked.question),
+      cancel,
+      confirm,
+    );
+    cancel.addEventListener('click', () => {
+      setChildren(saveArea, saveRow);
+      slotButton(slot)?.focus();
+    });
+    confirm.addEventListener('click', () => {
+      const now = actions.overwrite(slot);
+      if (now && (now.text !== asked.text || now.question !== asked.question)) confirmOverwrite(slot, now);
+      else save(slot);
+    });
+    setChildren(saveArea, box);
+    cancel.focus();
+  }
   const menuBtn = h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => leave() } }, icon('i-home'), 'Về màn hình chính');
   const menuRow = h('div', {}, menuBtn);
   function leave(): void {
@@ -88,7 +136,7 @@ export function createPause(actions: PauseActions): Screen {
       { class: 'stack', attrs: { style: 'margin-top:var(--space-6)' } },
       // Keep going in this game: resume, save, settings.
       resume,
-      saveRow,
+      saveArea,
       h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } }, icon('i-settings'), 'Cài đặt'),
       // Leaving the game sits on its own below a rule, away from the rest.
       h('hr', { class: 'stack-rule' }),
@@ -104,6 +152,7 @@ export function createPause(actions: PauseActions): Screen {
     onShow: () => {
       sub.textContent = actions.subtitle();
       status.textContent = '';
+      setChildren(saveArea, saveRow);
       setChildren(menuRow, menuBtn);
     },
     initialFocus: () => resume,

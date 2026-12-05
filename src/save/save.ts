@@ -592,17 +592,22 @@ export function deleteSave(slot: SaveSlot, storage: StorageLike = defaultStorage
   return { ok: true, value: true };
 }
 
+/**
+ * What one slot holds, as Tải game shows it: the game's name and day, empty,
+ * or the error that keeps it from loading (storage that cannot be read is an
+ * error, not empty). Tạm dừng names the game here before writing over it.
+ */
+export function slotInfo(slot: SaveSlot, storage: StorageLike = defaultStorage()): SlotInfo {
+  const r = readSlot(slot, storage);
+  if (r.ok) {
+    const { state, savedAt } = r.value;
+    return { slot, empty: false, shopName: state.shopName, day: state.day, money: state.money, savedAt };
+  }
+  if (r.error.kind === 'not_found') return { slot, empty: true };
+  return { slot, empty: false, error: r.error.kind };
+}
+
 /** Every line's autosave newest first (the older builds' one while it is there), then Ô 1–3, as Tải game lists them. */
 export function listSlots(storage: StorageLike = defaultStorage()): SlotInfo[] {
-  return orderSlots(
-    saveSlots(storage).map((slot): SlotInfo => {
-      const r = readSlot(slot, storage);
-      if (r.ok) {
-        const { state, savedAt } = r.value;
-        return { slot, empty: false, shopName: state.shopName, day: state.day, money: state.money, savedAt };
-      }
-      if (r.error.kind === 'not_found') return { slot, empty: true };
-      return { slot, empty: false, error: r.error.kind };
-    }),
-  );
+  return orderSlots(saveSlots(storage).map((slot) => slotInfo(slot, storage)));
 }

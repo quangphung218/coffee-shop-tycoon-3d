@@ -1518,6 +1518,36 @@ async function checkMainMenu(browser, viewport, save, results) {
   }
 }
 
+/**
+ * Ca 22 (#120): Tạm dừng's "Ghi đè?" box over Ô lưu 1 holding a shop named
+ * with SHOP_NAME_MAX characters (menuSave, also the autosave Tiếp tục opens):
+ * the question and its Huỷ / Ghi đè buttons stay inside the pause card, no
+ * overflow, every button ≥ --size-target.
+ */
+async function checkOverwriteAsk(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const manual = { key: save.key.replace(/auto$/, '1'), text: save.text };
+  const { context, page } = await resumeSave(browser, viewport, save, '.hud [data-action="pause"]');
+  try {
+    await page.evaluate((m) => localStorage.setItem(m.key, m.text), manual);
+    await page.locator('.hud [data-action="pause"]').click();
+    await page.locator('.w-pause [data-save-slot="1"]').click();
+    const box = page.locator('.w-pause .confirm');
+    await box.waitFor();
+    const text = (await box.textContent()) ?? '';
+    const root = '.ui-screen:not([hidden]) .w-pause';
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const small = await page.evaluate(smallButtons, { root, target, eps: EPS });
+    const fails = [...small.out];
+    if (!text.includes('Ô lưu 1 đang giữ ván Cà Phê Gió Mùa Sài Gòn 1 (ngày 1). Ghi đè?')) fails.push(`question "${text.trim()}"`);
+    results.push({ viewport: size, screen: 'Tạm dừng: hỏi Ghi đè Ô lưu 1', pass: fails.length === 0, detail: `${small.count} nút ≥ ${target} px`, fails });
+    await checkScreen(page, results, size, 'Tạm dừng: hộp hỏi Ghi đè', { frame: root, scrollers: [root] });
+    await shot(page, `pause-overwrite-${viewport.width}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** UX-410: the reset buttons of the High-expiry toasts (src/ui/highExpiry.ts), each on one line. */
 const RESET_BUTTONS = [
   ['toast-price-high-again', 'Đặt lại giá Cao'],
@@ -2110,6 +2140,7 @@ async function main() {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkMainMenu(browser, viewport, menu, overflow);
+        await checkOverwriteAsk(browser, viewport, menu, overflow);
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Màn hình chính', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
