@@ -570,9 +570,11 @@ function renderBusy(day: number): HTMLElement {
 
 /**
  * End-of-day overlay after the Daily Report of design/t237-cartoon: tabs
- * "Tổng kết", "Chỉ số" and "Đánh giá", the autosave status, "Xem đánh giá" and
- * "Sang ngày mới" (next_day), or "Xem tổng kết tuần" once the week is scored.
- * The footer stays in view; only the tab body scrolls.
+ * "Tổng kết", "Chỉ số" and "Đánh giá", the autosave status and "Sang ngày
+ * mới" (next_day), or "Xem tổng kết tuần" once the week is scored. The
+ * footer stays in view; only the tab body scrolls. UX-508: the footer holds
+ * only the save line and the main button (the Đánh giá tab is the way to the
+ * reviews); the day-1 consent strip sits at the end of Tổng kết.
  */
 export function createDailyReport(options: DailyReportOptions): DailyReportView {
   const w = new Watcher<GameState>();
@@ -597,10 +599,9 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   const tabPanels: Record<ReportTab, HTMLElement> = { summary, insights, reviews };
 
   const save = h('div', { class: 'rpt-save', attrs: { 'data-save': '' } });
-  const toggleBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'reviews' } });
   const nextBtn = h('button', { class: 'btn btn-primary btn-lg', attrs: { type: 'button', 'data-action': 'next-day' } });
   footLabel(nextBtn, 'i-next-day', 'Sang ngày mới');
-  // E-23 consent strip: a row in the footer, not a dialog; "Sang ngày mới" works without an answer.
+  // E-23 consent strip: a row at the end of Tổng kết (UX-508), not a dialog; "Sang ngày mới" works without an answer.
   const consentQuestionId = 'rpt-consent-q';
   const consentDetailId = 'rpt-consent-d';
   // UX-407: after an answer a one-line status (role=status, announced) says what was chosen and where to change it; it goes with the report.
@@ -637,7 +638,6 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   summaryTab.addEventListener('click', () => showTab('summary'));
   insightsTab.addEventListener('click', () => showTab('insights'));
   reviewsTab.addEventListener('click', () => showTab('reviews'));
-  toggleBtn.addEventListener('click', () => showTab(tab === 'summary' ? 'reviews' : 'summary'));
   nextBtn.addEventListener('click', () => (weekEnded ? options.onWeekEnd?.() : options.dispatch({ type: 'next_day' })));
   const tabs = h('div', { class: 'rpt-tabs', attrs: { role: 'tablist', 'aria-label': 'Báo cáo ngày' } }, summaryTab, insightsTab, reviewsTab);
   tabs.addEventListener('keydown', (e) => {
@@ -656,7 +656,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     summary,
     insights,
     reviews,
-    h('div', { class: 'rpt-foot' }, consentStrip, consentStatus, save, h('div', { class: 'rpt-foot-actions' }, toggleBtn, nextBtn)),
+    h('div', { class: 'rpt-foot' }, save, h('div', { class: 'rpt-foot-actions' }, nextBtn)),
   );
   dialog.addEventListener('keydown', (e) => trapFocus(dialog, e));
   const el = h('div', { class: 'ui-screen is-scrim rpt-layer', hidden: true, attrs: { 'data-screen': 'report' } }, dialog);
@@ -668,8 +668,6 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       tabButtons[name].tabIndex = name === next ? 0 : -1;
       tabPanels[name].hidden = name !== next;
     }
-    if (next === 'summary') footLabel(toggleBtn, 'i-reviews', 'Xem đánh giá');
-    else footLabel(toggleBtn, 'i-chart', 'Về Tổng kết');
   }
 
   function renderSave(): void {
@@ -724,7 +722,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
             debt: reportDebt(s),
             challenge: challengeView(s),
             milestones: reportMilestones(s, r.day),
-          }) : [renderBusy(day)]));
+          }) : [renderBusy(day)]), consentStrip, consentStatus);
     setChildren(insights, ...(r ? renderInsights(r, ended ? null : (panel) => options.onOpenPanel?.(panel)) : [renderBusy(day)]));
   }
 

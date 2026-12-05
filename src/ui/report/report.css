@@ -698,8 +698,8 @@
   align-items: flex-start;
   gap: var(--space-2);
 }
-/* E-23 consent strip: one row across the footer (question, then its two
-   buttons), wrapping on a phone; never a dialog. */
+/* E-23 consent strip: one row at the end of Tổng kết (question, then its
+   two buttons; UX-508 moved it out of the footer), wrapping on a phone; never a dialog. */
 .rpt-consent {
   flex-basis: 100%;
   display: flex;
@@ -1094,8 +1094,7 @@
     margin-left: 0;
     width: 100%;
   }
-  /* One row of buttons: the main one takes the width, Xem đánh giá / Về Tổng
-     kết shrinks to its icon (its aria-label still names it). */
+  /* One row of buttons: the main one takes the width. */
   .rpt-foot-actions {
     width: 100%;
     flex-wrap: nowrap;
@@ -1106,15 +1105,6 @@
   .rpt-foot-actions > .btn-primary {
     flex: 1 1 auto;
     min-width: 0;
-  }
-  .rpt-foot-actions > [data-action='reviews'] {
-    flex: none;
-    min-width: var(--size-control-lg);
-    min-height: var(--size-control-lg);
-    padding: 0;
-  }
-  .rpt-foot-actions > [data-action='reviews'] .rpt-btn-text {
-    display: none;
   }
   /* Week end: Về menu and Chơi lại share the first row, Sang tuần N takes
      the second; a long label ("Bấm lần nữa để bỏ ván") wraps, never cut. */
@@ -1165,7 +1155,7 @@
 }
 
 /* A narrow phone: footer buttons stack full width, the main one on top, each
-   with its icon and label (Xem đánh giá gets its words back). */
+   with its icon and label. */
 @media (max-width: 480px) {
   /* Tổng kết, Chỉ số and Đánh giá (n) stay on one row: the three share the
      width with less padding and never wrap their label. */
@@ -1186,8 +1176,7 @@
     flex-wrap: nowrap;
     align-items: stretch;
   }
-  .rpt-foot-actions > .btn,
-  .rpt-foot-actions > [data-action='reviews'] {
+  .rpt-foot-actions > .btn {
     flex: none;
     width: 100%;
     min-width: 0;
@@ -1195,12 +1184,6 @@
   }
   .rpt-foot-actions > .btn-primary {
     order: -1;
-  }
-  .rpt-foot-actions > [data-action='reviews'] {
-    padding: 0 var(--space-4);
-  }
-  .rpt-foot-actions > [data-action='reviews'] .rpt-btn-text {
-    display: inline;
   }
   /* Week end: Sang tuần N takes the first row, Về menu and Chơi lại share the second. */
   .rpt-foot-actions.wk-foot-actions {
@@ -1278,12 +1261,8 @@
     gap: var(--space-2);
   }
   .rpt-foot .btn,
-  .rpt-foot .btn-primary,
-  .rpt-foot-actions > [data-action='reviews'] {
+  .rpt-foot .btn-primary {
     min-height: var(--size-target);
-  }
-  .rpt-foot-actions > [data-action='reviews'] {
-    min-width: var(--size-target);
   }
   .rpt-foot-actions > .btn,
   .rpt-foot-actions.wk-foot-actions > .btn,

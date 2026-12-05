@@ -49,13 +49,15 @@ describe('consent strip and Settings toggle (E-23 T-81)', () => {
 
   const strip = (root: HTMLElement) => root.querySelector<HTMLElement>('.rpt-layer [data-consent]')!;
 
-  it('is an inline footer row (no dialog of its own) with the question and two buttons, no emoji', () => {
+  it('is an inline row at the end of Tổng kết (no dialog of its own) with the question and two buttons, no emoji', () => {
     const { root, shell: s } = mount();
     toDayOneReport(s);
     expect(s.report.visible).toBe(true);
     const el = strip(root);
     expect(el.hidden).toBe(false);
-    expect(el.closest('.rpt-foot')).not.toBeNull();
+    // UX-508: in the scrolling summary, last, not in the fixed footer.
+    expect(el.closest('.rpt-foot')).toBeNull();
+    expect(el.closest('#rpt-summary')).not.toBeNull();
     expect(el.querySelector('[role="dialog"]')).toBeNull();
     expect(el.getAttribute('role')).toBe('group');
     expect(el.textContent).toContain(CONSENT_QUESTION);

@@ -231,7 +231,7 @@ describe('Daily Report', () => {
     expect(reportResult(report({ profit: 50_000, customersArrived: 0 })).kind).toBe('none');
   });
 
-  it('"Sang ngày mới" sends next_day and "Xem reviews" switches to the reviews tab', () => {
+  it('"Sang ngày mới" sends next_day; the Đánh giá tab is the one way to the reviews (UX-508)', () => {
     const state = atReport(report(), [review(2, 5, 'nice_decor'), review(3, 2, 'out_of_stock')]);
     const { view, sent, el } = mountReport(state);
 
@@ -239,15 +239,17 @@ describe('Daily Report', () => {
     q<HTMLButtonElement>(el, '[data-action="next-day"]').click();
     expect(sent).toEqual([{ type: 'next_day' }]);
 
-    const toggle = q<HTMLButtonElement>(el, '[data-action="reviews"]');
-    expect(toggle.textContent).toBe('Xem đánh giá');
+    // The footer has only the main button: no "Xem đánh giá" next to the tab of the same name.
+    expect(el.querySelector('[data-action="reviews"]')).toBeNull();
+    expect([...el.querySelectorAll('.rpt-foot-actions > *')].map((b) => b.getAttribute('data-action'))).toEqual(['next-day']);
+    const toggle = q<HTMLButtonElement>(el, '[data-tab="reviews"]');
     toggle.click();
     expect(view.tab).toBe('reviews');
     expect(q(el, '#rpt-summary').hidden).toBe(true);
     expect(q(el, '#rpt-reviews').hidden).toBe(false);
     expect(text(el, '[data-tab="reviews"]')).toContain('(2)');
     expect(el.querySelectorAll('#rpt-reviews .rpt-review')).toHaveLength(2);
-    toggle.click();
+    q<HTMLButtonElement>(el, '[data-tab="summary"]').click();
     expect(view.tab).toBe('summary');
   });
 
@@ -274,16 +276,11 @@ describe('Daily Report', () => {
     expect(save.textContent).toBe('');
   });
 
-  it('names both footer buttons by aria-label, so the phone layout can show the secondary one as an icon', () => {
+  it('names the footer button by aria-label', () => {
     const { el } = mountReport(atReport(report()));
-    const toggle = q(el, '.rpt-foot [data-action="reviews"]');
     const next = q(el, '.rpt-foot [data-action="next-day"]');
-    expect(toggle.getAttribute('aria-label')).toBe('Xem đánh giá');
-    expect(text(toggle, '.rpt-btn-text')).toBe('Xem đánh giá');
     expect(next.getAttribute('aria-label')).toBe('Sang ngày mới');
     expect(text(next, '.rpt-btn-text')).toBe('Sang ngày mới');
-    toggle.click();
-    expect(toggle.getAttribute('aria-label')).toBe('Về Tổng kết');
   });
 
   it('keeps a sub row in all four figures, empty for profit and revenue, then the changes', () => {
@@ -587,14 +584,14 @@ describe('report.css', () => {
     expect(fig).toMatch(/grid-template-rows:\s*subgrid/);
   });
 
-  it('keeps the phone footer to one row: one-line buttons, the main one widest, the other an icon', async () => {
+  it('keeps the phone footer to one row: one-line buttons, the main one widest', async () => {
     const src = await css();
     const narrow = src.slice(src.indexOf('@media (max-width: 640px)'));
     expect(narrow).toMatch(/\.rpt-foot-actions\s*\{[^}]*flex-wrap:\s*nowrap/);
     expect(narrow).toMatch(/\.rpt-foot \.btn\s*\{[^}]*white-space:\s*nowrap/);
     expect(narrow).toMatch(/\.rpt-foot-actions > \.btn-primary\s*\{[^}]*flex:\s*1 1 auto/);
-    expect(narrow).toMatch(/\.rpt-foot-actions > \[data-action='reviews'\]\s*\{[^}]*min-height:\s*var\(--size-control-lg\)/);
-    expect(narrow).toMatch(/\.rpt-foot-actions > \[data-action='reviews'\] \.rpt-btn-text\s*\{[^}]*display:\s*none/);
+    // UX-508: the "Xem đánh giá" button is gone, and so are its rules.
+    expect(src).not.toContain("[data-action='reviews']");
     expect(narrow).not.toMatch(/\.rpt-foot \.btn\s*\{[^}]*flex:\s*1 1 10rem/);
   });
 

@@ -70,7 +70,7 @@ describe('UX-407 consent: what is sent, status line, place to change it', () => 
     const line = status(root);
     expect(line.hidden).toBe(false);
     expect(line.getAttribute('role')).toBe('status');
-    expect(line.closest('.rpt-foot')).not.toBeNull();
+    expect(line.closest('#rpt-summary')).not.toBeNull();
     expect(line.textContent).toBe(CONSENT_DONE[value]);
     expect(line.textContent).toContain('Cài đặt > Số liệu ẩn danh');
     expect(line.textContent!.length).toBeLessThanOrEqual(80);
