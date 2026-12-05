@@ -621,7 +621,224 @@ describe('case table: every line autosaves into its own key (#120)', () => {
     expect(lineKeys(storage)).toEqual([]);
   });
 
-  it.todo('ca 22: Lưu vào Ô N over a game this tab never wrote there asks first (PR 2)');
+});
+
+/** Tạm dừng's "Lưu vào Ô lưu N" button. */
+const saveButton = (t: Tab, slot: string): HTMLButtonElement => t.root.querySelector<HTMLButtonElement>(`.ui-screen:not([hidden]) [data-save-slot="${slot}"]`)!;
+/** The "Ghi đè?" box on Tạm dừng, or null. */
+const askBox = (t: Tab): HTMLElement | null => t.root.querySelector<HTMLElement>('.ui-screen:not([hidden]) .w-pause .confirm');
+const pauseStatus = (t: Tab): string => t.root.querySelector('.ui-screen:not([hidden]) .w-pause .status-line')!.textContent ?? '';
+
+/** Pause (if not yet) and press Ô lưu `slot`. */
+function pressSlot(t: Tab, slot: string): void {
+  if (t.shell.screen !== 'pause') t.shell.openPause();
+  saveButton(t, slot).click();
+}
+
+describe('ca 22: Lưu vào Ô lưu N over a game this line never wrote there asks first, naming it', () => {
+  it('names the game and day; Huỷ keeps the bytes; Ghi đè writes; the slot this line just wrote saves at once', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const q = seed(storage, '2', run('Quán Q', 'run-q', 4), 60_000);
+    const t = tab(storage);
+    newRun(t.root, 'Quán R');
+    pressSlot(t, '2');
+    expect(askBox(t)!.textContent).toContain('Ô lưu 2 đang giữ ván Quán Q (ngày 4). Ghi đè?');
+    expect(storage.getItem(saveKey('2'))).toBe(q);
+    expect(pauseStatus(t)).toBe('');
+    button(askBox(t)!, 'Huỷ').click();
+    expect(askBox(t)).toBeNull();
+    expect(storage.getItem(saveKey('2'))).toBe(q);
+    expect(document.activeElement).toBe(saveButton(t, '2'));
+    // Asked again on the next press, then written.
+    pressSlot(t, '2');
+    expect(askBox(t)!.textContent).toContain('Quán Q (ngày 4)');
+    button(askBox(t)!, 'Ghi đè').click();
+    expect(askBox(t)).toBeNull();
+    expect(read(storage, saveKey('2'))).toMatchObject({ shopName: 'Quán R', day: 1 });
+    expect(pauseStatus(t)).toContain('Đã lưu vào Ô lưu 2');
+    expect(document.activeElement).toBe(saveButton(t, '2'));
+    // The slot this line wrote: no question, a later moment written.
+    t.shell.state!.day = 2;
+    vi.setSystemTime(Date.now() + 60_000);
+    pressSlot(t, '2');
+    expect(askBox(t)).toBeNull();
+    expect(read(storage, saveKey('2'))).toMatchObject({ shopName: 'Quán R', day: 2 });
+    // Empty slots save at once too.
+    pressSlot(t, '3');
+    expect(askBox(t)).toBeNull();
+    expect(read(storage, saveKey('3'))).toMatchObject({ shopName: 'Quán R' });
+  });
+
+  it('a slot that does not load, or storage that cannot be read, is asked about too', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    storage.setItem(saveKey('3'), '{"version":999,');
+    const t = tab(storage);
+    newRun(t.root, 'Quán R');
+    pressSlot(t, '3');
+    expect(askBox(t)!.textContent).toContain('Ô lưu 3 đang giữ một bản lưu không đọc được. Ghi đè?');
+    button(askBox(t)!, 'Ghi đè').click();
+    expect(read(storage, saveKey('3'))).toMatchObject({ shopName: 'Quán R' });
+    // getItem throws for Ô lưu 1: not taken for empty.
+    const getItem = storage.getItem;
+    storage.getItem = (key) => {
+      if (key === saveKey('1')) throw new Error('blocked');
+      return getItem(key);
+    };
+    pressSlot(t, '1');
+    expect(askBox(t)!.textContent).toContain('Ô lưu 1 đang giữ một bản lưu không đọc được');
+    button(askBox(t)!, 'Huỷ').click();
+    storage.getItem = getItem;
+    expect(storage.getItem(saveKey('1'))).toBeNull();
+  });
+
+  it('a slot another tab wrote after this line names that game', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const a = tab(storage);
+    newRun(a.root, 'Quán A');
+    pressSlot(a, '2');
+    expect(askBox(a)).toBeNull();
+    const b = tab(storage);
+    newRun(b.root, 'Quán B');
+    b.shell.state!.day = 3;
+    pressSlot(b, '2');
+    expect(askBox(b)!.textContent).toContain('Ô lưu 2 đang giữ ván Quán A (ngày 1)');
+    button(askBox(b)!, 'Ghi đè').click();
+    const bBytes = storage.getItem(saveKey('2'));
+    expect(pauseStatus(a)).toContain('Đã lưu vào Ô lưu 2');
+    pressSlot(a, '2');
+    expect(askBox(a)!.textContent).toContain('Ô lưu 2 đang giữ ván Quán B (ngày 3)');
+    // The last "Đã lưu" is not left beside the question.
+    expect(pauseStatus(a)).toBe('');
+    expect(storage.getItem(saveKey('2'))).toBe(bBytes);
+  });
+
+  it('Ghi đè after another tab saved there while asking names the new game, and writes nothing', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, '2', run('Quán Q', 'run-q', 4), 60_000);
+    const a = tab(storage);
+    newRun(a.root, 'Quán A');
+    pressSlot(a, '2');
+    expect(askBox(a)!.textContent).toContain('Quán Q (ngày 4)');
+    const b = tab(storage);
+    newRun(b.root, 'Quán B');
+    pressSlot(b, '2');
+    button(askBox(b)!, 'Ghi đè').click();
+    const bBytes = storage.getItem(saveKey('2'));
+    expect(read(storage, saveKey('2'))).toMatchObject({ shopName: 'Quán B' });
+    button(askBox(a)!, 'Ghi đè').click();
+    expect(askBox(a)!.textContent).toContain('Ô lưu 2 đang giữ ván Quán B (ngày 1)');
+    expect(storage.getItem(saveKey('2'))).toBe(bBytes);
+    expect(document.activeElement).toBe(button(askBox(a)!, 'Huỷ'));
+    button(askBox(a)!, 'Ghi đè').click();
+    expect(read(storage, saveKey('2'))).toMatchObject({ shopName: 'Quán A' });
+  });
+
+  it('Ghi đè after the slot changed while asking, even to the same name and day, asks again', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, '2', run('Quán Q', 'run-q', 4), 60_000);
+    const a = tab(storage);
+    newRun(a.root, 'Quán A');
+    pressSlot(a, '2');
+    const changed = seed(storage, '2', run('Quán Q', 'run-q', 4, { money: 777_000 }), 30_000);
+    button(askBox(a)!, 'Ghi đè').click();
+    expect(askBox(a)!.textContent).toContain('Quán Q (ngày 4)');
+    expect(storage.getItem(saveKey('2'))).toBe(changed);
+  });
+
+  it('a slot emptied while asking (Xoá in another tab) is written at once on Ghi đè', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, '2', run('Quán Q', 'run-q', 4), 60_000);
+    const a = tab(storage);
+    newRun(a.root, 'Quán A');
+    pressSlot(a, '2');
+    storage.removeItem(saveKey('2'));
+    button(askBox(a)!, 'Ghi đè').click();
+    expect(askBox(a)).toBeNull();
+    expect(read(storage, saveKey('2'))).toMatchObject({ shopName: 'Quán A' });
+  });
+
+  it('Ghi đè on a full storage keeps the old game, says so, and asks again next time', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const q = seed(storage, '2', run('Quán Q', 'run-q', 4), 60_000);
+    const a = tab(storage);
+    newRun(a.root, 'Quán A');
+    pressSlot(a, '2');
+    const setItem = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key === saveKey('2')) throw new DOMException('full', 'QuotaExceededError');
+      setItem(key, value);
+    };
+    button(askBox(a)!, 'Ghi đè').click();
+    storage.setItem = setItem;
+    expect(storage.getItem(saveKey('2'))).toBe(q);
+    expect(askBox(a)).toBeNull();
+    expect(pauseStatus(a)).toContain('Không lưu được');
+    saveButton(a, '2').click();
+    expect(askBox(a)!.textContent).toContain('Quán Q (ngày 4)');
+  });
+
+  it('a new line in the same tab (Ván mới, or loading Ô lưu N) is asked about the slot the last line wrote', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const t = tab(storage);
+    newRun(t.root, 'Quán A');
+    pressSlot(t, '1');
+    expect(askBox(t)).toBeNull();
+    button(t.root, 'Về màn hình chính').click();
+    newRun(t.root, 'Quán Mới');
+    pressSlot(t, '1');
+    expect(askBox(t)!.textContent).toContain('Ô lưu 1 đang giữ ván Quán A (ngày 1)');
+    button(askBox(t)!, 'Huỷ').click();
+    button(t.root, 'Về màn hình chính').click();
+    // Loaded from Ô lưu 1: a new line too, asked once, then its own.
+    loadFrom(t, '1');
+    pressSlot(t, '1');
+    expect(askBox(t)!.textContent).toContain('Ô lưu 1 đang giữ ván Quán A (ngày 1)');
+    button(askBox(t)!, 'Ghi đè').click();
+    pressSlot(t, '1');
+    expect(askBox(t)).toBeNull();
+  });
+
+  it('closing Tạm dừng while asking drops the question and keeps the slot', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const q = seed(storage, '2', run('Quán Q', 'run-q', 4), 60_000);
+    const t = tab(storage);
+    newRun(t.root, 'Quán R');
+    pressSlot(t, '2');
+    expect(askBox(t)).not.toBeNull();
+    button(t.root, 'Tiếp tục').click();
+    t.shell.openPause();
+    expect(askBox(t)).toBeNull();
+    expect(saveButton(t, '2')).not.toBeNull();
+    expect(storage.getItem(saveKey('2'))).toBe(q);
+  });
+});
+
+describe('autosave on leaving the tab with storage full (#120, saveOnLeave)', () => {
+  it('the toast says what to free, without any day ending', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const t = tab(storage);
+    newRun(t.root, 'Quán Đầy');
+    const setItem = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key.startsWith(LINE_PREFIX)) throw new DOMException('full', 'QuotaExceededError');
+      setItem(key, value);
+    };
+    expect(alerts(t)).toBe('');
+    switchAway(t, [t]);
+    expect(lineKeys(storage)).toEqual([]);
+    expect(alerts(t)).toContain('Không tự lưu được');
+    expect(alerts(t)).toContain(QUOTA_SAVE);
+  });
 });
 
 describe('Tải game lists every autosave', () => {
@@ -782,6 +999,9 @@ describe('#85 storage that does not last', () => {
     const status = t.root.querySelector('.ui-screen:not([hidden]) .status-line')!.textContent ?? '';
     expect(status).not.toContain('Đã lưu vào');
     expect(status).toContain('Không lưu được');
+    // The slot holds this line, if only in memory: pressing again asks nothing (ca 22).
+    t.root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-save-slot="1"]')!.click();
+    expect(t.root.querySelector('.ui-screen:not([hidden]) .w-pause .confirm')).toBeNull();
   });
 
   it('ca 18: Về màn hình chính leaves at once; Tiếp tục opens the run in this session, and day 2 still autosaves', () => {
