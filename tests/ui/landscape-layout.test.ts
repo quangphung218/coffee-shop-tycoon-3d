@@ -14,6 +14,7 @@ const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as {
 const read = (rel: string): string => readFileSync(rel, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const UI_CSS = read('src/ui/styles/ui.css');
 const REPORT_CSS = read('src/ui/report/report.css');
+const PANELS_CSS = read('src/ui/panels/panels.css');
 
 /** The body of each `@media <query> { … }` block whose query is exactly `query`, braces balanced. */
 function mediaBlocks(css: string, query: string): string[] {
@@ -113,5 +114,17 @@ describe('#109 Daily Report and Tổng kết tuần under 500 px of height', () 
     for (const sel of ['.rpt-foot .btn', '.rpt-foot .btn-primary', ".rpt-foot-actions > [data-action='reviews']", '.rpt-tab']) {
       expect(valueIn(block, sel, 'min-height'), sel).toBe('var(--size-target)');
     }
+  });
+});
+
+describe('#114 Phong cách quán slot tabs below 1024 px', () => {
+  const [block = ''] = mediaBlocks(PANELS_CSS, '(max-width: 1023px)').filter((b) => b.includes('.styles-panel .seg.seg'));
+
+  it('sizes the four columns to their labels, still one row', () => {
+    expect(valueIn(block, '.styles-panel .seg.seg', 'grid-template-columns')).toBe('repeat(4, auto)');
+  });
+
+  it('drops the label side padding, the tick being out of its line', () => {
+    expect(valueIn(block, '.styles-panel .seg-opt span', 'padding-inline')).toBe('0');
   });
 });
