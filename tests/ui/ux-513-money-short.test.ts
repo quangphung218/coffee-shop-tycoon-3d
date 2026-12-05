@@ -7,6 +7,7 @@ import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame } from '../../src/sim/state';
 import type { Command, GameState } from '../../src/sim/types';
 import { stylePriceText, styleConfirmText } from '../../src/ui/panels/styles';
+import { renderTasksPanel } from '../../src/ui/panels/tasks';
 import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
 import { createLoadGame } from '../../src/ui/screens/loadGame';
 
@@ -55,5 +56,21 @@ describe('UX-513 compact big money', () => {
     expect(meta.textContent).toContain('16,0 tỷ');
     expect(meta.textContent).not.toContain('16.021.873.815đ');
     expect(meta.title).toContain('16.021.873.815đ');
+  });
+
+  it('counts the Két tiền đầy achievement in compact sums once they pass 10 triệu', () => {
+    const s = rich();
+    s.retention = {
+      tickets: 0,
+      login: { lastDate: null, streak: 0, claimed: 0 },
+      lifetime: { served: 0, revenue: 120_500_000, fiveStar: 0, perfectDays: 0, threeCupWeeks: 0 },
+      achievements: { revenue: 2 },
+    };
+    const body = document.createElement('div');
+    document.body.append(body);
+    renderTasksPanel(body, { dispatch: (cmd: Command) => simDispatch(s, cmd), getState: () => s, close: () => {} });
+    const meta = body.querySelector('[data-achievement="revenue"] .item-meta')!;
+    expect(meta.textContent).toBe('Mốc 2/3 · 121 tr/150 tr');
+    expect(body.textContent).not.toMatch(BIG_FULL);
   });
 });

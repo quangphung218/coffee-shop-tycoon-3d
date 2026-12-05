@@ -11,7 +11,7 @@ import { bookRegulars, movedInRegulars, regularBook, type RegularBookPage } from
 import type { GameState, MenuItemId, Mission, MissionId, SpecialOrder, SuggestionKind } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
-import { formatClock, formatMoney, formatRating } from '../core/format';
+import { formatClock, formatMoney, formatMoneyShort, formatRating } from '../core/format';
 import { DAY_EVENT_ICONS, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { localDateKey } from '../core/today';
@@ -452,9 +452,9 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
   );
 }
 
-/** "1.200.000đ" for the revenue achievement, plain counts for the others. */
+/** "1.200.000đ" / "121 tr" (formatMoneyShort from 10 triệu, UX-513) for the revenue achievement, plain counts for the others. */
 function achievementAmount(a: AchievementProgress, n: number): string {
-  return a.id === 'revenue' ? formatMoney(n) : String(n);
+  return a.id === 'revenue' ? formatMoneyShort(n) : String(n);
 }
 
 /** Achievement row: trophy | name + "Mốc 1/3 · 120/500" | bar toward the next tier. */
