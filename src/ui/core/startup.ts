@@ -10,6 +10,9 @@ import type { SceneGate } from './sceneGate';
 /** Loading-list items that come with the game and 3D scene chunks; one Thử lại redoes them all. */
 export const WORLD_COMPONENTS: readonly LoadComponentId[] = ['code', 'world', 'shaders', 'labels'];
 
+/** Camera spin behind the main menu, radians per second. */
+export const MENU_SPIN = 0.08;
+
 /**
  * Browsers only allow audio after a user gesture. Listens for the first
  * pointerdown or keydown (capture) on `target` that comes once `getAudio()`
@@ -30,6 +33,12 @@ export function watchAudioUnlock(target: EventTarget, getAudio: () => { unlock()
   target.addEventListener('pointerdown', unlock, true);
   target.addEventListener('keydown', unlock, true);
   return stop;
+}
+
+/** One menu frame of the camera spin; none with reduced motion (setting or OS), so the background holds still. */
+export function spinMenuCamera(world: { rotateCamera(dYaw: number): void; reducedMotion(): boolean } | null, dt: number): void {
+  if (!world || world.reducedMotion()) return;
+  world.rotateCamera(MENU_SPIN * dt);
 }
 
 /**

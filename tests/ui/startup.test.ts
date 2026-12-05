@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { initialComponents } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
-import { guardFrame, once, restartWorldLoad, retryModule, runEvents, watchAudioUnlock } from '../../src/ui/core/startup';
+import { guardFrame, MENU_SPIN, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock } from '../../src/ui/core/startup';
 
 describe('watchAudioUnlock', () => {
   const tap = (target: EventTarget): void => void target.dispatchEvent(new Event('pointerdown'));
@@ -51,6 +51,21 @@ describe('watchAudioUnlock', () => {
     watchAudioUnlock(target, () => ({ unlock }))();
     tap(target);
     expect(unlock).not.toHaveBeenCalled();
+  });
+});
+
+describe('spinMenuCamera (#79)', () => {
+  it('turns the menu camera only without reduced motion', () => {
+    const rotateCamera = vi.fn();
+    let reduced = false;
+    const world = { rotateCamera, reducedMotion: () => reduced };
+    spinMenuCamera(world, 0.5);
+    expect(rotateCamera).toHaveBeenCalledTimes(1);
+    expect(rotateCamera.mock.calls[0]![0]).toBeCloseTo(MENU_SPIN * 0.5);
+    reduced = true;
+    for (let i = 0; i < 600; i++) spinMenuCamera(world, 1 / 60);
+    expect(rotateCamera).toHaveBeenCalledTimes(1);
+    spinMenuCamera(null, 1);
   });
 });
 
