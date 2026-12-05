@@ -38,25 +38,31 @@ function hasRole(state: GameState, role: string): boolean {
  * Action hints for tomorrow, from simple rules over today's numbers. When
  * insights are given, the upgrade hint points at more tables while seats are
  * the bottleneck; the suggestion kinds stay the same so the UI never breaks.
+ * The hire tip goes before restocking when waiting cost at least as many
+ * customers as empty stock did, since the report shows only the first tip.
  */
 export function buildSuggestions(state: GameState, outOfStock: readonly MenuItemId[], insights?: Insights): Suggestion[] {
   const t = state.today;
   const out: Suggestion[] = [];
 
   const restock = autoRestockSuggestion(state);
+  let restockTip: Suggestion | null = null;
   if (outOfStock.length > 0 || restock.items.length > 0) {
     const names = outOfStock.length > 0 ? outOfStock.map((id) => getMenuItem(id).name) : restock.items.map((i) => getIngredient(i.id).name);
-    out.push({ kind: 'restock', text: `Nhập thêm nguyên liệu cho: ${names.join(', ')}` });
+    restockTip = { kind: 'restock', text: `Nhập thêm nguyên liệu cho: ${names.join(', ')}` };
   }
 
-  const lostToWait = t.customersLost - sum(Object.values(t.outOfStock));
+  const lostToStock = sum(Object.values(t.outOfStock));
+  const lostToWait = t.customersLost - lostToStock;
+  let hireTip: Suggestion | null = null;
   if (lostToWait >= WAIT_LOSS_MIN && lostToWait >= t.customersArrived * WAIT_LOSS_SHARE) {
-    if (!hasRole(state, 'barista')) {
-      out.push({ kind: 'hire_barista', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển barista để pha nhanh hơn` });
-    } else {
-      out.push({ kind: 'hire_server', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển thêm phục vụ` });
-    }
+    hireTip = !hasRole(state, 'barista')
+      ? { kind: 'hire_barista', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển barista để pha nhanh hơn` }
+      : { kind: 'hire_server', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển thêm phục vụ` };
   }
+  // The report shows only the first tip: the one behind more lost customers goes first (#88).
+  const ordered = hireTip && lostToWait >= lostToStock ? [hireTip, restockTip] : [restockTip, hireTip];
+  for (const tip of ordered) if (tip) out.push(tip);
 
   if ((t.dirtyTableHits ?? 0) >= DIRTY_HITS_MIN && !hasRole(state, 'cleaner')) {
     out.push({ kind: 'hire_cleaner', text: `${t.dirtyTableHits} khách không có bàn sạch để ngồi: tuyển nhân viên dọn dẹp` });

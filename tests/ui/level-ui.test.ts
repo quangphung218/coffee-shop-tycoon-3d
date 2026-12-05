@@ -241,6 +241,26 @@ describe('daily missions in the Task Board', () => {
     expect(bar().getAttribute('aria-valuetext')).toContain('10 khách');
   });
 
+  it('shows "—", not 0%, for a missed food-cost mission with no value (#88)', () => {
+    const state = withMissions(game(), [{ id: 'food_cost', target: 38, progress: null, rewardXp: 60, rewardMoney: 100000, status: 'failed' }]);
+    const { body } = mount(renderTasksPanel, state);
+    const bar = q(body, 'li[data-mission="food_cost"] [role="progressbar"]');
+    expect(bar.getAttribute('aria-valuetext')).toBe('— · Mục tiêu ≤ 38% giá vốn');
+    expect(bar.getAttribute('aria-valuenow')).toBe('0');
+    expect(q(body, 'li[data-mission="food_cost"] .item-meta').textContent).not.toContain('0%');
+  });
+
+  it('keeps a stay-under mission\'s bar empty while nothing has been sold (#88)', () => {
+    const state = withMissions(game(), [{ id: 'no_stockout_loss', target: 0, progress: 0, rewardXp: 70, rewardMoney: 120000, status: 'active' }]);
+    state.today.customersArrived = 12;
+    const { body, handle } = mount(renderTasksPanel, state);
+    const bar = (): HTMLElement => q(body, 'li[data-mission="no_stockout_loss"] [role="progressbar"]');
+    expect(bar().getAttribute('aria-valuenow')).toBe('0');
+    state.today.sold = { latte: 1 };
+    (handle as PanelHandle).update!(state);
+    expect(bar().getAttribute('aria-valuenow')).toBe('100');
+  });
+
   it('labels an active mission with a clock icon on a flat badge', () => {
     const { body } = mount(renderTasksPanel, withMissions(game(), sample.map((m) => ({ ...m }))));
     const badge = q(body, 'li[data-mission][data-status="active"] .badge');
@@ -347,6 +367,13 @@ describe('daily report: missions, XP and level-up', () => {
     document.body.append(root);
     return root;
   }
+
+  it('shows "—" for a missed mission with no value, not 0% (#88)', () => {
+    const root = summary(report({ missions: [{ id: 'food_cost', target: 38, progress: null, rewardXp: 60, rewardMoney: 100000, status: 'failed' }] }));
+    const goal = q(root, '.rpt-mission-goal').textContent ?? '';
+    expect(goal).toBe('— · Mục tiêu ≤ 38% giá vốn');
+    root.remove();
+  });
 
   it('lists each mission as reached or missed with its reward, and the XP earned', () => {
     const root = summary(

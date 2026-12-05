@@ -119,8 +119,8 @@ export interface Mission {
   id: MissionId;
   /** Goal value: customers, cups, a 1..5 rating or a 0..100 percentage, by mission. */
   target: number;
-  /** Measured value toward the goal, filled in when the day is scored. */
-  progress: number;
+  /** Measured value toward the goal, filled in when the day is scored; null when the day gave no value (food cost without revenue). */
+  progress: number | null;
   rewardXp: number;
   rewardMoney: number;
   status: MissionStatus;

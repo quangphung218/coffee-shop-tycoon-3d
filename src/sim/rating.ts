@@ -8,13 +8,19 @@ export const MAX_RATING = 5;
 export const RATING_STEP = 0.5;
 
 const WEIGHTS = { served: 0.35, speed: 0.25, clean: 0.2, calm: 0.2 } as const;
+/**
+ * Share of today's arrivals that must be served before speed and cleanliness
+ * count in full (#88). Below it they shrink with the share served, down to 0
+ * on a day with nobody served, so serving no one never scores as a fair day.
+ */
+export const QUALITY_SAMPLE_SHARE = 0.25;
 
 export interface DayQuality {
   /** Served / arrived. */
   serveRate: number;
-  /** 1 − average share of patience spent waiting. */
+  /** 1 − average share of patience spent waiting, weighted by how many were served (QUALITY_SAMPLE_SHARE). */
   speed: number;
-  /** 1 − share of served customers turned away from dirty seats. */
+  /** 1 − share of served customers turned away from dirty seats, weighted the same way. */
   cleanliness: number;
   /** 1 − share of customers who left angry. */
   calm: number;
@@ -23,10 +29,12 @@ export interface DayQuality {
 export function dayQuality(stats: DayStats): DayQuality {
   const arrived = Math.max(1, stats.customersArrived);
   const served = Math.max(1, stats.customersServed);
+  // No one served means no speed or cleanliness to judge: they count as 0, not as perfect.
+  const sample = Math.min(1, stats.customersServed / (QUALITY_SAMPLE_SHARE * arrived));
   return {
     serveRate: stats.customersServed / arrived,
-    speed: 1 - Math.min(1, (stats.waitShareSum ?? 0) / served),
-    cleanliness: 1 - Math.min(1, (stats.dirtyTableHits ?? 0) / served),
+    speed: sample * (1 - Math.min(1, (stats.waitShareSum ?? 0) / served)),
+    cleanliness: sample * (1 - Math.min(1, (stats.dirtyTableHits ?? 0) / served)),
     calm: 1 - Math.min(1, stats.customersLost / arrived),
   };
 }

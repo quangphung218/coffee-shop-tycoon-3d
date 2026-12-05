@@ -41,12 +41,13 @@ function dayGame(served: number): GameState {
   return s;
 }
 
-/** A level-1 Normal game whose only mission is `id`, with ten customers through the door today. */
+/** A level-1 Normal game whose only mission is `id`, with ten customers through the door and one latte sold today. */
 function withMission(id: MissionId, patch: (t: DayStats) => void = () => {}): GameState {
   const s = createNewGame('Quán Nhiệm Vụ', 'normal', 1);
   s.missions = [makeMission(id, 1)];
   s.reviews = [];
   s.today.customersArrived = 10;
+  s.today.sold = { latte: 1 };
   patch(s.today);
   return s;
 }

@@ -128,6 +128,11 @@ export const MISSION_META: Record<MissionId, { title: string; dir: 'gte' | 'lte'
   low_abandon: { title: 'Ít khách bỏ về', dir: 'lte', goal: (t) => `Mục tiêu ≤ ${t}% bỏ về`, measure: (v) => `${v}%` },
 };
 
+/** A mission's measured value as shown; "—" while there is none (food cost on a day without revenue), never 0. */
+export function missionValueText(id: MissionId, value: number | null): string {
+  return value === null ? '—' : MISSION_META[id].measure(value);
+}
+
 const MISSION_STATE: Record<Mission['status'], { label: string; badge: string; icon: IconId }> = {
   active: { label: 'Đang theo dõi', badge: 'badge-neutral', icon: 'i-clock' },
   completed: { label: 'Xong', badge: 'badge-ok', icon: 'i-ok' },
@@ -141,7 +146,7 @@ const MISSION_STATE: Record<Mission['status'], { label: string; badge: string; i
 function missionFill(state: GameState, m: Mission): number {
   if (m.status === 'active') return missionProgress(state, m).ratio;
   if (m.status === 'completed') return 1;
-  if (MISSION_META[m.id].dir === 'gte') return m.target > 0 ? Math.min(1, m.progress / m.target) : 0;
+  if (MISSION_META[m.id].dir === 'gte' && m.progress !== null) return m.target > 0 ? Math.min(1, m.progress / m.target) : 0;
   return 0;
 }
 
@@ -150,7 +155,7 @@ function missionView(state: GameState, m: Mission): { now: number; valueText: st
   const meta = MISSION_META[m.id];
   const now = Math.round(missionFill(state, m) * 100);
   const value = m.status === 'active' ? missionProgress(state, m).value : m.progress;
-  return { now, valueText: `${value === null ? 'Chưa đủ dữ liệu' : meta.measure(value)} · ${meta.goal(m.target)}` };
+  return { now, valueText: `${missionValueText(m.id, value)} · ${meta.goal(m.target)}` };
 }
 
 /** One mission row: icon | name + value and goal | status label, then a progressbar and the XP/cash reward. */
