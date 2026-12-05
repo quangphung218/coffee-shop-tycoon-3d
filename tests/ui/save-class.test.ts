@@ -159,6 +159,25 @@ describe('#83 two tabs and the autosave slot', () => {
     expect(allSlots(storage)).toContain('Quán Một@8');
   });
 
+  it('a run loaded from Slot 1 never overwrites its own further-on autosave when Slot 2–3 are full', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    const run = createNewGame('Quán Một', 'normal', 7);
+    run.runId = 'run-1';
+    run.day = 3;
+    saveGame(run, '1', storage, Date.now() - 120_000);
+    for (const s of ['2', '3'] as const) saveGame(createNewGame(`Đầy ${s}`, 'normal', 1), s, storage);
+    run.day = 8;
+    saveGame(run, 'auto', storage, Date.now() - 60_000);
+    const { root, shell } = tab(storage);
+    button(root, 'Tải game').click();
+    button(root.querySelector('[data-slot="1"]')!, 'Tải slot 1').click();
+    expect(shell.state?.day).toBe(3);
+    endDay(shell, 3);
+    expect(slot(storage, 'auto')?.day).toBe(8);
+    expect(root.querySelector('.toasts [role="alert"]')?.textContent).toContain('Chưa tự lưu');
+  });
+
   it('holds the save and warns when another run took the slot and Slot 1–3 are full', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
     const storage = createMemoryStorage();

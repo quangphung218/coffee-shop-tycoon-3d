@@ -565,7 +565,8 @@ function isFurther(a: Pick<GameState, 'day' | 'minute'>, b: Pick<GameState, 'day
  * - This tab never held the slot (a new run, or one loaded from Slot 1–3):
  *   the same run no further on is overwritten in place; anything else (another
  *   run, data that does not load, this run further on) is first copied to an
- *   empty manual slot (keepAutosave).
+ *   empty manual slot (keepAutosave); this run further on with no slot free
+ *   is held ('newer'), never overwritten.
  * - This tab held the slot and someone wrote since: this same run further on
  *   is never overwritten ('newer'); anything else is copied to an empty manual
  *   slot first, even this run at an earlier moment, so the two tabs never
@@ -581,15 +582,17 @@ export function checkAutosave(storage: StorageLike, game: Pick<GameState, 'runId
   if (text === null || text === seen) return { kind: 'write' };
   const held = readSlot('auto', storage);
   const sameRun = held.ok && game.runId !== undefined && held.value.state.runId === game.runId;
+  const further = sameRun && isFurther(held.value.state, game);
   if (sameRun) {
-    const further = isFurther(held.value.state, game);
     if (seen === null && !further) return { kind: 'write' };
     if (seen !== null && further) return { kind: 'newer' };
   }
   const kept = keepAutosave(storage);
   if (kept.kind === 'kept') return { kind: 'write', kept: { slot: kept.slot, copied: kept.copied } };
   if (kept.kind === 'none') return { kind: 'write' };
-  if (kept.kind === 'no_room') return { kind: 'no_room' };
+  // This run further on with nowhere to copy it: never overwritten, whatever
+  // the player was warned about (that warning covers other runs only).
+  if (kept.kind === 'no_room') return further ? { kind: 'newer' } : { kind: 'no_room' };
   return { kind: 'failed' };
 }
 

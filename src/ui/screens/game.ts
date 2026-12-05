@@ -171,7 +171,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     };
     const check = checkAutosave(storage, game, autoSeen);
     if (check.kind === 'failed') return held('Không chép được bản tự lưu của ván trước sang slot trống. Lưu tay ván này trong Tạm dừng.');
-    if (check.kind === 'newer') return held('Ván này đã được chơi tiếp ở tab khác, bản tự lưu ở đó mới hơn nên chưa ghi đè. Muốn giữ bản ở tab này thì lưu tay trong Tạm dừng.');
+    if (check.kind === 'newer') return held('Ô Tự lưu đang giữ ván này ở thời điểm sau (chơi tiếp ở tab khác hoặc trước khi tải bản cũ), nên chưa ghi đè. Muốn giữ bản đang chơi thì lưu tay trong Tạm dừng.');
     if (check.kind === 'no_room' && (autoSeen !== null || !mayReplaceAutosave)) {
       return held(
         autoSeen !== null
