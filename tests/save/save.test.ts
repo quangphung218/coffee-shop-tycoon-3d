@@ -507,15 +507,26 @@ describe('rescue slots (#112)', () => {
     expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: true, replaced: true });
   });
 
-  it('keeps the rescue slot when it is further on than the autosave of the same run', () => {
+  it('keeps the rescue slot when it is further on than the autosave of the same run, and copies the earlier branch too', () => {
     const storage = createMemoryStorage();
     autosave(at('run-a', 'A', 2, 600), storage);
     keepAutosave(storage);
     const before = storage.getItem(saveKey('1'));
     autosave(at('run-a', 'A', 2, 540), storage);
-    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '1', copied: false });
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '2', copied: true });
     expect(storage.getItem(saveKey('1'))).toBe(before);
-    expect(storage.getItem(saveKey('2'))).toBeNull();
+    expect(file(storage, '2')?.state.minute).toBe(540);
+  });
+
+  it('an older save of a run loaded and played on is never dropped because its rescue copy is further on', () => {
+    const storage = createMemoryStorage();
+    autosave(at('run-r', 'R', 10, 600), storage);
+    keepAutosave(storage); // R day 10 → Ô lưu 1 (rescue)
+    saveGame(at('run-r', 'R', 3, 600), '2', storage); // the player's own save, day 3
+    autosave(at('run-r', 'R', 4, 600), storage); // loaded day 3, played day 4
+    expect(keepAutosave(storage)).toEqual({ kind: 'kept', slot: '3', copied: true });
+    expect(file(storage, '1')?.state.day).toBe(10);
+    expect(file(storage, '3')?.state.day).toBe(4);
   });
 
   it('never writes over a slot the player saved, even one of the same run', () => {

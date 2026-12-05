@@ -569,8 +569,11 @@ function rescuePlan(storage: StorageLike, writer?: Writer): RescuePlan {
   const rescueOf = (runId: string | undefined) => (runId === undefined ? undefined : slots.find((s) => s.rescued?.runId === runId));
   if (held.ok && marked !== null) {
     const own = rescueOf(held.value.state.runId);
-    if (own?.rescued) {
-      return isFurther(own.rescued, held.value.state) ? { kind: 'have', slot: own.slot } : { kind: 'write', slot: own.slot, text: marked, replaced: true };
+    // A rescue copy further on is another branch of this run (the player loaded
+    // an older save and played on): it stays, and this autosave goes on to an
+    // empty slot or is held, never dropped in silence.
+    if (own?.rescued && !isFurther(own.rescued, held.value.state)) {
+      return { kind: 'write', slot: own.slot, text: marked, replaced: true };
     }
   }
   const copy = marked ?? text;
