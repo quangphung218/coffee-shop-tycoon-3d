@@ -22,7 +22,9 @@ import {
   keyAction,
   orbitOffset,
   panVector,
+  pinchPanDelta,
   shouldCameraHandleKey,
+  zoomFromPinch,
   zoomFromWheel,
   type CameraKeyEvent,
   type CameraOptions,
@@ -404,6 +406,187 @@ describe('CameraController motion', () => {
     expect(keyed[0]).toBeGreaterThan(0);
     expect(keyed[0]).toBeLessThan(keyed[1]!);
     expect(keyed[1]).toBeLessThan(keyed[2]!);
+  });
+});
+
+describe('pinch helpers (#77)', () => {
+  it('zooms by the change in finger gap, within the limits', () => {
+    expect(zoomFromPinch(1, 100, 200)).toBeCloseTo(2);
+    expect(zoomFromPinch(1, 200, 100)).toBe(MIN_ZOOM);
+    expect(zoomFromPinch(2, 100, 1000)).toBe(MAX_ZOOM);
+    expect(zoomFromPinch(1, 200, 100, 0.3)).toBeCloseTo(0.5);
+    // A zero gap (both fingers on one spot) changes nothing.
+    expect(zoomFromPinch(1.2, 0, 100)).toBe(1.2);
+    expect(zoomFromPinch(1.2, 100, 0)).toBe(1.2);
+  });
+
+  it('moves the centre against the fingers so the ground follows them', () => {
+    const out = { x: 0, z: 0 };
+    // Camera at +z (yaw 0) looking straight down: right is +x, forward is -z.
+    pinchPanDelta(0, Math.PI / 2, 10, 0, 0.1, out);
+    expect(out.x).toBeCloseTo(-1);
+    expect(out.z).toBeCloseTo(0);
+    pinchPanDelta(0, Math.PI / 2, 0, 10, 0.1, out);
+    expect(out.x).toBeCloseTo(0);
+    expect(out.z).toBeCloseTo(-1);
+    // A tilted view covers more ground per px up the screen.
+    pinchPanDelta(0, Math.PI / 6, 0, 10, 0.1, out);
+    expect(out.z).toBeCloseTo(-2);
+  });
+});
+
+describe('CameraController touch (#77)', () => {
+  const open: CameraController[] = [];
+  afterEach(() => {
+    for (const c of open.splice(0)) c.dispose();
+  });
+
+  function make(opts: CameraOptions = {}): { cam: CameraController; canvas: HTMLCanvasElement; clicks: number[][] } {
+    const canvas = document.createElement('canvas');
+    Object.defineProperty(canvas, 'clientWidth', { value: 390 });
+    Object.defineProperty(canvas, 'clientHeight', { value: 844 });
+    const clicks: number[][] = [];
+    const cam = new CameraController(canvas, { edgePan: false, reducedMotion: () => false, onClick: (x, y) => clicks.push([x, y]), ...opts });
+    cam.setAspect(390 / 844);
+    open.push(cam);
+    return { cam, canvas, clicks };
+  }
+  /** A touch pointer event: jsdom has no PointerEvent, so pointerId and isPrimary go on a MouseEvent. */
+  const touch = (canvas: HTMLCanvasElement, type: string, id: number, x: number, y: number, isPrimary = false): void => {
+    const e = new MouseEvent(type, { button: 0, clientX: x, clientY: y });
+    Object.defineProperty(e, 'pointerId', { value: id });
+    Object.defineProperty(e, 'isPrimary', { value: isPrimary });
+    canvas.dispatchEvent(e);
+  };
+  function run(cam: CameraController, seconds: number): void {
+    for (let i = 0; i < Math.round(seconds * 60); i++) cam.update(1 / 60);
+  }
+  /** Two fingers down around (cx, cy) `gap` px apart, moved in 15 steps to `gap2` apart around (cx2, cy2). */
+  function pinch(canvas: HTMLCanvasElement, gap: number, gap2: number, cx = 195, cy = 400, cx2 = cx, cy2 = cy, lift = true): void {
+    touch(canvas, 'pointerdown', 1, cx - gap / 2, cy, true);
+    touch(canvas, 'pointerdown', 2, cx + gap / 2, cy);
+    for (let i = 1; i <= 15; i++) {
+      const g = gap + ((gap2 - gap) * i) / 15;
+      const x = cx + ((cx2 - cx) * i) / 15;
+      const y = cy + ((cy2 - cy) * i) / 15;
+      touch(canvas, 'pointermove', 1, x - g / 2, y);
+      touch(canvas, 'pointermove', 2, x + g / 2, y);
+    }
+    if (!lift) return;
+    touch(canvas, 'pointerup', 1, cx2 - gap2 / 2, cy2);
+    touch(canvas, 'pointerup', 2, cx2 + gap2 / 2, cy2);
+  }
+
+  it('zooms the camera with a pinch, without turning it or clicking', () => {
+    const { cam, canvas, clicks } = make();
+    pinch(canvas, 100, 340);
+    run(cam, 2);
+    expect(cam.camera.zoom).toBeGreaterThan(2);
+    expect(cam.yaw).toBeCloseTo(DEFAULT_YAW, 6);
+    expect(cam.spinning).toBe(false);
+    expect(clicks).toEqual([]);
+    pinch(canvas, 100, 2000);
+    run(cam, 3);
+    expect(cam.camera.zoom).toBeCloseTo(MAX_ZOOM, 3);
+  });
+
+  it('pinches out as far as minZoom, so a grown shop fits a phone', () => {
+    const { cam, canvas } = make();
+    // A wide grown shop: minZoom drops below MIN_ZOOM on a portrait phone.
+    cam.setBounds(-14, 14, -12, 12);
+    expect(cam.minZoom).toBeLessThan(MIN_ZOOM);
+    for (let i = 0; i < 4; i++) pinch(canvas, 300, 60);
+    run(cam, 3);
+    expect(cam.camera.zoom).toBeCloseTo(cam.minZoom, 3);
+  });
+
+  it('pans with a two-finger drag, within the shop bounds plus margin', () => {
+    const { cam, canvas } = make();
+    cam.setBounds(-5, 5, -5, 5);
+    pinch(canvas, 120, 120, 195, 400, 295, 400);
+    run(cam, 2);
+    expect(cam.camera.zoom).toBeCloseTo(1, 3);
+    expect(cam.yaw).toBeCloseTo(DEFAULT_YAW, 6);
+    const moved = cam.center;
+    expect(Math.hypot(moved.x, moved.z)).toBeGreaterThan(1);
+    // Far drags stop at the bounds (shop ± 6) like the keys.
+    for (let i = 0; i < 20; i++) pinch(canvas, 120, 120, 50, 100, 350, 800);
+    run(cam, 2);
+    const c = cam.center;
+    expect(c.x).toBeGreaterThanOrEqual(-11 - 1e-6);
+    expect(c.x).toBeLessThanOrEqual(11 + 1e-6);
+    expect(c.z).toBeGreaterThanOrEqual(-11 - 1e-6);
+    expect(c.z).toBeLessThanOrEqual(11 + 1e-6);
+    expect(Math.max(Math.abs(c.x), Math.abs(c.z))).toBeCloseTo(11, 3);
+  });
+
+  it('ends a one-finger rotate when a second finger lands, and the last finger left does not rotate', () => {
+    const { cam, canvas, clicks } = make();
+    touch(canvas, 'pointerdown', 1, 100, 400, true);
+    touch(canvas, 'pointermove', 1, 140, 400);
+    const turned = cam.yaw;
+    run(cam, 0.2);
+    const before = cam.yaw;
+    expect(before).toBeLessThan(turned);
+    touch(canvas, 'pointerdown', 2, 300, 400);
+    touch(canvas, 'pointerup', 2, 300, 400);
+    // Finger 1 is still down and moves: no rotation, then no click on lift.
+    for (let x = 140; x < 300; x += 20) touch(canvas, 'pointermove', 1, x, 400);
+    touch(canvas, 'pointerup', 1, 300, 400);
+    expect(cam.spinning).toBe(false);
+    run(cam, 2);
+    const settled = cam.yaw;
+    run(cam, 1);
+    expect(cam.yaw).toBeCloseTo(settled, 6);
+    expect(clicks).toEqual([]);
+  });
+
+  it('still rotates with one finger and picks with a tap after a pinch', () => {
+    const { cam, canvas, clicks } = make();
+    pinch(canvas, 100, 200);
+    touch(canvas, 'pointerdown', 3, 150, 300, true);
+    touch(canvas, 'pointerup', 3, 151, 301);
+    expect(clicks).toEqual([[151, 301]]);
+    touch(canvas, 'pointerdown', 4, 100, 300, true);
+    touch(canvas, 'pointermove', 4, 200, 300);
+    touch(canvas, 'pointerup', 4, 200, 300);
+    run(cam, 2);
+    expect(cam.yaw).toBeLessThan(DEFAULT_YAW - 0.1);
+  });
+
+  it('forgets a finger whose pointerup never came once a new touch starts', () => {
+    const { cam, canvas, clicks } = make();
+    // Finger 1 lifts outside the page with no pointerup or pointercancel.
+    touch(canvas, 'pointerdown', 1, 100, 300, true);
+    touch(canvas, 'pointerdown', 5, 150, 300, true);
+    touch(canvas, 'pointerup', 5, 150, 300);
+    expect(clicks).toEqual([[150, 300]]);
+    touch(canvas, 'pointerdown', 6, 100, 300, true);
+    touch(canvas, 'pointermove', 6, 200, 300);
+    touch(canvas, 'pointerup', 6, 200, 300);
+    run(cam, 2);
+    expect(cam.yaw).toBeLessThan(DEFAULT_YAW - 0.1);
+  });
+
+  it('drops a cancelled finger from the pinch', () => {
+    const { cam, canvas, clicks } = make();
+    touch(canvas, 'pointerdown', 1, 100, 300, true);
+    touch(canvas, 'pointerdown', 2, 200, 300);
+    touch(canvas, 'pointercancel', 2, 200, 300);
+    touch(canvas, 'pointercancel', 1, 100, 300);
+    touch(canvas, 'pointerdown', 3, 100, 300, false);
+    touch(canvas, 'pointerup', 3, 100, 300);
+    expect(clicks).toEqual([[100, 300]]);
+    run(cam, 1);
+    expect(cam.camera.zoom).toBeCloseTo(1, 6);
+  });
+
+  it('does not edge-pan while fingers rest near the edge', () => {
+    const { cam, canvas } = make({ edgePan: true });
+    pinch(canvas, 360, 360, 195, 400, 195, 400, false);
+    run(cam, 2);
+    const c = cam.center;
+    expect(Math.hypot(c.x, c.z)).toBeLessThan(1e-6);
   });
 });
 
