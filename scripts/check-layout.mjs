@@ -1692,6 +1692,8 @@ async function checkLandscapePanels(browser, viewport, results) {
           if (!inside(head.getBoundingClientRect())) fails.push('panel head outside the viewport');
           if (!onTop(close)) fails.push('Đóng is covered');
           if (!onTop(head.querySelector('h2'))) fails.push('panel title is covered');
+          // UX-512: wider than 640 px the side panel leaves the dock in sight, so another panel opens without Đóng.
+          if (innerWidth > 640) for (const b of document.querySelectorAll('.dock .dock-btn')) if (!onTop(b)) fails.push(`dock button ${b.dataset.panel} is covered`);
           // Over the HUD and the dock by DOM order only: a z-index would also lift it over the report, toasts and screens that follow it.
           if (getComputedStyle(panel).zIndex !== 'auto') fails.push(`panel z-index ${getComputedStyle(panel).zIndex}, expected auto`);
           let buy = null;
