@@ -166,7 +166,7 @@ describe('main chunk static import graph (src/main.ts)', () => {
   });
 
   it('reaches the menu shell, main menu, settings and slot summaries', () => {
-    for (const f of ['src/ui/screens/menuShell.ts', 'src/ui/screens/mainMenu.ts', 'src/ui/screens/settings.ts', 'src/save/slots.ts']) {
+    for (const f of ['src/ui/screens/menuShell.ts', 'src/ui/screens/mainMenu.ts', 'src/ui/screens/settings.ts', 'src/save/slots.ts', 'src/save/lines.ts']) {
       expect(graph.parent.has(f), `${f} not reached from ${ENTRY}`).toBe(true);
     }
   });

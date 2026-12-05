@@ -37,7 +37,7 @@ describe('UX-215 Tiếp tục names the moment of a mid-day save', () => {
     state.day = 3;
     state.phase = 'peak';
     state.minute = 12 * 60 + 30;
-    saveGame(state, 'auto', storage, 1000);
+    saveGame(state, 'line:a', storage, 1000);
     const menu = createMainMenu(storage, { onContinue: () => {}, onNewGame: () => {}, onLoad: () => {}, onSettings: () => {} });
     document.body.append(menu.el);
     menu.onShow?.();

@@ -3,6 +3,9 @@ export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /** Number of keys, and the key at an index (Web Storage); the save list finds each line's key this way. */
+  readonly length: number;
+  key(index: number): string | null;
 }
 
 /** Stores whose data is gone once the tab closes (the in-memory fallback of a browser that blocks storage). */
@@ -23,6 +26,10 @@ export function createMemoryStorage(options: { persistent?: boolean } = {}): Sto
     removeItem: (key) => {
       data.delete(key);
     },
+    get length() {
+      return data.size;
+    },
+    key: (index) => [...data.keys()][index] ?? null,
   };
   if (options.persistent === false) volatileStores.add(store);
   return store;

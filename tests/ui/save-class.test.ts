@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SAVE_VERSION, saveGame, saveKey, type SaveSlot } from '../../src/save/save';
+import { LEGACY_AUTO, MANUAL_SLOTS, lineSlot, saveGame, saveKey, type SaveSlot, type WritableSlot } from '../../src/save/save';
 import { DEFAULT_SETTINGS, saveSettings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { step } from '../../src/sim';
@@ -8,13 +8,21 @@ import { scoreWeek } from '../../src/sim/week';
 import { WEEK_LENGTH } from '../../src/sim/data/week';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
+import { QUOTA_SAVE } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 
 /**
- * The save class of bugs (#83–#85): a run is never lost or overwritten
- * without the player being told. Two shells on one storage stand for two tabs
- * of the same browser.
+ * The save class of bugs (#83–#86, #112, #120): a run is never lost or
+ * overwritten without the player being told. Two shells on one storage stand
+ * for two tabs of the same browser. Every line (each start of a run) writes
+ * only its own autosave key, `cst3d:save:line:<id>`; Ô lưu 1–3 change only
+ * when the player saves or deletes. "ca N" is row N of the case table in the
+ * design review (runs/20261205-190039-reviewer-coffee-shop-tycoon-3d, §3).
  */
+
+const T0 = 1_800_000_000_000;
+const PREFIX = 'cst3d:save:';
+const LINE_PREFIX = `${PREFIX}line:`;
 
 const shells: Shell[] = [];
 afterEach(() => {
@@ -24,12 +32,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function tab(storage: StorageLike): { root: HTMLElement; shell: Shell } {
+type Tab = { root: HTMLElement; shell: Shell };
+
+function tab(storage: StorageLike): Tab {
   const root = document.createElement('div');
   document.body.append(root);
   const shell = createShell({ root, storage, settings: { ...DEFAULT_SETTINGS }, seed: () => 7 });
   shells.push(shell);
   return { root, shell };
+}
+
+function close(...ts: Tab[]): void {
+  for (const t of ts) {
+    shells.splice(shells.indexOf(t.shell), 1);
+    t.shell.dispose();
+  }
 }
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
@@ -52,149 +69,6 @@ function endDay(shell: Shell, day: number): void {
   shell.handleEvents([{ type: 'dayEnded', day }]);
 }
 
-function slot(storage: StorageLike, s: SaveSlot): { shopName: string; day: number; minute: number } | null {
-  const text = storage.getItem(saveKey(s));
-  if (text === null) return null;
-  const { state } = JSON.parse(text) as { state: GameState };
-  return { shopName: state.shopName, day: state.day, minute: state.minute };
-}
-
-function allSlots(storage: StorageLike): string[] {
-  return (['auto', '1', '2', '3'] as const).flatMap((s) => {
-    const v = slot(storage, s);
-    return v ? [`${v.shopName}@${v.day}`] : [];
-  });
-}
-
-const toastText = (root: HTMLElement): string => root.querySelector('.toasts')?.textContent ?? '';
-
-describe('#83 two tabs and the autosave slot', () => {
-  it('issue steps: tab A ending day 2 after tab B took the slot keeps Quán B and says so', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    const a = tab(storage);
-    newRun(a.root, 'Quán A');
-    endDay(a.shell, 1);
-    const b = tab(storage);
-    newRun(b.root, 'Quán B');
-    endDay(b.shell, 1);
-    expect(allSlots(storage)).toEqual(['Quán B@1', 'Quán A@1']);
-    endDay(b.shell, 2);
-    endDay(a.shell, 2);
-    // Quán B's two days are still somewhere, and tab A was told.
-    expect(allSlots(storage)).toContain('Quán B@2');
-    expect(allSlots(storage)).toContain('Quán A@2');
-    expect(toastText(a.root)).toMatch(/tab khác/);
-  });
-
-  /** Two tabs that both pressed Tiếp tục on the same day-5 autosave. */
-  function twoTabsOfOneRun(): { storage: StorageLike; a: ReturnType<typeof tab>; b: ReturnType<typeof tab> } {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    const run = createNewGame('Quán Chung', 'normal', 7);
-    run.runId = 'run-1';
-    run.day = 5;
-    saveGame(run, 'auto', storage);
-    const a = tab(storage);
-    button(a.root, 'Tiếp tục').click();
-    const b = tab(storage);
-    button(b.root, 'Tiếp tục').click();
-    expect(a.shell.state!.runId).toBe('run-1');
-    expect(b.shell.state!.runId).toBe('run-1');
-    return { storage, a, b };
-  }
-
-  it('the tab that is behind does not write its older day over the newer one, and says so', () => {
-    const { storage, a, b } = twoTabsOfOneRun();
-    endDay(b.shell, 7);
-    endDay(a.shell, 5);
-    expect(slot(storage, 'auto')?.day).toBe(7);
-    expect(allSlots(storage)).not.toContain('Quán Chung@5');
-    expect(toastText(a.root)).toMatch(/tab khác/);
-    // The tab that is ahead keeps saving in place.
-    endDay(b.shell, 8);
-    expect(slot(storage, 'auto')?.day).toBe(8);
-  });
-
-  it('the tab that is ahead keeps the other tab\'s earlier write in a slot, and says so', () => {
-    const { storage, a, b } = twoTabsOfOneRun();
-    endDay(b.shell, 6);
-    endDay(a.shell, 7);
-    expect(slot(storage, 'auto')?.day).toBe(7);
-    expect(allSlots(storage)).toContain('Quán Chung@6');
-    expect(toastText(a.root)).toMatch(/tab khác/);
-    // And B, now behind, does not write day 6 back over day 7.
-    endDay(b.shell, 6);
-    expect(slot(storage, 'auto')?.day).toBe(7);
-  });
-
-  it('the tab-hidden save goes through the same check', () => {
-    const { storage, a, b } = twoTabsOfOneRun();
-    endDay(b.shell, 7);
-    a.shell.state!.day = 5;
-    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
-    // Only tab A leaves: B's shell is disposed first so the event reaches A alone.
-    shells.splice(shells.indexOf(b.shell), 1);
-    b.shell.dispose();
-    document.dispatchEvent(new Event('visibilitychange'));
-    hidden.mockReturnValue(false);
-    expect(slot(storage, 'auto')?.day).toBe(7);
-  });
-
-  it('a run loaded from Slot 1 keeps its own further-on autosave in a free slot before the first autosave', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    const run = createNewGame('Quán Một', 'normal', 7);
-    run.runId = 'run-1';
-    run.day = 3;
-    saveGame(run, '1', storage, Date.now() - 120_000);
-    run.day = 8;
-    saveGame(run, 'auto', storage, Date.now() - 60_000);
-    const { root, shell } = tab(storage);
-    button(root, 'Tải game').click();
-    button(root.querySelector('[data-slot="1"]')!, 'Tải ô lưu 1').click();
-    expect(shell.state?.day).toBe(3);
-    endDay(shell, 3);
-    expect(slot(storage, 'auto')?.day).toBe(3);
-    expect(allSlots(storage)).toContain('Quán Một@8');
-  });
-
-  it('a run loaded from Slot 1 never overwrites its own further-on autosave when Slot 2–3 are full', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    const run = createNewGame('Quán Một', 'normal', 7);
-    run.runId = 'run-1';
-    run.day = 3;
-    saveGame(run, '1', storage, Date.now() - 120_000);
-    for (const s of ['2', '3'] as const) saveGame(createNewGame(`Đầy ${s}`, 'normal', 1), s, storage);
-    run.day = 8;
-    saveGame(run, 'auto', storage, Date.now() - 60_000);
-    const { root, shell } = tab(storage);
-    button(root, 'Tải game').click();
-    button(root.querySelector('[data-slot="1"]')!, 'Tải ô lưu 1').click();
-    expect(shell.state?.day).toBe(3);
-    endDay(shell, 3);
-    expect(slot(storage, 'auto')?.day).toBe(8);
-    expect(root.querySelector('.toasts [role="alert"]')?.textContent).toContain('Chưa tự lưu');
-  });
-
-  it('holds the save and warns when another run took the slot and Slot 1–3 are full', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    const a = tab(storage);
-    newRun(a.root, 'Quán A');
-    endDay(a.shell, 1);
-    for (const s of ['1', '2', '3'] as const) saveGame(createNewGame(`Đầy ${s}`, 'normal', 1), s, storage);
-    const other = createNewGame('Quán B', 'normal', 9);
-    other.runId = 'run-b';
-    saveGame(other, 'auto', storage);
-    endDay(a.shell, 2);
-    expect(slot(storage, 'auto')?.shopName).toBe('Quán B');
-    expect(a.root.querySelector('.toasts [role="alert"]')?.textContent).toContain('Chưa tự lưu');
-  });
-});
-
-/** Plays the open shop until `minute`, handling events like the frame loop. */
 function playUntil(s: Shell, minute: number): void {
   while (s.state!.minute < minute) {
     step(s.state!, 1);
@@ -203,93 +77,680 @@ function playUntil(s: Shell, minute: number): void {
   }
 }
 
-describe('#84 Về Main Menu from pause', () => {
-  it('autosaves mid-day first, so Tiếp tục returns to the same moment', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+/** Tải game, then the load button of `slot`; never a confirm on the way (#120). */
+function loadFrom(t: Tab, slot: SaveSlot): void {
+  button(t.root, 'Tải game').click();
+  const item = t.root.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
+  if (!item) throw new Error(`no Tải game entry for ${slot}`);
+  item.querySelector<HTMLButtonElement>('.btn-primary')!.click();
+  expect(t.root.querySelector('.confirm')).toBeNull();
+}
+
+/** Pause, then Về màn hình chính (#84 saves first). */
+function quit(t: Tab): void {
+  t.shell.openPause();
+  button(t.root, 'Về màn hình chính').click();
+  expect(t.shell.screen).toBe('menu');
+}
+
+function run(name: string, runId: string, day: number, extra: Partial<GameState> = {}): GameState {
+  const s = createNewGame(name, 'normal', 7);
+  Object.assign(s, { runId, day, ...extra });
+  return s;
+}
+
+/** Writes `state` into `slot` as the game would, saved `ago` ms before now; returns the bytes. */
+function seed(storage: StorageLike, slot: WritableSlot, state: GameState, ago: number): string {
+  const r = saveGame(state, slot, storage, Date.now() - ago);
+  if (!r.ok) throw new Error(r.error.message);
+  return storage.getItem(saveKey(slot))!;
+}
+
+function read(storage: StorageLike, key: string): { shopName: string; day: number; minute: number; money: number } | null {
+  const text = storage.getItem(key);
+  if (text === null) return null;
+  const { state } = JSON.parse(text) as { state: GameState };
+  return { shopName: state.shopName, day: state.day, minute: state.minute, money: state.money };
+}
+
+/** Every `cst3d:save:*` key and its bytes. */
+function snapshot(storage: StorageLike): Map<string, string> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i)!;
+    if (key.startsWith(PREFIX)) out.set(key, storage.getItem(key)!);
+  }
+  return out;
+}
+
+const lineKeys = (storage: StorageLike): string[] => [...snapshot(storage).keys()].filter((k) => k.startsWith(LINE_PREFIX)).sort();
+
+/** "Name@day" of every line key, sorted. */
+function autos(storage: StorageLike): string[] {
+  return lineKeys(storage)
+    .map((k) => read(storage, k)!)
+    .map((v) => `${v.shopName}@${v.day}`)
+    .sort();
+}
+
+/** Bytes of Ô lưu 1–3. */
+const manual = (storage: StorageLike): (string | null)[] => MANUAL_SLOTS.map((s) => storage.getItem(saveKey(s)));
+
+/** The tab's own line key. */
+const ownKey = (t: Tab): string => saveKey(lineSlot(t.shell.state!.branchId!));
+
+const alerts = (t: Tab): string => [...t.root.querySelectorAll('.toasts [role="alert"]')].map((e) => e.textContent).join('|');
+const toastText = (t: Tab): string => t.root.querySelector('.toasts')?.textContent ?? '';
+
+/** Ván mới then Mở cửa, as the issue steps do. */
+function openRun(t: Tab, name: string): void {
+  newRun(t.root, name);
+  const hire = t.shell.state!.candidates[0]!;
+  expect(t.shell.dispatch({ type: 'hire_staff', candidateId: hire.id, role: hire.role })).toBe(true);
+  expect(t.shell.dispatch({ type: 'start_day' })).toBe(true);
+  t.shell.handleEvents(t.shell.state!.events);
+  t.shell.state!.events = [];
+}
+
+/**
+ * Tab `t` goes to the background, so it autosaves mid-day. Every shell hears
+ * the one document's visibilitychange: the other tabs are made to skip their
+ * save (a bankrupt run is not saved), as they are not the tab being hidden.
+ */
+function switchAway(t: Tab, all: Tab[]): void {
+  const others = all.filter((x) => x !== t && x.shell.state);
+  for (const o of others) o.shell.state!.bankrupt = true;
+  vi.setSystemTime(Date.now() + 60_000);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  hidden.mockRestore();
+  for (const o of others) o.shell.state!.bankrupt = false;
+}
+
+/** Back on tab `t`: Tạm dừng opened when it was hidden; play on. */
+function playOn(t: Tab, minute: number): void {
+  if (t.shell.screen === 'pause') button(t.root, 'Tiếp tục').click();
+  playUntil(t.shell, minute);
+}
+
+/** `n` switches between the tabs in turn, each playing 20 more minutes. */
+function switchTurns(tabs: Tab[], n: number): void {
+  let minute = tabs[0]!.shell.state!.minute;
+  for (let i = 0; i < n; i++) {
+    const t = tabs[i % tabs.length]!;
+    minute += 20;
+    playOn(t, minute);
+    switchAway(t, tabs);
+  }
+}
+
+describe('case table: every line autosaves into its own key (#120)', () => {
+  it('ca 1 (#83): two tabs, two new runs, taking turns over days 1–2: one key each, Ô lưu 1–3 empty, no toast', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
     const storage = createMemoryStorage();
-    const { root, shell } = tab(storage);
-    newRun(root, 'Quit Test');
-    const hire = shell.state!.candidates[0]!;
-    expect(shell.dispatch({ type: 'hire_staff', candidateId: hire.id, role: hire.role })).toBe(true);
-    expect(shell.dispatch({ type: 'start_day' })).toBe(true);
-    shell.handleEvents(shell.state!.events);
-    shell.state!.events = [];
-    playUntil(shell, 13 * 60);
-    const at = { day: shell.state!.day, minute: shell.state!.minute, staff: shell.state!.staff.length, money: shell.state!.money };
-    shell.openPause();
-    button(root, 'Về màn hình chính').click();
-    expect(shell.state).toBeNull();
-    expect(shell.screen).toBe('menu');
-    button(root, 'Tiếp tục').click();
-    const back = shell.state!;
+    const a = tab(storage);
+    newRun(a.root, 'Quán A');
+    const b = tab(storage);
+    newRun(b.root, 'Quán B');
+    endDay(a.shell, 1);
+    endDay(b.shell, 1);
+    endDay(a.shell, 2);
+    endDay(b.shell, 2);
+    expect(autos(storage)).toEqual(['Quán A@2', 'Quán B@2']);
+    expect(manual(storage)).toEqual([null, null, null]);
+    expect(toastText(a) + toastText(b)).toBe('');
+  });
+
+  it('ca 2 (#83, 074040): two tabs on Tiếp tục of one autosave: the first write retires it, then neither tab writes over the other', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, lineSlot('r'), run('Quán R', 'run-r', 5, { branchId: 'r' }), 60_000);
+    const a = tab(storage);
+    button(a.root, 'Tiếp tục').click();
+    const b = tab(storage);
+    button(b.root, 'Tiếp tục').click();
+    expect([a.shell.state!.day, b.shell.state!.day]).toEqual([5, 5]);
+    endDay(b.shell, 6);
+    expect(storage.getItem(saveKey(lineSlot('r')))).toBeNull();
+    endDay(a.shell, 7);
+    endDay(b.shell, 7);
+    expect(read(storage, ownKey(a))).toMatchObject({ shopName: 'Quán R', day: 7 });
+    expect(read(storage, ownKey(b))).toMatchObject({ shopName: 'Quán R', day: 7 });
+    expect(lineKeys(storage)).toEqual([ownKey(a), ownKey(b)].sort());
+    expect(alerts(a) + alerts(b)).toBe('');
+  });
+
+  it('ca 3 (#112): two runs in two tabs, ten tab switches: exactly two keys, Ô lưu 1–3 empty, never held', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const a = tab(storage);
+    openRun(a, 'Quán A');
+    const b = tab(storage);
+    openRun(b, 'Quán B');
+    switchTurns([a, b], 10);
+    expect(lineKeys(storage)).toEqual([ownKey(a), ownKey(b)].sort());
+    expect(manual(storage)).toEqual([null, null, null]);
+    expect(alerts(a) + alerts(b)).toBe('');
+  });
+
+  it('ca 4 (154658): two of the player\'s saves, two tabs switching ten times: Ô lưu 1–2 byte for byte, one key per tab', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, '1', run('Của tôi 1', 'own-1', 3), 300_000);
+    seed(storage, '2', run('Của tôi 2', 'own-2', 4), 240_000);
+    const before = manual(storage);
+    const a = tab(storage);
+    openRun(a, 'Quán A');
+    const b = tab(storage);
+    openRun(b, 'Quán B');
+    switchTurns([a, b], 10);
+    expect(manual(storage)).toEqual(before);
+    expect(lineKeys(storage)).toEqual([ownKey(a), ownKey(b)].sort());
+    expect(alerts(a) + alerts(b)).toBe('');
+  });
+
+  it('ca 4 variant: one of the player\'s saves and three tabs taking turns', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, '1', run('Của tôi', 'own-1', 3), 300_000);
+    const before = manual(storage);
+    const tabs = ['Quán A', 'Quán B', 'Quán C'].map((name) => {
+      const t = tab(storage);
+      openRun(t, name);
+      return t;
+    });
+    switchTurns(tabs, 12);
+    expect(manual(storage)).toEqual(before);
+    expect(lineKeys(storage)).toEqual(tabs.map(ownKey).sort());
+    expect(tabs.map(alerts).join('')).toBe('');
+  });
+
+  it('ca 5 (080804, 074040): loading an older manual save of a run asks nothing and keeps that run\'s later autosave', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const later = seed(storage, lineSlot('r'), run('Quán R', 'run-r', 8, { branchId: 'r' }), 60_000);
+    seed(storage, '1', run('Quán R', 'run-r', 3, { branchId: 'r0' }), 300_000);
+    seed(storage, '2', run('Quán K', 'run-k', 2), 280_000);
+    seed(storage, '3', run('Quán L', 'run-l', 2), 260_000);
+    const slots = manual(storage);
+    const t = tab(storage);
+    loadFrom(t, '1');
+    endDay(t.shell, 4);
+    expect(storage.getItem(saveKey(lineSlot('r')))).toBe(later);
+    expect(read(storage, ownKey(t))).toMatchObject({ shopName: 'Quán R', day: 4 });
+    expect(manual(storage)).toEqual(slots);
+  });
+
+  it('ca 6 (#120 part 1, 182702): the only copy of a later day is never written over while an older save plays through it', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const only = seed(storage, lineSlot('r'), run('Quán R', 'run-r', 7, { branchId: 'r', money: 777_000 }), 60_000);
+    seed(storage, '1', run('Quán R', 'run-r', 3, { branchId: 'r0' }), 300_000);
+    seed(storage, '2', run('Quán K', 'run-k', 2), 280_000);
+    seed(storage, '3', run('Quán L', 'run-l', 2), 260_000);
+    const slots = manual(storage);
+    const t = tab(storage);
+    loadFrom(t, '1');
+    for (let day = 3; day <= 8; day++) {
+      endDay(t.shell, day);
+      expect(alerts(t), `day ${day}`).toBe('');
+    }
+    expect(storage.getItem(saveKey(lineSlot('r')))).toBe(only);
+    expect(read(storage, ownKey(t))).toMatchObject({ day: 8 });
+    expect(manual(storage)).toEqual(slots);
+  });
+
+  /** L:w = W day 3, newest; Ô lưu 1–2 the player's. Tiếp tục opens W, played on to the end of day 5. */
+  function continueW(): { storage: StorageLike; t: Tab; w: string; before: Map<string, string> } {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, '1', run('Của tôi 1', 'own-1', 2), 300_000);
+    seed(storage, '2', run('Của tôi 2', 'own-2', 2), 240_000);
+    const w = seed(storage, lineSlot('w'), run('Quán W', 'run-w', 3, { branchId: 'w' }), 60_000);
+    const t = tab(storage);
+    button(t.root, 'Tiếp tục').click();
+    expect(t.shell.state!.shopName).toBe('Quán W');
+    return { storage, t, w, before: snapshot(storage) };
+  }
+
+  it('ca 7 (#120 part 2, 184806 R1): a write refused for bad data (#86) touches no key; the line it came from stays', () => {
+    const { storage, t, w, before } = continueW();
+    t.shell.state!.money = Number.NaN;
+    endDay(t.shell, 5);
+    expect(storage.getItem(saveKey(lineSlot('w')))).toBe(w);
+    expect(snapshot(storage)).toEqual(before);
+    expect(alerts(t)).toContain('Dữ liệu ván đang lỗi');
+  });
+
+  it('ca 8 (184806 R2, 091927): storage full: no key changes and the toast says what to free; "Thử lưu lại" then writes, and only then retires the parent', () => {
+    const { storage, t, w, before } = continueW();
+    const setItem = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key.startsWith(LINE_PREFIX)) throw new DOMException('full', 'QuotaExceededError');
+      setItem(key, value);
+    };
+    t.shell.state!.phase = 'report';
+    endDay(t.shell, 5);
+    t.shell.update();
+    expect(snapshot(storage)).toEqual(before);
+    expect(storage.getItem(saveKey(lineSlot('w')))).toBe(w);
+    expect(alerts(t)).toContain(QUOTA_SAVE);
+    storage.setItem = setItem;
+    t.shell.report.el.querySelector<HTMLButtonElement>('[data-action="retry-save"]')!.click();
+    expect(read(storage, ownKey(t))).toMatchObject({ shopName: 'Quán W', day: 5 });
+    expect(storage.getItem(saveKey(lineSlot('w')))).toBeNull();
+  });
+
+  it('ca 9 (161202): a manual save loaded and played, the tab closed, then another run saves: both lines kept, Ô lưu 3 empty', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const r1 = seed(storage, lineSlot('r1'), run('Quán R', 'run-r', 10, { branchId: 'r1' }), 60_000);
+    seed(storage, '2', run('Quán R', 'run-r', 3, { branchId: 'r0' }), 300_000);
+    const t1 = tab(storage);
+    loadFrom(t1, '2');
+    endDay(t1.shell, 4);
+    const r2 = ownKey(t1);
+    close(t1);
+    const t2 = tab(storage);
+    newRun(t2.root, 'Quán Q');
+    endDay(t2.shell, 1);
+    expect(storage.getItem(saveKey(lineSlot('r1')))).toBe(r1);
+    expect(read(storage, r2)).toMatchObject({ shopName: 'Quán R', day: 4 });
+    expect(autos(storage)).toEqual(['Quán Q@1', 'Quán R@10', 'Quán R@4']);
+    expect(storage.getItem(saveKey('3'))).toBeNull();
+  });
+
+  it('ca 10 (171109 P1): a new run in another tab leaves two lines of one run and a manual save byte for byte', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, lineSlot('a'), run('Quán R', 'run-r', 5, { branchId: 'a' }), 120_000);
+    seed(storage, '2', run('Quán R', 'run-r', 2, { branchId: 'r0' }), 300_000);
+    seed(storage, lineSlot('b'), run('Quán R', 'run-r', 6, { branchId: 'b' }), 60_000);
+    const before = snapshot(storage);
+    const t = tab(storage);
+    newRun(t.root, 'Quán S');
+    endDay(t.shell, 1);
+    const after = snapshot(storage);
+    for (const [key, text] of before) expect(after.get(key), key).toBe(text);
+    expect(autos(storage)).toEqual(['Quán R@5', 'Quán R@6', 'Quán S@1']);
+  });
+
+  it('ca 11 (171109 P2): loading an older manual save asks nothing and leaves the other lines alone', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, '1', run('Của tôi', 'own-1', 1), 400_000);
+    seed(storage, '2', run('Quán W', 'run-w', 2, { branchId: 'w0' }), 300_000);
+    const wa = seed(storage, lineSlot('wa'), run('Quán W', 'run-w', 5, { branchId: 'wa', money: 555_000 }), 120_000);
+    const x = seed(storage, lineSlot('x'), run('Quán X', 'run-x', 1, { branchId: 'x' }), 60_000);
+    const t = tab(storage);
+    loadFrom(t, '2');
+    endDay(t.shell, 6);
+    expect(storage.getItem(saveKey(lineSlot('wa')))).toBe(wa);
+    expect(storage.getItem(saveKey(lineSlot('x')))).toBe(x);
+    expect(read(storage, ownKey(t))).toMatchObject({ shopName: 'Quán W', day: 6 });
+  });
+
+  it('ca 12 (180537 #1): two tabs on Tiếp tục writing in turn, both closed, then a new run: both tabs\' lines are kept', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, lineSlot('r'), run('Quán R', 'run-r', 4, { branchId: 'r' }), 60_000);
+    const a = tab(storage);
+    button(a.root, 'Tiếp tục').click();
+    const b = tab(storage);
+    button(b.root, 'Tiếp tục').click();
+    endDay(a.shell, 5);
+    expect(storage.getItem(saveKey(lineSlot('r')))).toBeNull();
+    endDay(b.shell, 5);
+    endDay(a.shell, 6);
+    endDay(a.shell, 7);
+    close(a, b);
+    const c = tab(storage);
+    newRun(c.root, 'Quán S');
+    endDay(c.shell, 1);
+    expect(autos(storage)).toEqual(['Quán R@5', 'Quán R@7', 'Quán S@1']);
+  });
+
+  it('ca 13 (180537 #2): the autosave a line opened changed since (another tab played on): it is not retired', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, lineSlot('b1'), run('Quán B', 'run-b', 8, { branchId: 'b1' }), 60_000);
+    const t = tab(storage);
+    loadFrom(t, lineSlot('b1'));
+    // The tab that plays b1 writes day 9 after this tab opened day 8.
+    const day9 = seed(storage, lineSlot('b1'), run('Quán B', 'run-b', 9, { branchId: 'b1' }), 0);
+    endDay(t.shell, 9);
+    expect(storage.getItem(saveKey(lineSlot('b1')))).toBe(day9);
+    expect(read(storage, ownKey(t))).toMatchObject({ shopName: 'Quán B', day: 9 });
+  });
+
+  /** Ô lưu 1 = the player's save of R at 5/09:00 (newest); L:r = the end of day 4 of R. */
+  function reloadSetup(): { storage: StorageLike; r: string; slot1: string } {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const r = seed(storage, lineSlot('r'), run('Quán R', 'run-r', 4, { branchId: 'r', minute: 22 * 60 }), 300_000);
+    const slot1 = seed(storage, '1', run('Quán R', 'run-r', 5, { branchId: 'r', minute: 9 * 60 }), 60_000);
+    return { storage, r, slot1 };
+  }
+
+  it('ca 14 (180537): play on, then load Ô lưu 1 again: nothing copied, nothing asked, never held; L:r has no parent and stays', () => {
+    const { storage, r, slot1 } = reloadSetup();
+    const t = tab(storage);
+    loadFrom(t, '1');
+    endDay(t.shell, 5);
+    const first = ownKey(t);
+    quit(t);
+    loadFrom(t, '1');
+    endDay(t.shell, 5);
+    expect(storage.getItem(saveKey(lineSlot('r')))).toBe(r);
+    expect(storage.getItem(saveKey('1'))).toBe(slot1);
+    expect(lineKeys(storage)).toEqual([first, ownKey(t), saveKey(lineSlot('r'))].sort());
+    expect(alerts(t)).toBe('');
+  });
+
+  it('ca 14 variant: Ô lưu 1–3 full, Tiếp tục opens Ô lưu 1: it autosaves into a new key at once', () => {
+    const { storage, r } = reloadSetup();
+    seed(storage, '2', run('Của tôi 2', 'own-2', 1), 200_000);
+    seed(storage, '3', run('Của tôi 3', 'own-3', 1), 190_000);
+    const slots = manual(storage);
+    const t = tab(storage);
+    button(t.root, 'Tiếp tục').click();
+    expect(t.shell.state!.minute).toBe(9 * 60);
+    endDay(t.shell, 5);
+    expect(read(storage, ownKey(t))).toMatchObject({ shopName: 'Quán R', day: 5 });
+    expect(storage.getItem(saveKey(lineSlot('r')))).toBe(r);
+    expect(manual(storage)).toEqual(slots);
+    expect(alerts(t)).toBe('');
+  });
+
+  it('ca 15 (180537): two lines of one run in two tabs, the one behind keeps writing: never held, each its own key', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, lineSlot('r'), run('Quán R', 'run-r', 4, { branchId: 'r' }), 60_000);
+    const a = tab(storage);
+    button(a.root, 'Tiếp tục').click();
+    const b = tab(storage);
+    button(b.root, 'Tiếp tục').click();
+    for (let i = 0; i < 4; i++) {
+      endDay(b.shell, 6 + 2 * i);
+      endDay(a.shell, 5 + i);
+    }
+    expect(read(storage, ownKey(a))).toMatchObject({ day: 8 });
+    expect(read(storage, ownKey(b))).toMatchObject({ day: 12 });
+    expect(lineKeys(storage)).toEqual([ownKey(a), ownKey(b)].sort());
+    expect(alerts(a) + alerts(b)).toBe('');
+  });
+
+  it('ca 16 (182702): a manual save at the same day and minute as an autosave but with more bought: loading it keeps the autosave', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const r = seed(storage, lineSlot('r'), run('Quán R', 'run-r', 5, { branchId: 'r', minute: 9 * 60 }), 120_000);
+    seed(storage, '1', run('Quán R', 'run-r', 5, { branchId: 'r', minute: 9 * 60, money: 1_234_000 }), 60_000);
+    const t = tab(storage);
+    loadFrom(t, '1');
+    endDay(t.shell, 5);
+    expect(storage.getItem(saveKey(lineSlot('r')))).toBe(r);
+  });
+
+  it('ca 17 (182702 LINEAGE_MAX): Tiếp tục → write → leave, 40 times: always exactly one key, Ô lưu 1–3 empty', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, lineSlot('r'), run('Quán R', 'run-r', 1, { branchId: 'r' }), 60_000);
+    const t = tab(storage);
+    for (let i = 0; i < 40; i++) {
+      button(t.root, 'Tiếp tục').click();
+      endDay(t.shell, 2 + i);
+      quit(t);
+      expect(lineKeys(storage), `round ${i}`).toHaveLength(1);
+    }
+    expect(autos(storage)).toEqual(['Quán R@41']);
+    expect(manual(storage)).toEqual([null, null, null]);
+  });
+
+  it('ca 20 (091927): storage that cannot be read: no setItem and no removeItem at all, and a storage toast', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const t = tab(storage);
+    newRun(t.root, 'Quán Đọc');
+    const writes: string[] = [];
+    const getItem = vi.spyOn(storage, 'getItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    vi.spyOn(storage, 'setItem').mockImplementation((k) => void writes.push(`set ${k}`));
+    vi.spyOn(storage, 'removeItem').mockImplementation((k) => void writes.push(`remove ${k}`));
+    endDay(t.shell, 1);
+    expect(getItem).toHaveBeenCalled();
+    expect(writes.filter((w) => w.includes(PREFIX))).toEqual([]);
+    expect(alerts(t)).toContain('Bộ nhớ trình duyệt');
+  });
+
+  it('ca 23: Chơi lại twice from the week summary, then the end of day 1: another tab\'s line stays, a new key is added', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const x = seed(storage, lineSlot('x'), run('Quán X', 'run-x', 3, { branchId: 'x' }), 60_000);
+    const t = tab(storage);
+    const done = createNewGame('Hết Tuần', 'normal', 7);
+    done.day = WEEK_LENGTH;
+    done.phase = 'report';
+    done.week!.result = scoreWeek(done)!;
+    t.shell.startGame(done);
+    t.shell.report.el.querySelector<HTMLButtonElement>('.rpt-foot .btn-primary')!.click();
+    expect(t.shell.screen).toBe('weekEnd');
+    const replay = t.root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-action="replay"]')!;
+    replay.click();
+    replay.click();
+    expect(t.shell.state!.day).toBe(1);
+    endDay(t.shell, 1);
+    expect(storage.getItem(saveKey(lineSlot('x')))).toBe(x);
+    expect(autos(storage)).toEqual(['Hết Tuần@1', 'Quán X@3']);
+  });
+
+  it('ca 28: the parent stays when the line\'s first write fails; the next good write retires it while its bytes still match', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const p = seed(storage, lineSlot('p'), run('Quán P', 'run-p', 3, { branchId: 'p' }), 60_000);
+    const t = tab(storage);
+    button(t.root, 'Tiếp tục').click();
+    const money = t.shell.state!.money;
+    t.shell.state!.money = Number.NaN;
+    endDay(t.shell, 3);
+    expect(storage.getItem(saveKey(lineSlot('p')))).toBe(p);
+    t.shell.state!.money = money;
+    endDay(t.shell, 4);
+    expect(storage.getItem(saveKey(lineSlot('p')))).toBeNull();
+    expect(autos(storage)).toEqual(['Quán P@4']);
+  });
+
+  it('a parent changed between opening and the first write (the bytes opened are the ones compared) is kept', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const opened = seed(storage, lineSlot('p'), run('Quán P', 'run-p', 3, { branchId: 'p' }), 60_000);
+    const t = tab(storage);
+    const state = JSON.parse(opened).state as GameState;
+    // Another tab writes p between this tab reading it and starting it.
+    const newer = seed(storage, lineSlot('p'), run('Quán P', 'run-p', 4, { branchId: 'p' }), 0);
+    t.shell.startGame(state, lineSlot('p'), opened);
+    endDay(t.shell, 4);
+    expect(storage.getItem(saveKey(lineSlot('p')))).toBe(newer);
+  });
+
+  it('a game opened from Ô lưu 1–3 never removes that slot', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const own = seed(storage, '1', run('Của tôi', 'own-1', 3), 60_000);
+    const t = tab(storage);
+    button(t.root, 'Tiếp tục').click();
+    endDay(t.shell, 4);
+    quit(t);
+    expect(storage.getItem(saveKey('1'))).toBe(own);
+  });
+
+  it('the older builds\' shared autosave, if it could not be moved, is listed, opened, and retired by the first write', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const text = seed(storage, '1', run('Quán Cũ', 'run-c', 6), 60_000);
+    storage.removeItem(saveKey('1'));
+    // migrateLayout cannot write line keys this time (ca 27).
+    const setItem = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key.startsWith(LINE_PREFIX)) throw new Error('quota');
+      setItem(key, value);
+    };
+    setItem(saveKey(LEGACY_AUTO), text);
+    const t = tab(storage);
+    storage.setItem = setItem;
+    expect(storage.getItem(saveKey(LEGACY_AUTO))).toBe(text);
+    loadFrom(t, LEGACY_AUTO);
+    endDay(t.shell, 7);
+    expect(storage.getItem(saveKey(LEGACY_AUTO))).toBeNull();
+    expect(autos(storage)).toEqual(['Quán Cũ@7']);
+  });
+
+  it('ca 25: Tải game lists an autosave that does not load as Hỏng, with Xoá', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    storage.setItem(saveKey(LEGACY_AUTO), '{"version":999,');
+    const t = tab(storage);
+    expect(storage.getItem(saveKey(LEGACY_AUTO))).toBeNull();
+    const [key] = lineKeys(storage);
+    expect(storage.getItem(key!)).toBe('{"version":999,');
+    button(t.root, 'Tải game').click();
+    const item = t.root.querySelector<HTMLElement>(`[data-slot="${key!.slice(PREFIX.length)}"]`)!;
+    expect(item.textContent).toContain('Hỏng');
+    button(item, 'Xoá').click();
+    button(item, 'Xoá vĩnh viễn').click();
+    expect(lineKeys(storage)).toEqual([]);
+  });
+
+  it.todo('ca 22: Lưu vào Ô N over a game this tab never wrote there asks first (PR 2)');
+});
+
+describe('Tải game lists every autosave', () => {
+  it('newest first, each with Xoá, then Ô lưu 1–3; no load confirm and no rescue note', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    seed(storage, lineSlot('old'), run('Quán Cũ', 'run-o', 2, { branchId: 'old' }), 300_000);
+    seed(storage, lineSlot('new'), run('Quán Mới', 'run-n', 4, { branchId: 'new' }), 60_000);
+    seed(storage, lineSlot('mid'), run('Quán Giữa', 'run-m', 3, { branchId: 'mid' }), 120_000);
+    seed(storage, '2', run('Của tôi', 'own-2', 1), 30_000);
+    const t = tab(storage);
+    button(t.root, 'Tải game').click();
+    const items = [...t.root.querySelectorAll<HTMLElement>('.ui-screen:not([hidden]) [data-slot]')];
+    expect(items.map((i) => i.dataset.slot)).toEqual(['line:new', 'line:mid', 'line:old', '1', '2', '3']);
+    for (const item of items.slice(0, 3)) {
+      expect(item.textContent).toContain('Tự lưu');
+      button(item, 'Xoá');
+    }
+    expect(t.root.querySelector('[data-rescue], [data-autosave-warning]')).toBeNull();
+    button(items[1]!, 'Xoá').click();
+    button(items[1]!, 'Xoá vĩnh viễn').click();
+    expect(autos(storage)).toEqual(['Quán Cũ@2', 'Quán Mới@4']);
+  });
+
+  it('Ván mới shows no autosave warning, however full Ô lưu 1–3 are', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    for (const s of MANUAL_SLOTS) seed(storage, s, run(`Của tôi ${s}`, `own-${s}`, 1), 100_000);
+    seed(storage, lineSlot('x'), run('Quán X', 'run-x', 9, { branchId: 'x' }), 60_000);
+    const t = tab(storage);
+    button(t.root, 'Ván mới').click();
+    expect(t.root.querySelector('[data-autosave-warning]')).toBeNull();
+    expect(t.root.querySelector('.ui-screen:not([hidden])')?.textContent).not.toContain('ghi đè');
+  });
+});
+
+describe('#84 Về màn hình chính from pause', () => {
+  it('ca 21: autosaves mid-day first, so Tiếp tục returns to the same moment', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const t = tab(storage);
+    newRun(t.root, 'Quit Test');
+    const hire = t.shell.state!.candidates[0]!;
+    expect(t.shell.dispatch({ type: 'hire_staff', candidateId: hire.id, role: hire.role })).toBe(true);
+    expect(t.shell.dispatch({ type: 'start_day' })).toBe(true);
+    t.shell.handleEvents(t.shell.state!.events);
+    t.shell.state!.events = [];
+    playUntil(t.shell, 13 * 60);
+    const at = { day: t.shell.state!.day, minute: t.shell.state!.minute, staff: t.shell.state!.staff.length, money: t.shell.state!.money };
+    quit(t);
+    expect(t.shell.state).toBeNull();
+    button(t.root, 'Tiếp tục').click();
+    const back = t.shell.state!;
     expect({ day: back.day, minute: back.minute, staff: back.staff.length, money: back.money }).toEqual(at);
   });
 
-  it('does not save a bankrupt run', () => {
+  it('ca 21 variant: does not save a bankrupt run', () => {
     const storage = createMemoryStorage();
-    const { root, shell } = tab(storage);
-    newRun(root, 'Phá Sản');
-    endDay(shell, 1);
-    const before = storage.getItem(saveKey('auto'));
-    shell.state!.bankrupt = true;
-    shell.state!.day = 2;
-    shell.openPause();
-    button(root, 'Về màn hình chính').click();
-    expect(storage.getItem(saveKey('auto'))).toBe(before);
+    const t = tab(storage);
+    newRun(t.root, 'Phá Sản');
+    endDay(t.shell, 1);
+    const before = snapshot(storage);
+    t.shell.state!.bankrupt = true;
+    t.shell.state!.day = 2;
+    t.shell.openPause();
+    button(t.root, 'Về màn hình chính').click();
+    expect(snapshot(storage)).toEqual(before);
   });
 
-  it('asks before leaving when the save fails; Hủy stays, the second button leaves', () => {
+  it('asks before leaving when the save fails; Huỷ stays, the second button leaves', () => {
     const storage = createMemoryStorage();
-    const { root, shell } = tab(storage);
-    newRun(root, 'Lỗi Lưu');
+    const t = tab(storage);
+    newRun(t.root, 'Lỗi Lưu');
     storage.setItem = () => {
-      throw new Error('quota');
+      throw new Error('denied');
     };
-    shell.openPause();
-    button(root, 'Về màn hình chính').click();
-    expect(shell.state).not.toBeNull();
-    expect(shell.screen).toBe('pause');
-    const box = root.querySelector('.ui-screen:not([hidden]) .confirm')!;
+    t.shell.openPause();
+    button(t.root, 'Về màn hình chính').click();
+    expect(t.shell.state).not.toBeNull();
+    expect(t.shell.screen).toBe('pause');
+    const box = t.root.querySelector('.ui-screen:not([hidden]) .confirm')!;
     expect(box.textContent).toContain('Chưa lưu được');
     button(box, 'Huỷ').click();
-    expect(shell.screen).toBe('pause');
-    expect(root.querySelector('.ui-screen:not([hidden]) .confirm')).toBeNull();
-    button(root, 'Về màn hình chính').click();
-    button(root.querySelector('.ui-screen:not([hidden]) .confirm')!, 'Vẫn về').click();
-    expect(shell.state).toBeNull();
-    expect(shell.screen).toBe('menu');
+    expect(t.shell.screen).toBe('pause');
+    expect(t.root.querySelector('.ui-screen:not([hidden]) .confirm')).toBeNull();
+    button(t.root, 'Về màn hình chính').click();
+    button(t.root.querySelector('.ui-screen:not([hidden]) .confirm')!, 'Vẫn về').click();
+    expect(t.shell.state).toBeNull();
+    expect(t.shell.screen).toBe('menu');
   });
 
-  it('does not overwrite another run that took the slot meanwhile', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+  it('with storage full, the leave question says to free room in Tải game', () => {
     const storage = createMemoryStorage();
-    const { root, shell } = tab(storage);
-    newRun(root, 'Cuối Tuần');
-    endDay(shell, 1);
-    // Another run takes the slot meanwhile; leaving must not overwrite it silently.
-    const other = createNewGame('Quán Khác', 'normal', 9);
-    other.runId = 'run-x';
-    saveGame(other, 'auto', storage);
-    shell.openPause();
-    button(root, 'Về màn hình chính').click();
-    expect(allSlots(storage)).toContain('Quán Khác@1');
-    expect(allSlots(storage)).toContain('Cuối Tuần@1');
+    const t = tab(storage);
+    newRun(t.root, 'Đầy Bộ Nhớ');
+    storage.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    t.shell.openPause();
+    button(t.root, 'Về màn hình chính').click();
+    expect(t.root.querySelector('.ui-screen:not([hidden]) .confirm')!.textContent).toContain('Xoá bớt bản trong Tải game');
+  });
+
+  it('leaving never touches another tab\'s line', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    const storage = createMemoryStorage();
+    const t = tab(storage);
+    newRun(t.root, 'Cuối Tuần');
+    endDay(t.shell, 1);
+    const other = seed(storage, lineSlot('x'), run('Quán Khác', 'run-x', 1, { branchId: 'x' }), 0);
+    quit(t);
+    expect(storage.getItem(saveKey(lineSlot('x')))).toBe(other);
+    expect(autos(storage)).toEqual(['Cuối Tuần@1', 'Quán Khác@1']);
   });
 
   it('"Về menu" on the week-end screen saves the same way before leaving', () => {
     const storage = createMemoryStorage();
-    const { root, shell } = tab(storage);
-    const run = createNewGame('Hết Tuần', 'normal', 7);
-    run.day = WEEK_LENGTH;
-    run.phase = 'report';
-    run.week!.result = scoreWeek(run)!;
-    shell.startGame(run);
-    shell.report.el.querySelector<HTMLButtonElement>('.rpt-foot .btn-primary')!.click();
-    expect(shell.screen).toBe('weekEnd');
-    expect(storage.getItem(saveKey('auto'))).toBeNull();
-    root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-action="menu"]')!.click();
-    expect(shell.screen).toBe('menu');
-    expect(slot(storage, 'auto')).toMatchObject({ shopName: 'Hết Tuần', day: WEEK_LENGTH });
+    const t = tab(storage);
+    const done = createNewGame('Hết Tuần', 'normal', 7);
+    done.day = WEEK_LENGTH;
+    done.phase = 'report';
+    done.week!.result = scoreWeek(done)!;
+    t.shell.startGame(done);
+    t.shell.report.el.querySelector<HTMLButtonElement>('.rpt-foot .btn-primary')!.click();
+    expect(t.shell.screen).toBe('weekEnd');
+    expect(lineKeys(storage)).toEqual([]);
+    t.root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-action="menu"]')!.click();
+    expect(t.shell.screen).toBe('menu');
+    expect(autos(storage)).toEqual([`Hết Tuần@${WEEK_LENGTH}`]);
   });
 });
 
@@ -297,46 +758,44 @@ describe('#85 storage that does not last', () => {
   const volatile = (): StorageLike => createMemoryStorage({ persistent: false });
 
   it('the report footer and the toast do not say the day was saved', () => {
-    const { root, shell } = tab(volatile());
-    newRun(root, 'Riêng Tư');
-    expect(shell.dispatch({ type: 'start_day' })).toBe(true);
-    for (let i = 0; i < 2000 && shell.state!.phase !== 'report'; i++) {
-      step(shell.state!, 1);
-      shell.handleEvents(shell.state!.events);
-      shell.state!.events = [];
+    const t = tab(volatile());
+    newRun(t.root, 'Riêng Tư');
+    expect(t.shell.dispatch({ type: 'start_day' })).toBe(true);
+    for (let i = 0; i < 2000 && t.shell.state!.phase !== 'report'; i++) {
+      step(t.shell.state!, 1);
+      t.shell.handleEvents(t.shell.state!.events);
+      t.shell.state!.events = [];
     }
-    shell.update();
-    expect(shell.report.visible).toBe(true);
-    expect(shell.report.el.textContent).not.toContain('Đã tự lưu');
-    expect(shell.report.el.textContent).toContain('Chưa tự lưu được');
+    t.shell.update();
+    expect(t.shell.report.visible).toBe(true);
+    expect(t.shell.report.el.textContent).not.toContain('Đã tự lưu');
+    expect(t.shell.report.el.textContent).toContain('Chưa tự lưu được');
     // No "Thử lưu tay" advice: saving by hand does not last either.
-    expect(toastText(root)).not.toContain('lưu tay');
+    expect(toastText(t)).not.toContain('lưu tay');
   });
 
   it('saving into a slot by hand says it was not saved', () => {
-    const { root, shell } = tab(volatile());
-    newRun(root, 'Riêng Tư');
-    shell.openPause();
-    root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-save-slot="1"]')!.click();
-    const status = root.querySelector('.ui-screen:not([hidden]) .status-line')!.textContent ?? '';
-    expect(status).not.toContain('Đã lưu vào Slot 1');
+    const t = tab(volatile());
+    newRun(t.root, 'Riêng Tư');
+    t.shell.openPause();
+    t.root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-save-slot="1"]')!.click();
+    const status = t.root.querySelector('.ui-screen:not([hidden]) .status-line')!.textContent ?? '';
+    expect(status).not.toContain('Đã lưu vào');
     expect(status).toContain('Không lưu được');
   });
 
-  it('Về Main Menu leaves at once; Tiếp tục opens the run in this session, and the next day still autosaves', () => {
+  it('ca 18: Về màn hình chính leaves at once; Tiếp tục opens the run in this session, and day 2 still autosaves', () => {
     const storage = volatile();
-    const { root, shell } = tab(storage);
-    newRun(root, 'Riêng Tư');
-    endDay(shell, 1);
-    shell.openPause();
-    button(root, 'Về màn hình chính').click();
-    expect(shell.screen).toBe('menu');
-    button(root, 'Tiếp tục').click();
-    expect(shell.state?.shopName).toBe('Riêng Tư');
-    shell.dispatch({ type: 'next_day' });
-    endDay(shell, 2);
-    expect(slot(storage, 'auto')?.day).toBe(2);
-    expect(toastText(root)).not.toMatch(/tab khác/);
+    const t = tab(storage);
+    newRun(t.root, 'Riêng Tư');
+    endDay(t.shell, 1);
+    quit(t);
+    button(t.root, 'Tiếp tục').click();
+    expect(t.shell.state?.shopName).toBe('Riêng Tư');
+    t.shell.dispatch({ type: 'next_day' });
+    endDay(t.shell, 2);
+    expect(autos(storage)).toEqual(['Riêng Tư@2']);
+    expect(alerts(t)).toBe('');
   });
 
   it('the main menu and Ván mới warn once that the run will be lost; a normal storage shows no warning', () => {
@@ -362,409 +821,24 @@ describe('#85 storage that does not last', () => {
 });
 
 describe('#86 a run whose state went bad', () => {
-  it('a NaN money keeps the last good autosave and says the data is wrong, not the storage', () => {
+  it('ca 19: a NaN money keeps the last good autosave and the manual slot, and says the data is wrong, not the storage', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
     const storage = createMemoryStorage();
-    const { root, shell } = tab(storage);
-    newRun(root, 'Hỏng Tiền');
-    endDay(shell, 1);
-    const before = storage.getItem(saveKey('auto'));
-    shell.state!.money = Number.NaN;
-    endDay(shell, 2);
-    expect(storage.getItem(saveKey('auto'))).toBe(before);
-    const alert = root.querySelector('.toasts [role="alert"]')?.textContent ?? '';
+    const r = seed(storage, lineSlot('r'), run('Quán R', 'run-r', 3, { branchId: 'r' }), 60_000);
+    const own = seed(storage, '2', run('Của tôi', 'own-2', 1), 120_000);
+    const t = tab(storage);
+    button(t.root, 'Tiếp tục').click();
+    t.shell.state!.money = Number.NaN;
+    t.shell.openPause();
+    t.root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-save-slot="2"]')!.click();
+    expect(storage.getItem(saveKey('2'))).toBe(own);
+    expect(t.root.querySelector('.ui-screen:not([hidden]) .status-line')!.textContent).toContain('Dữ liệu ván đang lỗi');
+    button(t.root, 'Tiếp tục').click();
+    endDay(t.shell, 4);
+    expect(storage.getItem(saveKey(lineSlot('r')))).toBe(r);
+    expect(lineKeys(storage)).toEqual([saveKey(lineSlot('r'))]);
+    const alert = alerts(t);
     expect(alert).toContain('Không tự lưu được');
     expect(alert).not.toContain('Bộ nhớ trình duyệt');
-    shell.openPause();
-    root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-save-slot="2"]')!.click();
-    expect(storage.getItem(saveKey('2'))).toBeNull();
-    expect(root.querySelector('.ui-screen:not([hidden]) .status-line')!.textContent).not.toContain('bộ nhớ trình duyệt');
-  });
-});
-
-describe('#112 switching tabs between runs', () => {
-  type Tab = ReturnType<typeof tab>;
-
-  /** Ván mới then Mở cửa, as the issue's steps do. */
-  function openRun(t: Tab, name: string): void {
-    newRun(t.root, name);
-    const hire = t.shell.state!.candidates[0]!;
-    expect(t.shell.dispatch({ type: 'hire_staff', candidateId: hire.id, role: hire.role })).toBe(true);
-    expect(t.shell.dispatch({ type: 'start_day' })).toBe(true);
-    t.shell.handleEvents(t.shell.state!.events);
-    t.shell.state!.events = [];
-  }
-
-  /**
-   * Tab `t` goes to the background, so it autosaves mid-day. Every shell
-   * hears the one document's visibilitychange: the other tabs are made to
-   * skip their save (a bankrupt run is not saved), as they are not the tab
-   * being hidden.
-   */
-  function switchAway(t: Tab, all: Tab[]): void {
-    const others = all.filter((x) => x !== t && x.shell.state);
-    for (const o of others) o.shell.state!.bankrupt = true;
-    vi.setSystemTime(Date.now() + 60_000);
-    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
-    document.dispatchEvent(new Event('visibilitychange'));
-    hidden.mockRestore();
-    for (const o of others) o.shell.state!.bankrupt = false;
-  }
-
-  /** Back on tab `t`: Tạm dừng opened when it was hidden; play on. */
-  function playOn(t: Tab, minute: number): void {
-    if (t.shell.screen === 'pause') button(t.root, 'Tiếp tục').click();
-    playUntil(t.shell, minute);
-  }
-
-  /** Shop names in Ô lưu 1–3, in slot order. */
-  function manual(storage: StorageLike): (string | null)[] {
-    return (['1', '2', '3'] as const).map((s) => slot(storage, s)?.shopName ?? null);
-  }
-
-  /** The one manual slot holding the run, or fails when it is in none or in more than one. */
-  function slotOf(storage: StorageLike, name: string): SaveSlot {
-    const found = (['1', '2', '3'] as const).filter((s) => slot(storage, s)?.shopName === name);
-    expect(found, `${name} in Ô lưu ${found.join(', ')}`).toHaveLength(1);
-    return found[0]!;
-  }
-
-  const heldAlert = (t: Tab): string => t.root.querySelector('.toasts [role="alert"]')?.textContent ?? '';
-
-  it('issue steps: five switches between Quán A and Quán B keep one rescue slot per run, each with its latest copy, and both keep autosaving', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    const a = tab(storage);
-    const b = tab(storage);
-    const all = [a, b];
-    const last: Record<string, number> = {};
-    const away = (t: Tab, name: string): void => {
-      switchAway(t, all);
-      last[name] = t.shell.state!.minute;
-      expect(slot(storage, 'auto'), `after ${name} left`).toMatchObject({ shopName: name, minute: last[name] });
-    };
-    // 1. Tab A: Ván mới, Mở cửa, play to 08:30, switch away.
-    openRun(a, 'Quán A');
-    playOn(a, 8 * 60 + 30);
-    away(a, 'Quán A');
-    // 2. Tab B: Ván mới, play to 08:30, switch away: Quán A is copied to Ô lưu 1.
-    openRun(b, 'Quán B');
-    playOn(b, 8 * 60 + 30);
-    away(b, 'Quán B');
-    expect(manual(storage)).toEqual(['Quán A', null, null]);
-    expect(toastText(b.root)).toContain('Ô lưu 1');
-    // 3. Back to A, play to 09:30, switch away: Quán B is copied to Ô lưu 2.
-    playOn(a, 9 * 60 + 30);
-    away(a, 'Quán A');
-    expect(manual(storage)).toEqual(['Quán A', 'Quán B', null]);
-    // 4. Back to B, play to 09:30, switch away: Quán A's newer copy replaces its own Ô lưu 1.
-    playOn(b, 9 * 60 + 30);
-    away(b, 'Quán B');
-    expect(manual(storage)).toEqual(['Quán A', 'Quán B', null]);
-    expect(slot(storage, '1')).toMatchObject({ shopName: 'Quán A', minute: last['Quán A'] });
-    // Updating a run's own rescue copy is not news: no second toast.
-    expect(toastText(b.root)).not.toContain('Một tab khác vừa tự lưu');
-    // 5. Back to A, play to 10:30, switch away: saved, not held.
-    playOn(a, 10 * 60 + 30);
-    away(a, 'Quán A');
-    expect(heldAlert(a)).not.toContain('Chưa tự lưu');
-    expect(slot(storage, slotOf(storage, 'Quán B'))?.minute).toBe(last['Quán B']);
-    expect(manual(storage)).toEqual(['Quán A', 'Quán B', null]);
-
-    // And on: ten more switches never fill the slots or hold a save.
-    for (let i = 0; i < 10; i++) {
-      const [t, name] = i % 2 === 0 ? [b, 'Quán B'] : [a, 'Quán A'];
-      playOn(t, t.shell.state!.minute + 20);
-      away(t, name);
-      expect(heldAlert(t)).not.toContain('Chưa tự lưu');
-      const other = name === 'Quán A' ? 'Quán B' : 'Quán A';
-      expect(slot(storage, slotOf(storage, other))?.minute).toBe(last[other]);
-      expect(manual(storage)).toContain(null);
-    }
-  });
-
-  it('never writes a rescue copy over the player\'s own save, even one of the same run', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    const a = tab(storage);
-    const b = tab(storage);
-    const all = [a, b];
-    openRun(a, 'Quán A');
-    playOn(a, 8 * 60);
-    // The player saves Quán A by hand into Ô lưu 1.
-    a.shell.openPause();
-    a.root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-save-slot="1"]')!.click();
-    const own = storage.getItem(saveKey('1'));
-    expect(own).toContain('Quán A');
-    playOn(a, 8 * 60 + 30);
-    switchAway(a, all);
-    openRun(b, 'Quán B');
-    for (let i = 0; i < 6; i++) {
-      const t = i % 2 === 0 ? b : a;
-      playOn(t, t.shell.state!.minute + 20);
-      switchAway(t, all);
-      expect(heldAlert(t)).not.toContain('Chưa tự lưu');
-    }
-    expect(storage.getItem(saveKey('1'))).toBe(own);
-    // One rescue copy each, in Ô lưu 2–3.
-    expect(manual(storage).slice(1).sort()).toEqual(['Quán A', 'Quán B']);
-  });
-
-  /** Ô lưu `own` hold the player's saves; `names.length` tabs take turns `rounds` times. Nothing is ever held. */
-  function turnsWithOwnSaves(own: readonly ('1' | '2' | '3')[], names: readonly string[], rounds: number): StorageLike {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    for (const s of own) saveGame(createNewGame(`Của tôi ${s}`, 'normal', 1), s, storage);
-    const kept = own.map((s) => storage.getItem(saveKey(s)));
-    const tabs = names.map(() => tab(storage));
-    tabs.forEach((t, i) => {
-      openRun(t, names[i]!);
-      playOn(t, 8 * 60);
-      switchAway(t, tabs);
-      expect(heldAlert(t), `${names[i]} first save`).not.toContain('Chưa tự lưu');
-    });
-    for (let round = 0; round < rounds; round++) {
-      tabs.forEach((t, i) => {
-        playOn(t, t.shell.state!.minute + 10);
-        switchAway(t, tabs);
-        expect(heldAlert(t), `${names[i]} round ${round}`).not.toContain('Chưa tự lưu');
-        expect(slot(storage, 'auto')).toMatchObject({ shopName: names[i], minute: t.shell.state!.minute });
-      });
-    }
-    expect(own.map((s) => storage.getItem(saveKey(s)))).toEqual(kept);
-    return storage;
-  }
-
-  it('two runs and two of the player\'s own saves: the last slot is shared, and neither run is ever held', () => {
-    const storage = turnsWithOwnSaves(['1', '2'], ['Quán A', 'Quán B'], 5);
-    // The run not in the autosave slot is in Ô lưu 3.
-    expect(slot(storage, '3')?.shopName).toBe('Quán A');
-    // Tải game says which slot is a rescue copy.
-    const menu = tab(storage);
-    button(menu.root, 'Tải game').click();
-    const rescued = (s: string): boolean => menu.root.querySelector(`[data-slot="${s}"] [data-rescue]`) !== null;
-    expect(['1', '2', '3'].map(rescued)).toEqual([false, false, true]);
-    expect(menu.root.querySelector('[data-slot="3"] [data-rescue]')?.textContent).toContain('ô Tự lưu');
-  });
-
-  it('three runs and one of the player\'s own saves: nothing is held, nothing of the player\'s is touched', () => {
-    turnsWithOwnSaves(['2'], ['Quán A', 'Quán B', 'Quán C'], 4);
-  });
-
-  it('three tabs taking turns use one rescue slot per run and all keep autosaving', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    const tabs = [tab(storage), tab(storage), tab(storage)];
-    const names = ['Quán A', 'Quán B', 'Quán C'];
-    tabs.forEach((t, i) => {
-      openRun(t, names[i]!);
-      playOn(t, 8 * 60);
-      switchAway(t, tabs);
-    });
-    for (let round = 0; round < 4; round++) {
-      tabs.forEach((t, i) => {
-        playOn(t, t.shell.state!.minute + 15);
-        switchAway(t, tabs);
-        expect(heldAlert(t), `${names[i]} round ${round}`).not.toContain('Chưa tự lưu');
-        expect(slot(storage, 'auto')?.shopName).toBe(names[i]);
-        // The two runs not in the autosave slot each sit in exactly one manual slot.
-        for (const other of names) if (other !== names[i]) slotOf(storage, other);
-      });
-    }
-  });
-
-  it('loading a run from its own rescue slot does not ask, and its first autosave keeps the other run there', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    for (const s of ['1', '2'] as const) saveGame(createNewGame(`Của tôi ${s}`, 'normal', 1), s, storage);
-    const runA = createNewGame('Quán A', 'normal', 7);
-    runA.runId = 'run-a';
-    saveGame(runA, 'auto', storage);
-    const runB = createNewGame('Quán B', 'normal', 8);
-    runB.runId = 'run-b';
-    // Quán B takes the slot: Quán A goes to Ô lưu 3 as a rescue copy.
-    const b = tab(storage);
-    b.shell.startGame(runB);
-    endDay(b.shell, 1);
-    expect(manual(storage)).toEqual(['Của tôi 1', 'Của tôi 2', 'Quán A']);
-    const { root, shell } = tab(storage);
-    button(root, 'Tải game').click();
-    button(root.querySelector('[data-slot="3"]')!, 'Tải ô lưu 3').click();
-    expect(root.querySelector('[data-slot="3"] .confirm')).toBeNull();
-    expect(shell.state?.shopName).toBe('Quán A');
-    endDay(shell, 1);
-    expect(slot(storage, 'auto')?.shopName).toBe('Quán A');
-    expect(manual(storage)).toEqual(['Của tôi 1', 'Của tôi 2', 'Quán B']);
-    expect(heldAlert({ root, shell })).not.toContain('Chưa tự lưu');
-  });
-
-  it('holds the save and says so only when the player\'s own saves fill Ô lưu 1–3', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    for (const s of ['1', '2', '3'] as const) saveGame(createNewGame(`Của tôi ${s}`, 'normal', 1), s, storage);
-    const own = (['1', '2', '3'] as const).map((s) => storage.getItem(saveKey(s)));
-    const a = tab(storage);
-    const b = tab(storage);
-    const all = [a, b];
-    // Ván mới warned that the autosave would be replaced; A writes nothing it did not warn about.
-    openRun(a, 'Quán A');
-    playOn(a, 8 * 60);
-    switchAway(a, all);
-    openRun(b, 'Quán B');
-    playOn(b, 8 * 60);
-    switchAway(b, all);
-    playOn(a, 8 * 60 + 30);
-    switchAway(a, all);
-    expect(heldAlert(a)).toContain('Chưa tự lưu');
-    expect(slot(storage, 'auto')?.shopName).toBe('Quán B');
-    expect((['1', '2', '3'] as const).map((s) => storage.getItem(saveKey(s)))).toEqual(own);
-  });
-});
-
-describe('#112 lines of one run: each time a run is opened it is a new line', () => {
-  /** Writes `state` into `s` as the game would; `rescue` marks it a rescue copy. */
-  function put(storage: StorageLike, s: SaveSlot, state: GameState, savedAt: number, rescue = false): void {
-    storage.setItem(saveKey(s), JSON.stringify({ version: SAVE_VERSION, savedAt, analyticsConsent: 'unasked', ...(rescue ? { rescue: true } : {}), state }));
-  }
-  const money = (storage: StorageLike): (number | null)[] =>
-    (['1', '2', '3'] as const).map((s) => {
-      const text = storage.getItem(saveKey(s));
-      return text === null ? null : (JSON.parse(text) as { state: GameState }).state.money;
-    });
-  const texts = (storage: StorageLike) => (['1', '2', '3'] as const).map((s) => storage.getItem(saveKey(s)));
-  const alert = (root: HTMLElement): string => root.querySelector('.toasts [role="alert"]')?.textContent ?? '';
-  function close(...ts: { shell: Shell }[]): void {
-    for (const t of ts) {
-      shells.splice(shells.indexOf(t.shell), 1);
-      t.shell.dispose();
-    }
-  }
-  function run(name: string, runId: string, day: number, extra: Partial<GameState> = {}): GameState {
-    const s = createNewGame(name, 'normal', 7);
-    Object.assign(s, { runId, day, ...extra });
-    return s;
-  }
-
-  it('two tabs on Tiếp tục of one autosave: after both close and a new run saves, both tabs\' games are still kept', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    saveGame(run('Quán Chung', 'run-1', 4), 'auto', storage);
-    const a = tab(storage);
-    button(a.root, 'Tiếp tục').click();
-    const b = tab(storage);
-    button(b.root, 'Tiếp tục').click();
-    a.shell.state!.money = 111_000;
-    b.shell.state!.money = 222_000;
-    endDay(a.shell, 5);
-    endDay(b.shell, 5);
-    endDay(a.shell, 6);
-    endDay(a.shell, 7);
-    close(a, b);
-    const s = tab(storage);
-    newRun(s.root, 'Quán S');
-    endDay(s.shell, 1);
-    expect(slot(storage, 'auto')?.shopName).toBe('Quán S');
-    expect(money(storage)).toContain(222_000);
-    expect(allSlots(storage)).toContain('Quán Chung@7');
-  });
-
-  it('loading a rescue copy while its line played on elsewhere keeps that further-on copy', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    put(storage, '1', run('Quán Q', 'run-q', 5, { branchId: 'q-b' }), Date.now() - 120_000, true);
-    put(storage, 'auto', run('Quán Q', 'run-q', 8, { branchId: 'q-b', money: 888_000 }), Date.now() - 60_000);
-    const { root, shell } = tab(storage);
-    button(root, 'Tải game').click();
-    button(root.querySelector('[data-slot="1"]')!, 'Tải ô lưu 1').click();
-    expect(shell.state?.day).toBe(5);
-    endDay(shell, 9);
-    expect(slot(storage, 'auto')?.day).toBe(9);
-    expect(money(storage)).toContain(888_000);
-  });
-
-  it('a run loaded from the player\'s own save never writes over another line\'s rescue copy; the load warning names the game that goes', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    put(storage, '1', run('Của tôi', 'own-1', 1), Date.now() - 300_000);
-    put(storage, '2', run('Quán W', 'run-w', 2, { branchId: 'w-0' }), Date.now() - 240_000);
-    put(storage, '3', run('Quán W', 'run-w', 5, { branchId: 'w-a', money: 555_000, lineage: [{ branchId: 'w-0', day: 2, minute: 420 }] }), Date.now() - 180_000, true);
-    put(storage, 'auto', run('Quán X', 'run-x', 1), Date.now() - 60_000);
-    const rescue = storage.getItem(saveKey('3'));
-    const { root, shell } = tab(storage);
-    button(root, 'Tải game').click();
-    button(root.querySelector('[data-slot="2"]')!, 'Tải ô lưu 2').click();
-    expect(root.querySelector('[data-slot="2"] .confirm')?.textContent).toContain('Quán X');
-    button(root.querySelector('[data-slot="2"]')!, 'Vẫn tải').click();
-    endDay(shell, 6);
-    expect(slot(storage, 'auto')).toMatchObject({ shopName: 'Quán W', day: 6 });
-    expect(storage.getItem(saveKey('3'))).toBe(rescue);
-  });
-
-  /** Ô lưu 1 = the player's save of a run at 5/09:00; the autosave = the end of day 4 of that same line; Ô lưu 2–3 full. */
-  function reloadSetup(): StorageLike {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    put(storage, 'auto', run('Quán R', 'run-r', 4, { branchId: 'r-1', minute: 22 * 60 }), Date.now() - 300_000);
-    put(storage, '1', run('Quán R', 'run-r', 5, { branchId: 'r-1', minute: 9 * 60 }), Date.now() - 60_000);
-    for (const s of ['2', '3'] as const) put(storage, s, run(`Của tôi ${s}`, `own-${s}`, 1), Date.now() - 200_000);
-    return storage;
-  }
-  const reloadPaths: [string, (t: ReturnType<typeof tab>) => void][] = [
-    ['Tải game', (t) => {
-      button(t.root, 'Tải game').click();
-      button(t.root.querySelector('[data-slot="1"]')!, 'Tải ô lưu 1').click();
-      expect(t.root.querySelector('[data-slot="1"] .confirm')).toBeNull();
-    }],
-    ['Tiếp tục', (t) => button(t.root, 'Tiếp tục').click()],
-    ['Tải bản lưu gần nhất after going bankrupt', (t) => {
-      const broke = run('Quán Nợ', 'run-n', 9, { bankrupt: true, phase: 'report' });
-      t.shell.startGame(broke);
-      t.root.querySelector<HTMLElement>('[data-action="load-latest"]')!.click();
-    }],
-  ];
-  for (const [path, open] of reloadPaths) {
-    it(`reloading the player's own save over an earlier autosave of that line (${path}) asks nothing, copies nothing, and keeps autosaving`, () => {
-      const storage = reloadSetup();
-      const before = texts(storage);
-      const t = tab(storage);
-      open(t);
-      expect(t.shell.state).toMatchObject({ shopName: 'Quán R', day: 5 });
-      endDay(t.shell, 5);
-      expect(slot(storage, 'auto')).toMatchObject({ shopName: 'Quán R', day: 5 });
-      expect(texts(storage)).toEqual(before);
-      expect(alert(t.root)).not.toContain('Chưa tự lưu');
-    });
-  }
-
-  it('switching tabs between two runs over three sessions of Tiếp tục and Tải game never fills Ô lưu 1–3', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-    const storage = createMemoryStorage();
-    let a = tab(storage);
-    newRun(a.root, 'Quán A');
-    let b = tab(storage);
-    newRun(b.root, 'Quán B');
-    endDay(a.shell, 1);
-    endDay(b.shell, 1);
-    endDay(a.shell, 2);
-    close(a, b);
-    for (let session = 0; session < 3; session++) {
-      const where = (name: string) => (['auto', '1', '2', '3'] as const).find((s) => slot(storage, s)?.shopName === name)!;
-      const open = (name: string) => {
-        const t = tab(storage);
-        button(t.root, 'Tải game').click();
-        const from = where(name);
-        button(t.root.querySelector(`[data-slot="${from}"]`)!, from === 'auto' ? 'Tải tự lưu' : `Tải ô lưu ${from}`).click();
-        expect(t.shell.state?.shopName).toBe(name);
-        return t;
-      };
-      a = open('Quán A');
-      b = open('Quán B');
-      const d = a.shell.state!.day;
-      endDay(b.shell, b.shell.state!.day + 1);
-      endDay(a.shell, d + 1);
-      endDay(b.shell, b.shell.state!.day + 1);
-      expect(alert(a.root) + alert(b.root)).not.toContain('Chưa tự lưu');
-      close(a, b);
-      expect(slot(storage, '3'), `session ${session}`).toBeNull();
-    }
   });
 });

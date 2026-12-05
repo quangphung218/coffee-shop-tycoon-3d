@@ -28,8 +28,8 @@ function v5Save(state: GameState): string {
 
 function load(text: string): GameState {
   const storage = createMemoryStorage();
-  storage.setItem(saveKey('auto'), text);
-  const r = loadGame('auto', storage);
+  storage.setItem(saveKey('1'), text);
+  const r = loadGame('1', storage);
   expect(r.ok).toBe(true);
   return (r as { ok: true; value: GameState }).value;
 }
@@ -76,7 +76,7 @@ describe('migrate v5 → v6 (E-05 late-game upgrade levels)', { timeout: 120_000
     expect(dispatch(g, { type: 'next_day' })).toBe(true);
     playDay(g);
     const storage = createMemoryStorage();
-    expect(saveGame(g, 'auto', storage).ok).toBe(true);
-    expect(JSON.parse(storage.getItem(saveKey('auto'))!).version).toBe(9);
+    expect(saveGame(g, '1', storage).ok).toBe(true);
+    expect(JSON.parse(storage.getItem(saveKey('1'))!).version).toBe(9);
   });
 });

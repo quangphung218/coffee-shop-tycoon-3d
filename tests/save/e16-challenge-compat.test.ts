@@ -27,12 +27,12 @@ function oldSave(index: number, weekDay: number, phase: GameState['phase']): Gam
 
 function store(file: unknown) {
   const storage = createMemoryStorage();
-  storage.setItem(saveKey('auto'), JSON.stringify(file));
+  storage.setItem(saveKey('1'), JSON.stringify(file));
   return storage;
 }
 
 function load(state: GameState): GameState {
-  const r = loadGame('auto', store({ version: SAVE_VERSION, savedAt: 1_700_000_000_000, state: { ...state, events: [] } }));
+  const r = loadGame('1', store({ version: SAVE_VERSION, savedAt: 1_700_000_000_000, state: { ...state, events: [] } }));
   expect(r.ok).toBe(true);
   return (r as { ok: true; value: GameState }).value;
 }
@@ -71,8 +71,8 @@ describe('saves from before the E-16 week challenges', () => {
     const state = oldSave(6, 4, 'opening');
     state.week!.challenge = { ...rollWeekChallenge(state.seed, 6)!, progress: 3, settledDay: state.day - 1 };
     const storage = createMemoryStorage();
-    expect(saveGame(state, 'auto', storage).ok).toBe(true);
-    const r = loadGame('auto', storage);
+    expect(saveGame(state, '1', storage).ok).toBe(true);
+    const r = loadGame('1', storage);
     expect(r.ok).toBe(true);
     expect((r as { ok: true; value: GameState }).value.week!.challenge).toEqual(state.week!.challenge);
   });
@@ -80,7 +80,7 @@ describe('saves from before the E-16 week challenges', () => {
   it('drop a challenge the game cannot read and still load', () => {
     const state = oldSave(6, 4, 'opening');
     const raw = { ...state, events: [], week: { ...state.week, challenge: { id: 'paint_the_wall', target: 1, progress: 0, reward: { tickets: 1 } } } };
-    const r = loadGame('auto', store({ version: SAVE_VERSION, savedAt: 0, state: raw }));
+    const r = loadGame('1', store({ version: SAVE_VERSION, savedAt: 0, state: raw }));
     expect(r.ok).toBe(true);
     expect((r as { ok: true; value: GameState }).value.week!.challenge).toBeUndefined();
   });

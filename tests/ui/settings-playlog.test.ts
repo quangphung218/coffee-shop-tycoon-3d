@@ -210,6 +210,8 @@ describe('Settings · Số liệu chơi', () => {
       },
       setItem: () => undefined,
       removeItem: () => undefined,
+      length: 0,
+      key: () => null,
     };
     const screen = openSettings(blocked);
     const summary = screen.el.querySelector<HTMLElement>('.playlog-summary')!;
@@ -251,6 +253,10 @@ describe('Settings · Số liệu chơi', () => {
       removeItem: () => {
         throw new Error('denied');
       },
+      get length() {
+        return storage.length;
+      },
+      key: (i) => storage.key(i),
     };
     const screen = openSettings(locked);
     const clear = button(screen.el, 'Xoá');

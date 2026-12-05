@@ -108,6 +108,15 @@ Sau khi deploy:
 - Chạy lại script bao nhiêu lần cũng được: mỗi lần thay toàn bộ `gh-pages`, và không tăng version khi không có commit mới.
 - Test các nhánh dừng và bước push (repo git tạm, `npm`/`gh` giả): `npx vitest run tests/scripts/deploy-pages.test.ts`.
 
+### Rollback và đổi bố cục save
+
+Bản deploy lại một bản cũ hơn (rollback) vẫn mở được save của người chơi nếu bố cục `localStorage` không đổi. Riêng mốc #120 (mỗi dòng chơi một key Tự lưu):
+
+- Bản trước #120 chỉ đọc `cst3d:save:auto` và Ô 1–3. Rollback về bản đó thì các key `cst3d:save:line:<id>` không hiện trong Tải game hay Tiếp tục. Dữ liệu vẫn nằm trong trình duyệt, không bị xoá: deploy lại bản có #120 thì chúng hiện lại.
+- Lần mở trang đầu tiên với bản có #120, `migrateLayout` đã chép `auto` và các ô `rescue` sang key `line:` rồi xoá bản gốc. Sau rollback, người chơi mới mở lại game sẽ thấy Tự lưu trống và Ô có bản cứu đã trống; ván chơi tiếp trên bản cũ ghi lại `auto` như trước.
+- Tab bản cũ còn mở sau khi deploy bản có #120 vẫn chạy luật cũ (ghi `auto`, có thể chép bản cứu vào Ô 1–3) cho tới khi đóng tab. Lần mở trang sau, bản mới migrate các key đó sang `line:`; không key nào bị ghi đè.
+- Vì thế chỉ rollback qua mốc #120 khi bản mới hỏng nặng, và báo người chơi rằng các bản Tự lưu sẽ hiện lại khi bản mới quay về.
+
 ## Bật Pages bằng tay
 
 Khi máy không có `gh`:

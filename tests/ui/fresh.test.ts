@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { levelDef } from '../../src/sim/data/levels';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent, GameState } from '../../src/sim/types';
-import { autosave } from '../../src/save/save';
+import { saveGame } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { createFreshStore, fresh } from '../../src/ui/core/fresh';
 import { createHud } from '../../src/ui/hud/hud';
@@ -91,7 +91,7 @@ describe('fresh store', () => {
     const state = levelTwoGame();
     const storage = createMemoryStorage();
     const save = (): string => {
-      const r = autosave(state, storage, 1000);
+      const r = saveGame(state, '1', storage, 1000);
       if (!r.ok) throw new Error('save failed');
       return JSON.stringify(r.value);
     };

@@ -43,20 +43,24 @@ export const clockOf = (minute) => `${String(Math.floor(minute / 60)).padStart(2
 /** File name of a P29 scene shot: hour, weather, quality and width. */
 export const shotName = ({ minute, weather, quality, width }) => `scene-${hhmm(minute)}-${weather}-${quality}-${width}-p29.jpg`;
 
-/** `{ key, text }` of `state` written to the 'auto' slot by the build's save module (current SAVE_VERSION). */
+/**
+ * `{ key, text }` of `state` written by the build's save module (current
+ * SAVE_VERSION), keyed as the shared 'auto' slot: a build before #120 reads
+ * it there, a later one moves it to a line slot as the page opens
+ * (migrateLayout), so Tiếp tục opens it on both.
+ */
 export function saveText(save, state, now = Number(process.env.MEDIA_SEED ?? 1760400000000)) {
   const data = new Map();
-  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) };
-  const r = save.saveGame(state, 'auto', storage, now);
+  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k), get length() { return data.size; }, key: (i) => [...data.keys()][i] ?? null };
+  const r = save.saveGame(state, '1', storage, now);
   if (!r.ok) throw new Error(`cannot write the media save: ${r.error.message}`);
-  const key = save.saveKey('auto');
-  return { key, text: data.get(key) };
+  return { key: save.saveKey('auto'), text: data.get(save.saveKey('1')) };
 }
 
 /** Loads `{ key, text }` back through the build's save module, as Tiếp tục does. */
 export function loadSave(save, { key, text }) {
   const data = new Map([[key, text]]);
-  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) };
+  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k), get length() { return data.size; }, key: (i) => [...data.keys()][i] ?? null };
   const r = save.loadGame('auto', storage);
   if (!r.ok) throw new Error(`save does not load back: ${r.error.message}`);
   return r.value;

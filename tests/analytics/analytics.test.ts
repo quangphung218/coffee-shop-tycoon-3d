@@ -185,13 +185,13 @@ describe('analyticsConsent in the save (E-23)', () => {
 
   it('round-trips yes/no and keeps the slot consent when none is given', () => {
     const storage = createMemoryStorage();
-    expect(slotConsent('auto', storage)).toBe('unasked');
-    saveGame(state(), 'auto', storage, 1, 'yes');
-    expect(JSON.parse(storage.getItem(saveKey('auto'))!).analyticsConsent).toBe('yes');
-    saveGame(state(), 'auto', storage, 2);
-    expect(slotConsent('auto', storage)).toBe('yes');
-    saveGame(state(), 'auto', storage, 3, 'no');
-    expect(slotConsent('auto', storage)).toBe('no');
+    expect(slotConsent('1', storage)).toBe('unasked');
+    saveGame(state(), '1', storage, 1, 'yes');
+    expect(JSON.parse(storage.getItem(saveKey('1'))!).analyticsConsent).toBe('yes');
+    saveGame(state(), '1', storage, 2);
+    expect(slotConsent('1', storage)).toBe('yes');
+    saveGame(state(), '1', storage, 3, 'no');
+    expect(slotConsent('1', storage)).toBe('no');
   });
 
   it('reads an unknown consent value as "unasked"', () => {

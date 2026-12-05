@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadGame, saveGame } from '../../src/save/save';
+import { lineSlot, loadGame, saveGame, saveKey } from '../../src/save/save';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { step } from '../../src/sim';
@@ -81,9 +81,10 @@ describe('autosave when the tab is hidden', () => {
     const storage = createMemoryStorage();
     const s = boot(storage).shell;
     s.startGame(createNewGame('Quán Sáng', 'normal', 7));
-    expect(loadGame('auto', storage).ok).toBe(false);
+    const own = lineSlot(s.state!.branchId!);
+    expect(loadGame(own, storage).ok).toBe(false);
     window.dispatchEvent(new Event('pagehide'));
-    const r = loadGame('auto', storage);
+    const r = loadGame(own, storage);
     expect(r.ok && r.value.phase).toBe('preparation');
   });
 
@@ -95,7 +96,8 @@ describe('autosave when the tab is hidden', () => {
     // The last playable day, autosaved by this run.
     s.state!.day = 5;
     window.dispatchEvent(new Event('pagehide'));
-    const before = storage.getItem('cst3d:save:auto');
+    const key = saveKey(lineSlot(s.state!.branchId!));
+    const before = storage.getItem(key);
     expect(before).not.toBeNull();
 
     s.state!.day = 9;
@@ -105,21 +107,21 @@ describe('autosave when the tab is hidden', () => {
     expect(s.screen).toBe('bankrupt');
     hideTab();
     window.dispatchEvent(new Event('pagehide'));
-    expect(storage.getItem('cst3d:save:auto')).toBe(before);
+    expect(storage.getItem(key)).toBe(before);
   });
 
-  it('keeps another run in the auto slot: copied to a free slot before saving', () => {
+  it('another run\'s autosave stays as it was; this run saves into its own key (#120)', () => {
     const storage = createMemoryStorage();
     const other = createNewGame('Quán Cũ', 'normal', 3);
-    other.runId = 'old-run';
-    saveGame(other, 'auto', storage);
-    const before = storage.getItem('cst3d:save:auto');
+    other.branchId = 'old-line';
+    saveGame(other, lineSlot('old-line'), storage);
+    const before = storage.getItem(saveKey(lineSlot('old-line')));
     const s = boot(storage).shell;
     s.startGame(createNewGame('Quán Mới', 'normal', 7));
     hideTab();
-    // Kept as written, marked as a rescue copy (#112).
-    expect(storage.getItem('cst3d:save:1')).toBe(JSON.stringify({ ...(JSON.parse(before!) as object), rescue: true }));
-    const r = loadGame('auto', storage);
+    expect(storage.getItem(saveKey(lineSlot('old-line')))).toBe(before);
+    expect(storage.getItem('cst3d:save:1')).toBeNull();
+    const r = loadGame(lineSlot(s.state!.branchId!), storage);
     expect(r.ok && r.value.shopName).toBe('Quán Mới');
   });
 });

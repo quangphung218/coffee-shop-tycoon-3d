@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { saveKey } from '../../src/save/save';
+import { lineSlot, saveKey } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { WEEK_LENGTH } from '../../src/sim/data/week';
@@ -65,7 +65,7 @@ describe('Main Menu "Tiếp tục"', () => {
     const events = playDay(state, { play: true });
     shell.update();
     shell.handleEvents(events);
-    expect(storage.getItem(saveKey('auto'))).toContain('Quán Luồng');
+    expect(storage.getItem(saveKey(lineSlot(state.branchId!)))).toContain('Quán Luồng');
     const savedDay = state.day;
 
     shell.openPause();

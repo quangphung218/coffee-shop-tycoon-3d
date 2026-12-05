@@ -3,10 +3,26 @@ import { defaultStorage, type StorageLike } from './storage';
 
 export const SAVE_VERSION = 9;
 export const SAVE_KEY_PREFIX = 'cst3d:save:';
-export const SAVE_SLOTS = ['auto', '1', '2', '3'] as const;
-export type SaveSlot = (typeof SAVE_SLOTS)[number];
+/** Slots the player saves into by hand (Tạm dừng › Lưu vào Ô N); nothing else ever writes them. */
+export const MANUAL_SLOTS = ['1', '2', '3'] as const;
+export type ManualSlot = (typeof MANUAL_SLOTS)[number];
+/**
+ * A line's own autosave (#120): every start of a run (Ván mới, Chơi lại, a
+ * load, Tiếp tục) is a line with a new id, and only the tab playing it writes
+ * `cst3d:save:line:<id>`.
+ */
+export type LineSlot = `line:${string}`;
+/**
+ * The autosave every run shared before lines. Read, listed and deleted like a
+ * line until migrateLayout (lines.ts) has moved it; never written.
+ */
+export const LEGACY_AUTO = 'auto';
+export type SaveSlot = ManualSlot | LineSlot | typeof LEGACY_AUTO;
+/** Slots a save is written to. */
+export type WritableSlot = ManualSlot | LineSlot;
+export const LINE_PREFIX = 'line:';
 
-export type SaveErrorKind = 'not_found' | 'corrupt' | 'invalid' | 'version_unsupported' | 'storage';
+export type SaveErrorKind = 'not_found' | 'corrupt' | 'invalid' | 'version_unsupported' | 'storage' | 'quota';
 
 export interface SlotInfo {
   slot: SaveSlot;
@@ -19,15 +35,67 @@ export interface SlotInfo {
   giftLastDate?: string;
   /** Daily gift streak day last claimed (retention.login.streak). */
   giftStreak?: number;
-  /** Set when the slot holds a copy of the 'auto' slot kept when another tab or run wrote there (SaveFile.rescue). */
-  rescue?: boolean;
-
   /** Set when the slot holds data that cannot be loaded. */
   error?: SaveErrorKind;
 }
 
 export function saveKey(slot: SaveSlot): string {
   return SAVE_KEY_PREFIX + slot;
+}
+
+/** The slot of line `id`. */
+export function lineSlot(id: string): LineSlot {
+  return `${LINE_PREFIX}${id}`;
+}
+
+export function isLineSlot(slot: string): slot is LineSlot {
+  return slot.startsWith(LINE_PREFIX) && slot.length > LINE_PREFIX.length;
+}
+
+/** An autosave entry of Tải game: a line, or the shared autosave of older builds. */
+export function isAutosaveSlot(slot: SaveSlot): slot is LineSlot | typeof LEGACY_AUTO {
+  return slot === LEGACY_AUTO || isLineSlot(slot);
+}
+
+/**
+ * Every line slot in storage, found by walking its keys (Web Storage length
+ * and key(i)): no index key to keep in step. Empty when the keys cannot be read.
+ */
+export function lineSlots(storage: StorageLike): LineSlot[] {
+  const prefix = SAVE_KEY_PREFIX + LINE_PREFIX;
+  const found: LineSlot[] = [];
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key !== null && key.startsWith(prefix) && key.length > prefix.length) found.push(lineSlot(key.slice(prefix.length)));
+    }
+  } catch {
+    return [];
+  }
+  return found.sort();
+}
+
+/** The slots Tải game and Tiếp tục look at: every line, the older builds' autosave while it is there, then Ô 1–3. */
+export function saveSlots(storage: StorageLike): SaveSlot[] {
+  let legacy = false;
+  try {
+    legacy = storage.getItem(saveKey(LEGACY_AUTO)) !== null;
+  } catch {
+    legacy = false;
+  }
+  const legacySlots: SaveSlot[] = legacy ? [LEGACY_AUTO] : [];
+  return [...lineSlots(storage), ...legacySlots, ...MANUAL_SLOTS];
+}
+
+/**
+ * Autosave entries newest first (saves that do not load last, by key), then
+ * Ô 1–3 in order: the order of Tải game.
+ */
+export function orderSlots<T extends SlotInfo>(infos: readonly T[]): T[] {
+  const autos = infos.filter((i) => isAutosaveSlot(i.slot));
+  const rank = (i: T): number => (i.error || i.empty ? -1 : (i.savedAt ?? 0));
+  autos.sort((a, b) => rank(b) - rank(a));
+  return [...autos, ...infos.filter((i) => !isAutosaveSlot(i.slot))];
 }
 
 type Raw = Record<string, unknown>;
@@ -170,5 +238,5 @@ export function slotMoment(slot: SaveSlot, storage: StorageLike = defaultStorage
  * in, so both report the same slots as loadable.
  */
 export function listSlotSummaries(storage: StorageLike = defaultStorage()): SlotInfo[] {
-  return SAVE_SLOTS.map((slot) => summarize(slot, storage));
+  return orderSlots(saveSlots(storage).map((slot) => summarize(slot, storage)));
 }

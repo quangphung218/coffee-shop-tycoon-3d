@@ -123,6 +123,10 @@ function flakyStorage(): StorageLike & { fail: boolean } {
       inner.setItem(k, v);
     },
     removeItem: (k: string) => inner.removeItem(k),
+    get length() {
+      return inner.length;
+    },
+    key: (i: number) => inner.key(i),
   };
   return s;
 }

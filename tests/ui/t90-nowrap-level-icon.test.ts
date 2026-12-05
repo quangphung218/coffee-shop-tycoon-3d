@@ -63,7 +63,7 @@ describe('UX-309 Main Menu "Tiếp tục" on one line', () => {
     const game = createNewGame('Cà Phê Gió Mùa Sài Gòn 1', 'easy', 1);
     game.phase = 'peak';
     game.minute = 12 * 60 + 30;
-    saveGame(game, 'auto', storage, 1000);
+    saveGame(game, 'line:a', storage, 1000);
     const menu = createMainMenu(storage, { onContinue: vi.fn(), onNewGame: vi.fn(), onLoad: vi.fn(), onSettings: vi.fn() });
     document.body.append(menu.el);
     menu.onShow?.();
