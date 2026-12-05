@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getUpgrade } from '../../src/sim/data/upgrades';
+import { arrivalRate } from '../../src/sim/customers';
+import { RATING_BONUS_SATURATION } from '../../src/sim/policies';
 import { dayScore } from '../../src/sim/rating';
 import { rateExperience } from '../../src/sim/reviews';
 import { createNewGame } from '../../src/sim/state';
@@ -22,7 +24,17 @@ describe('better_machine description matches its effect', () => {
   it('states the per-level star bonus, the review chance and its cap', () => {
     expect(def.description).toContain(`+${String(bonus).replace('.', ',')} sao`);
     expect(def.description).toContain(`+${Math.round(bonus * 100)}% cơ hội khách chấm thêm 1 sao`);
-    expect(def.description).toContain('tối đa 50%');
+    expect(def.description).toContain('tối đa 50%, tính chung với đồ trang trí');
+  });
+
+  it('states that +sao past 0,5 brings customers, as arrivalRate does (#89)', () => {
+    expect(RATING_BONUS_SATURATION).toBe(0.5);
+    expect(def.description).toContain('vượt 0,5 thì phần vượt kéo thêm khách');
+    const s = createNewGame('Quán Máy', 'normal', 11);
+    s.upgrades = { plants: 3, paintings: 3, lights: 2 };
+    const before = arrivalRate(s);
+    s.upgrades.better_machine = def.maxLevel;
+    expect(arrivalRate(s)).toBeGreaterThan(before);
   });
 
   it('adds the stated stars to the day score per level', () => {

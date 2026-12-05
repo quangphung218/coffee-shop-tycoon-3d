@@ -126,13 +126,15 @@ export interface MissionProgress {
 
 /**
  * Today's progress on a mission, from the live day stats. Pure: reads the
- * state only. Nothing counts as met before the first customer of the day.
+ * state only. A 'reach' goal counts from the first customer of the day; a
+ * 'stay under' goal only from the first item sold, so a day with no sale meets
+ * none of them (#88: no order is not "no stock-out").
  */
 export function missionProgress(state: GameState, mission: Mission): MissionProgress {
   const spec = SPECS[mission.id];
   const value = spec.measure(state);
   if (value === null) return { value, ratio: 0, met: false };
-  const ready = state.today.customersArrived > 0;
+  const ready = state.today.customersArrived > 0 && (spec.goal === 'gte' || sumValues(state.today.sold) > 0);
   const target = mission.target;
   let ratio: number;
   let within: boolean;
@@ -203,7 +205,8 @@ export interface ProgressionResult {
  * missions) and their small cash rewards, then levels the shop up if the XP
  * crosses a threshold. Call at the end of the day, after settleDay and
  * updateRating so the costs and rating are final. Missions are judged by
- * missionProgress, so an empty day completes none.
+ * missionProgress, so an empty day (or a day with no sale) completes none. A
+ * mission with no value (food cost without revenue) keeps progress null.
  */
 export function scoreProgression(state: GameState): ProgressionResult {
   const t = state.today;
@@ -211,7 +214,7 @@ export function scoreProgression(state: GameState): ProgressionResult {
   let missionMoney = 0;
   for (const m of state.missions) {
     const { value, met } = missionProgress(state, m);
-    m.progress = value ?? 0;
+    m.progress = value;
     m.status = met ? 'completed' : 'failed';
     if (met) {
       missionXp += m.rewardXp;

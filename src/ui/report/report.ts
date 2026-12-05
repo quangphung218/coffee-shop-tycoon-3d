@@ -13,7 +13,7 @@ import { formatMoney, formatRating, formatSavedAt } from '../core/format';
 import { LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { debtHints, debtWarning } from '../hud/hud';
-import { MISSION_META } from '../panels/tasks';
+import { MISSION_META, missionValueText } from '../panels/tasks';
 import { challengeStyleText, challengeView, weekGoalBlock, weekGoalView, type ChallengeView, type WeekGoalView } from '../weekGoal';
 import { renderInsights } from './insights';
 import { fillReviews } from './reviews';
@@ -375,7 +375,7 @@ function missionsBlock(r: DailyReport): HTMLElement[] {
           h('span', { class: `badge ${st.badge}` }, icon(st.icon, { size: 16 }), st.label),
           h('span', { class: 'rpt-strong rpt-mission-name', text: meta.title }),
           h('span', { class: `rpt-mission-reward${m.status === 'completed' ? '' : ' rpt-muted'}`, text: `+${m.rewardXp} KN · +${formatMoney(m.rewardMoney)}` }),
-          h('span', { class: 'rpt-muted rpt-mission-goal', text: m.status === 'active' ? meta.goal(m.target) : `${meta.measure(m.progress)} · ${meta.goal(m.target)}` }),
+          h('span', { class: 'rpt-muted rpt-mission-goal', text: m.status === 'active' ? meta.goal(m.target) : `${missionValueText(m.id, m.progress)} · ${meta.goal(m.target)}` }),
         );
       }),
     ),

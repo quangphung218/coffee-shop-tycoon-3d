@@ -21,7 +21,7 @@ import {
   walkToward,
   type NavGrid,
 } from './nav';
-import { priceArrivalMult, sellPriceMult } from './policies';
+import { priceArrivalMult, ratingBonusAppeal, sellPriceMult } from './policies';
 import { randInt, randRange, weightedIndex, type RngHolder } from './rng';
 import { VIP_PATIENCE_MULT, isNextArrivalVip, onServed } from './specialOrders';
 import type { Customer, GameState, MenuItemId, Table, Vec2, Weather } from './types';
@@ -226,7 +226,11 @@ function seatPos(state: GameState, table: Table): Vec2 {
   return { x: table.pos.x + (left ? CHAIR_OFFSET : -CHAIR_OFFSET), z: table.pos.z };
 }
 
-/** base × rating × marketing × weather × day event × hour × difficulty × price policy (× decor appeal) (× day-1 solo), in customers per minute. */
+/**
+ * base × rating × marketing × weather × day event × hour × difficulty × price
+ * policy (× decor appeal plus the +sao past saturation, ratingBonusAppeal)
+ * (× day-1 solo), in customers per minute.
+ */
 export function arrivalRate(state: GameState): number {
   const rating = Math.max(0.2, state.rating / 3);
   const marketing = customerMultiplier(state);
@@ -235,7 +239,8 @@ export function arrivalRate(state: GameState): number {
   const hour = state.phase === 'peak' ? PEAK_MULT : 1;
   const difficulty = DIFFICULTIES[state.difficulty].customerMult;
   const price = priceArrivalMult(state);
-  const appeal = 1 + totalUpgradeEffect(state.upgrades).appeal;
+  const effect = totalUpgradeEffect(state.upgrades);
+  const appeal = 1 + effect.appeal + ratingBonusAppeal(effect.ratingBonus);
   const firstDay = state.day === 1 && state.staff.length === 0 ? FIRST_DAY_SOLO_ARRIVALS : 1;
   return BASE_ARRIVALS_PER_MINUTE * rating * marketing * weather * event * hour * difficulty * price * appeal * firstDay;
 }

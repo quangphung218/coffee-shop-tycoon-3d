@@ -24,6 +24,28 @@ export function policyLevel(state: GameState, policy: PolicyId): PolicyLevel {
   return state.policies?.[policy] ?? DEFAULT_POLICIES[policy];
 }
 
+/**
+ * +sao (upgrade ratingBonus) at which its other uses are full: a review's
+ * extra-star chance (reviews.ts) and the high-price premium (policies.ts) both
+ * stop growing here, and a well-run day already scores 5 (#89).
+ */
+export const RATING_BONUS_SATURATION = 0.5;
+/** Most extra arrivals the +sao past saturation can bring (+15%). */
+export const EXCESS_BONUS_APPEAL_MAX = 0.15;
+/** +sao past saturation that brings about 63% of EXCESS_BONUS_APPEAL_MAX. */
+export const EXCESS_BONUS_APPEAL_SCALE = 2;
+
+/**
+ * Extra appeal (share of arrivals, added to the upgrades' appeal) from the
+ * +sao past RATING_BONUS_SATURATION: 0 up to it, then rising with diminishing
+ * returns toward EXCESS_BONUS_APPEAL_MAX, so every further +sao level still
+ * brings customers (#89).
+ */
+export function ratingBonusAppeal(ratingBonus: number): number {
+  const excess = Math.max(0, ratingBonus - RATING_BONUS_SATURATION);
+  return EXCESS_BONUS_APPEAL_MAX * (1 - Math.exp(-excess / EXCESS_BONUS_APPEAL_SCALE));
+}
+
 /** Sell price multiplier: the price policy times the upgrades' price bonus (E-05 premium levels and decor). */
 export function sellPriceMult(state: GameState): number {
   return PRICE_POLICY[policyLevel(state, 'price')].priceMult * (1 + totalUpgradeEffect(state.upgrades ?? {}).priceBonus);
