@@ -101,21 +101,56 @@ function openWeekEnd(state: GameState): HTMLElement {
 
 /** High without a start day counts from today (atReport), and the rollover starts it on the new day (inSizeWeek). */
 const PRICE_HINT = `${SIZE_GOAL_PRICE_HINT}.`;
-const STATES: { name: string; staff: number; price: PolicyLevel; hint: string | null; next: string | null }[] = [
-  { name: '<2 staff, standard price', staff: 1, price: 'standard', hint: PRICE_HINT, next: PRICE_HINT },
-  { name: '2-3 staff, standard price', staff: 3, price: 'standard', hint: PRICE_HINT, next: PRICE_HINT },
-  { name: '4 staff, low price', staff: 4, price: 'low', hint: PRICE_HINT, next: PRICE_HINT },
-  { name: '4 staff, Cao price', staff: 4, price: 'high', hint: sizeGoalHighLeftText(7), next: sizeGoalHighLeftText(7) },
+/** Under 2 staff and 2 cups the hint asks for a hire (PO v0.47.1 việc 2); setStaff hires baristas, so the one missing is a server. */
+const HIRE_HINT = 'Thuê người phục vụ để giữ 2 cúp.';
+/**
+ * `hint`: the week-end line under "Mục tiêu:" (the hire hint is left out
+ * there, lateHintsBlock says it); `next`: the Việc line on day 1 of the size
+ * week; `link`: the panel that line opens.
+ */
+const STATES: { name: string; staff: number; price: PolicyLevel; hint: string | null; next: string | null; link: string | null }[] = [
+  { name: '<2 staff, standard price', staff: 1, price: 'standard', hint: null, next: HIRE_HINT, link: 'staff' },
+  { name: '<2 staff, Cao price', staff: 1, price: 'high', hint: null, next: HIRE_HINT, link: 'staff' },
+  { name: '2-3 staff, standard price', staff: 3, price: 'standard', hint: PRICE_HINT, next: PRICE_HINT, link: 'menu' },
+  { name: '4 staff, low price', staff: 4, price: 'low', hint: PRICE_HINT, next: PRICE_HINT, link: 'menu' },
+  { name: '4 staff, Cao price', staff: 4, price: 'high', hint: sizeGoalHighLeftText(7), next: sizeGoalHighLeftText(7), link: null },
 ];
 
 describe('sizeGoalHint by shop state (UX-405)', () => {
   it.each([
-    [0, 'standard'],
+    [2, 'standard'],
     [3, 'low'],
     [6, 'standard'],
   ] as const)('%i staff, price %s: set High at Menu', (staff, price) => {
     const state = atReport(staff, price);
     expect(sizeGoalHint(state)).toEqual({ text: 'Đặt giá Cao ở Menu mỗi tuần để lên 3 cúp.', panel: 'menu' });
+  });
+
+  it.each([
+    [0, 'standard', 'Thuê Pha chế để giữ 2 cúp.'],
+    [1, 'standard', HIRE_HINT],
+    [1, 'high', HIRE_HINT],
+    [1, 'low', HIRE_HINT],
+  ] as const)('%i staff, price %s, under 2 cups: hire at Nhân viên, never the High price', (staff, price, text) => {
+    const state = atReport(staff, price);
+    for (const cups of [0, 1]) {
+      state.week!.result!.cups = cups;
+      expect(sizeGoalHint(state)).toEqual({ text, panel: 'staff' });
+      expect(sizeGoalHint(state)!.text).not.toContain('giá Cao');
+    }
+  });
+
+  it('a lone server is told to hire a Pha chế', () => {
+    const state = atReport(1, 'standard');
+    state.staff[0]!.role = 'server';
+    expect(sizeGoalHint(state)).toEqual({ text: 'Thuê Pha chế để giữ 2 cúp.', panel: 'staff' });
+  });
+
+  it('1 staff at 2 cups keeps the price hint (the hire hint is for under 2 cups)', () => {
+    const state = atReport(1, 'standard');
+    state.week!.result!.cups = 2;
+    state.week!.result!.score = 70;
+    expect(sizeGoalHint(state)).toEqual({ text: PRICE_HINT, panel: 'menu' });
   });
 
   it('while High runs: its days left, no route', () => {
@@ -153,7 +188,7 @@ describe('size goal number text (UX-303)', () => {
 });
 
 describe('Mục tiêu tuần (Việc) by shop state', () => {
-  it.each(STATES)('$name', ({ staff, price, next: hint }) => {
+  it.each(STATES)('$name', ({ staff, price, next: hint, link }) => {
     const state = inSizeWeek(staff, price);
     const profit = state.week!.goal.profit!;
     const view = weekGoalView(state)!;
@@ -167,8 +202,9 @@ describe('Mục tiêu tuần (Việc) by shop state', () => {
     if (hint) {
       expect(hints).toHaveLength(1);
       expect(hints[0]!.firstElementChild!.textContent).toBe(hint);
-      // The price hint opens the Menu panel (linkBtn); the days-left one has no link.
-      expect(hints[0]!.querySelector('[data-goto]')?.getAttribute('data-goto') ?? null).toBe(price === 'high' ? null : 'menu');
+      // The price hint opens the Menu panel (linkBtn), the hire hint Nhân viên; the days-left one has no link.
+      expect(hints[0]!.querySelector('[data-goto]')?.getAttribute('data-goto') ?? null).toBe(link);
+      if (link === 'staff') expect(hints[0]!.querySelector('[data-goto]')!.textContent).toContain('Mở Nhân viên');
     } else expect(hints).toHaveLength(0);
     expect(body.textContent).not.toContain('thường lãi');
     expect(body.textContent).not.toMatch(EMOJI);

@@ -4,7 +4,7 @@ import { dispatch as simDispatch } from '../../src/sim';
 import { startNextDay } from '../../src/sim/clock';
 import { SCALED_GOAL_MIN_LEVEL, SIZE_GOAL_FIRST_WEEK, WEEK_LENGTH, sizeGoal, sizeGoalRowIndex, weekGoal } from '../../src/sim/data/week';
 import { createDayStats, createNewGame } from '../../src/sim/state';
-import type { GameState, WeekSummary } from '../../src/sim/types';
+import type { GameState, Staff, WeekSummary } from '../../src/sim/types';
 import { isWeekGoalScaled, nextWeekGoal, rollWeekPlan, totalUpgradeLevels } from '../../src/sim/week';
 import { formatMoney } from '../../src/ui/core/format';
 import type { PanelContext } from '../../src/ui/hud/panels';
@@ -95,6 +95,9 @@ describe('Mục tiêu tuần: size goal line (E-21)', () => {
     const row = sizeGoal('normal', sizeGoalRowIndex('normal', SIZE_GOAL_FIRST_WEEK, levels));
     expect(state.week!.goal.profit).toBe(row.profit);
     expect(state.week!.goal.levels).toBe(levels);
+    // Two staff, so the hint is the price one (under 2 staff it asks for a hire, PO v0.47.1 việc 2).
+    const base = state.candidates[0] as unknown as Staff;
+    state.staff = (['barista', 'server'] as const).map((role, i) => ({ ...base, id: 9000 + i, role, task: null }));
 
     const view = weekGoalView(state)!;
     // A new game has the standard price: set High at Menu (UX-405 hint).

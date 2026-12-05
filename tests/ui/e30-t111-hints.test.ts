@@ -104,7 +104,7 @@ describe('sizeGoalHint route (UX-405)', () => {
   });
 });
 
-describe('Week-end weeks 2-8: hire hints under 2 cups and 2 staff', () => {
+describe('Week-end weeks 2 on: hire hints under 2 cups and 2 staff', () => {
   it('week 2 ended with 1 cup and 0 staff: Thuê pha chế', () => {
     const el = openWeekEnd(atWeekEnd(2, 1, []));
     expect(hintsOf(el)).toEqual(['Thuê pha chế.']);
@@ -116,6 +116,11 @@ describe('Week-end weeks 2-8: hire hints under 2 cups and 2 staff', () => {
     expect(el.textContent).not.toMatch(EMOJI);
   });
 
+  it.each([8, 9, 10, 30, 60])('week %i ended with 1 cup and 1 barista: Thuê người phục vụ (no upper week, PO v0.47.1 việc 2)', (index) => {
+    const el = openWeekEnd(atWeekEnd(index, 1, ['barista']));
+    expect(hintsOf(el)).toEqual(['Thuê người phục vụ.']);
+  });
+
   it('a lone server is told to hire a barista', () => {
     expect(weekOneHints(atWeekEnd(5, 0, ['server']), 2)).toEqual(['Thuê pha chế']);
   });
@@ -123,7 +128,7 @@ describe('Week-end weeks 2-8: hire hints under 2 cups and 2 staff', () => {
   it.each([
     ['2 cups', 2, 2, ['barista']],
     ['2 staff', 2, 1, ['barista', 'server']],
-    ['week 9', 9, 1, ['barista']],
+    ['week 9 with 2 staff', 9, 1, ['barista', 'server']],
     ['week 1 (its own block)', 1, 1, ['barista']],
   ] as const)('no block: %s', (_, index, cups, staff) => {
     const el = openWeekEnd(atWeekEnd(index, cups, [...staff]));

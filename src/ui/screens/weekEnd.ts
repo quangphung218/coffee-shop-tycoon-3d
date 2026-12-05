@@ -413,13 +413,15 @@ export function nextWeekGoalText(state: GameState): string {
 /**
  * Under "Mục tiêu:" when next week's goal is a SIZE_GOAL row: the shop-size
  * line (the goal and the usual level) and what to do for more cups
- * (sizeGoalHint).
+ * (sizeGoalHint). Its hire hint is left out: lateHintsBlock, on the same
+ * condition (under 2 cups, under 2 staff), already says whom to hire.
  * Each sentence is the last span of its line, so it wraps beside the icon.
  */
 function nextSizeGoalLines(state: GameState): HTMLElement[] {
   const { goal } = nextWeekGoal(state);
   if (typeof goal.profit !== 'number' || !Number.isFinite(goal.profit)) return [];
-  const hint = sizeGoalHint(state);
+  const sized = sizeGoalHint(state);
+  const hint = sized?.panel === 'staff' ? null : sized;
   return [
     h('p', { attrs: { 'data-next': 'size' } }, icon('i-chart', { size: 16 }), h('span', { text: sizeGoalLineText(goal.profit) })),
     ...(hint ? [h('p', { class: 'item-meta', attrs: { 'data-next': 'size-hint' } }, icon('i-forward', { size: 16 }), h('span', { text: hint.text }))] : []),
@@ -499,14 +501,19 @@ export function weekOneHints(state: GameState, minStaff = 1): string[] {
   return hints.slice(0, 2);
 }
 
-/** Weeks LATE_HINT_WEEKS that end below LATE_HINT_MAX_CUPS cups with under LATE_HINT_MIN_STAFF staff get the hire hints (T-111). */
-const LATE_HINT_WEEKS = { from: 2, to: 8 } as const;
+/**
+ * Weeks from LATE_HINT_FIRST_WEEK that end below LATE_HINT_MAX_CUPS cups with
+ * under LATE_HINT_MIN_STAFF staff get the hire hints (T-111); every such week,
+ * since a 1-staff shop also drops to 1 cup under the size goal (week 9 on, PO
+ * v0.47.1 việc 2). Week 1 has weekOneBlock.
+ */
+const LATE_HINT_FIRST_WEEK = 2;
 const LATE_HINT_MAX_CUPS = 2;
 const LATE_HINT_MIN_STAFF = 2;
 
-/** Weeks 2-8 below 2 cups with under 2 staff: the weekOneHints (hire first); null otherwise. */
+/** Weeks 2 on below 2 cups with under 2 staff: the weekOneHints (hire first); null otherwise. */
 function lateHintsBlock(state: GameState, r: WeekResult, index: number): HTMLElement | null {
-  if (index < LATE_HINT_WEEKS.from || index > LATE_HINT_WEEKS.to) return null;
+  if (index < LATE_HINT_FIRST_WEEK) return null;
   if (r.cups >= LATE_HINT_MAX_CUPS || state.staff.length >= LATE_HINT_MIN_STAFF) return null;
   const hints = weekOneHints(state, LATE_HINT_MIN_STAFF);
   if (!hints.length) return null;
