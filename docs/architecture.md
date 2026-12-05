@@ -241,7 +241,7 @@ Mọi ván mới chơi liên tục từng tuần 7 ngày, mỗi tuần có sự 
 | `foodBrewSpeed` | Làm món ăn nhanh hơn | `orders.ts` |
 | `cleanSpeed` | Dọn bàn nhanh hơn | `orders.ts` (`cleanMinutes`) |
 | `iceCostReduction` | Giảm chi phí đá cho đồ lạnh | `inventory.ts` |
-| `ratingBonus` | +sao cộng vào mỗi đơn | `reviews.ts`, `rating.ts` |
+| `ratingBonus` | +sao cộng vào mỗi đơn; phần tổng vượt `RATING_BONUS_SATURATION` = 0,5 (mức review và premium giá cao đã kịch) thành lượt khách, lợi suất giảm dần, tối đa +15% (`ratingBonusAppeal`, #89) | `reviews.ts`, `rating.ts`, `customers.ts` (`arrivalRate`) |
 
 Dụng cụ (`grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`, `cold_brew_tower`, `oven`) là nâng cấp `category: 'equipment'`; chúng chỉ khác ở chỗ `LEVELS.tools` liệt kê riêng để UI xếp vào nhóm Dụng cụ. Mua một cấp gọi `buyUpgrade`; cấp có `capacity` thì thêm bàn và chạy `relayoutTables`. Ở Vừa, cấp 1 của mỗi dụng cụ cấp 2–6 hoàn vốn trong ≤ 15 ngày (`tests/integration/level-balance.test.ts`). Trong tuần 7 ngày mọi dụng cụ cấp 2–6 mở muộn nhất ngày 5 (`WEEK_UNLOCKS`); Tháp cold brew và Lò nướng không có trong lịch, chỉ mở theo cấp quán (7 và 8); máy làm đá (ngày 2, giá gốc 60k) và máy rửa ly (ngày 4, giá gốc 400k) hoàn vốn trong tuần ở Dễ (`tests/sim/week-tool-payback.test.ts`: máy làm đá lãi ở mọi seed, máy rửa ly lãi trung bình ở Dễ và lãi ít nhất một seed ở Thường).
 

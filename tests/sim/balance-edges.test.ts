@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { arrivalRate } from '../../src/sim/customers';
+import { EXCESS_BONUS_APPEAL_MAX, RATING_BONUS_SATURATION, ratingBonusAppeal } from '../../src/sim/policies';
 import { dispatch, step } from '../../src/sim/index';
 import { MISSION_POOL, makeMission, missionProgress, scoreProgression } from '../../src/sim/progression';
 import { buildDailyReport } from '../../src/sim/report';
@@ -189,5 +191,45 @@ describe('#88 report tip after a day lost to waiting', () => {
     s.money = 0;
     Object.assign(s.today, { customersArrived: 60, customersServed: 40, customersLost: 20, sold: { latte: 40 }, outOfStock: { latte: 14 } });
     expect(buildDailyReport(s).suggestions.map((x) => x.kind).slice(0, 2)).toEqual(['restock', 'hire_barista']);
+  });
+});
+
+describe('#89 +sao past the review and price-premium caps still helps', () => {
+  it('turns no +sao into arrivals up to the saturation point', () => {
+    expect(RATING_BONUS_SATURATION).toBe(0.5);
+    expect(ratingBonusAppeal(0)).toBe(0);
+    expect(ratingBonusAppeal(0.5)).toBe(0);
+  });
+
+  it('every further 0.05 of +sao past saturation adds arrivals, with diminishing returns and a ceiling', () => {
+    let last = ratingBonusAppeal(0.5);
+    let lastGain = Infinity;
+    for (let b = 0.55; b <= 4.0001; b += 0.05) {
+      const now = ratingBonusAppeal(b);
+      const gain = now - last;
+      expect(gain, `bonus ${b.toFixed(2)}`).toBeGreaterThan(0);
+      expect(gain, `bonus ${b.toFixed(2)}`).toBeLessThanOrEqual(lastGain + 1e-12);
+      last = now;
+      lastGain = gain;
+    }
+    expect(ratingBonusAppeal(100)).toBeLessThanOrEqual(EXCESS_BONUS_APPEAL_MAX);
+  });
+
+  it('each better_machine level bought past saturation brings more customers', () => {
+    const s = createNewGame('Quán Máy', 'normal', 1);
+    s.upgrades = { plants: 3, paintings: 3, lights: 2, better_machine: 1 }; // 0.6 +sao
+    let rate = arrivalRate(s);
+    for (const level of [2, 3, 4]) {
+      s.upgrades.better_machine = level;
+      expect(arrivalRate(s), `better_machine ${level}`).toBeGreaterThan(rate * 1.005);
+      rate = arrivalRate(s);
+    }
+  });
+
+  it('leaves arrivals unchanged while +sao stays at or under saturation', () => {
+    const s = createNewGame('Quán Máy', 'normal', 1);
+    const plain = arrivalRate(s);
+    s.upgrades = { better_machine: 2 }; // 0.4, no appeal of its own
+    expect(arrivalRate(s)).toBe(plain);
   });
 });
