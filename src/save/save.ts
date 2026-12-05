@@ -10,7 +10,7 @@ import { WEEK_LENGTH } from '../sim/data/week';
 import { settleActors } from '../sim/index';
 import { coverLevel, deriveSeed, historyXp, rollMissions } from '../sim/progression';
 import { createDayStats } from '../sim/state';
-import type { GameState, MenuEntry, ShopStyles, UpgradeId, WeekSummary } from '../sim/types';
+import type { DayStats, GameState, MenuEntry, ShopStyles, UpgradeId, WeekSummary } from '../sim/types';
 import { relayoutTables } from '../sim/upgrades';
 import { SAVE_SLOTS, SAVE_VERSION, isObject, isValidState, saveKey, type SaveErrorKind, type SaveSlot, type SlotInfo } from './slots';
 import { defaultStorage, type StorageLike } from './storage';
@@ -221,6 +221,7 @@ export function migrate(raw: unknown): Result<SaveFile> {
     version = file.version as number;
   }
   if (!isValidState(file.state)) return fail('invalid', 'Save data is missing required game fields');
+  repairValues(file.state);
   addMissingMenuItems(file.state);
   dropUnknownItems(file.state);
   dropUnknownChallenge(file.state);
@@ -246,6 +247,57 @@ export function migrate(raw: unknown): Result<SaveFile> {
     value: { version, savedAt: typeof file.savedAt === 'number' ? file.savedAt : 0, analyticsConsent: consentOf(file.analyticsConsent), state: file.state },
   };
 }
+
+/** Lists of records: an entry that is not an object (null, a number) would throw wherever the game reads it. */
+const RECORD_LISTS = ['customers', 'staff', 'candidates', 'tables', 'orders', 'inventory', 'missions', 'playerTasks', 'campaigns', 'history', 'reviews'] as const;
+
+function isFiniteNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+/**
+ * Repairs values inside a save that isValidState let through, so a damaged or
+ * hand-edited save loads into a run that plays on (#86): entries of the record
+ * lists that are not objects are dropped; a menu price that is not a finite
+ * number goes back to the item's default (a text price would turn money into
+ * NaN at the first sale, and the next autosave into a save that no longer
+ * loads), an `enabled` that is not true/false becomes false; any field of
+ * today that is missing or of the wrong kind is taken from a fresh day. Saves
+ * the game wrote itself pass through unchanged.
+ */
+function repairValues(state: GameState): void {
+  const raw = state as unknown as Raw;
+  for (const key of RECORD_LISTS) {
+    const list = raw[key];
+    if (Array.isArray(list) && !list.every(isObject)) raw[key] = list.filter(isObject);
+  }
+  const defaults = new Map<unknown, number>(MENU.map((m) => [m.id, m.price]));
+  state.menu = state.menu.filter(isObject).map((m) => {
+    const entry: Raw = m as unknown as Raw;
+    if (isFiniteNumber(entry.price) && typeof entry.enabled === 'boolean') return m;
+    return { ...m, price: isFiniteNumber(entry.price) ? entry.price : (defaults.get(entry.id) ?? 0), enabled: entry.enabled === true };
+  });
+  const fresh = createDayStats(state.day, state.rating) as unknown as Raw;
+  const today: Raw = { ...(state.today as unknown as Raw) };
+  for (const [key, value] of Object.entries(fresh)) {
+    const saved = today[key];
+    // A field older saves never had stays absent: the report reads its absence as "no data".
+    if (saved === undefined && OPTIONAL_DAY_FIELDS.has(key)) continue;
+    const fits = Array.isArray(value)
+      ? Array.isArray(saved) && saved.length === value.length && saved.every(isFiniteNumber)
+      : isObject(value)
+        ? isObject(saved)
+        : isFiniteNumber(saved);
+    if (!fits) today[key] = value;
+  }
+  for (const key of OPTIONAL_DAY_NUMBERS) if (today[key] !== undefined && !isFiniteNumber(today[key])) delete today[key];
+  state.today = today as unknown as DayStats;
+}
+
+/** DayStats fields createDayStats sets that older saves may lack (optional in the type). */
+const OPTIONAL_DAY_FIELDS: ReadonlySet<string> = new Set(['missedDemand', 'arrivalsByHour', 'revenueByHour', 'waitMinutesSum', 'waitCount', 'seatMinutesUsed', 'wasteCost', 'soldRevenue']);
+/** Optional DayStats numbers createDayStats does not set; a broken one is dropped, as in a save that never had it. */
+const OPTIONAL_DAY_NUMBERS = ['firedWages', 'rent', 'ingredientsUsed', 'waitShareSum', 'dirtyTableHits', 'regularsServed'] as const;
 
 /**
  * Adds the menu items the game gained after the save was written (the frappe
@@ -407,6 +459,8 @@ export function saveGame(
   now: number = Date.now(),
   analyticsConsent?: AnalyticsConsent,
 ): Result<SaveFile> {
+  // A state the loader would refuse (NaN money, unknown phase) is not written: the slot keeps its last good save (#86).
+  if (!isValidState(state)) return fail('invalid', 'Game state has values a save cannot hold');
   const consent = analyticsConsent ?? slotConsent(slot, storage);
   const file: SaveFile = { version: SAVE_VERSION, savedAt: now, analyticsConsent: consent, state: { ...state, events: [] } };
   try {
@@ -473,6 +527,73 @@ export function keepAutosave(storage: StorageLike = defaultStorage(), runId?: st
   } catch {
     return { kind: 'failed' };
   }
+}
+
+/** Raw text a slot holds (what was written, byte for byte); null when empty or storage cannot be read. */
+export function slotText(slot: SaveSlot, storage: StorageLike = defaultStorage()): string | null {
+  try {
+    return storage.getItem(saveKey(slot));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a run may do with the 'auto' slot right before it autosaves (#83):
+ * 'write' (with `kept` when the slot's game was first copied to a manual
+ * slot), or hold the save: 'no_room' (a game this run must not overwrite and
+ * Slot 1–3 are full), 'newer' (another tab played this same run further on),
+ * 'failed' (storage threw).
+ */
+export type AutosaveCheck =
+  | { kind: 'write'; kept?: { slot: SaveSlot; copied: boolean } }
+  | { kind: 'no_room' }
+  | { kind: 'newer' }
+  | { kind: 'failed' };
+
+/** Whether `a` is further on in its run than `b`: a later day, or later in the same day. */
+function isFurther(a: Pick<GameState, 'day' | 'minute'>, b: Pick<GameState, 'day' | 'minute'>): boolean {
+  return a.day > b.day || (a.day === b.day && a.minute > b.minute);
+}
+
+/**
+ * Call before EVERY write of the 'auto' slot. `seen` is the slot's text this
+ * tab last wrote or loaded (null when it never did): any other text means
+ * another tab, or another run, wrote there since.
+ *
+ * - Empty, or still what this tab saw: write.
+ * - This tab never held the slot (a new run, or one loaded from Slot 1–3):
+ *   the same run no further on is overwritten in place; anything else (another
+ *   run, data that does not load, this run further on) is first copied to an
+ *   empty manual slot (keepAutosave); this run further on with no slot free
+ *   is held ('newer'), never overwritten.
+ * - This tab held the slot and someone wrote since: this same run further on
+ *   is never overwritten ('newer'); anything else is copied to an empty manual
+ *   slot first, even this run at an earlier moment, so the two tabs never
+ *   overwrite each other in silence.
+ */
+export function checkAutosave(storage: StorageLike, game: Pick<GameState, 'runId' | 'day' | 'minute'>, seen: string | null): AutosaveCheck {
+  let text: string | null;
+  try {
+    text = storage.getItem(saveKey('auto'));
+  } catch {
+    return { kind: 'failed' };
+  }
+  if (text === null || text === seen) return { kind: 'write' };
+  const held = readSlot('auto', storage);
+  const sameRun = held.ok && game.runId !== undefined && held.value.state.runId === game.runId;
+  const further = sameRun && isFurther(held.value.state, game);
+  if (sameRun) {
+    if (seen === null && !further) return { kind: 'write' };
+    if (seen !== null && further) return { kind: 'newer' };
+  }
+  const kept = keepAutosave(storage);
+  if (kept.kind === 'kept') return { kind: 'write', kept: { slot: kept.slot, copied: kept.copied } };
+  if (kept.kind === 'none') return { kind: 'write' };
+  // This run further on with nowhere to copy it: never overwritten, whatever
+  // the player was warned about (that warning covers other runs only).
+  if (kept.kind === 'no_room') return further ? { kind: 'newer' } : { kind: 'no_room' };
+  return { kind: 'failed' };
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { GameState } from '../sim/types';
+import type { GameState, Phase } from '../sim/types';
 import { defaultStorage, type StorageLike } from './storage';
 
 export const SAVE_VERSION = 9;
@@ -77,10 +77,22 @@ const FILLED_BY_MIGRATION: Record<number, readonly string[]> = {
   8: [],
 };
 
+/**
+ * Every phase of a day (sim/types.ts Phase), kept here so the Main Menu reads
+ * slots without loading the sim. A save in any other phase has no way to the
+ * next one (no Mở cửa, no clock), so it shows as Hỏng instead of loading stuck.
+ */
+export const PHASES = ['preparation', 'opening', 'peak', 'closing', 'report'] as const satisfies readonly Phase[];
+// Fails to compile when Phase gains a value PHASES does not list.
+const PHASES_COVER_ALL: Exclude<Phase, (typeof PHASES)[number]> extends never ? true : never = true;
+void PHASES_COVER_ALL;
+
 function hasKind(s: Raw, key: string, kind: FieldKind): boolean {
   const v = s[key];
   if (kind === 'array') return Array.isArray(v);
   if (kind === 'object') return isObject(v);
+  // JSON has no NaN, but a number too large for a double (1e999) parses to Infinity.
+  if (kind === 'number') return typeof v === 'number' && Number.isFinite(v);
   return typeof v === kind;
 }
 
@@ -88,9 +100,14 @@ function hasKind(s: Raw, key: string, kind: FieldKind): boolean {
 function hasRequiredFields(s: Raw, version: number): boolean {
   const filled = new Set<string>();
   for (let v = version; v < SAVE_VERSION; v++) for (const key of FILLED_BY_MIGRATION[v] ?? []) filled.add(key);
-  return Object.entries(REQUIRED_FIELDS).every(([key, kind]) => filled.has(key) || hasKind(s, key, kind));
+  return Object.entries(REQUIRED_FIELDS).every(([key, kind]) => filled.has(key) || hasKind(s, key, kind)) && (PHASES as readonly unknown[]).includes(s.phase);
 }
 
+/**
+ * Whether `s` can be loaded or written as a save: every required field with
+ * the right type, numbers finite, a known phase. Values inside lists, the
+ * menu and today are repaired on load (save.ts repairValues), not checked here.
+ */
 export function isValidState(s: unknown): s is GameState {
   return isObject(s) && hasRequiredFields(s, SAVE_VERSION);
 }

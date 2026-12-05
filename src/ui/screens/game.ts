@@ -1,5 +1,6 @@
 import { appendPlayLog, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
-import { autosaveAtRisk, keepAutosave, loadGame, saveGame, slotConsent, type SaveSlot } from '../../save/save';
+import { autosaveAtRisk, checkAutosave, loadGame, saveGame, slotConsent, slotText, type SaveError, type SaveSlot } from '../../save/save';
+import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
 import { createNewGame as createGameState } from '../../sim/state';
@@ -57,6 +58,8 @@ export const SPEED_HINT_ACTION = 'Chuyển 2x';
 export const ANGRY_HINT = 'Chạm vào khách đang chờ, hoặc thuê pha chế.';
 /** Day 1: the "Khách bỏ đi" toast hides by itself after this long (UX-306). */
 export const DAY1_WALKOUT_TOAST_MS = 6000;
+/** A save refused because the running game holds values a save cannot (#86); the slot keeps its last good save. */
+export const INVALID_SAVE = 'Dữ liệu ván đang lỗi nên chưa lưu, bản lưu trước được giữ nguyên';
 /** The regular milestone toast's button (UX-310). */
 export const MILESTONE_ACTION = 'Xem chuyện';
 
@@ -143,32 +146,64 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     onResetCamera: () => options.onResetCamera?.(),
     previewStyle: (slot, id) => options.previewStyle?.(slot, id),
   });
-  // Whether the 'auto' slot already holds this run. A new run (or one loaded
-  // from a manual slot) first copies what is there to an empty slot, so the
-  // last run's autosave is not lost. With no slot free it is replaced only
-  // when the player was warned first (Ván mới, the load confirm, Chơi lại);
-  // "Tiếp tục" into slot 1–3 was not, so that run skips autosaving until a
-  // slot is free.
-  let ownsAutosave = false;
+  // The 'auto' slot's text as this tab last wrote or loaded it, or null when
+  // this run never held the slot. Checked before every autosave (#83), so a
+  // run another tab wrote there in the meantime is kept or the save is held,
+  // never overwritten in silence. A new run (or one loaded from a manual slot)
+  // first copies what is there to an empty slot. With no slot free it is
+  // replaced only when the player was warned first (Ván mới, the load
+  // confirm, Chơi lại); "Tiếp tục" into slot 1–3 was not, so that run skips
+  // autosaving until a slot is free.
+  let autoSeen: string | null = null;
   let mayReplaceAutosave = true;
   /** Why the last autosave was held back to keep another run, or null. */
   let autosaveHeld: string | null = null;
-  function runAutosave(game: GameState, day: number): SaveStatus {
+  /** Why the last autosave failed: 'invalid' (the run's data went bad), 'memory' (storage does not last), else storage. */
+  let autosaveFault: SaveError['kind'] | 'memory' | null = null;
+  /**
+   * Autosaves the running game under the rule above. `written` is whether the
+   * slot now holds this moment, even if only in memory (#85): leaving to the
+   * menu then needs no confirm, though the status says it was not kept.
+   */
+  function writeAutosave(game: GameState, day: number): { status: SaveStatus; written: boolean } {
     autosaveHeld = null;
-    if (!ownsAutosave) {
-      const kept = keepAutosave(storage, game.runId);
-      if (kept.kind === 'kept' && kept.copied) {
-        toasts.show({ level: 'info', icon: 'i-save', title: `Đã chép bản tự lưu cũ sang ${slotLabel(kept.slot)}`, text: 'Mở lại trong Tải game.' });
-      } else if (kept.kind === 'failed') {
-        autosaveHeld = 'Không chép được bản tự lưu của ván trước sang slot trống. Lưu tay ván này trong Tạm dừng.';
-      } else if (kept.kind === 'no_room' && !mayReplaceAutosave) {
-        autosaveHeld = 'Ô Tự lưu đang giữ ván khác và Slot 1–3 đã đầy. Xoá một slot trong Tải game, hoặc lưu tay trong Tạm dừng.';
-      }
-      if (autosaveHeld) return { day, ok: false };
+    autosaveFault = null;
+    const held = (why: string) => {
+      autosaveHeld = why;
+      return { status: { day, ok: false } as SaveStatus, written: false };
+    };
+    const check = checkAutosave(storage, game, autoSeen);
+    if (check.kind === 'failed') return held('Không chép được bản tự lưu của ván trước sang slot trống. Lưu tay ván này trong Tạm dừng.');
+    if (check.kind === 'newer') return held('Ô Tự lưu đang giữ ván này ở thời điểm sau (chơi tiếp ở tab khác hoặc trước khi tải bản cũ), nên chưa ghi đè. Muốn giữ bản đang chơi thì lưu tay trong Tạm dừng.');
+    if (check.kind === 'no_room' && (autoSeen !== null || !mayReplaceAutosave)) {
+      return held(
+        autoSeen !== null
+          ? 'Một tab khác vừa tự lưu ván khác vào ô Tự lưu và Slot 1–3 đã đầy. Xoá một slot trong Tải game, hoặc lưu tay trong Tạm dừng.'
+          : 'Ô Tự lưu đang giữ ván khác và Slot 1–3 đã đầy. Xoá một slot trong Tải game, hoặc lưu tay trong Tạm dừng.',
+      );
+    }
+    if (check.kind === 'write' && check.kept?.copied) {
+      toasts.show(
+        autoSeen !== null
+          ? { level: 'info', icon: 'i-save', title: `Một tab khác vừa tự lưu, đã chép bản đó sang ${slotLabel(check.kept.slot)}`, text: 'Mở lại trong Tải game.' }
+          : { level: 'info', icon: 'i-save', title: `Đã chép bản tự lưu cũ sang ${slotLabel(check.kept.slot)}`, text: 'Mở lại trong Tải game.' },
+      );
     }
     const r = saveGame(game, 'auto', storage, Date.now(), tracking.saveConsent());
-    if (r.ok) ownsAutosave = true;
-    return r.ok ? { day, ok: true, savedAt: r.value.savedAt } : { day, ok: false };
+    if (!r.ok) {
+      autosaveFault = r.error.kind;
+      return { status: { day, ok: false }, written: false };
+    }
+    autoSeen = slotText('auto', storage);
+    // Written to memory only: the report footer says it is not kept (its "not saved" line).
+    if (!isPersistentStorage(storage)) {
+      autosaveFault = 'memory';
+      return { status: { day, ok: false }, written: true };
+    }
+    return { status: { day, ok: true, savedAt: r.value.savedAt }, written: true };
+  }
+  function runAutosave(game: GameState, day: number): SaveStatus {
+    return writeAutosave(game, day).status;
   }
   // "Thử lưu lại" on the Daily Report and "Thử lại" on the week end save the same day;
   // each tells the other screen the new result.
@@ -255,7 +290,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     // A loaded slot brings its choice; a slot never asked keeps this session's.
     const consent = from && !consentChosen ? slotConsent(from, storage) : 'unasked';
     tracking.setConsent(consent === 'unasked' ? tracking.analytics.consent() : consent);
-    ownsAutosave = from === 'auto';
+    autoSeen = from === 'auto' ? slotText('auto', storage) : null;
     mayReplaceAutosave = true;
     state.speed = base.settings.gameSpeed;
     state.paused = false;
@@ -314,6 +349,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     onStart: (name, difficulty) => startGame(createGameState(name, difficulty, options.seed?.() ?? (Date.now() >>> 0))),
     onBack: () => screens.show('menu'),
     autosaveAtRisk: () => autosaveAtRisk(storage),
+    storageBlocked: () => !isPersistentStorage(storage),
   }, scene);
   screens.add('newGame', newGame);
   root.insertBefore(newGame.el, settingsEl);
@@ -330,10 +366,12 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       onSave: (slot: SaveSlot) => {
         if (!state) return 'Chưa có ván nào đang chơi';
         const r = saveGame(state, slot, storage, Date.now(), tracking.saveConsent());
-        return r.ok ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
+        if (!r.ok) return r.error.kind === 'invalid' ? INVALID_SAVE : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
+        // The in-memory fallback "saves" but loses it with the tab (#85).
+        return isPersistentStorage(storage) ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
       },
       onSettings: () => base.openSettings(),
-      onMenu: showMenu,
+      onMenu: quitToMenu,
       subtitle: () => (state ? `${state.shopName} · Ngày ${state.day} · ${formatClock(state.minute)} · ${phaseLabel(state.phase)}` : ''),
     }),
   );
@@ -358,7 +396,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       hud.el.querySelector<HTMLElement>('.hud-btn-cta:not([hidden])')?.focus();
     },
     onReplay: replay,
-    onMenu: showMenu,
+    onMenu: () => {
+      saveOnLeave();
+      showMenu();
+    },
     onRetrySave: () => {
       const r = retryAutosave();
       report.setSaveStatus(r);
@@ -426,9 +467,24 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // A phone may drop a background tab without notice: save the run where it
   // stands, mid-day too, under the same keepAutosave rule as the end of a day.
   // A bankrupt run is not saved, so the slot keeps its last playable day.
-  function saveOnLeave(): void {
-    if (!state || state.bankrupt || screens.current === 'bankrupt') return;
-    runAutosave(state, state.day);
+  function saveOnLeave(): { written: boolean } {
+    if (!state || state.bankrupt || screens.current === 'bankrupt') return { written: true };
+    const r = writeAutosave(state, state.day);
+    // Seen when the player comes back to the tab: the save was held to keep another tab's run.
+    if (autosaveHeld) toasts.show({ level: 'error', icon: 'i-save', title: 'Chưa tự lưu, để giữ ván trước', text: autosaveHeld });
+    return r;
+  }
+  // "Về Main Menu" on the pause screen (#84): save the run where it stands, as
+  // when the tab closes, then leave. When that save fails, the pause screen
+  // asks first (`force` is its "leave anyway").
+  function quitToMenu(force = false): string | null {
+    if (!force && !saveOnLeave().written) {
+      if (autosaveHeld) return `Chưa lưu được ván này: ${autosaveHeld}`;
+      if (autosaveFault === 'invalid') return `Chưa lưu được ván này: ${INVALID_SAVE.toLowerCase()}.`;
+      return 'Chưa lưu được ván này: bộ nhớ trình duyệt đầy hoặc bị chặn.';
+    }
+    showMenu();
+    return null;
   }
   function onVisibility(): void {
     logPlay(document.hidden ? 'hidden' : 'visible', leavePhase());
@@ -518,11 +574,14 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           report.setSaveStatus(r);
           weekEnd.setSaveStatus(r);
           // "Đã tự lưu" is a line in the report's footer, not a toast.
-          if (!r.ok) {
+          // Memory-only storage: the footer says the day is not kept, and saving by hand would not help (#85).
+          if (!r.ok && autosaveFault !== 'memory') {
             toasts.show(
               autosaveHeld
                 ? { level: 'error', icon: 'i-save', title: 'Chưa tự lưu, để giữ ván trước', text: autosaveHeld }
-                : { level: 'error', icon: 'i-save', title: 'Không tự lưu được', text: 'Bộ nhớ trình duyệt đầy hoặc bị chặn. Thử lưu tay trong Tạm dừng.' },
+                : autosaveFault === 'invalid'
+                  ? { level: 'error', icon: 'i-save', title: 'Không tự lưu được', text: `${INVALID_SAVE}.` }
+                  : { level: 'error', icon: 'i-save', title: 'Không tự lưu được', text: 'Bộ nhớ trình duyệt đầy hoặc bị chặn. Thử lưu tay trong Tạm dừng.' },
             );
           }
         }

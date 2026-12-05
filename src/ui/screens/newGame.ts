@@ -6,6 +6,7 @@ import { formatMoney } from '../core/format';
 import { icon, type IconId } from '../core/icons';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
+import { storageBlockedLine } from './mainMenu';
 
 export const SHOP_NAME_MIN = 1;
 export const SHOP_NAME_MAX = 24;
@@ -29,6 +30,8 @@ export interface NewGameActions {
   onBack(): void;
   /** The autosave this run will overwrite at the end of day 1 with no free slot to keep it (save.ts autosaveAtRisk). */
   autosaveAtRisk?(): SlotInfo | null;
+  /** True when saves live in memory only (storage blocked, #85): the form says the run ends with the tab. */
+  storageBlocked?(): boolean;
 }
 
 /** New Game form: shop name with inline validation, Easy/Normal/Hard with starting money. */
@@ -130,6 +133,9 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     );
   }
 
+  const blocked = storageBlockedLine();
+  blocked.hidden = true;
+
   const startBtn = h('button', { class: 'btn btn-primary', attrs: { type: 'submit' } }, 'Bắt đầu ngày 1', icon('i-forward'));
   // Starting drops straight into the shop, so it waits for the 3D scene.
   scene.bind(startBtn);
@@ -147,6 +153,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
       h('fieldset', {}, h('legend', { text: 'Độ khó' }), h('div', { class: 'choice-grid' }, ...choices)),
     ),
     atRisk,
+    blocked,
     scene.statusLine(),
     h(
       'div',
@@ -176,6 +183,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
       setError(null);
       updateCount();
       showAtRisk();
+      blocked.hidden = !(actions.storageBlocked?.() ?? false);
     },
     initialFocus: () => input,
     onEscape: () => {
