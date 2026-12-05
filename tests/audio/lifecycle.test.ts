@@ -102,11 +102,12 @@ describe('audio while the page is hidden (#80)', () => {
     audio.dispose();
   });
 
-  it('resumes when visible again, even with no gesture, and restarts the music timer', () => {
+  it('resumes when visible again, even with no gesture, and restarts the music timer', async () => {
     const { audio, ctx } = unlocked();
     audio.setHidden(true);
     audio.setHidden(false);
-    expect(ctx.resume).toHaveBeenCalled();
+    await vi.waitFor(() => expect(ctx.resume).toHaveBeenCalled());
+    expect(ctx.state).toBe('running');
     expect(vi.getTimerCount()).toBe(1);
     audio.dispose();
   });
@@ -166,5 +167,86 @@ describe('audio after the browser suspends it (#90)', () => {
     audio.unlock();
     expect(ctx.resume).toHaveBeenCalledTimes(2);
     audio.dispose();
+  });
+});
+
+describe('audio when the page shows again before suspend() settles (#80)', () => {
+  /** Real browsers keep state 'running' until the suspend promise settles. Each call settles the oldest. */
+  function slowSuspend(ctx: FakeContext): () => Promise<void> {
+    const queue: (() => void)[] = [];
+    ctx.suspend = vi.fn(
+      () =>
+        new Promise<void>((done) => {
+          queue.push(() => {
+            ctx.state = 'suspended';
+            done();
+          });
+        }),
+    );
+    return async () => {
+      queue.shift()?.();
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    };
+  }
+
+  it('hide then show quickly: resumes once the pending suspend settles', async () => {
+    const { audio, ctx } = unlocked();
+    const settle = slowSuspend(ctx);
+    audio.setHidden(true);
+    audio.setHidden(false);
+    expect(ctx.state).toBe('running');
+    await settle();
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+    expect(ctx.state).toBe('running');
+    audio.dispose();
+  });
+
+  it('hide, show, hide again: stays suspended once the suspend settles', async () => {
+    const { audio, ctx } = unlocked();
+    const settle = slowSuspend(ctx);
+    audio.setHidden(true);
+    audio.setHidden(false);
+    audio.setHidden(true);
+    await settle();
+    await settle();
+    expect(ctx.resume).not.toHaveBeenCalled();
+    expect(ctx.state).toBe('suspended');
+    audio.dispose();
+  });
+
+  it('a gesture right after showing, while suspend is pending, still ends running', async () => {
+    const { audio, ctx } = unlocked();
+    const settle = slowSuspend(ctx);
+    audio.setHidden(true);
+    audio.setHidden(false);
+    audio.unlock();
+    expect(ctx.state).toBe('running');
+    await settle();
+    expect(ctx.state).toBe('running');
+    audio.dispose();
+  });
+
+  it('shown while a second suspend is pending: ends running after it settles', async () => {
+    const { audio, ctx } = unlocked();
+    const settle = slowSuspend(ctx);
+    audio.setHidden(true);
+    audio.setHidden(false);
+    audio.setHidden(true);
+    await settle();
+    // The first suspend settled; the second is still pending when the page shows.
+    audio.setHidden(false);
+    await settle();
+    expect(ctx.state).toBe('running');
+    audio.dispose();
+  });
+
+  it('dispose while suspend is pending: no resume on a closed context', async () => {
+    const { audio, ctx } = unlocked();
+    const settle = slowSuspend(ctx);
+    audio.setHidden(true);
+    audio.setHidden(false);
+    audio.dispose();
+    await settle();
+    expect(ctx.resume).not.toHaveBeenCalled();
   });
 });

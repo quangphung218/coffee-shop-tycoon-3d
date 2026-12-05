@@ -87,6 +87,8 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
   let volumes = { ...initial };
   let musicOn = false;
   let hidden = false;
+  /** setHidden(true)'s suspend() until it settles; state stays 'running' meanwhile. */
+  let suspending: Promise<void> | null = null;
   let musicTimer: ReturnType<typeof setInterval> | null = null;
   let nextBarAt = 0;
   let bar = 0;
@@ -230,7 +232,25 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
 
   /** Resumes a context the browser or setHidden stopped ('suspended', or iOS 'interrupted'). */
   function resume(): void {
+    if (suspending) {
+      // Showing again before suspend() settles: resume after it, unless hidden again by then.
+      void suspending.then(() => {
+        if (!hidden) resume();
+      });
+      return;
+    }
     if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+  }
+
+  function suspend(): void {
+    if (!ctx) return;
+    const pending: Promise<void> = ctx
+      .suspend()
+      .catch(() => undefined)
+      .then(() => {
+        if (suspending === pending) suspending = null;
+      });
+    suspending = pending;
   }
 
   return {
@@ -260,7 +280,7 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     },
     setHidden(h) {
       hidden = h;
-      if (hidden) void ctx?.suspend().catch(() => undefined);
+      if (hidden) suspend();
       else resume();
       updateMusic();
     },
