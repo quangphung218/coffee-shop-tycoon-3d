@@ -2017,19 +2017,21 @@ legend {
   white-space: nowrap;
   box-shadow: var(--frame-shadow);
 }
+/* UX-510: the count plus what to do; wraps to two lines on a narrow phone. */
 #ui > .walkout-count {
   position: absolute;
   right: var(--space-3);
   top: 30%;
+  max-width: min(60vw, 18rem);
   pointer-events: none;
   padding: var(--space-1) var(--space-2);
   border: var(--size-outline-sm) solid var(--border-outline);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--surface-panel-solid);
   color: var(--text-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
-  white-space: nowrap;
+  text-align: right;
 }
 /* E-30: a brewed drink nobody carries (carryHint.ts): one tappable pill a
    day, centred under the HUD; wraps on a narrow phone. */

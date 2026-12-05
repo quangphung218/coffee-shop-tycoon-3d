@@ -88,7 +88,7 @@ describe('UX-306 day-1 "Khách bỏ đi" toast', () => {
     s.update();
     const counter = root.querySelector<HTMLElement>('.walkout-count')!;
     expect(counter.hidden).toBe(false);
-    expect(counter.textContent).toBe('Khách bỏ đi: 2');
+    expect(counter.textContent).toBe('Khách bỏ đi: 2 · chạm khách có bong bóng để nhận order');
     expect(titles(root)).toEqual([]);
   });
 });

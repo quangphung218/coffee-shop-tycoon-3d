@@ -6,7 +6,7 @@ import { saveGame } from '../../src/save/save';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
-import { SERVE_HINT_KEY, SERVE_HINT_TEXT, type ServeHintTarget } from '../../src/ui/hud/serveHints';
+import { SERVE_HINT_KEY, SERVE_HINT_STEPS, SERVE_HINT_TEXT, type ServeHintTarget } from '../../src/ui/hud/serveHints';
 import { ANGRY_HINT_DAY1 } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 
@@ -176,7 +176,7 @@ describe('E-20 day-1 walkout toast fold', () => {
     s.update();
     expect(angryToasts(s)).toHaveLength(0);
     expect(counter.hidden).toBe(false);
-    expect(counter.textContent).toBe('Khách bỏ đi: 3');
+    expect(counter.textContent).toBe('Khách bỏ đi: 3 · chạm khách có bong bóng để nhận order');
     expect(counter.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
     // No modal opened for it.
     expect(root.querySelectorAll('[role="dialog"], dialog')).toHaveLength(dialogs);
@@ -202,5 +202,39 @@ describe('E-20 day-1 walkout toast fold', () => {
     expect(counter.hidden).toBe(true);
     s.handleEvents([{ type: 'angry', customerId: 1 }]);
     expect(angryToasts(s)).toHaveLength(1);
+  });
+});
+
+describe('UX-510 day-1 walkout counter says what to do', () => {
+  it('the counter names the fix, and a customer queued 20+ minutes brings the order label back once', () => {
+    const storage = createMemoryStorage();
+    // Every lesson already done, as after the first 22 seconds of play.
+    storage.setItem(SERVE_HINT_KEY, SERVE_HINT_STEPS.join(','));
+    const { root, shell: s } = boot(storage);
+    s.startGame(createNewGame('Quán Lâu', 'normal', 7));
+    openShop(root, s);
+    s.handleEvents([{ type: 'angry', customerId: 1 }]);
+    s.handleEvents([{ type: 'angry', customerId: 2 }]);
+    s.update();
+    const counter = root.querySelector<HTMLElement>('.walkout-count')!;
+    expect(counter.textContent).toBe('Khách bỏ đi: 2 · chạm khách có bong bóng để nhận order');
+
+    const hint = root.querySelector<HTMLElement>('.serve-hint')!;
+    until(s, () => s.state!.customers.some((c) => c.state === 'queueing'));
+    frame(s);
+    expect(hint.hidden).toBe(true);
+    // Nobody takes the order: the first in line waits 20 game minutes.
+    until(s, () => s.state!.customers.some((c) => c.state === 'queueing' && c.maxPatience - c.patience >= 20), 60);
+    frame(s);
+    expect(hint.hidden).toBe(false);
+    expect(hint.textContent).toBe(SERVE_HINT_TEXT.order);
+    const first = s.state!.customers.find((c) => c.state === 'queueing')!;
+    expect(s.dispatch({ type: 'take_order', customerId: first.id })).toBe(true);
+    frame(s);
+    expect(hint.hidden).toBe(true);
+    // Once: a later long wait shows nothing.
+    for (const c of s.state!.customers) if (c.state === 'queueing') c.patience = c.maxPatience - 25;
+    frame(s);
+    expect(hint.hidden).toBe(true);
   });
 });

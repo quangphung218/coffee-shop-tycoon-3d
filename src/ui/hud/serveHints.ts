@@ -16,7 +16,9 @@ import { SERVE_NEXT_KEY_LABEL } from './serveNext';
  * does the same job (serveNext.ts, #87).
  *
  * Also folds day-1 walkouts: the first "Khách bỏ đi" is a toast, the rest
- * only count up in a small label.
+ * only count up in a small label that says what to do (UX-510). Once the
+ * order step is done, a customer left in line for LONG_QUEUE_MINUTES brings
+ * the "Chạm để nhận order" label back, once per run, until the next order.
  */
 
 export type ServeHintStep = 'order' | 'brew' | 'serve' | 'collect' | 'clean';
@@ -30,6 +32,10 @@ export const SERVE_HINT_TEXT: Readonly<Record<ServeHintStep, string>> = {
 };
 /** Added to the label when the last input was a key (#87). */
 export const SERVE_HINT_KEY_TEXT = `hoặc bấm ${SERVE_NEXT_KEY_LABEL}`;
+/** What the day-1 walkout counter adds after the count (UX-510). */
+export const WALKOUT_FIX_TEXT = 'chạm khách có bong bóng để nhận order';
+/** Game minutes in line after which the order label comes back once (UX-510); half of BASE_PATIENCE (40). */
+export const LONG_QUEUE_MINUTES = 20;
 /** Steps done, comma separated (e.g. "order,brew"). */
 export const SERVE_HINT_KEY = 'cst3d:hint:serve';
 
@@ -110,6 +116,8 @@ export function createServeHints(
   const walkoutEl = h('div', { class: 'walkout-count', hidden: true, attrs: { role: 'status' } });
   /** Day-1 walkouts this run; the first had a toast. */
   let walkouts = 0;
+  /** UX-510 order reminder: 'idle' until a long wait shows it, 'shown' until the next order, then 'spent'. */
+  let reminder: 'idle' | 'shown' | 'spent' = 'idle';
 
   function readDone(): void {
     done.clear();
@@ -136,6 +144,7 @@ export function createServeHints(
     start(state) {
       readDone();
       walkouts = 0;
+      reminder = 'idle';
       walkoutEl.hidden = true;
       active = state.day === 1 && done.size < SERVE_HINT_STEPS.length;
       keyboard = false;
@@ -150,6 +159,10 @@ export function createServeHints(
       hide();
     },
     onCommand(cmd) {
+      if (cmd.type === 'take_order' && reminder === 'shown') {
+        reminder = 'spent';
+        hide();
+      }
       const step = STEP_FOR_COMMAND[cmd.type];
       if (!active || !step || done.has(step)) return;
       done.add(step);
@@ -168,14 +181,24 @@ export function createServeHints(
       if (state.day !== 1) return true;
       walkouts += 1;
       if (walkouts === 1) return true;
-      walkoutEl.textContent = `Khách bỏ đi: ${walkouts}`;
+      walkoutEl.textContent = `Khách bỏ đi: ${walkouts} · ${WALKOUT_FIX_TEXT}`;
       return false;
     },
     update(state, covered) {
       walkoutEl.hidden = walkouts < 2 || !state || covered || state.day !== 1;
-      if (!active || !state || covered || !serveHintsApply(state)) return hide();
-      const step = SERVE_HINT_STEPS.find((s) => !done.has(s));
-      const target = step ? serveHintTarget(state, step) : null;
+      if (!state || covered || !serveHintsApply(state)) return hide();
+      let step = active ? SERVE_HINT_STEPS.find((s) => !done.has(s)) : undefined;
+      let target = step ? serveHintTarget(state, step) : null;
+      if (!target && done.has('order') && reminder !== 'spent') {
+        // UX-510: the lessons are over (or wait for a target) and someone has been in line too long.
+        const waiting = state.customers.find((c) => c.state === 'queueing' && c.maxPatience - c.patience >= LONG_QUEUE_MINUTES);
+        if (waiting) {
+          if (reminder === 'idle') listen(true);
+          reminder = 'shown';
+          step = 'order';
+          target = { kind: 'customer', id: waiting.id };
+        }
+      }
       if (!step || !target) return hide();
       if (shown !== step) text.textContent = SERVE_HINT_TEXT[step];
       const key = keyboard ? ` · ${SERVE_HINT_KEY_TEXT}` : '';
