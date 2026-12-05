@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+
+// Phone landscape and narrow-band layout (#107 #109 #114), read from the CSS.
+// jsdom has no layout: the measured checks (dock one row, scene band ≥ 150 px,
+// report body ≥ half the height, slot labels with room) run in
+// scripts/check-layout.mjs (parts "landscape" and "styles"). These keep the
+// rules those numbers rest on, so CI (no GPU) fails when one is dropped.
+
+// Vitest stubs .css imports to '', so read the files through a dynamically named node:fs import.
+const FS_MODULE = 'node:fs';
+const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as {
+  readFileSync(path: string, encoding: 'utf8'): string;
+};
+const read = (rel: string): string => readFileSync(rel, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const UI_CSS = read('src/ui/styles/ui.css');
+
+/** The body of each `@media <query> { … }` block whose query is exactly `query`, braces balanced. */
+function mediaBlocks(css: string, query: string): string[] {
+  const out: string[] = [];
+  const head = `@media ${query} {`;
+  for (let at = css.indexOf(head); at >= 0; at = css.indexOf(head, at + 1)) {
+    let depth = 0;
+    let end = at + head.length - 1;
+    for (; end < css.length; end++) {
+      if (css[end] === '{') depth++;
+      else if (css[end] === '}' && --depth === 0) break;
+    }
+    out.push(css.slice(at + head.length, end));
+  }
+  return out;
+}
+
+/** `selector { body }` rules of a block, the selector list split on commas. */
+function rules(block: string): { selectors: string[]; body: string }[] {
+  return [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1]!.split(',').map((s) => s.trim()), body: m[2]!.trim() }));
+}
+
+function decl(body: string, prop: string): string | undefined {
+  return body.match(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`))?.[1]?.trim();
+}
+
+/** Value of `prop` in the last rule of `block` that lists `selector`. */
+function valueIn(block: string, selector: string, prop: string): string | undefined {
+  let value: string | undefined;
+  for (const r of rules(block)) if (r.selectors.includes(selector)) value = decl(r.body, prop) ?? value;
+  return value;
+}
+
+const SHORT_PHONE = '(max-width: 640px) and (max-height: 500px)';
+
+describe('#107 dock in phone landscape at 640 px or less', () => {
+  const [block = ''] = mediaBlocks(UI_CSS, SHORT_PHONE);
+
+  it('has one block, after the 640 px block whose 4-column grid it undoes', () => {
+    expect(mediaBlocks(UI_CSS, SHORT_PHONE)).toHaveLength(1);
+    expect(UI_CSS.indexOf(`@media ${SHORT_PHONE}`)).toBeGreaterThan(UI_CSS.lastIndexOf('@media (max-width: 640px) {'));
+  });
+
+  it('lays the dock out as one row of 44 px buttons', () => {
+    expect(valueIn(block, '.dock', 'display')).toBe('flex');
+    expect(valueIn(block, '.dock-btn', 'min-width')).toBe('var(--size-target)');
+    expect(valueIn(block, '.dock-btn', 'min-height')).toBe('var(--size-target)');
+  });
+
+  it('keeps each label as the accessible name: clipped, never display: none', () => {
+    const label = '.dock-btn > .ic + span';
+    expect(valueIn(block, label, 'display')).toBeUndefined();
+    expect(valueIn(block, label, 'clip-path')).toBe('inset(50%)');
+    expect(valueIn(block, label, 'position')).toBe('absolute');
+  });
+
+  it('gives panels and toasts a one-row --dock-space', () => {
+    const space = valueIn(block, '#ui', '--dock-space') ?? '';
+    expect(space).toContain('var(--size-target)');
+    expect(space).not.toMatch(/2 \* var\(--size-control-lg\)/);
+  });
+
+  it('puts Điều khiển in one row from 481 px, so it does not set the HUD height', () => {
+    const [wide = ''] = mediaBlocks(UI_CSS, '(min-width: 481px) and (max-width: 640px) and (max-height: 500px)');
+    expect(valueIn(wide, '.hud-controls', 'grid-template-areas')).toBe("'main pause menu'");
+    expect(valueIn(wide, '.hud-controls', 'align-self')).toBe('start');
+    // Narrower, Hôm nay and Tiến độ need the room: the two-row Điều khiển stays.
+    expect(valueIn(block, '.hud-controls', 'grid-template-areas')).toBeUndefined();
+  });
+});

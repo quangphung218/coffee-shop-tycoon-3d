@@ -139,7 +139,8 @@ describe('HUD level chip and XP bar', () => {
     const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync(path: string, encoding: 'utf8'): string };
     // jsdom swaps the URL class, so use a path from the project root (vitest's cwd).
     const css = readFileSync('src/ui/styles/ui.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const phone = css.slice(css.lastIndexOf('@media (max-width: 640px)'));
+    // The 640 px block itself, not the later `(max-width: 640px) and (max-height: 500px)` one (#107).
+    const phone = css.slice(css.lastIndexOf('@media (max-width: 640px) {'));
     const hiddenOnPhone = phone.match(/([^{}]+)\{\s*display:\s*none;\s*\}/g)?.join('') ?? '';
     expect(hiddenOnPhone).toContain('.hud-level .xp-num');
     expect(hiddenOnPhone).toContain('.hud-level .level-word');
