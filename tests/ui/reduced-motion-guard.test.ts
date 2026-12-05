@@ -2,7 +2,8 @@
 // reducedMotion(). The menu camera spin ignored "Giảm chuyển động" until
 // spinMenuCamera checked it; this scan stops a new caller of rotateCamera, or a
 // new dt-driven step in the frame loop of main.ts, from skipping that check.
-import ts from 'typescript';
+// TypeScript 7 (the tsc in package.json) has no JS compiler API; the AST scan parses with the 5.x API under an npm alias.
+import ts from 'typescript-5';
 import { describe, expect, it } from 'vitest';
 
 // node:fs through a dynamically named import: the project has no Node types (as copy-consistency.test.ts).

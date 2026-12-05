@@ -273,7 +273,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
     );
     // "Mới" only in an empty label slot (not over "Cần cấp quán N" or "Tối đa").
     w.watch(
-      () => fresh.has('upgrades', id) && badge.hidden,
+      () => fresh.has('upgrades', id) && !!badge.hidden,
       (on) => setFresh(newBadge, on),
     );
     return li;
