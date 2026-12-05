@@ -10,26 +10,45 @@ import type { SceneGate } from './sceneGate';
 /** Loading-list items that come with the game and 3D scene chunks; one Thử lại redoes them all. */
 export const WORLD_COMPONENTS: readonly LoadComponentId[] = ['code', 'world', 'shaders', 'labels'];
 
+/** Camera spin behind the main menu, radians per second. */
+export const MENU_SPIN = 0.08;
+
+/** Gestures that browsers accept for starting audio; pointerup too, for touch browsers that only grant it on release. */
+const AUDIO_GESTURES = ['pointerdown', 'pointerup', 'keydown'] as const;
+
 /**
- * Browsers only allow audio after a user gesture. Listens for the first
- * pointerdown or keydown (capture) on `target` that comes once `getAudio()`
- * has the audio, unlocks it and stops listening; a tap before then keeps the
- * listeners for the next one. Returns a function that stops listening.
+ * Browsers only allow audio after a user gesture, and may stop it later (iOS
+ * on a call, Siri or the lock screen). Listens (capture) on `target` for
+ * every pointerdown, pointerup or keydown and unlocks the audio from
+ * `getAudio()` whenever it is not running; a tap before the audio is in, or
+ * while it runs, does nothing. Returns a function that stops listening.
  */
-export function watchAudioUnlock(target: EventTarget, getAudio: () => { unlock(): void } | null): () => void {
-  const stop = (): void => {
-    target.removeEventListener('pointerdown', unlock, true);
-    target.removeEventListener('keydown', unlock, true);
-  };
+export function watchAudioUnlock(target: EventTarget, getAudio: () => { unlock(): void; running(): boolean } | null): () => void {
   const unlock = (): void => {
     const audio = getAudio();
-    if (!audio) return;
-    audio.unlock();
-    stop();
+    if (audio && !audio.running()) audio.unlock();
   };
-  target.addEventListener('pointerdown', unlock, true);
-  target.addEventListener('keydown', unlock, true);
-  return stop;
+  for (const type of AUDIO_GESTURES) target.addEventListener(type, unlock, true);
+  return () => {
+    for (const type of AUDIO_GESTURES) target.removeEventListener(type, unlock, true);
+  };
+}
+
+/**
+ * Silences the audio while `doc` is hidden (tab switched, window minimised,
+ * phone locked) and brings it back when it shows, on the menu and in game,
+ * paused or not. Returns a function that stops listening.
+ */
+export function watchAudioVisibility(doc: EventTarget & { readonly hidden: boolean }, getAudio: () => { setHidden(hidden: boolean): void } | null): () => void {
+  const sync = (): void => getAudio()?.setHidden(doc.hidden);
+  doc.addEventListener('visibilitychange', sync);
+  return () => doc.removeEventListener('visibilitychange', sync);
+}
+
+/** One menu frame of the camera spin; none with reduced motion (setting or OS), so the background holds still. */
+export function spinMenuCamera(world: { rotateCamera(dYaw: number): void; reducedMotion(): boolean } | null, dt: number): void {
+  if (!world || world.reducedMotion()) return;
+  world.rotateCamera(MENU_SPIN * dt);
 }
 
 /**

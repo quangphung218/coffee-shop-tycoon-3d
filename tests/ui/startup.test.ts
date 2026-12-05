@@ -2,36 +2,58 @@
 import { describe, expect, it, vi } from 'vitest';
 import { initialComponents } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
-import { guardFrame, once, restartWorldLoad, retryModule, runEvents, watchAudioUnlock } from '../../src/ui/core/startup';
+import { guardFrame, MENU_SPIN, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from '../../src/ui/core/startup';
 
 describe('watchAudioUnlock', () => {
   const tap = (target: EventTarget): void => void target.dispatchEvent(new Event('pointerdown'));
+  /** Fake audio: `unlock()` makes it run until `suspend()` (an OS interruption). */
+  function fakeAudio() {
+    let on = false;
+    const unlock = vi.fn((): void => {
+      on = true;
+    });
+    return { unlock, running: () => on, suspend: () => void (on = false) };
+  }
 
-  it('keeps listening through a tap before the audio is in, then unlocks once and stops', () => {
+  it('keeps listening through a tap before the audio is in, then unlocks', () => {
     const target = new EventTarget();
-    const unlock = vi.fn();
-    let audio: { unlock(): void } | null = null;
+    const fake = fakeAudio();
+    let audio: ReturnType<typeof fakeAudio> | null = null;
     watchAudioUnlock(target, () => audio);
 
     expect(() => tap(target)).not.toThrow();
-    expect(unlock).not.toHaveBeenCalled();
+    expect(fake.unlock).not.toHaveBeenCalled();
 
-    audio = { unlock };
+    audio = fake;
     tap(target);
-    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
 
+    // Running: later gestures leave it alone.
     tap(target);
     target.dispatchEvent(new Event('keydown'));
-    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('unlocks again on the next gesture once the context stopped running (#90)', () => {
+    const target = new EventTarget();
+    const fake = fakeAudio();
+    watchAudioUnlock(target, () => fake);
+    tap(target);
+    fake.suspend();
+    target.dispatchEvent(new Event('keydown'));
+    expect(fake.unlock).toHaveBeenCalledTimes(2);
+    fake.suspend();
+    target.dispatchEvent(new Event('pointerup'));
+    expect(fake.unlock).toHaveBeenCalledTimes(3);
   });
 
   it('unlocks on a key press too', () => {
     const target = new EventTarget();
-    const unlock = vi.fn();
-    watchAudioUnlock(target, () => ({ unlock }));
+    const fake = fakeAudio();
+    watchAudioUnlock(target, () => fake);
     target.dispatchEvent(new Event('keydown'));
     tap(target);
-    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
   });
 
   it('listens in the capture phase, before handlers that stop the event', () => {
@@ -39,18 +61,64 @@ describe('watchAudioUnlock', () => {
     const child = document.createElement('button');
     parent.append(child);
     child.addEventListener('pointerdown', (e) => e.stopPropagation());
-    const unlock = vi.fn();
-    watchAudioUnlock(parent, () => ({ unlock }));
+    const fake = fakeAudio();
+    watchAudioUnlock(parent, () => fake);
     child.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
   });
 
   it('stops listening when its return value is called', () => {
     const target = new EventTarget();
-    const unlock = vi.fn();
-    watchAudioUnlock(target, () => ({ unlock }))();
+    const fake = fakeAudio();
+    watchAudioUnlock(target, () => fake)();
     tap(target);
-    expect(unlock).not.toHaveBeenCalled();
+    target.dispatchEvent(new Event('pointerup'));
+    target.dispatchEvent(new Event('keydown'));
+    expect(fake.unlock).not.toHaveBeenCalled();
+  });
+});
+
+describe('watchAudioVisibility (#80)', () => {
+  function page(hidden: boolean): EventTarget & { hidden: boolean } {
+    return Object.assign(new EventTarget(), { hidden });
+  }
+
+  it('tells the audio when the page hides and shows', () => {
+    const doc = page(false);
+    const setHidden = vi.fn();
+    watchAudioVisibility(doc, () => ({ setHidden }));
+    doc.hidden = true;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    doc.hidden = false;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(setHidden.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('does nothing before the audio is in, and stops when its return value is called', () => {
+    const doc = page(false);
+    const setHidden = vi.fn();
+    let audio: { setHidden(h: boolean): void } | null = null;
+    const stop = watchAudioVisibility(doc, () => audio);
+    doc.dispatchEvent(new Event('visibilitychange'));
+    audio = { setHidden };
+    stop();
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(setHidden).not.toHaveBeenCalled();
+  });
+});
+
+describe('spinMenuCamera (#79)', () => {
+  it('turns the menu camera only without reduced motion', () => {
+    const rotateCamera = vi.fn();
+    let reduced = false;
+    const world = { rotateCamera, reducedMotion: () => reduced };
+    spinMenuCamera(world, 0.5);
+    expect(rotateCamera).toHaveBeenCalledTimes(1);
+    expect(rotateCamera.mock.calls[0]![0]).toBeCloseTo(MENU_SPIN * 0.5);
+    reduced = true;
+    for (let i = 0; i < 600; i++) spinMenuCamera(world, 1 / 60);
+    expect(rotateCamera).toHaveBeenCalledTimes(1);
+    spinMenuCamera(null, 1);
   });
 });
 

@@ -120,11 +120,15 @@ Thứ tự trong một tick: đồng hồ và pha → khách mới đến (trừ
 
 Tâm xoay chỉ pan trong `extent` nới thêm 6 đơn vị mỗi bên. **Đặt lại camera** về góc, độ cao và zoom 1 mặc định, tâm ở giữa tòa nhà (phòng chính cộng khu mở rộng, `ShopView.center`).
 
+Ở Main Menu, camera tự quay `MENU_SPIN` = 0,08 rad/s (`spinMenuCamera` trong `src/ui/core/startup.ts`). Khi `world.reducedMotion()` trả true (cài đặt `reduce`, hoặc `system` kèm `prefers-reduced-motion`) thì camera menu đứng yên (#79).
+
 Tốc độ xoay theo cài đặt `cameraRotateSpeed` (Cài đặt → Tốc độ xoay camera): `ROTATE_SPEED_SCALE` nhân `KEY_ROTATE_SPEED` và `DRAG_ROTATE_SPEED` với 0,6 (`slow`), 1 (`normal`) hay 1,5 (`fast`); `world.setCameraRotateSpeed()` đổi ngay khi chơi.
 
 ## Hợp đồng Command và GameEvent
 
 Kiểu đầy đủ ở `src/sim/types.ts`. `dispatch` trả `false` khi lệnh không áp dụng được lúc đó (sai pha, sai id, thiếu tiền…); UI dùng giá trị này thay vì tự kiểm luật.
+
+Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCustomer` và `commandForHit` (`src/ui/core/serveCommands.ts`, không import three; `labels.ts` và `picking.ts` re-export). Phím **F**, hoặc nút "Phục vụ việc tiếp theo" chỉ hiện khi có focus bàn phím (`src/ui/hud/serveNext.ts`), gửi đúng lệnh mà cú bấm sẽ gửi, theo thứ tự: bưng ly đã xong → pha đơn chờ → nhận order người đầu hàng → thu tiền bàn → dọn bàn. Việc người chơi đã xếp hoặc nhân viên đang làm thì bỏ qua (#87).
 
 | Command | Khi nào |
 | --- | --- |
@@ -565,7 +569,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 | Biên dịch shader (`shaders`) | 15 | `onStep('shaders', f)` của `world.prepare()` (`compileAsync`) |
 | Nhãn và texture (`labels`) | 10 | `onStep('labels', f)` của `world.prepare()`: tăng theo từng texture nhãn đã `initTexture`, xong sau khung warm-up |
 
-Âm thanh tổng hợp bằng Web Audio, không có file, nên không có trong danh sách.
+Âm thanh tổng hợp bằng Web Audio, không có file, nên không có trong danh sách. `AudioContext` chỉ tạo ở cử chỉ đầu tiên. `watchAudioUnlock` nghe `pointerdown`, `pointerup`, `keydown` suốt đời trang và gọi `unlock()` mỗi khi `audio.running()` là false: iOS có thể suspend hay interrupt context bất cứ lúc nào (#90). `watchAudioVisibility` gọi `audio.setHidden()` theo `visibilitychange`: trang ẩn thì `ctx.suspend()` và dừng timer nhạc; trang hiện thì resume (kể cả khi đang Tạm dừng), nhạc chạy tiếp sau ô nhịp đã xếp; cử chỉ lúc trang ẩn không resume (#80).
 
 - Trong lúc tải, Main Menu, Ván mới và Tải game có dòng tiến độ: thanh tổng %, mỗi thành phần một dòng (icon trạng thái, tên, %) và một mẹo. Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải slot**) bị `aria-disabled`, tô dần theo tổng % và ghi "Đang chuẩn bị N%". **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
 - Cảnh sẵn sàng (100%, mở nút vào quán) chỉ khi mọi mục đã xong.
@@ -586,7 +590,7 @@ Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Atlas icon 
 | `index-*.css` | 53,3 kB | 9,6 kB | Ngay khi mở trang |
 | `game-*.js` (`src/game.ts`) | 120,0 kB | 40,8 kB | Sau khi Main Menu đã vẽ |
 | `game-*.css` (`src/ui/panels/panels.css`, `src/ui/report/report.css`) | 30,4 kB | 5,2 kB | Cùng chunk game |
-| `iconMap-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`) | 66,0 kB | 24,0 kB | Sau khi Main Menu đã vẽ |
+| `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 66,0 kB | 24,0 kB | Sau khi Main Menu đã vẽ |
 | `index-*.js` (`src/render`) | 98,8 kB | 36,4 kB | Sau khi Main Menu đã vẽ |
 | `three-*.js` | 504,5 kB | 126,5 kB | Sau khi Main Menu đã vẽ; tách riêng để giữ cache giữa các lần deploy |
 | `confetti-*.js` (`src/ui/fx/confetti.ts`) | 2,3 kB | 1,2 kB | Daily Report đầu tiên có lên cấp, khi không giảm chuyển động |

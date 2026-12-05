@@ -16,15 +16,13 @@ import { fresh } from './ui/core/fresh';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
-import { guardFrame, once, restartWorldLoad, retryModule, runEvents, watchAudioUnlock } from './ui/core/startup';
+import { guardFrame, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
 
 /** Game minutes per real second at 1x: a 07:00–21:00 day in about 7 minutes. */
 const GAME_MINUTES_PER_SECOND = 2;
 /** Longest frame fed to the sim, so a background tab does not fast-forward the day. */
 const MAX_FRAME_S = 0.1;
-/** Camera spin behind the main menu, radians per second. */
-const MENU_SPIN = 0.08;
 /** Fade-out of the #boot loading screen in index.html, ms. */
 const BOOT_FADE_MS = 300;
 /** Still loading the 3D scene after this long: say the network is slow, ms. */
@@ -117,8 +115,10 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
   hideBoot();
   performance.mark('cst:menu');
 
-  // A tap before the game chunk (and so the audio) is in keeps the listeners for the next one.
+  // Any gesture while the audio is not running (first tap, or after iOS suspended it) unlocks it.
   watchAudioUnlock(window, () => audio);
+  // A hidden page is silent, on the menu and in game; it comes back when shown, paused or not.
+  watchAudioVisibility(document, () => audio);
 
   /** Plugs the game chunk into the menu, once; returns the game part. */
   const useGame = once((m: GameModule): ReturnType<GameModule['mountGame']> => {
@@ -127,6 +127,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
     m.registerReviewsPanel();
     const s = shell.settings;
     audio = m.createAudio({ music: s.musicVolume, sfx: s.sfxVolume });
+    audio.setHidden(document.hidden);
     audio.setMusic(true);
     menuScene = m.createMenuScene();
     game = m.mountGame(shell, options);
@@ -155,7 +156,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
     } else if (sim && menuScene) {
       sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);
       if (menuScene.phase === 'report') menuScene = sim.createMenuScene();
-      world?.rotateCamera(MENU_SPIN * dt);
+      spinMenuCamera(world, dt);
       const scene = menuScene;
       runEvents(scene.events, [() => world?.update(scene, scene.tickAccumulator)]);
     }

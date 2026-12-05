@@ -1,6 +1,7 @@
 import type { Command, GameState } from '../../sim/types';
 import type { StorageLike } from '../../save/storage';
 import { h } from '../core/dom';
+import { SERVE_NEXT_KEY_LABEL } from './serveNext';
 
 /**
  * First-minute serving hints (E-15, E-20): on day 1 with no staff, a text
@@ -10,6 +11,9 @@ import { h } from '../core/dom';
  * accepted tap and remembered per browser (not in the save), so a reload on
  * day 1 picks up at the next step, and day 2 and the next run show none.
  * Plain HTML over the canvas: no draw call, no modal, taps go through.
+ *
+ * When the player's last input was a key, the label adds the F key that
+ * does the same job (serveNext.ts, #87).
  *
  * Also folds day-1 walkouts: the first "Khách bỏ đi" is a toast, the rest
  * only count up in a small label.
@@ -24,6 +28,8 @@ export const SERVE_HINT_TEXT: Readonly<Record<ServeHintStep, string>> = {
   collect: 'Chạm để thu tiền',
   clean: 'Chạm để dọn',
 };
+/** Added to the label when the last input was a key (#87). */
+export const SERVE_HINT_KEY_TEXT = `hoặc bấm ${SERVE_NEXT_KEY_LABEL}`;
 /** Steps done, comma separated (e.g. "order,brew"). */
 export const SERVE_HINT_KEY = 'cst3d:hint:serve';
 
@@ -79,10 +85,25 @@ export interface ServeHints {
   update(state: GameState | null, covered: boolean): void;
 }
 
-export function createServeHints(storage: StorageLike, locate?: LocateHint): ServeHints {
+export function createServeHints(
+  storage: StorageLike,
+  locate?: LocateHint,
+  input: EventTarget | null = typeof window === 'undefined' ? null : window,
+): ServeHints {
   const el = h('div', { class: 'serve-hint', hidden: true, attrs: { role: 'status', 'aria-live': 'polite' } });
   const text = h('span');
-  el.append(text);
+  const keyText = h('span', { class: 'serve-hint-key' });
+  el.append(text, keyText);
+  /** The last input during a run was a key, not a pointer. */
+  let keyboard = false;
+  const onKey = (): void => void (keyboard = true);
+  const onPointer = (): void => void (keyboard = false);
+  function listen(on: boolean): void {
+    for (const [type, fn] of [['keydown', onKey], ['pointerdown', onPointer]] as const) {
+      if (on) input?.addEventListener(type, fn, true);
+      else input?.removeEventListener(type, fn, true);
+    }
+  }
   let active = false;
   let shown: ServeHintStep | null = null;
   const done = new Set<ServeHintStep>();
@@ -117,10 +138,13 @@ export function createServeHints(storage: StorageLike, locate?: LocateHint): Ser
       walkouts = 0;
       walkoutEl.hidden = true;
       active = state.day === 1 && state.staff.length === 0 && done.size < SERVE_HINT_STEPS.length;
+      keyboard = false;
+      listen(active);
       hide();
     },
     stop() {
       active = false;
+      listen(false);
       walkouts = 0;
       walkoutEl.hidden = true;
       hide();
@@ -134,7 +158,10 @@ export function createServeHints(storage: StorageLike, locate?: LocateHint): Ser
       } catch {
         // Not remembered past this page.
       }
-      if (done.size === SERVE_HINT_STEPS.length) active = false;
+      if (done.size === SERVE_HINT_STEPS.length) {
+        active = false;
+        listen(false);
+      }
       if (shown === step) hide();
     },
     onWalkout(state) {
@@ -151,6 +178,8 @@ export function createServeHints(storage: StorageLike, locate?: LocateHint): Ser
       const target = step ? serveHintTarget(state, step) : null;
       if (!step || !target) return hide();
       if (shown !== step) text.textContent = SERVE_HINT_TEXT[step];
+      const key = keyboard ? ` · ${SERVE_HINT_KEY_TEXT}` : '';
+      if (keyText.textContent !== key) keyText.textContent = key;
       shown = step;
       el.setAttribute('data-step', step);
       // Without a 3D view (or the target off screen) it waits mid-screen.

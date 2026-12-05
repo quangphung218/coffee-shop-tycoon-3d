@@ -53,6 +53,8 @@ export interface World {
   resetCamera(): void;
   /** Turns the camera around the shop by `dYaw` radians, e.g. the slow spin behind the main menu. */
   rotateCamera(dYaw: number): void;
+  /** Reduced motion applies: forced by the setting, or the OS media query when not forced. */
+  reducedMotion(): boolean;
   /**
    * Canvas point (CSS px) just over a customer's tag, the first coffee
    * machine or a table, for the day-1 serving hints; null when not drawn or behind the camera.
@@ -193,6 +195,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     setStylePreview: (slot, id) => shop.setStylePreview(slot, id),
     resetCamera: () => camera.reset(),
     rotateCamera: (dYaw) => camera.rotate(dYaw),
+    reducedMotion,
     onCommand(handler) {
       handlers.add(handler);
       return () => handlers.delete(handler);
