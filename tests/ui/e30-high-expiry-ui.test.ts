@@ -2,7 +2,7 @@
 // E-30 (T-109): outside the Menu / Nhân viên panels, a High price / wage that
 // runs out shows as a toast with a button that sets it again, a dock badge on
 // the last day and the expiry day, a Việc line, and a week-end line. Driven by
-// real days through the shell (playDay, "Ngày tiếp theo", "Sang tuần 2").
+// real days through the shell (playDay, "Sang ngày mới", "Sang tuần 2").
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
@@ -65,7 +65,7 @@ function flush(s: Shell, state: GameState): { shown: string[]; old: number } {
   return { shown, old };
 }
 
-/** Plays today and leaves the report with its main button ("Ngày tiếp theo" or, on the week's last day, the week summary then "Sang tuần 2"). */
+/** Plays today and leaves the report with its main button ("Sang ngày mới" or, on the week's last day, the week summary then "Sang tuần 2"). */
 function playAndNext(s: Shell, root: HTMLElement, state: GameState): { shown: string[]; old: number } {
   simDispatch(state, { type: 'apply_restock' });
   s.handleEvents(playDay(state));

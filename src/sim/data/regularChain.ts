@@ -69,14 +69,14 @@ const TEMPLATES: readonly ProfessionTemplate[] = [
     intro: '{N} may áo dài {P}.',
     work: '{N} kể mùa cưới năm nay tiệm nhận may gần trăm bộ áo dài.',
     bring: '{N} may tặng đội pha chế mỗi người một chiếc tạp dề có thêu tên quán.',
-    turn: '{N} vừa có bộ áo dài đầu tiên được trình diễn ở nhà văn hóa quận.',
+    turn: '{N} vừa có bộ áo dài đầu tiên được trình diễn ở nhà văn hoá quận.',
   },
   {
     form: 'Anh', female: false, job: 'bác sĩ thú y', place: 'ở phòng khám cuối con dốc', street: 'ở một phòng khám',
     favorite: 'americano', favoriteDish: 'Bánh mì que',
     intro: '{N} là bác sĩ thú y {P}.',
     work: '{N} kể vừa bó bột cho một chú chó nhỏ bị gãy chân.',
-    bring: '{N} dẫn chú chó nhỏ ấy, giờ đã chạy nhảy khỏe mạnh, tới quán chào đội pha chế.',
+    bring: '{N} dẫn chú chó nhỏ ấy, giờ đã chạy nhảy khoẻ mạnh, tới quán chào đội pha chế.',
     turn: '{N} mở được phòng khám riêng, có cả một góc nhận nuôi chó mèo bị bỏ rơi.',
   },
   {
@@ -88,9 +88,9 @@ const TEMPLATES: readonly ProfessionTemplate[] = [
     turn: '{N} vừa mở được hiệu thuốc của riêng mình, ngay gần chợ.',
   },
   {
-    form: 'Anh', female: false, job: 'họa sĩ vẽ tranh tường', place: 'ở xưởng vẽ trong con hẻm sau chợ', street: 'ở một xưởng vẽ',
+    form: 'Anh', female: false, job: 'hoạ sĩ vẽ tranh tường', place: 'ở xưởng vẽ trong con hẻm sau chợ', street: 'ở một xưởng vẽ',
     favorite: 'cold_brew', favoriteDish: 'Bánh quế',
-    intro: '{N} là họa sĩ vẽ tranh tường, làm việc {P}.',
+    intro: '{N} là hoạ sĩ vẽ tranh tường, làm việc {P}.',
     work: '{N} kể bức tranh tường mới nhất của mình dài gần hết một dãy phố.',
     bring: '{N} vẽ lên bức tường cạnh cửa quán cảnh buổi sáng có người xếp hàng mua cà phê.',
     turn: '{N} vừa được mời vẽ tranh cho nhà ga mới của thành phố.',
@@ -120,9 +120,9 @@ const TEMPLATES: readonly ProfessionTemplate[] = [
     turn: '{N} vừa mở được phòng tập riêng, có cửa sổ nhìn ra hàng cây.',
   },
   {
-    form: 'Anh', female: false, job: 'phóng viên', place: 'ở ngay ngã ba gần quán', street: 'ở một tòa nhà',
+    form: 'Anh', female: false, job: 'phóng viên', place: 'ở ngay ngã ba gần quán', street: 'ở một toà nhà',
     favorite: 'americano', favoriteDish: 'Bánh mì thịt nướng',
-    intro: '{N} là phóng viên, tòa soạn {P}.',
+    intro: '{N} là phóng viên, toà soạn {P}.',
     work: '{N} kể bài phóng sự mới nhất của mình viết về những gánh hàng rong buổi sớm.',
     bring: '{N} viết một bài nhỏ về quán và mang tờ báo tới tặng đội pha chế.',
     turn: '{N} vừa nhận giải báo chí của thành phố cho loạt bài về khu phố này.',
@@ -238,7 +238,7 @@ const DRINK_NAMES: Readonly<Partial<Record<MenuItemId, string>>> = {
 const FEMALE_NAMES = [
   'Hằng', 'Trang', 'Nhung', 'Yến', 'Hạnh', 'Thu', 'Hương', 'Quyên', 'Diệp', 'Ngân',
   'Hiền', 'Loan', 'Oanh', 'Phượng', 'Châu', 'Uyên', 'Thư', 'Trinh', 'Giang', 'Dung',
-  'Nga', 'My', 'Thủy', 'Xuân', 'Duyên', 'Tâm', 'Hà', 'Ánh', 'Huyền', 'Nhi',
+  'Nga', 'My', 'Thuỷ', 'Xuân', 'Duyên', 'Tâm', 'Hà', 'Ánh', 'Huyền', 'Nhi',
 ] as const;
 const MALE_NAMES = [
   'Quân', 'Tùng', 'Hải', 'Long', 'Sơn', 'Thắng', 'Dũng', 'Hiếu', 'Bình', 'Trung',

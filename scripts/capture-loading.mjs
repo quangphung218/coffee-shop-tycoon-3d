@@ -190,7 +190,7 @@ async function main() {
       const codeRetry = code.locator('.scene-load-retry');
       await menu.locator('.scene-load-item[data-component="code"][data-status="error"]').waitFor({ timeout: 60_000 });
       progress('game chunk failed');
-      check(await menu.locator('nav[aria-label="Menu chính"]').isVisible(), 'game chunk failed: Main Menu still shows');
+      check(await menu.locator('nav.w-menu').isVisible(), 'game chunk failed: Main Menu still shows');
       check(await menu.locator('.scene-load.is-failed').isVisible(), 'game chunk failed: the status line reports the error');
       check(await codeRetry.isVisible(), 'game chunk failed: "Mã cảnh 3D" has Thử lại');
       const continueBtn = menu.locator('.menu-list button', { hasText: 'Tiếp tục' });

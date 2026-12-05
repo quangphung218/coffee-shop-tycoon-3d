@@ -129,7 +129,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     const game = info.shopName ? `ván ${info.shopName} (ngày ${info.day})` : 'một ván không đọc được';
     atRisk.replaceChildren(
       icon('i-warning', { size: 16 }),
-      `Ô Tự lưu đang giữ ${game}, Slot 1–3 đều đã có ván. Hết ngày 1, ván mới sẽ ghi đè ô Tự lưu. Muốn giữ ván cũ thì xoá một slot trong Tải game trước.`,
+      `Ô Tự lưu đang giữ ${game}, Ô lưu 1–3 đều đã có ván. Hết ngày 1, ván mới sẽ ghi đè ô Tự lưu. Muốn giữ ván cũ thì xoá một ô lưu trong Tải game trước.`,
     );
   }
 
@@ -144,7 +144,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     'form',
     { class: 'card w-form', attrs: { 'aria-labelledby': titleId, novalidate: true } },
     h('h2', { id: titleId }, icon('i-sparkle', { size: 32 }), 'Ván mới'),
-    h('p', { class: 'card-sub', text: 'Đặt tên quán và chọn độ khó. Âm lượng, đồ họa đổi sau trong Cài đặt.' }),
+    h('p', { class: 'card-sub', text: 'Đặt tên quán và chọn độ khó. Âm lượng, đồ hoạ đổi sau trong Cài đặt.' }),
     h(
       'div',
       { class: 'stack', attrs: { style: 'margin-top:var(--space-6);gap:var(--space-6)' } },

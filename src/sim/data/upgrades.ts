@@ -281,7 +281,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     id: 'art_gallery',
     name: 'Góc tranh nghệ thuật',
     icon: '🎨',
-    description: 'Tường tranh của họa sĩ địa phương: giá bán mọi món +8% mỗi cấp, đánh giá cao hơn.',
+    description: 'Tường tranh của hoạ sĩ địa phương: giá bán mọi món +8% mỗi cấp, đánh giá cao hơn.',
     category: 'decor',
     maxLevel: 2,
     baseCost: 14_000_000,

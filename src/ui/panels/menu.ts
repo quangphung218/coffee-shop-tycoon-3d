@@ -70,9 +70,9 @@ export function lockPolicyChoice(seg: HTMLElement, why: HTMLElement, state: Game
  */
 export function unlockHint(state: GameState, kind: 'menu' | 'upgrade', id: MenuItemId | UpgradeId): { badge: string; reason: string } {
   const day = state.week ? dayUnlockDay(kind, id) : Infinity;
-  if (day !== Infinity && day > weekDay(state)) return { badge: `Mở ngày ${day}`, reason: `Mở khóa vào ngày ${day} của tuần.` };
+  if (day !== Infinity && day > weekDay(state)) return { badge: `Mở ngày ${day}`, reason: `Mở khoá vào ngày ${day} của tuần.` };
   const level = kind === 'menu' ? menuUnlockLevel(id as MenuItemId) : upgradeUnlockLevel(id as UpgradeId);
-  return { badge: `Mở ở cấp ${level}`, reason: `Mở khóa ở Cấp ${level}.` };
+  return { badge: `Mở ở cấp ${level}`, reason: `Mở khoá ở Cấp ${level}.` };
 }
 
 /** Slot for the "Mới" label of a row opened this session (core/fresh); fill it with setFresh. */

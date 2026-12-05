@@ -246,7 +246,7 @@ describe('Load Game', () => {
     const broken = q(screen.el, '[data-slot="3"]');
     expect(broken.classList.contains('slot-broken')).toBe(true);
     expect(broken.textContent).toContain('Hỏng');
-    button(broken, 'Tải slot 3').click();
+    button(broken, 'Tải ô lưu 3').click();
     expect(onLoaded).not.toHaveBeenCalled();
     expect(storage.getItem(saveKey('3'))).toBe('{not json');
 
@@ -263,13 +263,13 @@ describe('Load Game', () => {
     mount(screen.el);
     screen.onShow?.();
 
-    button(screen.el, 'Xóa Slot 1').click();
-    expect(document.activeElement?.textContent).toBe('Hủy');
-    button(screen.el, 'Hủy').click();
+    button(screen.el, 'Xoá Ô lưu 1').click();
+    expect(document.activeElement?.textContent).toBe('Huỷ');
+    button(screen.el, 'Huỷ').click();
     expect(storage.getItem(saveKey('1'))).not.toBeNull();
 
-    button(screen.el, 'Xóa Slot 1').click();
-    button(screen.el, 'Xóa vĩnh viễn').click();
+    button(screen.el, 'Xoá Ô lưu 1').click();
+    button(screen.el, 'Xoá vĩnh viễn').click();
     expect(storage.getItem(saveKey('1'))).toBeNull();
     expect(q(screen.el, '[data-slot="1"]').classList.contains('slot-empty')).toBe(true);
   });
@@ -900,7 +900,7 @@ describe('no emoji on the screens', () => {
     const load = createLoadGame(storage, { onLoaded: vi.fn(), onBack: vi.fn() });
     mount(load.el);
     load.onShow?.();
-    button(load.el, 'Xóa Slot 1').click();
+    button(load.el, 'Xoá Ô lưu 1').click();
     expect(load.el.textContent).not.toMatch(EMOJI);
 
     const settings = createSettings(createMemoryStorage(), { ...DEFAULT_SETTINGS }, { onChange: vi.fn(), onBack: vi.fn() });
@@ -920,7 +920,7 @@ describe('no emoji on the screens', () => {
       shell.openPause();
       const pause = q(root, '.ui-screen:not([hidden]) .w-pause');
       q<HTMLButtonElement>(pause, '[data-save-slot="2"]').click();
-      expect(pause.textContent).toContain('Đã lưu vào Slot 2');
+      expect(pause.textContent).toContain('Đã lưu vào Ô lưu 2');
       expect(pause.textContent).not.toMatch(EMOJI);
       shell.toasts.show({ level: 'info', icon: 'i-save', title: 'Đã lưu' });
       expect(q(root, '.toasts .toast-icon .ic').dataset.icon).toBe('i-save');
@@ -1042,7 +1042,7 @@ describe('Shell', () => {
       shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
       expect(storage.getItem(saveKey('auto'))).toContain('Quán Mới');
       expect(storage.getItem(saveKey('1'))).toBe(before);
-      expect(root.querySelector('.toasts')?.textContent).toContain('Đã chép bản tự lưu cũ sang Slot 1');
+      expect(root.querySelector('.toasts')?.textContent).toContain('Đã chép bản tự lưu cũ sang Ô lưu 1');
       // Later days of the same run only autosave.
       shell.handleEvents([{ type: 'dayEnded', day: 2 }]);
       expect(storage.getItem(saveKey('2'))).toBeNull();
@@ -1085,7 +1085,7 @@ describe('Shell', () => {
       const box = q(root, '[data-slot="1"] .confirm');
       expect(box.textContent).toContain('Quán Cũ');
       expect(box.textContent).toContain('ghi đè');
-      button(box, 'Hủy').click();
+      button(box, 'Huỷ').click();
       expect(root.querySelector('[data-slot="1"] .confirm')).toBeNull();
       expect(storage.getItem(saveKey('auto'))).toBe(before);
 
@@ -1113,7 +1113,7 @@ describe('Shell', () => {
       expect(storage.getItem(saveKey('auto'))).toBe(before);
       const text = root.querySelector('.toasts [role="alert"]')?.textContent ?? '';
       expect(text).toContain('Chưa tự lưu');
-      expect(text).toContain('Slot 1–3');
+      expect(text).toContain('Ô lưu 1–3');
 
       // A slot freed later lets the next day keep the old run and autosave.
       storage.removeItem(saveKey('3'));
@@ -1308,7 +1308,7 @@ describe('Shell', () => {
     shell.openPause();
     q<HTMLButtonElement>(root, '[data-save-slot="2"]').click();
     expect(storage.getItem(saveKey('2'))).toContain('Lưu Tay');
-    button(root, 'Về Main Menu').click();
+    button(root, 'Về màn hình chính').click();
     expect(shell.state).toBeNull();
     expect(shell.screen).toBe('menu');
     expect(q(root, '[data-action="load"]').hasAttribute('aria-disabled')).toBe(false);

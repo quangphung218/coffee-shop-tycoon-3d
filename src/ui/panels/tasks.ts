@@ -89,7 +89,7 @@ export function dayTasks(state: GameState): DayTask[] {
     },
     {
       id: 'marketing',
-      title: 'Chạy marketing (tùy chọn)',
+      title: 'Chạy marketing (tuỳ chọn)',
       done: campaigns.length > 0,
       warn: false,
       detail:
@@ -499,7 +499,7 @@ export function weekTodayLines(state: GameState): WeekTodayLine[] {
   }
   const entry = weekUnlockDay(plan.day);
   const names = entry ? unlockNames(entry.unlocks) : '';
-  if (names) lines.push({ id: 'unlocks', icon: 'i-sparkle', text: plan.day === 1 ? `Khởi đầu với: ${names}.` : `Mới mở khóa hôm nay: ${names}.` });
+  if (names) lines.push({ id: 'unlocks', icon: 'i-sparkle', text: plan.day === 1 ? `Khởi đầu với: ${names}.` : `Mới mở khoá hôm nay: ${names}.` });
   if (entry?.expandShop) lines.push({ id: 'expand', icon: UPGRADE_ICONS.expand_area, text: 'Quán đã mở rộng.' });
   const next = state.week?.plan.find((p) => p.day === plan.day + 1);
   if (next) {

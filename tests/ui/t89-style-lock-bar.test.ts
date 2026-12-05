@@ -108,7 +108,7 @@ describe('T-89 style lock badge and preview bar', () => {
     await flush();
     expect(document.activeElement).toBe(q(confirm, '[data-action="cancel"]'));
 
-    // Hủy returns to the bar's buttons.
+    // Huỷ returns to the bar's buttons.
     q<HTMLButtonElement>(confirm, '[data-action="cancel"]').click();
     expect(bar.querySelector('.confirm')).toBeNull();
     expect(q(bar, '.style-act').hidden).toBe(false);

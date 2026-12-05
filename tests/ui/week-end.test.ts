@@ -145,11 +145,11 @@ describe('Daily Report main button', () => {
     expect(shell.state?.day).toBe(WEEK_LENGTH);
   });
 
-  it('stays "Ngày tiếp theo" on day 3 and moves to day 4', () => {
+  it('stays "Sang ngày mới" on day 3 and moves to day 4', () => {
     const { shell } = boot();
     shell.startGame(atReport(3));
     const btn = mainButton(shell);
-    expect(btn.textContent).toBe('Ngày tiếp theo');
+    expect(btn.textContent).toBe('Sang ngày mới');
     expect(btn.dataset.action).toBe('next-day');
     btn.click();
     expect(shell.screen).toBeNull();

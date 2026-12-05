@@ -311,7 +311,7 @@ describe('menu level locks', () => {
     expect(label.tagName).toBe('SPAN');
     const sw = q<HTMLButtonElement>(row, '[role="switch"]');
     expect(sw.getAttribute('aria-disabled')).toBe('true');
-    expect(q(document, `#${sw.getAttribute('aria-describedby')!.split(' ').pop()}`).textContent).toContain('Mở khóa ở Cấp 2');
+    expect(q(document, `#${sw.getAttribute('aria-describedby')!.split(' ').pop()}`).textContent).toContain('Mở khoá ở Cấp 2');
     sw.click();
     expect(sent).toHaveLength(0);
 

@@ -128,7 +128,7 @@ describe('compact Menu rows', () => {
     const ids = sw.getAttribute('aria-describedby')!.split(' ');
     expect(ids).toHaveLength(2);
     expect(q(document, `#${ids[0]}`).textContent).toContain('phổ biến');
-    expect(q(document, `#${ids[1]}`).textContent).toMatch(/Mở khóa/);
+    expect(q(document, `#${ids[1]}`).textContent).toMatch(/Mở khoá/);
     for (const id of ids) expect(q(document, `#${id}`).classList.contains('sr-only')).toBe(true);
   });
 

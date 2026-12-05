@@ -140,7 +140,7 @@ export function reportResult(r: DailyReport): { kind: ResultKind; label: string;
   if (r.customersArrived === 0) return { kind: 'none', label: 'Không có khách', value };
   if (r.profit > 0) return { kind: 'profit', label: 'Lãi', value };
   if (r.profit < 0) return { kind: 'loss', label: 'Lỗ', value };
-  return { kind: 'even', label: 'Hòa vốn', value };
+  return { kind: 'even', label: 'Hoà vốn', value };
 }
 
 const RESULT_CLASS: Record<ResultKind, string> = { profit: '', loss: ' is-loss', even: ' is-none', none: ' is-none' };
@@ -515,7 +515,7 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
       h('p', { class: 'rpt-levelup-title' }, h('b', { text: `Lên cấp ${up.level}` }), ` · ${levelDef(up.level).name}`),
       items.length === 0
         ? h('span', { class: 'rpt-muted', text: 'Cấp này chưa mở thêm món hay dụng cụ.' })
-        : h('ul', { class: 'rpt-unlocks', attrs: { 'aria-label': 'Mở khóa' } }, ...items),
+        : h('ul', { class: 'rpt-unlocks', attrs: { 'aria-label': 'Mở khoá' } }, ...items),
     ),
   );
 }
@@ -566,7 +566,7 @@ function renderBusy(day: number): HTMLElement {
 /**
  * End-of-day overlay after the Daily Report of design/t237-cartoon: tabs
  * "Tổng kết", "Chỉ số" and "Đánh giá", the autosave status, "Xem đánh giá" and
- * "Ngày tiếp theo" (next_day), or "Xem tổng kết tuần" once the week is scored.
+ * "Sang ngày mới" (next_day), or "Xem tổng kết tuần" once the week is scored.
  * The footer stays in view; only the tab body scrolls.
  */
 export function createDailyReport(options: DailyReportOptions): DailyReportView {
@@ -594,8 +594,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   const save = h('div', { class: 'rpt-save', attrs: { 'data-save': '' } });
   const toggleBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'reviews' } });
   const nextBtn = h('button', { class: 'btn btn-primary btn-lg', attrs: { type: 'button', 'data-action': 'next-day' } });
-  footLabel(nextBtn, 'i-next-day', 'Ngày tiếp theo');
-  // E-23 consent strip: a row in the footer, not a dialog; "Ngày tiếp theo" works without an answer.
+  footLabel(nextBtn, 'i-next-day', 'Sang ngày mới');
+  // E-23 consent strip: a row in the footer, not a dialog; "Sang ngày mới" works without an answer.
   const consentQuestionId = 'rpt-consent-q';
   const consentDetailId = 'rpt-consent-d';
   // UX-407: after an answer a one-line status (role=status, announced) says what was chosen and where to change it; it goes with the report.
@@ -787,7 +787,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       weekEnded = ended;
       nextBtn.setAttribute('data-action', ended ? 'week-end' : 'next-day');
       if (ended) footLabel(nextBtn, 'i-trophy', 'Xem tổng kết tuần');
-      else footLabel(nextBtn, 'i-next-day', 'Ngày tiếp theo');
+      else footLabel(nextBtn, 'i-next-day', 'Sang ngày mới');
     },
   );
   showTab('summary');

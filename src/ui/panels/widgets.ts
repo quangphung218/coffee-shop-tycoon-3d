@@ -318,11 +318,11 @@ export function dropdown<T extends string>(label: string, options: readonly Drop
 }
 
 /**
- * In-place confirmation row ("Mua với 900.000đ? Hủy · Mua"). Focus goes to
- * "Hủy" first. Returns the element; it removes itself on either choice.
+ * In-place confirmation row ("Mua với 900.000đ? Huỷ · Mua"). Focus goes to
+ * "Huỷ" first. Returns the element; it removes itself on either choice.
  */
 export function inlineConfirm(question: string, okText: string, okClass: string, onOk: () => void, onCancel: () => void): HTMLElement {
-  const cancel = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'cancel' }, text: 'Hủy' });
+  const cancel = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'cancel' }, text: 'Huỷ' });
   const ok = h('button', { class: `btn ${okClass} btn-sm`, attrs: { type: 'button', 'data-action': 'confirm' }, text: okText });
   const el = h('div', { class: 'confirm', attrs: { role: 'group', 'aria-label': question } }, h('p', { text: question }), cancel, ok);
   cancel.addEventListener('click', () => {
