@@ -1121,8 +1121,11 @@ legend {
   background: var(--surface-panel-solid);
   border: var(--size-border-thin) solid var(--text-danger);
 }
+/* The question on its own line, then Huỷ and the main button side by side
+   on the next (UX-516): a 200 px basis left Huỷ beside the question and the
+   main button wrapped under it, flipping the reading order. */
 .confirm p {
-  flex: 1 1 200px;
+  flex: 1 1 100%;
   display: flex;
   align-items: center;
   gap: var(--space-2);
