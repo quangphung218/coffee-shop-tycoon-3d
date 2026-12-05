@@ -47,6 +47,9 @@
 // with its in-place Mua confirm open, then Mái hiên with a locked style
 // previewed. Each must not overflow, must show those parts, and every button
 // and slot tab must be at least --size-target.
+// #114: with the panel open the window is resized through the HUD sweep's
+// widths (1024 px high): the four slot tabs stay one row inside the panel
+// body and each label keeps SLOT_LABEL_SLACK px inside its tab.
 // E-20 UX-202 Việc on the morning of week 5 (the first with a side
 // challenge), at the same four sizes: the challenge block must not overflow,
 // its bar must be at least CHALLENGE_BAR_MIN wide and it names its style.
@@ -75,13 +78,23 @@
 // these no HUD text sits under Điều khiển and no dock word breaks across
 // lines or leaves its button; at 390×844 a two-finger pinch on the 3D view
 // leaves visualViewport.scale at 1.
-// LAYOUT_ONLY (day, hud, event, p25, p27, styles, challenge, consent, menu, reset, small, comma-separated) runs those parts
+// Phone landscape and the HUD at every width (part "landscape", issues #106
+// #107 #109): in the open phase the HUD check runs at every width from 320
+// to 1440 px (10 px steps and each breakpoint's edge, 375 and 800 px high),
+// for a new game and the late-game event-day save; at the LANDSCAPE sizes the
+// dock is one row at most DOCK_ROW_MAX tall with buttons ≥ 44 px, no dock word
+// broken, and the 3D shop keeps at least SCENE_BAND_MIN px between the HUD
+// and the dock; at 568×320, 640×360, 667×375 and 812×375 the Daily Report of
+// day 7 and Tổng kết tuần give their body at least half the viewport height,
+// do not overflow and keep every button ≥ 44 px.
+// LAYOUT_ONLY (day, hud, event, p25, p27, styles, challenge, consent, menu, reset, small, landscape, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything.
 // Holds the machine's perf lock (scripts/lib/perf-lock.mjs) while Chrome is
 // open: it shares the GPU with perf:frames and measure-startup, so it waits
 // for a running measurement (PERF_LOCK_WAIT_S) and keeps one from starting
 // over it.
+// LAYOUT_SHOTS=<dir> saves a screenshot of each landscape dock and report screen there.
 // LAYOUT_OFFLINE=1 is for a sandbox that cannot bind a port or start Chrome's
 // helper processes: no vite preview, the pages get dist/ through Playwright
 // routes and each context gets its own Playwright Chromium in one process
@@ -96,7 +109,7 @@ import { chromium } from 'playwright';
 import { BROWSER_ARGS, launchBrowser } from './lib/browser.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
-import { clockOf, loadSim, playFirstDay, saveText } from './lib/saves.mjs';
+import { clockOf, loadSim, newGame, playDay, playFirstDay, playToReport, saveText } from './lib/saves.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = Number(process.env.LAYOUT_PORT ?? 4173);
@@ -128,6 +141,13 @@ const EPS = 0.5;
 const SHOW = 6;
 
 const OFFLINE = process.env.LAYOUT_OFFLINE === '1';
+/** LAYOUT_SHOTS=<dir>: the landscape checks also save a screenshot of each screen they measure there. */
+const SHOTS = process.env.LAYOUT_SHOTS;
+
+/** Saves `page` as <SHOTS>/<name>.png when LAYOUT_SHOTS is set. */
+async function shot(page, name) {
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+}
 
 /**
  * LAYOUT_OFFLINE: a stand-in for the Browser whose newContext launches its own
@@ -271,89 +291,15 @@ async function checkScreen(page, results, viewport, screen, opts) {
  */
 async function checkHud(page, results, viewport, screen, maxRows) {
   await settle(page);
-  const m = await page.evaluate(
-    ({ eps }) => {
-      const fails = [];
-      const name = (el) => el.dataset.cluster ?? el.className;
-      const clusters = [...document.querySelectorAll('.hud > .hud-cluster')];
-      if (clusters.length !== 3) fails.push(`${clusters.length} clusters, expected 3`);
-      const doc = document.documentElement;
-      if (doc.scrollWidth > doc.clientWidth) fails.push(`html scrollWidth ${doc.scrollWidth} > clientWidth ${doc.clientWidth}`);
-      const boxes = clusters.map((c) => [c, c.getBoundingClientRect()]);
-      for (const [c, r] of boxes) {
-        if (r.left < -eps || r.right > innerWidth + eps) fails.push(`${name(c)} ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside 0..${innerWidth}`);
-        if (c.scrollWidth > c.clientWidth + 1) fails.push(`${name(c)} scrollWidth ${c.scrollWidth} > clientWidth ${c.clientWidth}`);
-        for (const el of c.querySelectorAll('*')) {
-          if (el.closest('.hud-menu') || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
-          const e = el.getBoundingClientRect();
-          if (e.width <= 1 || e.height <= 1) continue;
-          if (e.left < r.left - eps || e.right > r.right + eps) fails.push(`${name(c)}: ${el.tagName.toLowerCase()}.${[...el.classList].join('.')} ${e.left.toFixed(1)}..${e.right.toFixed(1)} outside ${r.left.toFixed(1)}..${r.right.toFixed(1)}`);
-        }
-      }
-      for (let i = 0; i < boxes.length; i++) {
-        for (let j = i + 1; j < boxes.length; j++) {
-          const [a, ra] = boxes[i];
-          const [b, rb] = boxes[j];
-          if (ra.left < rb.right - eps && rb.left < ra.right - eps && ra.top < rb.bottom - eps && rb.top < ra.bottom - eps) fails.push(`${name(a)} overlaps ${name(b)}`);
-        }
-      }
-      // A cluster starts a new row when it begins below the shortest cluster
-      // of the current row: centred clusters of different heights share a row
-      // with different tops, and Điều khiển spans both grid rows.
-      const spans = boxes.map(([, r]) => [r.top, r.bottom]).sort((a, b) => a[0] - b[0]);
-      let rows = 0;
-      let rowBottom = -Infinity;
-      for (const [top, bottom] of spans) {
-        if (top >= rowBottom - eps) {
-          rows++;
-          rowBottom = bottom;
-        } else rowBottom = Math.min(rowBottom, bottom);
-      }
-      // Điều khiển starts in the first row: never wrapped alone under Tiến độ.
-      const at = (n) => boxes.find(([c]) => c.dataset.cluster === n)?.[1];
-      const today = at('today');
-      const controls = at('controls');
-      if (today && controls && controls.top >= today.bottom - eps) fails.push(`controls top ${controls.top.toFixed(1)} below today ${today.top.toFixed(1)}..${today.bottom.toFixed(1)}`);
-      const menu = document.querySelector('.hud-menu:not([hidden])');
-      if (menu) {
-        const r = menu.getBoundingClientRect();
-        if (r.left < -eps || r.right > innerWidth + eps) fails.push(`menu ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside 0..${innerWidth}`);
-      }
-      // Every shown button is at least --size-target on both sides.
-      const target = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44;
-      const shown = (el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
-      };
-      const buttons = [...document.querySelectorAll('.hud button')].filter(shown);
-      for (const b of buttons) {
-        const r = b.getBoundingClientRect();
-        if (r.width < target - eps || r.height < target - eps) fails.push(`button ${b.dataset.action ?? b.dataset.speed ?? b.getAttribute('aria-label')} ${r.width.toFixed(1)}×${r.height.toFixed(1)} < ${target} px`);
-      }
-      // While open, the speed control shows: each speed button an icon and a name.
-      const speed = buttons.filter((b) => b.matches('.speed button, .speed-cycle'));
-      const open = document.querySelector('.phases li[aria-current="step"]')?.dataset.phase;
-      if (open && open !== 'preparation' && speed.length === 0) fails.push('no speed button shown while open');
-      for (const b of speed) {
-        const ic = b.querySelector('.ic');
-        if (!ic || !shown(ic)) fails.push(`speed button ${b.getAttribute('aria-label')} shows no icon`);
-        if (!b.getAttribute('aria-label')) fails.push('speed button without aria-label');
-      }
-      const event = document.querySelector('.hud [data-chip="event"]:not([hidden])');
-      const bar = document.querySelector('.hud').getBoundingClientRect();
-      return {
-        fails,
-        rows,
-        tops: boxes.map(([c, r]) => [name(c), r.top, r.height]),
-        height: Math.round(bar.height),
-        widths: boxes.map(([c, r]) => `${name(c)} ${Math.round(r.width)}`).join(', '),
-        buttons: buttons.length,
-        event: event?.getAttribute('aria-label')?.split(':')[0] ?? null,
-      };
-    },
-    { eps: EPS },
-  );
-  const fails = [...m.fails];
+  const m = await page.evaluate(hudProbe, { eps: EPS });
+  const fails = [...m.fails, ...hudRowFails(m, maxRows)];
+  const event = m.event ? `; sự kiện ${m.event}` : '';
+  results.push({ viewport, screen, pass: fails.length === 0, detail: `${m.rows} hàng, cao ${m.height} px; ${m.widths}; ${m.buttons} nút ≥ 44 px${event}`, fails });
+}
+
+/** More than `maxRows` rows, or (one row) frames that do not share their top edge and height. */
+function hudRowFails(m, maxRows) {
+  const fails = [];
   if (m.rows > maxRows) fails.push(`${m.rows} rows, at most ${maxRows}`);
   // One row: the three frames share their top edge and height.
   if (maxRows === 1 && m.tops.length) {
@@ -362,8 +308,93 @@ async function checkHud(page, results, viewport, screen, maxRows) {
       if (Math.abs(top - top0) > EPS || Math.abs(h - h0) > EPS) fails.push(`${n} top ${top.toFixed(1)} h ${h.toFixed(1)} ≠ ${top0.toFixed(1)} h ${h0.toFixed(1)}`);
     }
   }
-  const event = m.event ? `; sự kiện ${m.event}` : '';
-  results.push({ viewport, screen, pass: fails.length === 0, detail: `${m.rows} hàng, cao ${m.height} px; ${m.widths}; ${m.buttons} nút ≥ 44 px${event}`, fails });
+  return fails;
+}
+
+/**
+ * Runs in the page (checkHud): the three clusters inside the viewport, not
+ * overlapping, content inside each frame, Điều khiển starting in the first
+ * row, an open camera menu inside the viewport, every button ≥ --size-target
+ * and, while open, each speed button with an icon and an aria-label.
+ */
+function hudProbe({ eps }) {
+  const fails = [];
+  const name = (el) => el.dataset.cluster ?? el.className;
+  const clusters = [...document.querySelectorAll('.hud > .hud-cluster')];
+  if (clusters.length !== 3) fails.push(`${clusters.length} clusters, expected 3`);
+  const doc = document.documentElement;
+  if (doc.scrollWidth > doc.clientWidth) fails.push(`html scrollWidth ${doc.scrollWidth} > clientWidth ${doc.clientWidth}`);
+  const boxes = clusters.map((c) => [c, c.getBoundingClientRect()]);
+  for (const [c, r] of boxes) {
+    if (r.left < -eps || r.right > innerWidth + eps) fails.push(`${name(c)} ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside 0..${innerWidth}`);
+    if (c.scrollWidth > c.clientWidth + 1) fails.push(`${name(c)} scrollWidth ${c.scrollWidth} > clientWidth ${c.clientWidth}`);
+    for (const el of c.querySelectorAll('*')) {
+      if (el.closest('.hud-menu') || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
+      const e = el.getBoundingClientRect();
+      if (e.width <= 1 || e.height <= 1) continue;
+      if (e.left < r.left - eps || e.right > r.right + eps) fails.push(`${name(c)}: ${el.tagName.toLowerCase()}.${[...el.classList].join('.')} ${e.left.toFixed(1)}..${e.right.toFixed(1)} outside ${r.left.toFixed(1)}..${r.right.toFixed(1)}`);
+    }
+  }
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const [a, ra] = boxes[i];
+      const [b, rb] = boxes[j];
+      if (ra.left < rb.right - eps && rb.left < ra.right - eps && ra.top < rb.bottom - eps && rb.top < ra.bottom - eps) fails.push(`${name(a)} overlaps ${name(b)}`);
+    }
+  }
+  // A cluster starts a new row when it begins below the shortest cluster
+  // of the current row: centred clusters of different heights share a row
+  // with different tops, and Điều khiển spans both grid rows.
+  const spans = boxes.map(([, r]) => [r.top, r.bottom]).sort((a, b) => a[0] - b[0]);
+  let rows = 0;
+  let rowBottom = -Infinity;
+  for (const [top, bottom] of spans) {
+    if (top >= rowBottom - eps) {
+      rows++;
+      rowBottom = bottom;
+    } else rowBottom = Math.min(rowBottom, bottom);
+  }
+  // Điều khiển starts in the first row: never wrapped alone under Tiến độ.
+  const at = (n) => boxes.find(([c]) => c.dataset.cluster === n)?.[1];
+  const today = at('today');
+  const controls = at('controls');
+  if (today && controls && controls.top >= today.bottom - eps) fails.push(`controls top ${controls.top.toFixed(1)} below today ${today.top.toFixed(1)}..${today.bottom.toFixed(1)}`);
+  const menu = document.querySelector('.hud-menu:not([hidden])');
+  if (menu) {
+    const r = menu.getBoundingClientRect();
+    if (r.left < -eps || r.right > innerWidth + eps) fails.push(`menu ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside 0..${innerWidth}`);
+  }
+  // Every shown button is at least --size-target on both sides.
+  const target = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44;
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
+  };
+  const buttons = [...document.querySelectorAll('.hud button')].filter(shown);
+  for (const b of buttons) {
+    const r = b.getBoundingClientRect();
+    if (r.width < target - eps || r.height < target - eps) fails.push(`button ${b.dataset.action ?? b.dataset.speed ?? b.getAttribute('aria-label')} ${r.width.toFixed(1)}×${r.height.toFixed(1)} < ${target} px`);
+  }
+  // While open, the speed control shows: each speed button an icon and a name.
+  const speed = buttons.filter((b) => b.matches('.speed button, .speed-cycle'));
+  const open = document.querySelector('.phases li[aria-current="step"]')?.dataset.phase;
+  if (open && open !== 'preparation' && speed.length === 0) fails.push('no speed button shown while open');
+  for (const b of speed) {
+    const ic = b.querySelector('.ic');
+    if (!ic || !shown(ic)) fails.push(`speed button ${b.getAttribute('aria-label')} shows no icon`);
+    if (!b.getAttribute('aria-label')) fails.push('speed button without aria-label');
+  }
+  const event = document.querySelector('.hud [data-chip="event"]:not([hidden])');
+  const bar = document.querySelector('.hud').getBoundingClientRect();
+  return {
+    fails,
+    rows,
+    tops: boxes.map(([c, r]) => [name(c), r.top, r.height]),
+    height: Math.round(bar.height),
+    widths: boxes.map(([c, r]) => `${name(c)} ${Math.round(r.width)}`).join(', '),
+    buttons: buttons.length,
+    event: event?.getAttribute('aria-label')?.split(':')[0] ?? null,
+  };
 }
 
 /**
@@ -1217,6 +1248,59 @@ async function checkSeasonVariants(browser, viewport, save, results) {
  * the dock; the first one (Ốp gỗ ấm) is checked (checkPreviewBar), then every
  * preview opens the list again from the bar.
  */
+/** #114: room each slot label keeps inside its tab's content box, CSS px; below it another machine's 1 px rounding runs it past the tab. */
+const SLOT_LABEL_SLACK = 2;
+
+/**
+ * #114: Phong cách quán open on a 768×1024 page, resized through
+ * SWEEP_WIDTHS (1024 px high): at each width the four slot tabs share one
+ * row, inside the panel body, and each label's text is at least
+ * SLOT_LABEL_SLACK narrower than its tab's content box.
+ */
+async function checkSlotTabSweep(browser, save, results) {
+  const panel = '#ui > .panel:not([hidden])';
+  const { context, page } = await resumeSave(browser, { width: 768, height: 1024 }, save, '.hud [data-action="open"]');
+  const fails = [];
+  const bad = [];
+  let least = Infinity;
+  try {
+    await openPanel(page, 'styles');
+    for (const width of SWEEP_WIDTHS) {
+      await page.setViewportSize({ width, height: 1024 });
+      await settle(page);
+      const m = await page.evaluate(
+        ({ panel, slack, eps }) => {
+          const out = [];
+          let least = Infinity;
+          const body = document.querySelector(`${panel} .panel-body`).getBoundingClientRect();
+          const spans = [...document.querySelectorAll(`${panel} [data-seg="style-slot"] .seg-opt span`)];
+          const tops = new Set(spans.map((s) => Math.round(s.getBoundingClientRect().top)));
+          if (tops.size !== 1) out.push(`slot tabs in ${tops.size} rows`);
+          for (const s of spans) {
+            const cs = getComputedStyle(s);
+            const content = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            const range = document.createRange();
+            range.selectNodeContents(s);
+            const text = range.getBoundingClientRect().width;
+            least = Math.min(least, content - text);
+            if (text > content - slack) out.push(`"${s.textContent}" ${text.toFixed(2)} px in ${content.toFixed(2)} px (room ${(content - text).toFixed(2)} < ${slack})`);
+            const r = s.getBoundingClientRect();
+            if (r.left < body.left - eps || r.right > body.right + eps) out.push(`"${s.textContent}" tab ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside the panel body ${body.left.toFixed(1)}..${body.right.toFixed(1)}`);
+          }
+          return { out, least };
+        },
+        { panel, slack: SLOT_LABEL_SLACK, eps: EPS },
+      );
+      least = Math.min(least, m.least);
+      if (m.out.length) bad.push(width);
+      for (const f of m.out) fails.push(`${width}×1024: ${f}`);
+    }
+  } finally {
+    await context.close();
+  }
+  results.push({ viewport: `${SWEEP_WIDTHS[0]}–${SWEEP_WIDTHS.at(-1)} px`, screen: 'Phong cách quán: tab ô quét bề ngang', pass: fails.length === 0, detail: `${SWEEP_WIDTHS.length} khổ; nhãn còn dư ít nhất ${least.toFixed(2)} px (≥ ${SLOT_LABEL_SLACK})${bad.length ? `; đỏ ở ${bad.join(', ')} px` : ''}`, fails });
+}
+
 async function checkStylesPanel(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const panel = '#ui > .panel:not([hidden])';
@@ -1721,6 +1805,193 @@ async function checkPinch(browser, results) {
   }
 }
 
+/** #106 #114: widths of the sweeps, 320–1440 px in 10 px steps plus each breakpoint's edge and the issues' 667 and 768. */
+const SWEEP_WIDTHS = [...new Set([...Array.from({ length: 113 }, (_, i) => 320 + 10 * i), 359, 389, 641, 667, 689, 768, 1023, 1024, 1279, 1439])].sort((a, b) => a - b);
+/** #106: heights of the sweep: a phone held landscape (the max-height: 500px rules) and a tall window. */
+const SWEEP_HEIGHTS = [375, 800];
+
+/**
+ * #106: on one page in `phase` (open: speed group or cycling button
+ * shown), the window is resized through SWEEP_WIDTHS × SWEEP_HEIGHTS and the
+ * HUD check (hudProbe: three clusters inside the viewport, none overlapping
+ * another, content inside each frame, buttons ≥ 44 px) runs at each size,
+ * with at most hudRows rows. One result row per save; a failing size lists
+ * its size in front of each fail.
+ */
+async function checkHudSweep(page, results, label, phase = 'mở cửa') {
+  // One fail line per failing size, all its fails joined; the detail names every failing size.
+  const fails = [];
+  const bad = [];
+  let sizes = 0;
+  for (const height of SWEEP_HEIGHTS) {
+    for (const width of SWEEP_WIDTHS) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      const m = await page.evaluate(hudProbe, { eps: EPS });
+      sizes++;
+      const f = [...m.fails, ...hudRowFails(m, hudRows({ width }))];
+      if (f.length === 0) continue;
+      bad.push(`${width}×${height}`);
+      fails.push(`${width}×${height}: ${f.join('; ')}`);
+    }
+  }
+  const where = bad.length ? `; đỏ ở ${bad.join(', ')}` : '';
+  results.push({ viewport: `${SWEEP_WIDTHS[0]}–${SWEEP_WIDTHS.at(-1)} px`, screen: `HUD quét bề ngang: ${phase}${label}`, pass: fails.length === 0, detail: `${sizes} khổ (cao ${SWEEP_HEIGHTS.join(', ')} px)${where}`, fails });
+}
+
+/** #106: a new game opened at 4x, then the late-game event-day save before and after opening, each swept. */
+async function runHudSweep(browser, lateSave, results) {
+  const start = { width: 667, height: 375 };
+  const context = await browser.newContext({ viewport: start, deviceScaleFactor: 1 });
+  await context.addInitScript(
+    ({ now, settings }) => {
+      Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+    },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS },
+  );
+  try {
+    const page = await context.newPage();
+    await startDayOne(page);
+    await openShop(page);
+    await setSpeed4(page);
+    await checkHudSweep(page, results, '');
+  } finally {
+    await context.close();
+  }
+  const late = await resumeSave(browser, start, lateSave, '.hud [data-action="open"]');
+  try {
+    await checkHudSweep(late.page, results, ' (ngày sự kiện, cuối game)', 'chuẩn bị');
+    await late.page.setViewportSize(start);
+    await openShop(late.page);
+    await setSpeed4(late.page);
+    await checkHudSweep(late.page, results, ' (ngày sự kiện, cuối game)');
+  } finally {
+    await late.context.close();
+  }
+}
+
+/** #107: tallest one-row dock, CSS px (a 56 px button, padding and outline). */
+const DOCK_ROW_MAX = 76;
+/** #107: smallest band of the 3D shop between the HUD's bottom and the dock's top in phone landscape, CSS px. */
+const SCENE_BAND_MIN = 150;
+
+/**
+ * #107 in phone landscape, in the open phase: the dock is one row (every
+ * button on one top) at most DOCK_ROW_MAX tall inside the viewport, every
+ * dock button at least --size-target, no dock word broken or outside its
+ * button (narrowHudDock), and the band between the HUD and the dock at least
+ * SCENE_BAND_MIN; --dock-space (the room panels and toasts leave the dock)
+ * covers the dock.
+ */
+async function checkLandscapeDock(browser, viewport, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = await phoneContext(browser, viewport);
+  try {
+    const page = await context.newPage();
+    await startDayOne(page);
+    await openShop(page);
+    await setSpeed4(page);
+    await settle(page);
+    const m = await page.evaluate(
+      ({ eps, rowMax, bandMin }) => {
+        const fails = [];
+        const target = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44;
+        const dock = document.querySelector('nav.dock');
+        const d = dock.getBoundingClientRect();
+        const buttons = [...dock.querySelectorAll('.dock-btn')].filter((b) => b.checkVisibility());
+        const tops = new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top)));
+        if (tops.size > 1) fails.push(`dock in ${tops.size} rows`);
+        if (d.height > rowMax + eps) fails.push(`dock ${d.height.toFixed(1)} px tall, at most ${rowMax}`);
+        if (d.left < -eps || d.right > innerWidth + eps || d.bottom > innerHeight + eps) fails.push(`dock ${d.left.toFixed(1)},${d.top.toFixed(1)}..${d.right.toFixed(1)},${d.bottom.toFixed(1)} outside the viewport`);
+        for (const b of buttons) {
+          const r = b.getBoundingClientRect();
+          if (r.width < target - eps || r.height < target - eps) fails.push(`dock button ${b.dataset.panel} ${r.width.toFixed(1)}×${r.height.toFixed(1)} < ${target} px`);
+          if (!b.getAttribute('aria-label') && !b.textContent.trim()) fails.push(`dock button ${b.dataset.panel} has no name`);
+        }
+        const hudBottom = Math.max(...[...document.querySelectorAll('.hud > .hud-cluster')].map((c) => c.getBoundingClientRect().bottom));
+        const band = d.top - hudBottom;
+        if (band < bandMin - eps) fails.push(`scene band ${band.toFixed(1)} px between the HUD (bottom ${hudBottom.toFixed(1)}) and the dock (top ${d.top.toFixed(1)}), at least ${bandMin}`);
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;height:var(--dock-space);visibility:hidden';
+        document.getElementById('ui').append(probe);
+        const space = probe.getBoundingClientRect().height;
+        probe.remove();
+        if (space < innerHeight - d.top - eps) fails.push(`--dock-space ${space.toFixed(1)} px, the dock takes ${(innerHeight - d.top).toFixed(1)}`);
+        return { fails, rows: tops.size, height: Math.round(d.height), band: Math.round(band), buttons: buttons.length, space: Math.round(space) };
+      },
+      { eps: EPS, rowMax: DOCK_ROW_MAX, bandMin: SCENE_BAND_MIN },
+    );
+    const words = await page.evaluate(narrowHudDock, { eps: EPS });
+    await shot(page, `landscape-dock-${size}`);
+    const fails = [...m.fails, ...words.fails];
+    results.push({ viewport: size, screen: 'Ngang: dock một hàng, dải cảnh', pass: fails.length === 0, detail: `dock ${m.rows} hàng, cao ${m.height} px, ${m.buttons} nút; dải cảnh ${m.band} px; --dock-space ${m.space} px; ${words.words} từ dock`, fails });
+  } finally {
+    await context.close();
+  }
+}
+
+/** #109: phone landscape sizes of the report check (the issue's four). */
+const LANDSCAPE_REPORT = [
+  { width: 568, height: 320 },
+  { width: 640, height: 360 },
+  { width: 667, height: 375 },
+  { width: 812, height: 375 },
+];
+
+/** #109: autosave on the Daily Report of day 7, the week scored (its foot offers Xem tổng kết tuần). */
+function weekEndSave(mods) {
+  const s = newGame(mods, FIXED_NOW >>> 0);
+  playDay(mods, s);
+  playToReport(mods, s, 7);
+  if (s.phase !== 'report' || s.day !== 7) throw new Error(`day 7 report expected, got day ${s.day} ${s.phase}`);
+  return saveText(mods.save, s, FIXED_NOW);
+}
+
+/**
+ * #109 in phone landscape: the Daily Report of day 7, then Tổng kết tuần.
+ * On each the shown .rpt-body is at least half the viewport height, the
+ * dialog does not overflow sideways (measure) and every button in it is at
+ * least --size-target.
+ */
+async function checkLandscapeReport(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const min = Math.ceil(viewport.height / 2);
+  const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-action="week-end"]');
+  try {
+    const screens = [
+      ['report', 'Ngang: Báo cáo ngày', null],
+      ['weekEnd', 'Ngang: Tổng kết tuần', async () => {
+        await page.locator('.rpt-layer:not([hidden]) [data-action="week-end"]').click();
+        await page.locator('[data-screen="weekEnd"]:not([hidden]) [data-block="score"]').waitFor();
+      }],
+    ];
+    for (const [id, screen, go] of screens) {
+      await go?.();
+      await settle(page);
+      const layer = `.rpt-layer[data-screen="${id}"]:not([hidden])`;
+      const body = await page.evaluate(
+        (sel) => {
+          const b = [...document.querySelectorAll(`${sel} .rpt-body`)].find((el) => !el.hidden);
+          const d = document.querySelector(`${sel} .rpt-dialog`).getBoundingClientRect();
+          return b ? { client: b.clientHeight, scroll: b.scrollHeight, dialog: Math.round(d.height) } : null;
+        },
+        layer,
+      );
+      await shot(page, `landscape-${id}-${size}`);
+      const over = await page.evaluate(measure, { frame: `${layer} .rpt-dialog`, scrollers: [`${layer} .rpt-body`], eps: EPS });
+      const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+      const small = await page.evaluate(smallButtons, { root: layer, target, eps: EPS });
+      const fails = [...(over.error ? [over.error] : [...over.wide, ...over.outside]), ...small.out];
+      if (!body) fails.push('no shown .rpt-body');
+      else if (body.client < min) fails.push(`.rpt-body ${body.client} px tall, at least ${min} (half of ${viewport.height})`);
+      results.push({ viewport: size, screen, pass: fails.length === 0, detail: body ? `thân ${body.client} / ${body.scroll} px (≥ ${min}), thẻ cao ${body.dialog} px; ${small.count} nút ≥ ${target} px` : '—', fails });
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 function printTable(title, rows) {
   console.log(`\n### ${title}\n\n| Khổ | Màn | Kết quả | Chi tiết |\n| --- | --- | --- | --- |`);
   for (const r of rows) console.log(`| ${r.viewport} | ${r.screen} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.detail} |`);
@@ -1740,11 +2011,11 @@ async function main() {
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
   const overflow = [];
   const shift = [];
-  // LAYOUT_ONLY=day,hud,event,p25,p27,styles,challenge,consent,menu,reset,small runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
+  // LAYOUT_ONLY=day,hud,event,p25,p27,styles,challenge,consent,menu,reset,small,landscape runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
   const part = (name) => !only || only.includes(name);
   const dayWidths = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
   try {
-    const mods = part('day') || part('event') || part('styles') || part('challenge') || part('consent') || part('menu') || part('reset') ? await loadTree() : null;
+    const mods = part('day') || part('event') || part('styles') || part('challenge') || part('consent') || part('menu') || part('reset') || part('landscape') ? await loadTree() : null;
     const report = part('day') || part('consent') ? firstDaySave(mods) : null;
     for (const viewport of part('day') ? VIEWPORTS.filter((v) => !dayWidths || dayWidths.includes(v.width)) : []) {
       const size = `${viewport.width}×${viewport.height}`;
@@ -1812,6 +2083,14 @@ async function main() {
         overflow.push({ viewport: size, screen: 'Phong cách quán', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
+    if (part('styles')) {
+      try {
+        await checkSlotTabSweep(browser, styles, overflow);
+      } catch (err) {
+        console.error(`slot tab sweep: ${err.stack ?? err}`);
+        overflow.push({ viewport: '320–1440 px', screen: 'Phong cách quán: tab ô quét bề ngang', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
     const challenge = part('challenge') ? challengeSave(mods) : null;
     for (const viewport of part('challenge') ? P25_VIEWPORTS : []) {
       const size = `${viewport.width}×${viewport.height}`;
@@ -1876,6 +2155,39 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'HUD hẹp', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    if (part('landscape')) {
+      try {
+        await runHudSweep(browser, eventDaySave(mods, true), overflow);
+      } catch (err) {
+        console.error(`HUD sweep: ${err.stack ?? err}`);
+        overflow.push({ viewport: '320–1440 px', screen: 'HUD quét bề ngang', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('landscape') ? LANDSCAPE : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkLandscapeDock(browser, viewport, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Ngang: dock', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    let weekEnd = null;
+    try {
+      weekEnd = part('landscape') ? weekEndSave(mods) : null;
+    } catch (err) {
+      console.error(`week-end save: ${err.stack ?? err}`);
+      overflow.push({ viewport: '—', screen: 'Ngang: save cuối tuần', pass: false, detail: 'không dựng được', fails: [String(err.message ?? err).split('\n')[0]] });
+    }
+    for (const viewport of weekEnd ? LANDSCAPE_REPORT : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkLandscapeReport(browser, viewport, weekEnd, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Ngang: báo cáo', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     if (part('small')) {
