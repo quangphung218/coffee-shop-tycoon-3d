@@ -29,7 +29,7 @@ describe('CI workflow (.github/workflows/check.yml)', () => {
     const runs = [...wf.matchAll(/- run: (.+)$/gm)].map((m) => m[1]!.trim());
     expect(runs).toEqual(['npm ci', 'npm run check']);
     const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
-    expect(pkg.scripts.check).toBe('tsc --noEmit && vitest run && vite build');
+    expect(pkg.scripts.check).toBe('tsc --noEmit && vitest run && vite build && node scripts/check-dist.mjs');
   });
 
   it('has a read-only token, no secrets, and actions pinned to a commit', () => {

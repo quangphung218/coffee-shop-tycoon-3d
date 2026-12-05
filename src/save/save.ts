@@ -437,12 +437,12 @@ function readSlot(slot: SaveSlot, storage: StorageLike): Result<SaveFile> {
   } catch (e) {
     return fail('storage', `Cannot read storage: ${String(e)}`);
   }
-  if (text === null) return fail('not_found', `Slot ${slot} is empty`);
+  if (text === null) return fail('not_found', `Save slot ${slot} is empty`);
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return fail('corrupt', `Slot ${slot} contains invalid JSON`);
+    return fail('corrupt', `Save slot ${slot} contains invalid JSON`);
   }
   return migrate(parsed);
 }

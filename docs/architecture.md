@@ -586,13 +586,13 @@ Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo d�
 
 | Chunk (`npm run build`) hoặc file nguồn | Raw | Gzip | Tải khi |
 | --- | --- | --- | --- |
-| `index-*.js` (chunk chính; từ `public/icons3d/atlas.json` chỉ lấy số đo lưới) | 43,8 kB | 17,2 kB | Ngay khi mở trang, cần cho Main Menu |
-| `index-*.css` | 57,2 kB | 10,1 kB | Ngay khi mở trang |
-| `game-*.js` (`src/game.ts`) | 189,8 kB | 63,8 kB | Sau khi Main Menu đã vẽ |
+| `index-*.js` (chunk chính; từ `public/icons3d/atlas.json` chỉ lấy số đo lưới) | 44,7 kB | 17,5 kB | Ngay khi mở trang, cần cho Main Menu |
+| `index-*.css` | 58,6 kB | 10,2 kB | Ngay khi mở trang |
+| `game-*.js` (`src/game.ts`) | 197,0 kB | 65,6 kB | Sau khi Main Menu đã vẽ |
 | `game-*.css` (`src/ui/panels/panels.css`, `src/ui/report/report.css`) | 44,8 kB | 7,2 kB | Cùng chunk game |
-| `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 66,0 kB | 24,0 kB | Sau khi Main Menu đã vẽ |
-| `index-*.js` (`src/render`) | 122,8 kB | 44,4 kB | Sau khi Main Menu đã vẽ |
-| `three-*.js` | 505,4 kB | 126,8 kB | Sau khi Main Menu đã vẽ; tách riêng để giữ cache giữa các lần deploy. Lớn hơn mức cảnh báo mặc định 500 kB của Vite, nên `build.chunkSizeWarningLimit` là 520 kB |
+| `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 146,9 kB | 49,4 kB | Sau khi Main Menu đã vẽ |
+| `index-*.js` (`src/render`) | 123,4 kB | 44,3 kB | Sau khi Main Menu đã vẽ |
+| `three-*.js` | 505,4 kB | 125,8 kB | Sau khi Main Menu đã vẽ; tách riêng để giữ cache giữa các lần deploy. Lớn hơn mức cảnh báo mặc định 500 kB của Vite, nên `build.chunkSizeWarningLimit` là 520 kB |
 | `confetti-*.js` (`src/ui/fx/confetti.ts`) | 2,3 kB | 1,2 kB | Daily Report đầu tiên có lên cấp, khi không giảm chuyển động |
 | `nunito-*.woff2` (4 file: latin, vietnamese × 400, 700) | 44,6 kB | (đã nén) | Khi trang dùng tới chữ; không chặn Main Menu |
 | `public/icons3d/atlas@1x.webp` | 119,3 kB | (đã nén) | Sau khi Main Menu đã vẽ, ngay sau lệnh xin chunk cảnh, `priority: 'low'`; không chặn Main Menu |

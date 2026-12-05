@@ -98,7 +98,11 @@ function htmlText(html: string): Literal[] {
   lines.forEach((raw, i) => {
     let s = raw.replace(/<!--.*?-->/g, '');
     if (/<(style|script)\b/.test(s)) skip = true;
-    if (!skip) out.push({ line: i + 1, text: s.replace(/<[^>]*>/g, ' ') });
+    if (!skip) {
+      // Attribute values players see or hear (meta description, og:*, labels) count as text too.
+      const attrs = [...s.matchAll(/\b(?:content|aria-label|title|alt)="([^"]*)"/g)].map((m) => m[1]);
+      out.push({ line: i + 1, text: [s.replace(/<[^>]*>/g, ' '), ...attrs].join(' ') });
+    }
     if (/<\/(style|script)>/.test(s)) skip = false;
   });
   return out;
@@ -125,9 +129,13 @@ function violations(file: string, literals: Literal[]): string[] {
 }
 
 describe('player-facing copy uses one word per thing (#94)', () => {
-  it('no string in src/ui, src/sim or index.html uses a replaced form', () => {
+  it('no string in src (but the dev icon studio) or index.html uses a replaced form', () => {
+    // All of src except src/icon-studio, a dev-only tool that players never see.
+    const files = tsFiles('src').filter((f) => !f.startsWith('src/icon-studio/'));
+    // Guards against a filter change that silently scans nothing.
+    expect(files.length).toBeGreaterThan(100);
     const found = [
-      ...['src/ui', 'src/sim'].flatMap(tsFiles).flatMap((f) => violations(f, stringLiterals(fs.readFileSync(f, 'utf8')))),
+      ...files.flatMap((f) => violations(f, stringLiterals(fs.readFileSync(f, 'utf8')))),
       ...violations('index.html', htmlText(fs.readFileSync('index.html', 'utf8'))),
     ];
     expect(found).toEqual([]);
