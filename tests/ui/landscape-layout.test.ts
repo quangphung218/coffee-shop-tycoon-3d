@@ -13,6 +13,7 @@ const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as {
 };
 const read = (rel: string): string => readFileSync(rel, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const UI_CSS = read('src/ui/styles/ui.css');
+const REPORT_CSS = read('src/ui/report/report.css');
 
 /** The body of each `@media <query> { … }` block whose query is exactly `query`, braces balanced. */
 function mediaBlocks(css: string, query: string): string[] {
@@ -81,5 +82,36 @@ describe('#107 dock in phone landscape at 640 px or less', () => {
     expect(valueIn(wide, '.hud-controls', 'align-self')).toBe('start');
     // Narrower, Hôm nay and Tiến độ need the room: the two-row Điều khiển stays.
     expect(valueIn(block, '.hud-controls', 'grid-template-areas')).toBeUndefined();
+  });
+});
+
+describe('#109 Daily Report and Tổng kết tuần under 500 px of height', () => {
+  const blocks = mediaBlocks(REPORT_CSS, '(max-height: 500px)');
+  const block = blocks[0] ?? '';
+
+  it('has one block, after the 640 and 480 px blocks so it wins there', () => {
+    expect(blocks).toHaveLength(1);
+    const at = REPORT_CSS.indexOf('@media (max-height: 500px)');
+    expect(at).toBeGreaterThan(REPORT_CSS.lastIndexOf('@media (max-width: 640px)'));
+    expect(at).toBeGreaterThan(REPORT_CSS.lastIndexOf('@media (max-width: 480px)'));
+  });
+
+  it('puts the head on one line: no icon, no sub-line, tabs beside the title', () => {
+    expect(valueIn(block, '.rpt-head', 'flex-wrap')).toBe('nowrap');
+    expect(valueIn(block, '.rpt-head-icon', 'display')).toBe('none');
+    expect(valueIn(block, '.rpt-sub', 'display')).toBe('none');
+    expect(valueIn(block, '.rpt-tabs', 'width')).toBe('auto');
+    expect(valueIn(block, '.rpt-tabs', 'flex-wrap')).toBe('nowrap');
+  });
+
+  it('puts the foot buttons in one row, the week end too, each at least 44 px', () => {
+    for (const sel of ['.rpt-foot-actions', '.rpt-foot-actions.wk-foot-actions']) {
+      expect(valueIn(block, sel, 'flex-direction'), sel).toBe('row');
+      expect(valueIn(block, sel, 'flex-wrap'), sel).toBe('nowrap');
+    }
+    expect(valueIn(block, '.rpt-foot-actions.wk-foot-actions > .btn-primary', 'flex')).toBe('none');
+    for (const sel of ['.rpt-foot .btn', '.rpt-foot .btn-primary', ".rpt-foot-actions > [data-action='reviews']", '.rpt-tab']) {
+      expect(valueIn(block, sel, 'min-height'), sel).toBe('var(--size-target)');
+    }
   });
 });

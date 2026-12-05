@@ -1240,6 +1240,84 @@
   }
 }
 
+/* Phone held landscape (#109): the full head (icon, title, sub-line, tabs
+   on their own row) and foot left the Daily Report and Tổng kết tuần a
+   57–124 px body. Under 500 px of height the head is one line (title and
+   tabs, no icon or sub-line), the foot one row (the autosave line beside
+   the buttons) and both at the 44 px target, so the body gets at least half
+   the height (scripts/check-layout.mjs, part "landscape"). Placed after the
+   640 and 480 px blocks so it wins there too. */
+@media (max-height: 500px) {
+  .rpt-layer.rpt-layer {
+    padding: var(--space-2);
+  }
+  .rpt-head {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+  }
+  .rpt-head-icon,
+  .rpt-sub {
+    display: none;
+  }
+  .rpt-head-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .rpt-head h3 {
+    font-size: var(--font-size-panel-title);
+  }
+  .rpt-tabs {
+    flex: none;
+    flex-wrap: nowrap;
+    width: auto;
+    margin-left: auto;
+    gap: var(--space-1);
+  }
+  .rpt-tab {
+    flex: none;
+    min-height: var(--size-target);
+    padding: 0 var(--space-3);
+    white-space: nowrap;
+  }
+  .rpt-body,
+  .rpt-body.is-summary {
+    padding: var(--space-3);
+  }
+  .rpt-foot {
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-1) var(--space-3);
+  }
+  .rpt-foot > .rpt-save {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .rpt-foot-actions,
+  .rpt-foot-actions.wk-foot-actions {
+    flex: none;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    width: auto;
+    margin-left: auto;
+    gap: var(--space-2);
+  }
+  .rpt-foot .btn,
+  .rpt-foot .btn-primary,
+  .rpt-foot-actions > [data-action='reviews'] {
+    min-height: var(--size-target);
+  }
+  .rpt-foot-actions > [data-action='reviews'] {
+    min-width: var(--size-target);
+  }
+  .rpt-foot-actions > .btn,
+  .rpt-foot-actions.wk-foot-actions > .btn,
+  .rpt-foot-actions.wk-foot-actions > .btn-primary {
+    flex: none;
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
 /* Reduced motion: the card only fades in, the result strip does not stamp. */
 @media (prefers-reduced-motion: reduce) {
   .rpt-dialog {
