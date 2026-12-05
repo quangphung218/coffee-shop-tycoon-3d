@@ -188,6 +188,20 @@ button:not([aria-disabled='true'], :disabled):active .ic,
   background: var(--accent-danger);
   color: var(--text-on-accent);
 }
+/* A secondary destructive step drawn as text (Xoá in Tải game, UX-507): the
+   in-place confirm it opens holds the red .btn-danger. Same 44 px target. */
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-danger);
+}
+@media (hover: hover) {
+  .btn.btn-ghost:not([aria-disabled='true'], :disabled):hover {
+    box-shadow: none;
+    text-decoration: underline;
+  }
+}
 @media (hover: hover) {
   .btn:not([aria-disabled='true'], :disabled):hover {
     transform: translateY(-2px);
@@ -1040,10 +1054,15 @@ legend {
   display: none;
 }
 
-/* Save slots */
+/* Save slots: Tự lưu then Ô lưu, each under its heading (UX-507). */
+.slot-groups {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
 .slots {
   list-style: none;
-  margin: var(--space-6) 0 0;
+  margin: var(--space-3) 0 0;
   padding: 0;
 }
 .slot {

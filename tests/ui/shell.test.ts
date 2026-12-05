@@ -246,12 +246,12 @@ describe('Load Game', () => {
     const broken = q(screen.el, '[data-slot="3"]');
     expect(broken.classList.contains('slot-broken')).toBe(true);
     expect(broken.textContent).toContain('Hỏng');
-    button(broken, 'Tải ô lưu 3').click();
+    q<HTMLButtonElement>(broken, '[data-action="load"]').click();
     expect(onLoaded).not.toHaveBeenCalled();
     expect(storage.getItem(saveKey('3'))).toBe('{not json');
 
     expect(q(screen.el, '[data-slot="1"]').classList.contains('slot-empty')).toBe(true);
-    button(q(screen.el, '[data-slot="line:a"]'), 'Tải tự lưu').click();
+    q<HTMLButtonElement>(screen.el, '[data-slot="line:a"] [data-action="load"]').click();
     expect(onLoaded).toHaveBeenCalledOnce();
     expect(onLoaded.mock.calls[0]![0].shopName).toBe('Tự Động');
   });
@@ -263,12 +263,12 @@ describe('Load Game', () => {
     mount(screen.el);
     screen.onShow?.();
 
-    button(screen.el, 'Xoá Ô lưu 1').click();
+    q<HTMLButtonElement>(screen.el, '[data-slot="1"] [data-action="delete"]').click();
     expect(document.activeElement?.textContent).toBe('Huỷ');
     button(screen.el, 'Huỷ').click();
     expect(storage.getItem(saveKey('1'))).not.toBeNull();
 
-    button(screen.el, 'Xoá Ô lưu 1').click();
+    q<HTMLButtonElement>(screen.el, '[data-slot="1"] [data-action="delete"]').click();
     button(screen.el, 'Xoá vĩnh viễn').click();
     expect(storage.getItem(saveKey('1'))).toBeNull();
     expect(q(screen.el, '[data-slot="1"]').classList.contains('slot-empty')).toBe(true);
@@ -900,7 +900,7 @@ describe('no emoji on the screens', () => {
     const load = createLoadGame(storage, { onLoaded: vi.fn(), onBack: vi.fn() });
     mount(load.el);
     load.onShow?.();
-    button(load.el, 'Xoá Ô lưu 1').click();
+    q<HTMLButtonElement>(load.el, '[data-slot="1"] [data-action="delete"]').click();
     expect(load.el.textContent).not.toMatch(EMOJI);
 
     const settings = createSettings(createMemoryStorage(), { ...DEFAULT_SETTINGS }, { onChange: vi.fn(), onBack: vi.fn() });
