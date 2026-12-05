@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { SAVE_VERSION, migrate, saveGame, saveKey, slotConsent } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame } from '../../src/sim/state';
-import { GOATCOUNTER_ENDPOINT, GOATCOUNTER_SCRIPT, createAnalytics, type AnalyticsEnv } from '../../src/ui/analytics';
+import { GOATCOUNTER_ENDPOINT, GOATCOUNTER_SCRIPT, GOATCOUNTER_SRI, createAnalytics, type AnalyticsEnv } from '../../src/ui/analytics';
 
 interface FakeScript {
   src: string;
   async: boolean;
+  integrity: string;
+  crossOrigin: string | null;
   attrs: Record<string, string>;
   onload?: () => void;
   onerror?: () => void;
@@ -21,6 +23,8 @@ function fakeEnv(loaded = true) {
     const el: FakeScript = {
       src: '',
       async: false,
+      integrity: '',
+      crossOrigin: null,
       attrs: {},
       setAttribute(k, v) {
         el.attrs[k] = v;
@@ -60,12 +64,21 @@ describe('analytics track (E-23)', () => {
     a.track('/report', 'Report');
     expect(f.scripts).toHaveLength(1);
     expect(f.scripts[0]!.src).toBe(GOATCOUNTER_SCRIPT);
-    expect(GOATCOUNTER_SCRIPT).toBe('//gc.zgo.at/count.js');
+    // #93: a fixed, integrity-checked file; updating it is a deliberate change of both lines.
+    expect(GOATCOUNTER_SCRIPT).toBe('https://gc.zgo.at/count.v5.js');
+    expect(f.scripts[0]!.integrity).toBe(GOATCOUNTER_SRI);
+    expect(GOATCOUNTER_SRI).toBe('sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ');
+    expect(f.scripts[0]!.crossOrigin).toBe('anonymous');
     expect(f.scripts[0]!.attrs['data-goatcounter']).toBe('https://coffeeshop-qp.goatcounter.com/count');
     expect(GOATCOUNTER_ENDPOINT).toBe('https://coffeeshop-qp.goatcounter.com/count');
     expect(JSON.parse(f.scripts[0]!.attrs['data-goatcounter-settings']!)).toEqual({ no_onload: true });
     expect(f.count).toHaveBeenCalledWith({ path: '/day/1', title: 'Day 1', event: true });
     expect(f.count).toHaveBeenCalledWith({ path: '/report', title: 'Report', event: true });
+  });
+
+  it('loads a versioned count.vN.js over https, never the moving count.js alias (#93)', () => {
+    expect(GOATCOUNTER_SCRIPT).toMatch(/^https:\/\/gc\.zgo\.at\/count\.v\d+\.js$/);
+    expect(GOATCOUNTER_SRI).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
   });
 
   it('dedups per path per session', () => {

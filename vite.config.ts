@@ -1,6 +1,7 @@
 import type { Plugin, Rollup } from 'vite';
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json';
+import { GOATCOUNTER_ENDPOINT, GOATCOUNTER_SCRIPT } from './src/ui/analytics';
 import { LOADING_TIPS } from './src/ui/core/tips';
 
 type AssetList = [string, number][];
@@ -48,11 +49,56 @@ export function loadingAssets(bundle: Rollup.OutputBundle): { boot: AssetList; s
   return { boot: boot.map((f) => [f, size(f)]), scene: scene.map((f) => [f, size(f)]) };
 }
 
+/** 'sha256-…' of an inline script's text, as CSP hashes it (UTF-8 bytes). */
+async function scriptHash(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return `'sha256-${btoa(String.fromCharCode(...digest))}'`;
+}
+
+/**
+ * The page's Content-Security-Policy (#93): only the game's own files, the
+ * inline scripts of this exact HTML (by hash), and GoatCounter after opt-in
+ * (count.vN.js from gc.zgo.at, counts to the site's endpoint by sendBeacon or
+ * a 1×1 image). GitHub Pages can't send headers, so it goes in a <meta>.
+ * - style-src 'unsafe-inline': the inline <style> of the loading screen and
+ *   the style="" bars (setAttribute) of the report, tasks and week goal.
+ * - img-src data: blob:: the icon atlas is a blob: URL in CSS and three.js
+ *   textures may come from data: URLs.
+ * - No 'unsafe-eval', no workers, no plugins, no <base> change.
+ * frame-ancestors only works as a header, so it is not listed.
+ */
+export async function contentSecurityPolicy(html: string): Promise<string> {
+  const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '');
+  const hashes = await Promise.all(inline.map(scriptHash));
+  const counter = new URL(GOATCOUNTER_ENDPOINT).origin;
+  const script = new URL(GOATCOUNTER_SCRIPT).origin;
+  return [
+    "default-src 'self'",
+    `script-src 'self' ${[...new Set(hashes)].join(' ')} ${script}`.replace(/ +/g, ' '),
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: blob: ${counter}`,
+    "font-src 'self'",
+    `connect-src 'self' ${counter}`,
+    "worker-src 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+}
+
+/** Puts the CSP <meta> right after the charset, before any script or stylesheet it governs. */
+export async function withCsp(html: string): Promise<string> {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${await contentSecurityPolicy(html)}" />`;
+  return html.replace(/<meta charset="[^"]*" \/>\n?/, (charset) => `${charset}    ${meta}\n`);
+}
+
 /**
  * Fills the boot script's lists and moves the stylesheet from <head> to just
  * after #boot: the inline-styled loading screen then paints as soon as the
  * HTML arrives instead of waiting for the CSS, and the menu below still waits
- * for it (scripts run only once stylesheets have loaded).
+ * for it (scripts run only once stylesheets have loaded). Then adds the CSP;
+ * generateBundle runs on `vite build` only, so the dev server (whose HMR
+ * client needs a websocket) has none.
  */
 function loadingScreen(): Plugin {
   return {
@@ -60,7 +106,7 @@ function loadingScreen(): Plugin {
     // After vite:build-html, so generateBundle sees the emitted index.html.
     enforce: 'post',
     transformIndexHtml: (html) => html.replace(TIPS_SLOT, JSON.stringify(LOADING_TIPS)),
-    generateBundle(_options, bundle) {
+    async generateBundle(_options, bundle) {
       const page = bundle['index.html'];
       if (!page || page.type !== 'asset' || typeof page.source !== 'string') return;
       const links: string[] = [];
@@ -70,7 +116,8 @@ function loadingScreen(): Plugin {
       });
       html = html.replace(ASSETS_SLOT, JSON.stringify(loadingAssets(bundle)));
       html = html.replace('<canvas id="scene">', `${links.map((l) => `${l}\n    `).join('')}<canvas id="scene">`);
-      page.source = html;
+      // Last, so the boot script's hash is the one of its final text.
+      page.source = await withCsp(html);
     },
   };
 }
