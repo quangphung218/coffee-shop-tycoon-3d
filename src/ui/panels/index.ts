@@ -3,7 +3,7 @@ import type { GameState } from '../../sim/types';
 import { h } from '../core/dom';
 import { registerPanel, type PanelDef, type PanelRender } from '../hud/panels';
 import { menuBadge, staffBadge } from '../highExpiry';
-import { renderInventoryPanel } from './inventory';
+import { ingredientsInUse, renderInventoryPanel } from './inventory';
 import { renderMarketingPanel } from './marketing';
 import { stylesNewMark } from '../seasonHints';
 import { renderMenuPanel } from './menu';
@@ -13,9 +13,16 @@ import { dayTasks, renderTasksPanel } from './tasks';
 import { renderUpgradesPanel } from './upgrades';
 import './panels.css';
 
-/** Ingredients the Kho panel marks "Sắp hết" or "Hết". */
+/**
+ * Ingredients the Kho panel marks "Sắp hết" or "Hết": only those a dish on
+ * sale uses, so a new game is not 9 red warnings for dishes it does not sell (UX-506).
+ */
 export function lowStockCount(state: GameState): number {
-  return Object.values(stockOutlook(state)).filter((o) => o.level !== 'ok').length;
+  const used = ingredientsInUse(state);
+  const outlook = stockOutlook(state);
+  let n = 0;
+  for (const id of used) if (outlook[id].level !== 'ok') n++;
+  return n;
 }
 
 /**
