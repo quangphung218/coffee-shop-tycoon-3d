@@ -1247,7 +1247,7 @@
    the buttons) and both at the 44 px target, so the body gets at least half
    the height (scripts/check-layout.mjs, part "landscape"). Placed after the
    640 and 480 px blocks so it wins there too. */
-@media (max-height: 500px) {
+@media (min-width: 481px) and (max-height: 500px) {
   .rpt-layer.rpt-layer {
     padding: var(--space-2);
   }

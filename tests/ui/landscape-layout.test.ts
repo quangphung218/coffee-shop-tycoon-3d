@@ -87,12 +87,16 @@ describe('#107 dock in phone landscape at 640 px or less', () => {
 });
 
 describe('#109 Daily Report and Tổng kết tuần under 500 px of height', () => {
-  const blocks = mediaBlocks(REPORT_CSS, '(max-height: 500px)');
+  it('leaves short portrait phones (≤ 480 px wide) alone: the one-row tabs and foot would not fit there', () => {
+    expect(mediaBlocks(REPORT_CSS, '(max-height: 500px)')).toHaveLength(0);
+  });
+
+  const blocks = mediaBlocks(REPORT_CSS, '(min-width: 481px) and (max-height: 500px)');
   const block = blocks[0] ?? '';
 
   it('has one block, after the 640 and 480 px blocks so it wins there', () => {
     expect(blocks).toHaveLength(1);
-    const at = REPORT_CSS.indexOf('@media (max-height: 500px)');
+    const at = REPORT_CSS.indexOf('@media (min-width: 481px) and (max-height: 500px)');
     expect(at).toBeGreaterThan(REPORT_CSS.lastIndexOf('@media (max-width: 640px)'));
     expect(at).toBeGreaterThan(REPORT_CSS.lastIndexOf('@media (max-width: 480px)'));
   });
