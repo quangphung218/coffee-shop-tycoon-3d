@@ -683,6 +683,7 @@ export class ShopView {
   private readonly expansionFloor: Mesh;
   private readonly patioFloor: Mesh;
   private readonly walls: Wall[] = [];
+  private wallsMoved = false;
   private readonly door: Mesh;
   private readonly pickupMat: Mesh;
   private counter: Mesh | null = null;
@@ -805,6 +806,11 @@ export class ShopView {
     this.updateIcons(state, time);
     this.updateWalls(dt, cameraYaw);
     return changed;
+  }
+
+  /** True when the last update() raised or lowered a wall (it eases after the camera turns). */
+  get wallsMoving(): boolean {
+    return this.wallsMoved;
   }
 
   /** Layout of the current build (a new object after every rebuild), or null before the first update. */
@@ -1320,10 +1326,12 @@ export class ShopView {
     const cz = Math.cos(yaw);
     // The first frame (dt 0) snaps so the walls do not slide down at startup.
     const k = dt > 0 ? 1 - Math.exp(-WALL_DAMPING * dt) : 1;
+    this.wallsMoved = false;
     for (let i = 0; i < this.walls.length; i++) {
       const wall = this.walls[i]!;
       const goal = wall.nx * cx + wall.nz * cz > WALL_FACING_DOT ? WALL_LOW : WALL_HEIGHT;
       if (Math.abs(wall.height - goal) < 0.001) continue;
+      this.wallsMoved = true;
       wall.height += (goal - wall.height) * k;
       wall.mesh.scale.y = wall.height;
       wall.mesh.position.y = wall.height / 2;

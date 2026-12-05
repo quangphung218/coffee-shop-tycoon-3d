@@ -9,6 +9,7 @@ import { CameraController } from './camera';
 import { createDayCycle } from './dayCycle';
 import { BACK_COUNTER_HEIGHT } from './equipment';
 import { Picker } from './picking';
+import { RenderGate } from './renderGate';
 import { createRenderer } from './renderer';
 import { ShopView } from './shop';
 import { UpgradeFx } from './upgradeFx';
@@ -29,6 +30,8 @@ export interface World {
   /**
    * Draws one frame of `state`. `alpha` is the fraction of the next sim tick
    * already elapsed (state.tickAccumulator), for interpolating movement.
+   * While `state.paused` the scene is drawn only when it changes (camera
+   * input, walls easing, resize, a setting); see RenderGate (#111).
    * Never modifies the state.
    */
   update(state: GameState, alpha: number): void;
@@ -94,6 +97,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   let lastState: GameState | null = null;
   let lastTime = -1;
   let firstLayout = true;
+  let relaid = false;
+  const gate = new RenderGate();
+  const pose = new Float64Array(23);
 
   const camera = new CameraController(canvas, {
     cameraKeys: options.cameraKeys,
@@ -112,7 +118,13 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     },
   });
   const picker = new Picker(camera.camera, shop);
-  view.onResize((w, h) => camera.setAspect(w / h));
+  view.onResize((w, h) => {
+    camera.setAspect(w / h);
+    // Resizing the canvas clears it.
+    gate.invalidate();
+  });
+  // A lost and restored WebGL context comes back blank.
+  canvas.addEventListener('webglcontextrestored', () => gate.invalidate());
 
   function sync(state: GameState, alpha: number): void {
     lastState = state;
@@ -120,7 +132,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     const dt = lastTime < 0 ? 0 : Math.min(now - lastTime, MAX_FRAME_DT);
     lastTime = now;
     camera.update(dt);
-    if (shop.update(state, now, dt, camera.yaw)) {
+    relaid = shop.update(state, now, dt, camera.yaw);
+    if (relaid) {
       const e = shop.extent;
       camera.setBounds(e.minX, e.maxX, e.minZ, e.maxZ);
       camera.setHome(shop.center.x, shop.center.z);
@@ -137,7 +150,17 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   return {
     update(state: GameState, alpha: number): void {
       sync(state, alpha);
-      view.renderer.render(view.scene, camera.camera);
+      const cam = camera.camera;
+      pose.set(cam.projectionMatrix.elements, 0);
+      pose[16] = cam.position.x;
+      pose[17] = cam.position.y;
+      pose[18] = cam.position.z;
+      pose[19] = cam.quaternion.x;
+      pose[20] = cam.quaternion.y;
+      pose[21] = cam.quaternion.z;
+      pose[22] = cam.quaternion.w;
+      const moving = relaid || shop.wallsMoving || upgradeFx.active;
+      if (gate.shouldDraw({ frozen: state.paused, pose, moving })) view.renderer.render(view.scene, cam);
     },
     async prepare(state: GameState, onStep?: (id: PrepareStep, fraction: number) => void): Promise<void> {
       sync(state, state.tickAccumulator);
@@ -157,6 +180,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       onStep?.('labels', 1);
     },
     setQuality: (q) => {
+      gate.invalidate();
       view.setQuality(q);
       dayCycle.setQuality(q);
       shop.setQuality(q);
@@ -171,6 +195,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       camera.edgePan = enabled;
     },
     setReducedMotion: (reduce) => {
+      gate.invalidate();
       reducedMotionForced = reduce;
       actors.setReducedMotion(reduce);
     },
@@ -192,7 +217,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       if (projected.z > 1) return null;
       return { x: ((projected.x + 1) / 2) * canvas.clientWidth, y: ((1 - projected.y) / 2) * canvas.clientHeight };
     },
-    setStylePreview: (slot, id) => shop.setStylePreview(slot, id),
+    setStylePreview: (slot, id) => {
+      gate.invalidate();
+      shop.setStylePreview(slot, id);
+    },
     resetCamera: () => camera.reset(),
     rotateCamera: (dYaw) => camera.rotate(dYaw),
     reducedMotion,
