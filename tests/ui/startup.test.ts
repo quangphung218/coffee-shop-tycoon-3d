@@ -6,32 +6,54 @@ import { guardFrame, MENU_SPIN, once, restartWorldLoad, retryModule, runEvents, 
 
 describe('watchAudioUnlock', () => {
   const tap = (target: EventTarget): void => void target.dispatchEvent(new Event('pointerdown'));
+  /** Fake audio: `unlock()` makes it run until `suspend()` (an OS interruption). */
+  function fakeAudio() {
+    let on = false;
+    const unlock = vi.fn((): void => {
+      on = true;
+    });
+    return { unlock, running: () => on, suspend: () => void (on = false) };
+  }
 
-  it('keeps listening through a tap before the audio is in, then unlocks once and stops', () => {
+  it('keeps listening through a tap before the audio is in, then unlocks', () => {
     const target = new EventTarget();
-    const unlock = vi.fn();
-    let audio: { unlock(): void } | null = null;
+    const fake = fakeAudio();
+    let audio: ReturnType<typeof fakeAudio> | null = null;
     watchAudioUnlock(target, () => audio);
 
     expect(() => tap(target)).not.toThrow();
-    expect(unlock).not.toHaveBeenCalled();
+    expect(fake.unlock).not.toHaveBeenCalled();
 
-    audio = { unlock };
+    audio = fake;
     tap(target);
-    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
 
+    // Running: later gestures leave it alone.
     tap(target);
     target.dispatchEvent(new Event('keydown'));
-    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('unlocks again on the next gesture once the context stopped running (#90)', () => {
+    const target = new EventTarget();
+    const fake = fakeAudio();
+    watchAudioUnlock(target, () => fake);
+    tap(target);
+    fake.suspend();
+    target.dispatchEvent(new Event('keydown'));
+    expect(fake.unlock).toHaveBeenCalledTimes(2);
+    fake.suspend();
+    target.dispatchEvent(new Event('pointerup'));
+    expect(fake.unlock).toHaveBeenCalledTimes(3);
   });
 
   it('unlocks on a key press too', () => {
     const target = new EventTarget();
-    const unlock = vi.fn();
-    watchAudioUnlock(target, () => ({ unlock }));
+    const fake = fakeAudio();
+    watchAudioUnlock(target, () => fake);
     target.dispatchEvent(new Event('keydown'));
     tap(target);
-    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
   });
 
   it('listens in the capture phase, before handlers that stop the event', () => {
@@ -39,18 +61,20 @@ describe('watchAudioUnlock', () => {
     const child = document.createElement('button');
     parent.append(child);
     child.addEventListener('pointerdown', (e) => e.stopPropagation());
-    const unlock = vi.fn();
-    watchAudioUnlock(parent, () => ({ unlock }));
+    const fake = fakeAudio();
+    watchAudioUnlock(parent, () => fake);
     child.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
   });
 
   it('stops listening when its return value is called', () => {
     const target = new EventTarget();
-    const unlock = vi.fn();
-    watchAudioUnlock(target, () => ({ unlock }))();
+    const fake = fakeAudio();
+    watchAudioUnlock(target, () => fake)();
     tap(target);
-    expect(unlock).not.toHaveBeenCalled();
+    target.dispatchEvent(new Event('pointerup'));
+    target.dispatchEvent(new Event('keydown'));
+    expect(fake.unlock).not.toHaveBeenCalled();
   });
 });
 

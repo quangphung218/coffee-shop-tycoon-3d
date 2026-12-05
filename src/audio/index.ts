@@ -5,7 +5,8 @@ import type { GameEvent } from '../sim/types';
  * cash, notification, angry customer, level-up, upgrade bought and a soft
  * looping chord pad. The AudioContext is only created by unlock(), which
  * main.ts calls on the player's first click or key press (browsers block
- * audio before that).
+ * audio before that), and again on any gesture while it is not running (iOS
+ * suspends it on a call or the lock screen).
  */
 
 export type SoundName = 'doorbell' | 'brew' | 'cash' | 'notify' | 'angry' | 'levelup' | 'upgrade';
@@ -13,6 +14,8 @@ export type SoundName = 'doorbell' | 'brew' | 'cash' | 'notify' | 'angry' | 'lev
 export interface Audio {
   /** Creates or resumes the AudioContext; call from a user gesture. */
   unlock(): void;
+  /** True while the AudioContext exists and runs. */
+  running(): boolean;
   /** 0..1 each. */
   setVolumes(music: number, sfx: number): void;
   play(name: SoundName): void;
@@ -219,6 +222,11 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     }
   }
 
+  /** Resumes a context the browser stopped ('suspended', or iOS 'interrupted'). */
+  function resume(): void {
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+  }
+
   return {
     unlock() {
       if (!ctx) {
@@ -238,7 +246,10 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
         applyVolumes();
         updateMusic();
       }
-      if (ctx.state === 'suspended') void ctx.resume();
+      resume();
+    },
+    running() {
+      return ctx?.state === 'running';
     },
     setVolumes(music, sfx) {
       volumes = { music, sfx };

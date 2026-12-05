@@ -115,7 +115,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
   hideBoot();
   performance.mark('cst:menu');
 
-  // A tap before the game chunk (and so the audio) is in keeps the listeners for the next one.
+  // Any gesture while the audio is not running (first tap, or after iOS suspended it) unlocks it.
   watchAudioUnlock(window, () => audio);
 
   /** Plugs the game chunk into the menu, once; returns the game part. */
