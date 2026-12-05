@@ -1245,12 +1245,18 @@
   outline: var(--size-focus-width) solid var(--focus-ring);
   outline-offset: calc(-1 * (var(--bw) + var(--size-focus-width)));
 }
-/* "Từ tuần 5" / "Xong thêm 2 thử thách tuần" (UX-305): one line (UX-518:
-   two lines broke "thử thách" apart); the name beside it wraps instead. */
+/* "Đang dùng" / "Từ tuần 5" / "Xong thêm 2 thử thách tuần" (UX-305): one
+   line (UX-518: two lines broke "thử thách" apart). A lock badge says what to
+   do, too long beside the name in a 320 px panel (and than the name column):
+   it takes the whole row under the swatch and the name instead. */
 .style-opt > .badge {
   padding-block: calc(var(--space-1) / 2);
   white-space: nowrap;
   line-height: var(--line-height-tight);
+}
+.style-opt > .badge.badge-neutral {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
 .style-text {
   display: flex;
