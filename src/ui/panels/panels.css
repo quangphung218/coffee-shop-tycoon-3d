@@ -1183,6 +1183,22 @@
   /* The panel is ~290 px wide beside the shop from 768 px: a 62 px column. */
   font-size: var(--font-size-sm);
 }
+/* Below 1024 px an equal column left "Biển hiệu" (60 px of text) 47–54 px of
+   room: from 641 px the panel is 42vw wide (269–380 px), under 360 px it is
+   the phone's width. The label ran past its tab below 740 px and under
+   350 px, and kept 1.8 px at 768 px, which a 1 px rounding on another
+   machine ate (#114). There the columns take their label's width (still one
+   row, the spare room shared evenly) and the label drops its side padding:
+   the tick is out of its line anyway. scripts/check-layout.mjs sweeps the
+   widths from 320 to 1440 px. */
+@media (max-width: 1023px) {
+  .styles-panel .seg.seg {
+    grid-template-columns: repeat(4, auto);
+  }
+  .styles-panel .seg-opt span {
+    padding-inline: 0;
+  }
+}
 /* The checked tick sits in the tab's top-right corner, out of the label's
    line, so "Biển hiệu" and "Mái hiên" fit their column on one line (UX-308). */
 .styles-panel .seg-opt input:checked + span::before {

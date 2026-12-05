@@ -626,6 +626,49 @@ describe('HUD keeps its clusters on one row (T451)', () => {
     expect(bar.className).toBe('hud');
   });
 
+  it('leaves the ≤ 1023 px grid as it is while Hôm nay and Tiến độ end left of Điều khiển', () => {
+    const { bar, resize } = mountNarrow({ today: 200, progress: 300 });
+    resize();
+    expect(bar.className).toBe('hud');
+  });
+
+  // #106: 641–689 px, the full speed group left Tiến độ running under Điều khiển.
+  it('adds .is-tight below 1024 px while Tiến độ runs past Điều khiển, and drops it once it fits', () => {
+    const widths = { today: 200, progress: 400 };
+    const { bar, resize } = mountNarrow(widths);
+    resize();
+    expect(bar.className).toBe('hud is-tight');
+    widths.progress = 300;
+    resize();
+    expect(bar.className).toBe('hud');
+  });
+
+  it('adds .is-tight when Hôm nay alone runs past Điều khiển', () => {
+    const { bar, resize } = mountNarrow({ today: 361, progress: 300 });
+    resize();
+    expect(bar.className).toBe('hud is-tight');
+  });
+
+  /** ≤ 1023 px with stubbed boxes: Điều khiển starts at x 360, Hôm nay and Tiến độ at 0 with `widths`. */
+  function mountNarrow(widths: { today: number; progress: number }): { bar: HTMLElement; resize(): void } {
+    const fit = mountFit([''], true);
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.cluster === 'controls' ? 360 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      const c = this.dataset.cluster;
+      return c === 'today' || c === 'progress' ? widths[c] : 100;
+    });
+    return fit;
+  }
+
+  it('styles .is-tight like the phone: the speed group gives way to the cycling button, "Cấp" hides', () => {
+    const rule = (sel: string): string | undefined => UI_RULES.find((r) => r.selector.split(',').map((s) => s.trim()).includes(sel))?.body;
+    expect(decl(rule('.hud.is-tight .hud-controls > .speed') ?? '', 'display')).toBe('none');
+    expect(decl(rule('.hud.is-tight .hud-controls > .speed-cycle') ?? '', 'display')).toBe('inline-flex');
+    expect(decl(rule('.hud.is-tight .hud-level .level-word') ?? '', 'display')).toBe('none');
+  });
+
   it('styles .is-compact like the 1439 px block and .is-stacked like the 1023 px grid', () => {
     const rule = (sel: string): string | undefined => UI_RULES.find((r) => r.selector.split(',').map((s) => s.trim()).includes(sel))?.body;
     for (const sel of ['.hud.is-compact .hud-level .xp-num', '.hud.is-compact .week-chip-label', '.hud.is-compact .hud-btn .lbl-long']) {
