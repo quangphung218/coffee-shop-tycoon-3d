@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { dispatch as simDispatch } from '../../src/sim';
+import { createNewGame } from '../../src/sim/state';
+import type { Command, GameState, Staff } from '../../src/sim/types';
+import { openTaskCount } from '../../src/ui/panels';
+import { dayTasks, renderTasksPanel } from '../../src/ui/panels/tasks';
+
+// UX-505: "Chạy marketing (tuỳ chọn)" was counted in the Việc badge and in
+// "Còn N việc nên làm", so the dock showed a red "1" every day. An optional
+// task is listed but never counted.
+
+/** Every required task done, no campaign running. */
+function readyGame(): GameState {
+  const s = createNewGame('Quán 505', 'normal', 5);
+  for (const item of s.inventory) item.qty = 1_000_000;
+  s.staff = [{ id: 1, name: 'An', role: 'barista' } as unknown as Staff];
+  s.campaigns = [];
+  return s;
+}
+
+function mount(state: GameState): HTMLElement {
+  const body = document.createElement('div');
+  document.body.append(body);
+  renderTasksPanel(body, { dispatch: (cmd: Command) => simDispatch(state, cmd), getState: () => state, close: () => {} });
+  return body;
+}
+
+afterEach(() => document.body.replaceChildren());
+
+describe('UX-505 optional Việc', () => {
+  it('marks marketing optional and leaves it out of the badge', () => {
+    const s = readyGame();
+    const marketing = dayTasks(s).find((t) => t.id === 'marketing')!;
+    expect(marketing.done).toBe(false);
+    expect(marketing.optional).toBe(true);
+    expect(dayTasks(s).filter((t) => t.id !== 'marketing').every((t) => !t.optional)).toBe(true);
+    expect(openTaskCount(s)).toBe(0);
+  });
+
+  it('says every task is done and counts only the required ones', () => {
+    const s = readyGame();
+    const body = mount(s);
+    const required = dayTasks(s).filter((t) => !t.optional).length;
+    expect(body.textContent).toContain(`Đã xong ${required}/${required} việc`);
+    expect(body.textContent).toContain('Mọi việc đã xong. Sẵn sàng đón khách!');
+    expect(body.textContent).not.toContain('việc nên làm');
+    // Still listed, with its link.
+    expect(body.querySelector('[data-task="marketing"] [data-goto="marketing"]')).not.toBeNull();
+  });
+
+  it('still counts a required task left', () => {
+    const s = readyGame();
+    s.staff = [];
+    expect(openTaskCount(s)).toBe(1);
+    expect(mount(s).textContent).toContain('Còn 1 việc nên làm. Vẫn mở cửa được.');
+  });
+});

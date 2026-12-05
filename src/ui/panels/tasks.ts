@@ -34,6 +34,8 @@ export interface DayTask {
   detail: string;
   panel: string;
   link: string;
+  /** Listed but never counted: not in the Việc badge, "Đã xong x/y" or "Còn N việc nên làm" (UX-505). */
+  optional?: boolean;
 }
 
 export { stockMakesNoDish } from '../openGuard';
@@ -90,6 +92,7 @@ export function dayTasks(state: GameState): DayTask[] {
     {
       id: 'marketing',
       title: 'Chạy marketing (tuỳ chọn)',
+      optional: true,
       done: campaigns.length > 0,
       warn: false,
       detail:
@@ -619,9 +622,10 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     (s) => `${s.phase}|${JSON.stringify(dayTasks(s))}`,
     (_, s) => {
       const tasks = dayTasks(s);
-      const done = tasks.filter((t) => t.done).length;
-      summary.textContent = `Đã xong ${done}/${tasks.length} việc`;
-      bar.setAttribute('style', `width:${Math.round((done / tasks.length) * 100)}%`);
+      const required = tasks.filter((t) => !t.optional);
+      const done = required.filter((t) => t.done).length;
+      summary.textContent = `Đã xong ${done}/${required.length} việc`;
+      bar.setAttribute('style', `width:${Math.round((done / Math.max(1, required.length)) * 100)}%`);
       setChildren(
         list,
         ...tasks.map((t) =>
@@ -641,7 +645,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         ),
       );
       const open = s.phase === 'preparation';
-      const left = tasks.filter((t) => !t.done).length;
+      const left = required.length - done;
       setAriaDisabled(openBtn, !open);
       if (!open) setReason(why, openBtn, 'Quán đã mở cửa hôm nay.');
       else if (left > 0) setReason(why, openBtn, `Còn ${left} việc nên làm. Vẫn mở cửa được.`, 'i-info');

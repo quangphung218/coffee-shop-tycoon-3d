@@ -21,9 +21,10 @@ export function lowStockCount(state: GameState): number {
 /**
  * Unfinished items on the Việc checklist. Daily missions are not counted: they
  * are scored on their own at day end and need no action to open the shop.
+ * Optional tasks (marketing) are not either, or the badge would show every day (UX-505).
  */
 export function openTaskCount(state: GameState): number {
-  return dayTasks(state).filter((t) => !t.done).length;
+  return dayTasks(state).filter((t) => !t.done && !t.optional).length;
 }
 
 /**
