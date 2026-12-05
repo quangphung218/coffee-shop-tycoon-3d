@@ -4,6 +4,8 @@ import { saveGame, saveKey, type SaveSlot } from '../../src/save/save';
 import { DEFAULT_SETTINGS, saveSettings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { step } from '../../src/sim';
+import { scoreWeek } from '../../src/sim/week';
+import { WEEK_LENGTH } from '../../src/sim/data/week';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
@@ -173,6 +175,105 @@ describe('#83 two tabs and the autosave slot', () => {
   });
 });
 
+/** Plays the open shop until `minute`, handling events like the frame loop. */
+function playUntil(s: Shell, minute: number): void {
+  while (s.state!.minute < minute) {
+    step(s.state!, 1);
+    s.handleEvents(s.state!.events);
+    s.state!.events = [];
+  }
+}
+
+describe('#84 Về Main Menu from pause', () => {
+  it('autosaves mid-day first, so Tiếp tục returns to the same moment', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    const { root, shell } = tab(storage);
+    newRun(root, 'Quit Test');
+    const hire = shell.state!.candidates[0]!;
+    expect(shell.dispatch({ type: 'hire_staff', candidateId: hire.id, role: hire.role })).toBe(true);
+    expect(shell.dispatch({ type: 'start_day' })).toBe(true);
+    shell.handleEvents(shell.state!.events);
+    shell.state!.events = [];
+    playUntil(shell, 13 * 60);
+    const at = { day: shell.state!.day, minute: shell.state!.minute, staff: shell.state!.staff.length, money: shell.state!.money };
+    shell.openPause();
+    button(root, 'Về Main Menu').click();
+    expect(shell.state).toBeNull();
+    expect(shell.screen).toBe('menu');
+    button(root, 'Tiếp tục').click();
+    const back = shell.state!;
+    expect({ day: back.day, minute: back.minute, staff: back.staff.length, money: back.money }).toEqual(at);
+  });
+
+  it('does not save a bankrupt run', () => {
+    const storage = createMemoryStorage();
+    const { root, shell } = tab(storage);
+    newRun(root, 'Phá Sản');
+    endDay(shell, 1);
+    const before = storage.getItem(saveKey('auto'));
+    shell.state!.bankrupt = true;
+    shell.state!.day = 2;
+    shell.openPause();
+    button(root, 'Về Main Menu').click();
+    expect(storage.getItem(saveKey('auto'))).toBe(before);
+  });
+
+  it('asks before leaving when the save fails; Hủy stays, the second button leaves', () => {
+    const storage = createMemoryStorage();
+    const { root, shell } = tab(storage);
+    newRun(root, 'Lỗi Lưu');
+    storage.setItem = () => {
+      throw new Error('quota');
+    };
+    shell.openPause();
+    button(root, 'Về Main Menu').click();
+    expect(shell.state).not.toBeNull();
+    expect(shell.screen).toBe('pause');
+    const box = root.querySelector('.ui-screen:not([hidden]) .confirm')!;
+    expect(box.textContent).toContain('Chưa lưu được');
+    button(box, 'Hủy').click();
+    expect(shell.screen).toBe('pause');
+    expect(root.querySelector('.ui-screen:not([hidden]) .confirm')).toBeNull();
+    button(root, 'Về Main Menu').click();
+    button(root.querySelector('.ui-screen:not([hidden]) .confirm')!, 'Vẫn về').click();
+    expect(shell.state).toBeNull();
+    expect(shell.screen).toBe('menu');
+  });
+
+  it('does not overwrite another run that took the slot meanwhile', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    const storage = createMemoryStorage();
+    const { root, shell } = tab(storage);
+    newRun(root, 'Cuối Tuần');
+    endDay(shell, 1);
+    // Another run takes the slot meanwhile; leaving must not overwrite it silently.
+    const other = createNewGame('Quán Khác', 'normal', 9);
+    other.runId = 'run-x';
+    saveGame(other, 'auto', storage);
+    shell.openPause();
+    button(root, 'Về Main Menu').click();
+    expect(allSlots(storage)).toContain('Quán Khác@1');
+    expect(allSlots(storage)).toContain('Cuối Tuần@1');
+  });
+
+  it('"Về menu" on the week-end screen saves the same way before leaving', () => {
+    const storage = createMemoryStorage();
+    const { root, shell } = tab(storage);
+    const run = createNewGame('Hết Tuần', 'normal', 7);
+    run.day = WEEK_LENGTH;
+    run.phase = 'report';
+    run.week!.result = scoreWeek(run)!;
+    shell.startGame(run);
+    shell.report.el.querySelector<HTMLButtonElement>('.rpt-foot .btn-primary')!.click();
+    expect(shell.screen).toBe('weekEnd');
+    expect(storage.getItem(saveKey('auto'))).toBeNull();
+    root.querySelector<HTMLButtonElement>('.ui-screen:not([hidden]) [data-action="menu"]')!.click();
+    expect(shell.screen).toBe('menu');
+    expect(slot(storage, 'auto')).toMatchObject({ shopName: 'Hết Tuần', day: WEEK_LENGTH });
+  });
+});
+
 describe('#85 storage that does not last', () => {
   const volatile = (): StorageLike => createMemoryStorage({ persistent: false });
 
@@ -260,4 +361,3 @@ describe('#86 a run whose state went bad', () => {
     expect(root.querySelector('.ui-screen:not([hidden]) .status-line')!.textContent).not.toContain('bộ nhớ trình duyệt');
   });
 });
-

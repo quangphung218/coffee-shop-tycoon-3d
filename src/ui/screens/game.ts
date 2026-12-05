@@ -368,7 +368,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         return isPersistentStorage(storage) ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
       },
       onSettings: () => base.openSettings(),
-      onMenu: showMenu,
+      onMenu: quitToMenu,
       subtitle: () => (state ? `${state.shopName} · Ngày ${state.day} · ${formatClock(state.minute)} · ${phaseLabel(state.phase)}` : ''),
     }),
   );
@@ -393,7 +393,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       hud.el.querySelector<HTMLElement>('.hud-btn-cta:not([hidden])')?.focus();
     },
     onReplay: replay,
-    onMenu: showMenu,
+    onMenu: () => {
+      saveOnLeave();
+      showMenu();
+    },
     onRetrySave: () => {
       const r = retryAutosave();
       report.setSaveStatus(r);
@@ -456,11 +459,24 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // A phone may drop a background tab without notice: save the run where it
   // stands, mid-day too, under the same keepAutosave rule as the end of a day.
   // A bankrupt run is not saved, so the slot keeps its last playable day.
-  function saveOnLeave(): void {
-    if (!state || state.bankrupt || screens.current === 'bankrupt') return;
-    runAutosave(state, state.day);
+  function saveOnLeave(): { written: boolean } {
+    if (!state || state.bankrupt || screens.current === 'bankrupt') return { written: true };
+    const r = writeAutosave(state, state.day);
     // Seen when the player comes back to the tab: the save was held to keep another tab's run.
     if (autosaveHeld) toasts.show({ level: 'error', icon: 'i-save', title: 'Chưa tự lưu, để giữ ván trước', text: autosaveHeld });
+    return r;
+  }
+  // "Về Main Menu" on the pause screen (#84): save the run where it stands, as
+  // when the tab closes, then leave. When that save fails, the pause screen
+  // asks first (`force` is its "leave anyway").
+  function quitToMenu(force = false): string | null {
+    if (!force && !saveOnLeave().written) {
+      if (autosaveHeld) return `Chưa lưu được ván này: ${autosaveHeld}`;
+      if (autosaveFault === 'invalid') return `Chưa lưu được ván này: ${INVALID_SAVE.toLowerCase()}.`;
+      return 'Chưa lưu được ván này: bộ nhớ trình duyệt đầy hoặc bị chặn.';
+    }
+    showMenu();
+    return null;
   }
   function onVisibility(): void {
     logPlay(document.hidden ? 'hidden' : 'visible', leavePhase());

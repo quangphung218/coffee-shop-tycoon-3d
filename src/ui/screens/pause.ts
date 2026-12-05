@@ -8,7 +8,12 @@ export interface PauseActions {
   /** Saves into a manual slot; returns an error message or null on success. */
   onSave(slot: SaveSlot): string | null;
   onSettings(): void;
-  onMenu(): void;
+  /**
+   * Saves the run and goes back to the main menu (#84); returns null when it
+   * left, or why the save failed (the run stays, the screen asks first).
+   * `force` leaves without saving.
+   */
+  onMenu(force?: boolean): string | null;
   /** "Ngày 12 · 11:42 · Cao điểm" */
   subtitle(): string;
 }
@@ -50,6 +55,31 @@ export function createPause(actions: PauseActions): Screen {
       ),
     ),
   );
+  const menuBtn = h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => leave() } }, icon('i-home'), 'Về Main Menu');
+  const menuRow = h('div', {}, menuBtn);
+  function leave(): void {
+    const error = actions.onMenu();
+    if (error !== null) confirmLeave(error);
+  }
+  /** The save before leaving failed: ask in place (focus on "Hủy"), as the Load screen does. */
+  function confirmLeave(error: string): void {
+    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Hủy');
+    const anyway = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-home'), 'Vẫn về Main Menu');
+    const box = h(
+      'div',
+      { class: 'confirm', attrs: { role: 'group', 'aria-label': 'Xác nhận về Main Menu' } },
+      h('p', {}, icon('i-warning'), `${error} Về Main Menu bây giờ thì tiến độ từ lần lưu trước sẽ mất.`),
+      cancel,
+      anyway,
+    );
+    cancel.addEventListener('click', () => {
+      setChildren(menuRow, menuBtn);
+      menuBtn.focus();
+    });
+    anyway.addEventListener('click', () => actions.onMenu(true));
+    setChildren(menuRow, box);
+    cancel.focus();
+  }
   const card = h(
     'div',
     { class: 'card w-pause' },
@@ -64,7 +94,7 @@ export function createPause(actions: PauseActions): Screen {
       h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } }, icon('i-settings'), 'Cài đặt'),
       // Leaving the game sits on its own below a rule, away from the rest.
       h('hr', { class: 'stack-rule' }),
-      h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onMenu() } }, icon('i-home'), 'Về Main Menu'),
+      menuRow,
     ),
     status,
   );
@@ -76,6 +106,7 @@ export function createPause(actions: PauseActions): Screen {
     onShow: () => {
       sub.textContent = actions.subtitle();
       status.textContent = '';
+      setChildren(menuRow, menuBtn);
     },
     initialFocus: () => resume,
     onEscape: () => {
