@@ -1,5 +1,5 @@
 import { CanvasTexture, Group, SRGBColorSpace, Sprite, SpriteMaterial, type Texture } from 'three';
-import type { Command, Customer, GameState } from '../../sim/types';
+import type { Customer, GameState } from '../../sim/types';
 import { MENU_ICONS } from '../../ui/core/iconMap';
 import { drawIcon, loadIconAtlas, type IconId } from '../../ui/core/icons';
 
@@ -80,22 +80,8 @@ export function labelFor(state: GameState, c: Customer): LabelContent {
   return { icon: c.order ? MENU_ICONS[c.order] : null, patience, ready, face: patience === null ? null : faceFor(ratio), vip };
 }
 
-/**
- * Command for a click on a customer: take the order of someone waiting in
- * line, carry over a drink that is ready. Null when the click has nothing to
- * do or the player already queued that job.
- */
-export function commandForCustomer(state: GameState, customerId: number): Command | null {
-  const c = state.customers.find((x) => x.id === customerId);
-  if (!c) return null;
-  const queued = (kind: string, id: number): boolean => state.playerTasks.some((t) => t.kind === kind && t.targetId === id);
-  if (c.state === 'queueing') return queued('take_order', c.id) ? null : { type: 'take_order', customerId: c.id };
-  if (c.state === 'waiting') {
-    const order = state.orders.find((o) => o.customerId === c.id && o.status === 'ready');
-    if (order && !queued('serve', order.id)) return { type: 'deliver', orderId: order.id };
-  }
-  return null;
-}
+/** Command for a click on a customer; shared with the keyboard serving control. */
+export { commandForCustomer } from '../../ui/core/serveCommands';
 
 /** Icon textures (cached per icon id) and bar materials shared by every tag. */
 export class LabelAssets {

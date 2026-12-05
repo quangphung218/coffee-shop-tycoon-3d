@@ -13,6 +13,7 @@ import { resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToa
 import { createHud, HUD_SPEEDS, phaseLabel, type Hud } from '../hud/hud';
 import { createCarryHint } from '../hud/carryHint';
 import { createServeHints } from '../hud/serveHints';
+import { createServeNext, SERVE_NEXT_CODE } from '../hud/serveNext';
 import { focusRegular, revealRegular } from '../panels/tasks';
 import { openOtherPanel } from '../panels/widgets';
 import { createDailyReport, type DailyReportView, type SaveStatus } from '../report';
@@ -69,7 +70,7 @@ function newRunId(): string {
 /**
  * The game part of the overlay UI on top of the menu shell: new game, load,
  * pause, week end, HUD, Daily Report and toasts, plus the keyboard shortcuts
- * (Space, 1/2/3, Home, Esc to pause). Builds its DOM now; call
+ * (Space, 1/2/3, Home, F to serve, Esc to pause). Builds its DOM now; call
  * `base.attachGame(game)` to route the menu's buttons and keys to it.
  */
 export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameMount {
@@ -79,6 +80,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   const serveHints = createServeHints(storage, options.locateHint);
   // E-30: one pill a day for a brewed drink nobody carries (tap carries it).
   const carryHint = createCarryHint((cmd) => dispatch(cmd));
+  // #87: the next serving job by keyboard (F, or a button that shows on focus).
+  const serveNext = createServeNext(() => state, (cmd) => dispatch(cmd));
   let angryHinted = false;
   // T-117: which High ran out comes from highPriceEndedDay / highWageEndedDay, not the notify text.
   const highExpiry = createHighExpiryWatch();
@@ -221,7 +224,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // Under the screens, as when the whole shell was built at once: they share
   // a stacking level and the later element paints on top.
   const firstScreen = screens.get('menu')?.el ?? null;
-  for (const el of [serveHints.el, serveHints.walkoutEl, carryHint.el, hud.el, hud.panelEl, report.el, toasts.el]) root.insertBefore(el, firstScreen);
+  for (const el of [serveHints.el, serveHints.walkoutEl, carryHint.el, serveNext.el, hud.el, hud.panelEl, report.el, toasts.el]) root.insertBefore(el, firstScreen);
 
   // UX-406: under an open screen (Settings, Tạm dừng, ...) or the report the
   // dock is inert: no focus, no clicks, out of the accessibility tree. CSS
@@ -404,6 +407,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     if (e.code === 'Home') {
       e.preventDefault();
       options.onResetCamera?.();
+      return;
+    }
+    if (e.code === SERVE_NEXT_CODE && !e.repeat) {
+      e.preventDefault();
+      serveNext.run();
     }
   }
   // Stops the browser from also "clicking" a focused button on Space key-up.
@@ -460,6 +468,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       syncReport();
       serveHints.update(state, screens.current !== null || report.visible);
       carryHint.update(state, screens.current !== null || report.visible);
+      serveNext.update(state, screens.current !== null || report.visible);
     },
     handleEvents(events) {
       if (!state) return;

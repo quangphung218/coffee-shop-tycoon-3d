@@ -2040,6 +2040,48 @@ legend {
   cursor: pointer;
   box-shadow: var(--frame-shadow);
 }
+/* #87 serve by keyboard (serveNext.ts): first in the game's tab order, off
+   screen like .sr-only until it has keyboard focus, then a pill above the
+   dock. Pointer players never see it; F does the same job anywhere. */
+#ui > .serve-next > .serve-next-btn {
+  --bw: var(--size-outline-sm);
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--dock-h, 0px) + var(--space-3));
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(92vw, 28rem);
+  min-height: var(--size-target);
+  padding: var(--space-1) var(--space-3);
+  border: var(--bw) solid var(--border-outline);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel-solid);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  box-shadow: var(--frame-shadow);
+}
+#ui > .serve-next > .serve-next-btn:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.serve-next-btn kbd {
+  padding: 0 var(--space-1);
+  border: var(--size-outline-sm) solid var(--border-outline);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-size-xs);
+}
 .icon-btn {
   min-width: var(--size-target);
   min-height: var(--size-target);
@@ -2246,6 +2288,7 @@ legend {
 .input:focus-visible,
 .icon-btn:focus-visible,
 .hud-btn:focus-visible,
+.serve-next-btn:focus-visible,
 .phase-pill:focus-visible,
 .hud-menu-item:focus-visible,
 .seg button:focus-visible,
