@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listSlots, loadGame, saveGame, saveKey, SAVE_VERSION } from '../../src/save/save';
 import { listSlotSummaries } from '../../src/save/slots';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
@@ -109,5 +109,42 @@ describe('#86 values inside a save', () => {
     const loaded = load(storage);
     expect(JSON.stringify({ ...loaded, runId: undefined })).toBe(JSON.stringify({ ...JSON.parse(JSON.stringify({ ...state, events: [] })), runId: undefined }));
     expect(SAVE_VERSION).toBeGreaterThan(0);
+  });
+});
+
+describe('#85 defaultStorage when localStorage is blocked', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('falls back to memory and says it is not persistent', async () => {
+    vi.resetModules();
+    vi.stubGlobal('localStorage', undefined);
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
+      },
+    });
+    const mod = await import('../../src/save/storage');
+    const s = mod.defaultStorage();
+    s.setItem('k', 'v');
+    expect(s.getItem('k')).toBe('v');
+    expect(mod.isPersistentStorage(s)).toBe(false);
+    expect(mod.isPersistentStorage()).toBe(false);
+  });
+
+  it('a working localStorage is persistent', async () => {
+    vi.resetModules();
+    const data = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    });
+    const mod = await import('../../src/save/storage');
+    expect(mod.isPersistentStorage(mod.defaultStorage())).toBe(true);
+    expect(mod.isPersistentStorage(mod.createMemoryStorage())).toBe(true);
   });
 });

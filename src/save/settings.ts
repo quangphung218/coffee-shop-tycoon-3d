@@ -1,4 +1,4 @@
-import { defaultStorage, type StorageLike } from './storage';
+import { defaultStorage, isPersistentStorage, type StorageLike } from './storage';
 
 export const SETTINGS_KEY = 'cst3d:settings';
 
@@ -77,11 +77,14 @@ export function loadSettings(storage: StorageLike = defaultStorage()): Settings 
   }
 }
 
-/** Returns false when storage is unavailable or full. */
+/**
+ * Returns false when storage is unavailable or full, or when it does not last
+ * past this tab (the in-memory fallback): the settings then apply only now.
+ */
 export function saveSettings(settings: Settings, storage: StorageLike = defaultStorage()): boolean {
   try {
     storage.setItem(SETTINGS_KEY, JSON.stringify(sanitizeSettings(settings)));
-    return true;
+    return isPersistentStorage(storage);
   } catch {
     return false;
   }

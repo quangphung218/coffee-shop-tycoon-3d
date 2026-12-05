@@ -1,5 +1,6 @@
 import { appendPlayLog, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
 import { autosaveAtRisk, keepAutosave, loadGame, saveGame, slotConsent, type SaveError, type SaveSlot } from '../../save/save';
+import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
 import { createNewGame as createGameState } from '../../sim/state';
@@ -152,8 +153,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   let mayReplaceAutosave = true;
   /** Why the last autosave was held back to keep another run, or null. */
   let autosaveHeld: string | null = null;
-  /** Why the last autosave failed: 'invalid' (the run's data went bad), else storage. */
-  let autosaveFault: SaveError['kind'] | null = null;
+  /** Why the last autosave failed: 'invalid' (the run's data went bad), 'memory' (storage does not last), else storage. */
+  let autosaveFault: SaveError['kind'] | 'memory' | null = null;
   function runAutosave(game: GameState, day: number): SaveStatus {
     autosaveHeld = null;
     autosaveFault = null;
@@ -174,6 +175,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       return { day, ok: false };
     }
     ownsAutosave = true;
+    // Written to memory only: the report footer says it is not kept (its "not saved" line).
+    if (!isPersistentStorage(storage)) {
+      autosaveFault = 'memory';
+      return { day, ok: false };
+    }
     return { day, ok: true, savedAt: r.value.savedAt };
   }
   // "Thử lưu lại" on the Daily Report and "Thử lại" on the week end save the same day;
@@ -320,6 +326,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     onStart: (name, difficulty) => startGame(createGameState(name, difficulty, options.seed?.() ?? (Date.now() >>> 0))),
     onBack: () => screens.show('menu'),
     autosaveAtRisk: () => autosaveAtRisk(storage),
+    storageBlocked: () => !isPersistentStorage(storage),
   }, scene);
   screens.add('newGame', newGame);
   root.insertBefore(newGame.el, settingsEl);
@@ -337,7 +344,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         if (!state) return 'Chưa có ván nào đang chơi';
         const r = saveGame(state, slot, storage, Date.now(), tracking.saveConsent());
         if (!r.ok) return r.error.kind === 'invalid' ? INVALID_SAVE : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
-        return null;
+        // The in-memory fallback "saves" but loses it with the tab (#85).
+        return isPersistentStorage(storage) ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
       },
       onSettings: () => base.openSettings(),
       onMenu: showMenu,
@@ -519,7 +527,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           report.setSaveStatus(r);
           weekEnd.setSaveStatus(r);
           // "Đã tự lưu" is a line in the report's footer, not a toast.
-          if (!r.ok) {
+          // Memory-only storage: the footer says the day is not kept, and saving by hand would not help (#85).
+          if (!r.ok && autosaveFault !== 'memory') {
             toasts.show(
               autosaveHeld
                 ? { level: 'error', icon: 'i-save', title: 'Chưa tự lưu, để giữ ván trước', text: autosaveHeld }

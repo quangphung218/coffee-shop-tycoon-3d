@@ -1,5 +1,5 @@
 import { listSlotSummaries, slotMoment, type SaveSlot, type SlotInfo } from '../../save/slots';
-import type { StorageLike } from '../../save/storage';
+import { isPersistentStorage, type StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
 import { h, isAriaDisabled, setAriaDisabled, uid } from '../core/dom';
 import { formatClock } from '../core/format';
@@ -26,6 +26,14 @@ export function mascot(): SVGSVGElement {
   const t = document.createElement('template');
   t.innerHTML = MASCOT_SVG;
   return t.content.firstElementChild as SVGSVGElement;
+}
+
+/** Shown on the Main Menu and Ván mới when the browser blocks storage and saves live in memory only (#85). */
+export const STORAGE_BLOCKED = 'Trình duyệt đang chặn bộ nhớ: ván chơi sẽ mất khi đóng tab';
+
+/** The storage warning line: a warning icon and STORAGE_BLOCKED. */
+export function storageBlockedLine(): HTMLElement {
+  return h('p', { class: 'hint', attrs: { role: 'note', 'data-storage-warning': '' } }, icon('i-warning', { size: 16 }), STORAGE_BLOCKED);
 }
 
 export interface MainMenuActions {
@@ -142,6 +150,8 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     next?.focus();
   });
 
+  // Saves live in memory only: say so in place of "Lưu trên trình duyệt này" (#85).
+  const persistent = isPersistentStorage(storage);
   const card = h(
     'nav',
     { class: 'card w-menu', attrs: { 'aria-label': 'Menu chính' } },
@@ -152,11 +162,12 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
       h('div', {}, h('h1', { class: 'logo-title', text: 'Coffee Shop Tycoon 3D' }), h('p', { class: 'card-sub', text: 'Mở quán cà phê từ con số 0' })),
     ),
     list,
+    persistent ? null : storageBlockedLine(),
     scene.statusLine(),
     h(
       'div',
       { class: 'menu-foot' },
-      h('span', { text: 'Lưu trên trình duyệt này' }),
+      persistent ? h('span', { text: 'Lưu trên trình duyệt này' }) : null,
       h('span', { class: 'menu-keys' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' di chuyển · ', h('kbd', { text: 'Enter' }), ' chọn'),
       h('span', { class: 'app-version', text: VERSION_LABEL }),
     ),

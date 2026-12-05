@@ -5,9 +5,17 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
-export function createMemoryStorage(): StorageLike {
+/** Stores whose data is gone once the tab closes (the in-memory fallback of a browser that blocks storage). */
+const volatileStores = new WeakSet<StorageLike>();
+
+/**
+ * In-memory store. Tests use it as a stand-in for localStorage (persistent by
+ * default); `persistent: false` marks it as the fallback of a browser that
+ * blocks storage, so saves into it are not reported as kept.
+ */
+export function createMemoryStorage(options: { persistent?: boolean } = {}): StorageLike {
   const data = new Map<string, string>();
-  return {
+  const store: StorageLike = {
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => {
       data.set(key, String(value));
@@ -16,11 +24,16 @@ export function createMemoryStorage(): StorageLike {
       data.delete(key);
     },
   };
+  if (options.persistent === false) volatileStores.add(store);
+  return store;
 }
 
 let fallback: StorageLike | null = null;
 
-/** Browser localStorage, or an in-memory store when it is unavailable (private mode, tests). */
+/**
+ * Browser localStorage, or an in-memory store when it is unavailable (storage
+ * blocked, some private or embedded contexts); isPersistentStorage tells them apart.
+ */
 export function defaultStorage(): StorageLike {
   try {
     const ls = (globalThis as { localStorage?: StorageLike }).localStorage;
@@ -28,6 +41,11 @@ export function defaultStorage(): StorageLike {
   } catch {
     // Accessing localStorage can throw when storage is disabled.
   }
-  fallback ??= createMemoryStorage();
+  fallback ??= createMemoryStorage({ persistent: false });
   return fallback;
+}
+
+/** Whether what is written to `storage` is still there after the tab closes (false for the in-memory fallback). */
+export function isPersistentStorage(storage: StorageLike = defaultStorage()): boolean {
+  return !volatileStores.has(storage);
 }
