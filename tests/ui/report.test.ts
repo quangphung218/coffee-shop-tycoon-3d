@@ -568,21 +568,16 @@ describe('report.css', () => {
     expect(src).toMatch(/\.rpt-foot\s*\{[^}]*flex:\s*none/);
   });
 
-  it('fits the summary in one view: one-line tip, a compact level card, a wider report card', async () => {
+  it('fits the summary in one view: a wrapping tip, a compact level card, a wider report card', async () => {
     const src = await css();
-    const tip = src.match(/\.rpt-tip p\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(tip).toMatch(/white-space:\s*nowrap/);
-    expect(tip).toMatch(/text-overflow:\s*ellipsis/);
+    // UX-519: the tip wraps at every width ("Nhập thêm nguyên liệu cho: Trà sữa, Trà …" was cut at 844 and 1280 px).
+    expect(src).not.toMatch(/\.rpt-tip p\s*\{[^}]*(text-overflow|white-space:\s*nowrap)/);
     expect(src).toMatch(/\.rpt-tips\s*\{[^}]*display:\s*flex/);
     // 4 px padding + 2 px frame around a 40 px badge, the title and one 24 px chip line (from 1024 px) stays under 56 px.
     expect(src).toMatch(/\.rpt-levelup\s*\{[^}]*padding:\s*var\(--space-1\) var\(--space-3\)/);
-    expect(src).toMatch(/\n\.rpt-unlocks\s*\{[^}]*max-height:\s*calc\(2 \* var\(--size-icon-md\) \+ var\(--space-1\)\)/);
     expect(src).toMatch(/\.rpt-unlock,\s*\.rpt-unlock-more\s*\{[^}]*height:\s*var\(--size-icon-md\)/);
     expect(src).toMatch(/\.rpt-layer\[data-screen='report'\] \.rpt-dialog\s*\{[^}]*max-width:\s*calc\(var\(--size-dialog\)/);
     expect(src).toMatch(/\.rpt-body\.is-summary\s*\{[^}]*gap:\s*var\(--space-2\)/);
-    // On a phone the tip wraps rather than hiding text behind an ellipsis.
-    const narrow = src.slice(src.indexOf('@media (max-width: 640px)'));
-    expect(narrow).toMatch(/\.rpt-tip p\s*\{[^}]*white-space:\s*normal/);
   });
 
   it('lines up the changes of all four figures through a subgrid', async () => {

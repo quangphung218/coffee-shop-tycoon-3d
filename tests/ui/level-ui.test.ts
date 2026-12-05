@@ -424,15 +424,13 @@ describe('daily report: missions, XP and level-up', () => {
       ['fast_machine', UPGRADE_ICONS.fast_machine, getUpgrade('fast_machine').name],
       ['grinder', UPGRADE_ICONS.grinder, getUpgrade('grinder').name],
     ]);
-    // A long name may end in "…" on screen; the title and the text keep it whole.
+    // UX-519: the whole name shows ("Góc tranh nghệ thuật" was cut at 84 px); the title keeps it too.
     for (const c of band.querySelectorAll<HTMLElement>('.rpt-unlock')) {
       expect(c.title).toBe(c.textContent);
       expect(q(c, '.rpt-unlock-name').textContent).toBe(c.textContent);
     }
-    const name = /\.rpt-unlock-name\s*\{([^}]*)\}/.exec(readFileSync('src/ui/report/report.css', 'utf8'))?.[1] ?? '';
-    expect(name).toMatch(/text-overflow:\s*ellipsis/);
-    expect(name).toMatch(/overflow:\s*hidden/);
-    expect(name).toMatch(/max-width:/);
+    const css = readFileSync('src/ui/report/report.css', 'utf8');
+    expect(css).not.toMatch(/\.rpt-unlock-name\s*\{[^}]*(text-overflow|max-width)/);
     // 24 px is the default size: no size class.
     for (const c of band.querySelectorAll('.rpt-unlock .ic')) expect(c.className).toBe('ic');
     expect(band.querySelector('[data-block="unlocks-more"]')).toBeNull();
@@ -450,14 +448,13 @@ describe('daily report: missions, XP and level-up', () => {
     expect(q(band, '[data-block="unlocks-more"]').textContent).toBe('+5');
   });
 
-  it('keeps the card to a 40 px badge and one chip line from 1024 px', () => {
+  it('keeps the card to a 40 px badge, and never clips a chip line (UX-519)', () => {
     const css = readFileSync('src/ui/report/report.css', 'utf8');
     const badge = /\.rpt-levelup-badge \.ic\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(badge).toMatch(/width:\s*40px/);
     expect(badge).toMatch(/height:\s*40px/);
-    const wide = /@media \(min-width: 1024px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
-    expect(wide).toMatch(/\.rpt-unlocks,\s*\.rpt-unlock-group\s*\{\s*flex-wrap:\s*nowrap;/);
-    expect(wide).toMatch(/\.rpt-unlocks\s*\{\s*max-height:\s*var\(--size-icon-md\);/);
+    // Full names make chips wider; a fixed height with overflow hidden would drop a chip without "+N".
+    expect(css).not.toMatch(/\.rpt-unlocks[^{]*\{[^}]*(max-height|overflow:\s*hidden|flex-wrap:\s*nowrap)/);
   });
 
   it('says so when a level unlocks nothing', () => {
