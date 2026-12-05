@@ -116,6 +116,7 @@ Thứ tự trong một tick: đồng hồ và pha → khách mới đến (trừ
 | Phím xoay, phím pan, pan mép màn | Tăng tốc và giảm tốc theo `KEY_RAMP`, không bật tắt đột ngột. |
 | Bám đích | `current` đuổi theo `target` bằng `dampMoving` (`ROTATE_DAMPING`, `ZOOM_DAMPING`, `PAN_DAMPING`), nên chuyển động giống nhau ở mọi tốc độ khung hình. |
 | Lăn chuột (zoom) | Zoom trong `minZoom`–`MAX_ZOOM` (2,5). `minZoom` là `MIN_ZOOM` (0,6), hoặc nhỏ hơn khi quán (`ShopView.extent` qua `setBounds`, cộng 1 đơn vị mỗi bên) không lọt khung hình ở 0,6 từ mọi góc xoay (`fitZoom`, tính lại khi đổi cỡ khung): quán cấp 4 trên điện thoại dọc. |
+| Chạm (màn cảm ứng) | Một ngón kéo là xoay như kéo chuột, chạm nhẹ là bấm. Ngón thứ hai chạm xuống thì huỷ xoay và huỷ bấm tới khi nhấc hết ngón: kẹp hai ngón zoom theo tỉ lệ khoảng cách hai ngón (`zoomFromPinch`, cùng giới hạn `minZoom`–`MAX_ZOOM` với lăn chuột), kéo hai ngón pan theo trung điểm (`pinchPanDelta`, mặt sàn dưới ngón đi theo ngón), cùng giới hạn pan với phím. Canvas `#scene` có `touch-action: none` nên trình duyệt không zoom hay cuộn trang. Pan mép màn tắt khi đang có ngón chạm. |
 
 Tâm xoay chỉ pan trong `extent` nới thêm 6 đơn vị mỗi bên. **Đặt lại camera** về góc, độ cao và zoom 1 mặc định, tâm ở giữa tòa nhà (phòng chính cộng khu mở rộng, `ShopView.center`).
 

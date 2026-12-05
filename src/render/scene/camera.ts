@@ -67,6 +67,28 @@ export function zoomFromWheel(zoom: number, deltaY: number, min = MIN_ZOOM, max 
   return clampZoom(zoom * Math.exp(-deltaY * 0.0015), min, max);
 }
 
+/** Zoom after a pinch whose finger gap went from `d0` to `d1` px; a zero gap changes nothing. */
+export function zoomFromPinch(zoom: number, d0: number, d1: number, min = MIN_ZOOM, max = MAX_ZOOM): number {
+  if (!(d0 > 0) || !(d1 > 0)) return zoom;
+  return clampZoom(zoom * (d1 / d0), min, max);
+}
+
+/**
+ * Orbit-centre move (world units, into `out`) for two fingers dragged `dx`,
+ * `dy` CSS px: the centre moves against the fingers so the ground under them
+ * follows them. `unitsPerPx` is the world size of one px on screen; up the
+ * screen the ground is foreshortened by sin(pitch).
+ */
+export function pinchPanDelta(yaw: number, pitch: number, dx: number, dy: number, unitsPerPx: number, out: PanVec): PanVec {
+  const right = -dx * unitsPerPx;
+  const forward = (dy * unitsPerPx) / Math.sin(pitch);
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  out.x = c * right - s * forward;
+  out.z = -s * right - c * forward;
+  return out;
+}
+
 /**
  * Zoom at which a `width` × `depth` ground rectangle, `height` tall, fits a
  * view of `aspect` from any yaw at `pitch`, with the orbit centre on the
@@ -336,6 +358,12 @@ export class CameraController {
     panRight: false,
   };
   private readonly drag = new DragTracker();
+  /** Primary-button pointers that are down, by pointerId (fingers on a touch screen). */
+  private readonly pressed = new Map<number, { x: number; y: number }>();
+  /** True from a second finger landing until every finger is up: no rotate, no click. */
+  private pinching = false;
+  /** Gap and midpoint of the first two fingers at the last pinch step, CSS px. */
+  private readonly pinch = { gap: 0, x: 0, y: 0 };
   private readonly pan: PanVec = { x: 0, z: 0 };
   private readonly edge: EdgeInput = { right: 0, forward: 0 };
   private readonly offset = new Vector3();
@@ -449,6 +477,11 @@ export class CameraController {
     return this.current.yaw;
   }
 
+  /** Ground point the rendered camera orbits (world x, z). */
+  get center(): { x: number; z: number } {
+    return { x: this.current.x, z: this.current.z };
+  }
+
   /** True while a released drag is still spinning the camera. */
   get spinning(): boolean {
     return this.coasting;
@@ -469,7 +502,7 @@ export class CameraController {
 
     let right = (h.panRight ? 1 : 0) - (h.panLeft ? 1 : 0);
     let forward = (h.panForward ? 1 : 0) - (h.panBack ? 1 : 0);
-    if (this.edgePan && this.pointerInside && !this.drag.active) {
+    if (this.edgePan && this.pointerInside && !this.drag.active && this.pressed.size === 0) {
       edgePanInput(this.pointerX, this.pointerY, this.canvas.clientWidth, this.canvas.clientHeight, EDGE_PAN_MARGIN_PX, this.edge);
       right += this.edge.right;
       forward += this.edge.forward;
@@ -566,17 +599,71 @@ export class CameraController {
     this.pointerInside = true;
   }
 
+  /** Gap and midpoint of the first two pressed pointers into `this.pinch`. */
+  private measurePinch(): void {
+    const [a, b] = this.pressed.values();
+    if (!a || !b) return;
+    this.pinch.gap = Math.hypot(b.x - a.x, b.y - a.y);
+    this.pinch.x = (a.x + b.x) / 2;
+    this.pinch.y = (a.y + b.y) / 2;
+  }
+
+  /** Two fingers moved: zoom by the change in their gap, pan by the move of their midpoint. */
+  private stepPinch(): void {
+    const { gap, x, y } = this.pinch;
+    this.measurePinch();
+    const t = this.target;
+    t.zoom = zoomFromPinch(t.zoom, gap, this.pinch.gap, this.zoomMin);
+    const h = this.canvas.clientHeight;
+    if (!(h > 0)) return;
+    // The rendered pose (current), so the ground on screen follows the fingers while the zoom eases.
+    const c = this.current;
+    pinchPanDelta(c.yaw, c.pitch, this.pinch.x - x, this.pinch.y - y, VIEW_HEIGHT / (c.zoom * h), this.pan);
+    t.x = clamp(t.x + this.pan.x, this.bounds.minX, this.bounds.maxX);
+    t.z = clamp(t.z + this.pan.z, this.bounds.minZ, this.bounds.maxZ);
+  }
+
+  /** A pressed pointer went away (up or cancel): a pinch ends once every finger is up. */
+  private release(pointerId: number): void {
+    this.pressed.delete(pointerId);
+    if (this.pressed.size === 0) this.pinching = false;
+    else if (this.pinching) this.measurePinch();
+  }
+
   private readonly onPointerDown = (e: PointerEvent): void => {
     this.trackPointer(e);
     if (e.button !== 0) return;
+    // The first finger of a new touch: fingers whose pointerup never came are gone.
+    if (e.isPrimary === true) {
+      this.pressed.clear();
+      this.pinching = false;
+    }
+    this.pressed.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.canvas.setPointerCapture?.(e.pointerId);
     // Grabbing the scene stops a spin, so a click never drifts.
     this.stopSpin();
+    if (this.pressed.size >= 2) {
+      // A second finger: a pinch, not a rotate or a click, until all fingers are up.
+      this.drag.cancel();
+      this.pinching = true;
+      this.measurePinch();
+      return;
+    }
+    if (this.pinching) return;
     this.drag.down(e.clientX, e.clientY);
-    this.canvas.setPointerCapture?.(e.pointerId);
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
     this.trackPointer(e);
+    const p = this.pressed.get(e.pointerId);
+    if (p) {
+      p.x = e.clientX;
+      p.y = e.clientY;
+    }
+    if (this.pinching) {
+      if (p && this.pressed.size >= 2) this.stepPinch();
+      return;
+    }
     if (!this.drag.move(e.clientX, e.clientY)) return;
     const t = this.target;
     const k = DRAG_ROTATE_SPEED * ROTATE_SPEED_SCALE[this.rotateSpeed];
@@ -591,6 +678,12 @@ export class CameraController {
   private readonly onPointerUp = (e: PointerEvent): void => {
     if (e.button !== 0) return;
     this.trackPointer(e);
+    if (this.canvas.hasPointerCapture?.(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
+    if (this.pinching) {
+      this.release(e.pointerId);
+      return;
+    }
+    this.pressed.delete(e.pointerId);
     const result = this.drag.up(e.clientX, e.clientY);
     if (result === 'click') this.options.onClick?.(this.pointerX, this.pointerY);
     if (result === 'drag' && !this.reducedMotion()) {
@@ -601,10 +694,10 @@ export class CameraController {
     } else {
       this.stopSpin();
     }
-    if (this.canvas.hasPointerCapture?.(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
   };
 
-  private readonly onPointerCancel = (): void => {
+  private readonly onPointerCancel = (e: PointerEvent): void => {
+    this.release(e.pointerId);
     this.drag.cancel();
     this.stopSpin();
   };
