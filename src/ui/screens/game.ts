@@ -1,5 +1,5 @@
 import { appendPlayLog, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
-import { autosaveAtRisk, checkAutosave, loadGame, saveGame, slotConsent, slotText, type SaveError, type SaveSlot } from '../../save/save';
+import { autosaveAtRisk, branchOff, checkAutosave, loadGame, newRunId, saveGame, slotConsent, slotText, type SaveError, type SaveSlot } from '../../save/save';
 import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
@@ -62,13 +62,6 @@ export const DAY1_WALKOUT_TOAST_MS = 6000;
 export const INVALID_SAVE = 'Dữ liệu ván đang lỗi nên chưa lưu, bản lưu trước được giữ nguyên';
 /** The regular milestone toast's button (UX-310). */
 export const MILESTONE_ACTION = 'Xem chuyện';
-
-/** Random id for a play-log run and, separately, a game run (state.runId); never tied to the player. */
-function newRunId(): string {
-  const c = globalThis.crypto;
-  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
-  return Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
 
 /**
  * The game part of the overlay UI on top of the menu shell: new game, load,
@@ -150,7 +143,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // this run never held the slot. Checked before every autosave (#83), so a
   // run another tab wrote there in the meantime is kept or the save is held,
   // never overwritten in silence. A new run (or one loaded from a manual slot)
-  // first copies what is there to an empty slot. With no slot free it is
+  // first keeps what is there in a manual slot (save.ts rescuePlan: one
+  // rescue slot per run, never a slot the player saved). With no slot free it is
   // replaced only when the player was warned first (Ván mới, the load
   // confirm, Chơi lại); "Tiếp tục" into slot 1–3 was not, so that run skips
   // autosaving until a slot is free.
@@ -182,7 +176,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           : 'Ô Tự lưu đang giữ ván khác và Ô lưu 1–3 đã đầy. Xoá một ô lưu trong Tải game, hoặc lưu tay trong Tạm dừng.',
       );
     }
-    if (check.kind === 'write' && check.kept?.copied) {
+    // Only a copy that takes an empty slot is news: updating a rescue copy (the
+    // same run's older copy, or this run's own) happens at every tab switch (#112).
+    if (check.kind === 'write' && check.kept?.copied && !check.kept.replaced) {
       toasts.show(
         autoSeen !== null
           ? { level: 'info', icon: 'i-save', title: `Một tab khác vừa tự lưu, đã chép bản đó sang ${slotLabel(check.kept.slot)}`, text: 'Mở lại trong Tải game.' }
@@ -284,9 +280,14 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   }
 
   function startGame(next: GameState, from?: SaveSlot): void {
-    state = next;
     // A new run (Ván mới, Chơi lại) gets its id here; a loaded one keeps its own.
-    state.runId ??= newRunId();
+    next.runId ??= newRunId();
+    // Opened from a slot (Tải game, Tiếp tục, the bankrupt screen's load), the
+    // run plays on as a new line of its own (#112, save.ts branchOff); a new
+    // run's first line is the run itself.
+    if (from) Object.assign(next, branchOff(next));
+    next.branchId ??= next.runId;
+    state = next;
     // A loaded slot brings its choice; a slot never asked keeps this session's.
     const consent = from && !consentChosen ? slotConsent(from, storage) : 'unasked';
     tracking.setConsent(consent === 'unasked' ? tracking.analytics.consent() : consent);

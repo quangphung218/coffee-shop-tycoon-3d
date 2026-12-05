@@ -1,4 +1,4 @@
-import { autosaveAtRisk, deleteSave, listSlots, loadGame, slotRunId, type SaveErrorKind, type SaveSlot, type SlotInfo } from '../../save/save';
+import { autosaveAtRisk, branchOff, deleteSave, listSlots, loadGame, type SaveErrorKind, type SaveSlot, type SlotInfo } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
@@ -154,6 +154,8 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
           icon('i-coin', { size: 16 }),
           `${formatMoney(info.money ?? 0)}${info.savedAt ? ` · Lưu ${formatSavedAt(info.savedAt)}` : ''}`,
         ),
+        // #112: a copy of the Tự lưu slot, kept before another game's autosave went there; a later moment of the same line replaces it.
+        info.rescue ? h('div', { class: 'slot-meta', attrs: { 'data-rescue': '' }, text: 'Bản chép từ ô Tự lưu, giữ lại trước khi ván khác tự lưu đè lên. Lưu tay vào ô này để giữ hẳn.' }) : null,
       ),
     );
     const loadBtn = h(
@@ -164,7 +166,9 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         on: {
           click: () => {
             if (isAriaDisabled(loadBtn)) return;
-            const risk = info.slot === 'auto' ? null : autosaveAtRisk(storage, slotRunId(info.slot, storage) ?? undefined);
+            const run = info.slot === 'auto' ? null : loadGame(info.slot, storage);
+            // The line it will play (startGame opens it as a new line): only where it left matters, not its new id.
+            const risk = run === null ? null : autosaveAtRisk(storage, run.ok ? branchOff(run.value) : undefined);
             if (risk) confirmLoad(info, item, actionsRow, risk);
             else load(info, item);
           },
