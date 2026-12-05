@@ -66,7 +66,16 @@
 // element (bar, buttons, badges, "Mới" dots) sits above the open modal
 // (scripts/lib/probes.mjs dockAboveModal); UX-407: after Đồng ý on the day-1
 // report a status line names Cài đặt (part "consent").
-// LAYOUT_ONLY (day, hud, event, p25, p27, styles, challenge, consent, menu, reset, comma-separated) runs those parts
+// Small screens (part "small", issues #77 #78 #81) with touch and a mobile
+// viewport: at 844×390, 640×360, 740×360, 667×375 and 568×320 (phone
+// landscape) Kho, Việc and Nâng cấp each get a body of at least
+// PANEL_BODY_MIN px with the head and Đóng on top, Kho shows Nhập hàng
+// without scrolling, and the panel has no z-index; at 320×568,
+// 360×740, 375×667 and 480×854 the HUD check runs before and while open; at all of
+// these no HUD text sits under Điều khiển and no dock word breaks across
+// lines or leaves its button; at 390×844 a two-finger pinch on the 3D view
+// leaves visualViewport.scale at 1.
+// LAYOUT_ONLY (day, hud, event, p25, p27, styles, challenge, consent, menu, reset, small, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything.
 // Holds the machine's perf lock (scripts/lib/perf-lock.mjs) while Chrome is
@@ -1498,6 +1507,220 @@ async function checkResetButtons(browser, viewport, save, results) {
   }
 }
 
+/** Settings for the small-screen runs: no sound, low quality. */
+const QUIET_SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' };
+
+/** A phone context (touch, mobile viewport) at `viewport` with a frozen clock and QUIET_SETTINGS. */
+async function phoneContext(browser, viewport) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await context.addInitScript(
+    ({ now, settings }) => {
+      Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+    },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS },
+  );
+  return context;
+}
+
+/** #78: phone landscape sizes; 640×360 and 568×320 also take the full-width phone panel (max-width: 640px). */
+const LANDSCAPE = [
+  { width: 844, height: 390 },
+  { width: 640, height: 360 },
+  { width: 740, height: 360 },
+  { width: 667, height: 375 },
+  { width: 568, height: 320 },
+];
+/** Panels measured in landscape: the longest list (Kho, with its Nhập hàng foot), Việc and Nâng cấp. */
+const LANDSCAPE_PANELS = [
+  ['inventory', 'Kho'],
+  ['tasks', 'Việc'],
+  ['upgrades', 'Nâng cấp'],
+];
+/** Smallest .panel-body height in landscape, CSS px: room for 4–5 list rows (#78). */
+const PANEL_BODY_MIN = 200;
+
+/**
+ * #78: in phone landscape each panel's body is at least PANEL_BODY_MIN tall,
+ * its head and Đóng are inside the viewport and on top (elementFromPoint),
+ * and in Kho the Nhập hàng button is on screen and on top without scrolling.
+ * Each panel is closed with Đóng before the next opens from the dock.
+ */
+async function checkLandscapePanels(browser, viewport, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = await phoneContext(browser, viewport);
+  try {
+    const page = await context.newPage();
+    await startDayOne(page);
+    await settle(page);
+    const hud = await page.evaluate(narrowHudDock, { eps: EPS });
+    results.push({ viewport: size, screen: 'Ngang: chữ dưới Điều khiển, chữ dock', pass: hud.fails.length === 0, detail: `${hud.texts} chữ HUD, ${hud.words} từ dock`, fails: hud.fails });
+    for (const [id, title] of LANDSCAPE_PANELS) {
+      await openPanel(page, id);
+      await settle(page);
+      const m = await page.evaluate(
+        ({ id, min, eps }) => {
+          const fails = [];
+          const panel = document.querySelector('#ui > .panel:not([hidden])');
+          const body = panel.querySelector('.panel-body');
+          const head = panel.querySelector('.panel-head');
+          const close = head.querySelector('button');
+          const p = panel.getBoundingClientRect();
+          const inside = (r) => r.top >= -eps && r.left >= -eps && r.bottom <= innerHeight + eps && r.right <= innerWidth + eps;
+          const onTop = (el) => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return hit !== null && (hit === el || el.contains(hit));
+          };
+          if (body.clientHeight < min) fails.push(`.panel-body ${body.clientHeight} px tall, at least ${min}`);
+          if (!inside(p)) fails.push(`panel ${p.left.toFixed(1)},${p.top.toFixed(1)}..${p.right.toFixed(1)},${p.bottom.toFixed(1)} outside the viewport`);
+          if (!inside(head.getBoundingClientRect())) fails.push('panel head outside the viewport');
+          if (!onTop(close)) fails.push('Đóng is covered');
+          if (!onTop(head.querySelector('h2'))) fails.push('panel title is covered');
+          // Over the HUD and the dock by DOM order only: a z-index would also lift it over the report, toasts and screens that follow it.
+          if (getComputedStyle(panel).zIndex !== 'auto') fails.push(`panel z-index ${getComputedStyle(panel).zIndex}, expected auto`);
+          let buy = null;
+          if (id === 'inventory') {
+            const b = body.querySelector('[data-action="buy"]');
+            const r = b?.getBoundingClientRect();
+            if (!b || !inside(r) || r.bottom > body.getBoundingClientRect().bottom + eps) fails.push('Nhập hàng not on screen without scrolling');
+            else if (!onTop(b)) fails.push('Nhập hàng is covered');
+            else buy = Math.round(r.top);
+          }
+          // Room the list scrolls in: the body minus a sticky foot (Kho, Việc).
+          const foot = body.querySelector('.panel-foot');
+          const stuck = foot && getComputedStyle(foot).position === 'sticky' ? foot.getBoundingClientRect().height : 0;
+          return { fails, panel: Math.round(p.height), body: body.clientHeight, content: body.scrollHeight, free: Math.round(body.clientHeight - stuck), buy };
+        },
+        { id, min: PANEL_BODY_MIN, eps: EPS },
+      );
+      const buy = m.buy === null ? '' : `; Nhập hàng ở y ${m.buy}`;
+      results.push({ viewport: size, screen: `Ngang: ${title}`, pass: m.fails.length === 0, detail: `bảng cao ${m.panel} px; thân ${m.body} / ${m.content} px, cuộn ${m.free} px${buy}`, fails: m.fails });
+      await page.locator('#ui > .panel:not([hidden]) .panel-head button').click();
+      await page.locator('#ui > .panel').waitFor({ state: 'hidden' });
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/** #81: narrow phones: 320 (the issue), 360 and 375 (the two steps of the packed HUD) and 480 (dock cells under 640 px). */
+const NARROW = [
+  { width: 320, height: 568 },
+  { width: 360, height: 740 },
+  { width: 375, height: 667 },
+  { width: 480, height: 854 },
+];
+
+/**
+ * Runs in the page (#81). Every shown leaf text of the HUD outside Điều
+ * khiển must not overlap the .hud-controls box, and no dock label may break
+ * inside a word: each word's Range must lie on one line, inside its button.
+ */
+function narrowHudDock({ eps }) {
+  const fails = [];
+  const controls = document.querySelector('.hud-controls').getBoundingClientRect();
+  const hits = (a, b) => a.left < b.right - eps && b.left < a.right - eps && a.top < b.bottom - eps && b.top < a.bottom - eps;
+  const walker = document.createTreeWalker(document.querySelector('.hud'), NodeFilter.SHOW_TEXT);
+  let texts = 0;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!n.textContent.trim() || el.closest('.hud-controls, .hud-menu, .phases') || !el.checkVisibility({ visibilityProperty: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const r of range.getClientRects()) {
+      if (r.width <= 1 || r.height <= 1) continue;
+      texts++;
+      if (hits(r, controls)) fails.push(`"${n.textContent.trim()}" ${r.left.toFixed(1)}..${r.right.toFixed(1)} under Điều khiển ${controls.left.toFixed(1)}..`);
+    }
+  }
+  const labels = [];
+  for (const btn of document.querySelectorAll('.dock .dock-btn')) {
+    if (!btn.checkVisibility()) continue;
+    const b = btn.getBoundingClientRect();
+    const tw = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      const el = n.parentElement;
+      if (!el.checkVisibility({ visibilityProperty: true }) || getComputedStyle(el).position === 'absolute') continue;
+      for (const m of n.textContent.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (rects.length === 0) continue;
+        labels.push(m[0]);
+        if (new Set(rects.map((r) => Math.round(r.top))).size > 1) fails.push(`dock word "${m[0]}" breaks across lines`);
+        for (const r of rects) if (r.left < b.left - eps || r.right > b.right + eps) fails.push(`dock word "${m[0]}" ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside its button ${b.left.toFixed(1)}..${b.right.toFixed(1)}`);
+      }
+    }
+  }
+  return { fails, texts, words: labels.length };
+}
+
+/**
+ * #81 at each NARROW size: the HUD check (three clusters inside the viewport, no
+ * overlap, content inside each frame, buttons ≥ 44 px) before and while
+ * open, no HUD text under Điều khiển, and no dock word broken.
+ */
+async function checkNarrow(browser, viewport, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = await phoneContext(browser, viewport);
+  try {
+    const page = await context.newPage();
+    await startDayOne(page);
+    const steps = [['chuẩn bị', null], ['mở cửa', async () => {
+      await openShop(page);
+      await setSpeed4(page);
+    }]];
+    for (const [phase, go] of steps) {
+      await go?.();
+      await checkHud(page, results, size, `HUD hẹp: ${phase}`, hudRows(viewport));
+      await settle(page);
+      const m = await page.evaluate(narrowHudDock, { eps: EPS });
+      results.push({ viewport: size, screen: `HUD hẹp: ${phase}, chữ dưới Điều khiển, chữ dock`, pass: m.fails.length === 0, detail: `${m.texts} chữ HUD, ${m.words} từ dock`, fails: m.fails });
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/** #77: the phone the pinch runs on. */
+const PINCH_PHONE = { width: 390, height: 844 };
+
+/**
+ * #77 at 390×844 with touch: a two-finger pinch-out in the middle of the 3D
+ * view (2 × 120 px over 15 moves, by CDP as in the issue) must leave
+ * visualViewport.scale at 1 (the camera zooms, not the page), and #scene
+ * must have touch-action: none.
+ */
+async function checkPinch(browser, results) {
+  const size = `${PINCH_PHONE.width}×${PINCH_PHONE.height}`;
+  const context = await phoneContext(browser, PINCH_PHONE);
+  try {
+    const page = await context.newPage();
+    await startDayOne(page);
+    await settle(page);
+    const cdp = await context.newCDPSession(page);
+    const x = PINCH_PHONE.width / 2;
+    const y = PINCH_PHONE.height / 2;
+    const points = (gap) => [
+      { x: x - gap, y, id: 0 },
+      { x: x + gap, y, id: 1 },
+    ];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(30) });
+    for (let i = 1; i <= 15; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(30 + (120 * i) / 15) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await settle(page);
+    const m = await page.evaluate(() => ({ scale: visualViewport.scale, touchAction: getComputedStyle(document.getElementById('scene')).touchAction }));
+    const fails = [];
+    if (Math.abs(m.scale - 1) > 1e-3) fails.push(`visualViewport.scale ${m.scale.toFixed(2)} after a pinch, expected 1`);
+    if (m.touchAction !== 'none') fails.push(`#scene touch-action ${m.touchAction}, expected none`);
+    results.push({ viewport: size, screen: 'Kẹp hai ngón trên cảnh 3D', pass: fails.length === 0, detail: `scale ${m.scale.toFixed(2)}; touch-action ${m.touchAction}`, fails });
+  } finally {
+    await context.close();
+  }
+}
+
 function printTable(title, rows) {
   console.log(`\n### ${title}\n\n| Khổ | Màn | Kết quả | Chi tiết |\n| --- | --- | --- | --- |`);
   for (const r of rows) console.log(`| ${r.viewport} | ${r.screen} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.detail} |`);
@@ -1517,7 +1740,7 @@ async function main() {
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
   const overflow = [];
   const shift = [];
-  // LAYOUT_ONLY=day,hud,event,p25,p27,styles,challenge,consent,menu,reset runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
+  // LAYOUT_ONLY=day,hud,event,p25,p27,styles,challenge,consent,menu,reset,small runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
   const part = (name) => !only || only.includes(name);
   const dayWidths = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
   try {
@@ -1635,6 +1858,32 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Dock dưới Cài đặt đang mở', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('small') ? LANDSCAPE : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkLandscapePanels(browser, viewport, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Ngang: bảng', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('small') ? NARROW : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkNarrow(browser, viewport, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'HUD hẹp', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    if (part('small')) {
+      try {
+        await checkPinch(browser, overflow);
+      } catch (err) {
+        console.error(`pinch: ${err.stack ?? err}`);
+        overflow.push({ viewport: '390×844', screen: 'Kẹp hai ngón', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
   } finally {
