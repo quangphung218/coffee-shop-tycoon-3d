@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe('T-89 style lock badge and preview bar', () => {
-  it('UX-305: lock badge by state (week, then challenges left), max 2 lines; the bar shows why Mua is dimmed', () => {
+  it('UX-305: lock badge by state (week, then challenges left), one line (UX-518); the bar shows why Mua is dimmed', () => {
     stubWidth(1280);
     const early = mount(rich(1)).body;
     const badge = q(early, 'li[data-style="wall_wood"] .badge');
@@ -65,14 +65,14 @@ describe('T-89 style lock badge and preview bar', () => {
     document.body.innerHTML = '';
 
     const later = mount(rich(5)).body;
-    expect(q(later, 'li[data-style="wall_wood"] .badge').textContent).toBe('Còn 2 thử thách');
+    expect(q(later, 'li[data-style="wall_wood"] .badge').textContent).toBe('Xong thêm 2 thử thách tuần');
     expect(q(later, 'li[data-style="wall_wood"] .badge').textContent).not.toMatch(EMOJI);
     document.body.innerHTML = '';
 
-    // Max 2 lines: the badge wraps but is capped at two line heights.
+    // UX-518: one line, never "thử thách" split over two, never cut.
     const rule = /\.style-opt > \.badge\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? '';
-    expect(rule).toMatch(/max-height:\s*calc\(2em \* var\(--line-height-tight\)/);
-    expect(rule).toMatch(/overflow:\s*hidden/);
+    expect(rule).toMatch(/white-space:\s*nowrap/);
+    expect(rule).not.toMatch(/overflow:\s*hidden/);
 
     // Collapsed bar: the reason is in the bar, tied to its dimmed "Mua", and says what to do.
     stubWidth(390);

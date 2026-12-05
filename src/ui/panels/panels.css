@@ -1245,14 +1245,11 @@
   outline: var(--size-focus-width) solid var(--focus-ring);
   outline-offset: calc(-1 * (var(--bw) + var(--size-focus-width)));
 }
-/* "Từ tuần 5" / "Còn 2 thử thách" (UX-305): wraps rather than squeeze the
-   name, never past two lines. */
+/* "Từ tuần 5" / "Xong thêm 2 thử thách tuần" (UX-305): one line (UX-518:
+   two lines broke "thử thách" apart); the name beside it wraps instead. */
 .style-opt > .badge {
-  max-width: 10em;
-  max-height: calc(2em * var(--line-height-tight) + var(--space-1));
-  overflow: hidden;
   padding-block: calc(var(--space-1) / 2);
-  white-space: normal;
+  white-space: nowrap;
   line-height: var(--line-height-tight);
 }
 .style-text {

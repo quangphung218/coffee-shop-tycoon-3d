@@ -31,11 +31,11 @@ export function styleConfirmText(state: Pick<GameState, 'money' | 'retention'>, 
 /**
  * Badge of a challenge-gated style still locked, by what stands in the way
  * (UX-305): before CHALLENGE_FIRST_WEEK the week ("Từ tuần 5"), after it the
- * weekly challenges still to complete ("Còn 2 thử thách").
+ * weekly challenges still to complete ("Xong thêm 2 thử thách tuần": what to do, UX-518).
  */
 export function lockedStyleBadge(state: Pick<GameState, 'styles' | 'week'>, id: string): string {
   if ((state.week?.index ?? 1) < CHALLENGE_FIRST_WEEK) return `Từ tuần ${CHALLENGE_FIRST_WEEK}`;
-  return `Còn ${Math.max(1, challengesToUnlock(state, id))} thử thách`;
+  return `Xong thêm ${Math.max(1, challengesToUnlock(state, id))} thử thách tuần`;
 }
 
 /** What the player does to open a challenge-gated style: how many more weekly challenges, any of them (CHALLENGE_STYLE_ORDER). */
