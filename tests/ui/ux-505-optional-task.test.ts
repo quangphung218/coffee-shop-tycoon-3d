@@ -51,6 +51,8 @@ describe('UX-505 optional Việc', () => {
 
   it('still counts a required task left', () => {
     const s = readyGame();
+    // Day 1 with no staff is self-serve and counts as done; day 2 asks again.
+    s.day = 2;
     s.staff = [];
     expect(openTaskCount(s)).toBe(1);
     expect(mount(s).textContent).toContain('Còn 1 việc nên làm. Vẫn mở cửa được.');
