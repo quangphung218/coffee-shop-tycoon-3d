@@ -168,7 +168,7 @@ describe('Uncarried drink pill', () => {
     return shows;
   }
 
-  it('1 barista who never carries: the pill shows exactly once a day, two days running', () => {
+  it('1 barista, owner never taps: the pill shows exactly once a day, two days running (when the barista is still brewing at the 5-minute mark)', () => {
     const state = createNewGame('Quán Ly', 'normal', 7);
     state.day = 3;
     state.today = createDayStats(3, state.rating);
@@ -189,6 +189,52 @@ describe('Uncarried drink pill', () => {
     expect(pill.tagName).toBe('BUTTON');
     expect(pill.getAttribute('role')).toBeNull();
     expect(pill.closest('[role="dialog"]')).toBeNull();
+  });
+
+  /** An open shop on real ticks with one lone barista, no customers and one drink that just became ready. */
+  function loneBaristaShop(): { state: GameState; barista: Staff } {
+    const state = createNewGame('Quán Ly', 'normal', 7);
+    const pick = state.candidates[0]!;
+    expect(simDispatch(state, { type: 'hire_staff', candidateId: pick.id, role: 'barista' })).toBe(true);
+    expect(simDispatch(state, { type: 'start_day' })).toBe(true);
+    step(state, 1);
+    state.customers = [];
+    state.orders = [{ id: 70, customerId: 1, itemId: 'espresso' as never, status: 'ready', remaining: 0, staffId: null, readyAt: state.minute }];
+    state.playerTasks = [];
+    const barista = state.staff[0]!;
+    barista.task = null;
+    return { state, barista };
+  }
+
+  it('a free lone barista picks the drink up in the same tick it turns 5 minutes old: no pill', () => {
+    const hint = createCarryHint(() => true);
+    const { state, barista } = loneBaristaShop();
+    hint.update(state, false);
+    for (let i = 0; i < CARRY_HINT_MINUTES + 2; i++) {
+      step(state, 1);
+      state.customers = [];
+      hint.update(state, false);
+      expect(hint.el.hidden, `minute ${state.minute}`).toBe(true);
+    }
+    expect(barista.task?.kind === 'serve' || !state.orders.some((o) => o.id === 70)).toBe(true);
+  });
+
+  it('a lone barista still brewing at 5 minutes: the pill shows, and hides once the barista picks the drink up', () => {
+    const hint = createCarryHint(() => true);
+    const { state, barista } = loneBaristaShop();
+    state.orders.push({ id: 71, customerId: 2, itemId: 'espresso' as never, status: 'brewing', remaining: 20, staffId: barista.id });
+    barista.task = { kind: 'brew', targetId: 71, remaining: 20 };
+    hint.update(state, false);
+    let shownAt: number | null = null;
+    for (let guard = 0; guard < 60 && barista.task?.kind !== 'serve'; guard++) {
+      step(state, 1);
+      state.customers = [];
+      hint.update(state, false);
+      if (!hint.el.hidden && shownAt === null) shownAt = state.minute;
+    }
+    expect(shownAt).not.toBeNull();
+    expect(barista.task).toMatchObject({ kind: 'serve', targetId: 70 });
+    expect(hint.el.hidden).toBe(true);
   });
 
   it('a tap carries the drink (deliver) and hides the pill', () => {

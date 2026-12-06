@@ -330,6 +330,7 @@ Code ở `src/sim/staffGrowth.ts` và `src/sim/data/staffTraits.ts`; con số �
 | Cấp (`Staff.level`, 1–5) | Chỉ lên khi đào tạo (`train_staff`). Mỗi cấp trên 1 cộng `LEVEL_SPEED_STEP` (6%) tốc độ. |
 | Tốc độ làm | `workSpeed` = `speed` × `staffSpeedMult` (mức lương) × `growthSpeedMult(state, member, kind)` (cấp × đặc điểm theo việc đang làm). Thu hút khách của người tiếp thị (`customerMultiplier`, `src/sim/marketing.ts`) nhân thêm `growthSpeedMult(…, 'promote')`. |
 | Đào tạo | `canTrain` kiểm theo thứ tự: có nhân viên, chưa cấp tối đa, đang `preparation`, đủ kinh nghiệm cho cấp kế tiếp, đủ tiền, đủ Tem. `trainCost(member)`: tiền = 2 × lương ngày × cấp hiện tại (làm tròn 10.000 đ), Tem theo `TRAIN_TICKETS`. `trainStaff` trừ tiền và Tem, tăng cấp, nhân lương ngày `PROMOTION_WAGE_MULT` (1,08, làm tròn 1.000 đ), phát `spend` (`kind: 'upgrade'`) rồi `staff_promoted`. |
+| Việc theo vai | `ROLE_JOBS` (`src/sim/staff.ts`) xếp việc mỗi vai nhận từ kho việc chung, theo thứ tự ưu tiên; `findJob` chọn việc đầu tiên còn trống (`isClaimed`). Pha chế nhận `serve` (đứng đầu) chỉ khi quán không ai vai Phục vụ và ly đã `ready` từ `BARISTA_CARRY_WAIT` (5) phút game (`Order.readyAt`, gán khi pha xong; save cũ thiếu thì coi như đã chờ đủ). Pha chế mang ly mất `BARISTA_SERVE_MINUTES` (4 phút, gấp 2 lần Phục vụ). Có Phục vụ thì Pha chế không mang ly, kể cả khi Phục vụ đang bận. |
 | Số chỗ | `hireStaff` từ chối khi đủ `maxStaff(state)` (6, thêm 1 mỗi cấp Mở rộng diện tích trên 2, tối đa 8). `MAX_STAFF` trong `staff.ts` là `BASE_MAX_STAFF`. |
 | UI | Bảng Nhân viên (`src/ui/panels/staff.ts`): dòng thứ ba mỗi người ghi đặc điểm, "Cấp n/5" và kinh nghiệm, thanh tiến độ, nút **Đào tạo · giá** xác nhận tại chỗ, lý do không đào tạo được lấy từ `canTrain`. |
 
@@ -526,6 +527,7 @@ Mỗi slot là JSON:
   | `GameState.specialOrder` | Không có đơn hôm nay; ngày mở cửa tiếp theo rút đơn mới. |
   | `Staff.trait`, `Staff.level`, `Staff.exp` | Đặc điểm tính từ hash của seed và id (không ghi vào save), cấp 1, kinh nghiệm 0. |
   | `Customer.vip` | Không phải VIP. |
+  | `Order.readyAt` (PO việc 5) | Ly `ready` coi như đã chờ đủ `BARISTA_CARRY_WAIT`: quán không có Phục vụ thì Pha chế rảnh mang ngay. |
   | `GameState.regulars` | Chưa gặp khách quen nào; đếm từ lần ghé tiếp theo. |
   | `GameState.uniform` | Đồng phục `classic` (`uniformOf`); id lạ cũng mặc `classic`. |
   | `Customer.regularId` | Khách vô danh. |
