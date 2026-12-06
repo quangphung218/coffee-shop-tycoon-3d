@@ -30,11 +30,12 @@ export const TASK_MINUTES = {
 export const BARISTA_CARRY_WAIT = 5;
 
 /**
- * A barista's carry takes 1.5 times a server's (3 minutes instead of 2): they
- * leave the machines, come round the counter to the table and walk back,
- * while a server already stands on the floor.
+ * A barista's carry takes twice a server's (4 minutes instead of 2): they
+ * leave the machines, come round the counter to the table and walk all the
+ * way back, while a server already stands on the floor. Twice (not 1.5x)
+ * keeps a lone barista clearly behind a shop that hires a server.
  */
-export const BARISTA_SERVE_MINUTES = TASK_MINUTES.serve * 1.5;
+export const BARISTA_SERVE_MINUTES = TASK_MINUTES.serve * 2;
 
 /**
  * How fast an item is prepared, 1 at the start. `brewSpeed` (fast machine)

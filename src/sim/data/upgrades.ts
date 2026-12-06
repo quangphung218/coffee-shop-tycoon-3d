@@ -147,7 +147,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
     baseCost: 1100000,
     costGrowth: 1.6,
     effectPerLevel: { foodAppeal: 0.3, foodBrewSpeed: 0.2 },
-    extraLevels: [extra(5, 5_000_000, 0.03, { foodAppeal: 0.3, foodBrewSpeed: 0.2 }), extra(8, 12_500_000, 0.07, { foodAppeal: 0.3, foodBrewSpeed: 0.2 })],
+    // Level 3 at 5.1M, not 5M: once a lone barista carries drinks (PO việc 5) it paid back in 0.748 weeks, under E-05's 0.75.
+    extraLevels: [extra(5, 5_100_000, 0.03, { foodAppeal: 0.3, foodBrewSpeed: 0.2 }), extra(8, 12_500_000, 0.07, { foodAppeal: 0.3, foodBrewSpeed: 0.2 })],
   },
   {
     id: 'blender',

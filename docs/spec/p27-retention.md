@@ -204,7 +204,7 @@ Nguồn: `extraLevels` trong `src/sim/data/upgrades.ts` (giá, hiệu ứng), `m
 | Biển neon (`neon_sign`) | 3 | 4 | 5.000.000đ | — | +5% khách, +0,04 sao | +3% |
 | Biển neon | 4 | 6 | 10.000.000đ | — | như trên | +5,5% |
 | Kệ sách (`bookshelf`) | 3 | 5 | 5.000.000đ | — | +4% khách, +0,06 sao | +3% |
-| Tủ bánh (`pastry_case`) | 3 | 5 | 5.000.000đ | — | khách gọi món ăn +30%, làm món ăn +20% | +3% |
+| Tủ bánh (`pastry_case`) | 3 | 5 | 5.100.000đ | — | khách gọi món ăn +30%, làm món ăn +20% | +3% |
 | Tủ bánh | 4 | 8 | 12.500.000đ | — | như trên | +7% |
 | Máy xay sinh tố (`blender`) | 3 | 5 | 6.000.000đ | — | pha đồ lạnh +25%, +6% khách | +3,5% |
 | Máy xay sinh tố | 4 | 9 | 12.500.000đ | — | như trên | +7% |
