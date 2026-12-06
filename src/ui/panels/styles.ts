@@ -7,7 +7,7 @@ import type { GameState, StyleSlot } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatMoneyShort, fullMoneyTitle } from '../core/format';
 import type { PanelContext, PanelHandle } from '../hud/panels';
-import { inlineConfirm, reasonLine, segmented, sender, setIconText, setReason, shortOfMoney, TEM_SOURCES_SENTENCE, TEM_SOURCES_TEXT } from './widgets';
+import { inlineConfirm, reasonLine, segmented, sender, setIconText, setReason, shortfallFormat, shortOfMoney, TEM_SOURCES_SENTENCE, TEM_SOURCES_TEXT } from './widgets';
 
 export const STYLES_PANEL_ID = 'styles';
 
@@ -15,9 +15,9 @@ export const STYLES_PANEL_ID = 'styles';
 export const SLOT_LABELS: Readonly<Record<StyleSlot, string>> = { wall: 'Tường', floor: 'Sàn', sign: 'Biển hiệu', awning: 'Mái hiên' };
 
 /** "3.000.000đ + 5 Tem", the money alone for a style without Tem, or "70 Tem" alone for a Tem-only style (UX-404). */
-export function stylePriceText(style: StyleDef): string {
-  if (style.tickets <= 0) return formatMoneyShort(style.price);
-  return style.price > 0 ? `${formatMoneyShort(style.price)} + ${style.tickets} Tem` : `${style.tickets} Tem`;
+export function stylePriceText(style: StyleDef, fmt: (n: number) => string = formatMoneyShort): string {
+  if (style.tickets <= 0) return fmt(style.price);
+  return style.price > 0 ? `${fmt(style.price)} + ${style.tickets} Tem` : `${style.tickets} Tem`;
 }
 
 /** Purchase confirm: the price and what is left after it, Tem and money each when the style costs them (UX-404). */
@@ -51,8 +51,11 @@ export function styleBuyReason(state: GameState, style: StyleDef): string | null
   const noMoney = state.money < style.price;
   const noTem = have < style.tickets;
   // Short of both: one line names both gaps, so buying more Tem alone is not mistaken for enough (UX-212).
-  if (noMoney && noTem)
-    return `Thiếu ${formatMoneyShort(style.price - state.money)} và ${style.tickets - have} Tem (cần ${stylePriceText(style)}, có ${formatMoneyShort(state.money)} + ${have} Tem). ${TEM_SOURCES_SENTENCE}`;
+  // Full sums when the compact ones would read "cần 300 tr, có 300 tr" (shortfallFormat).
+  if (noMoney && noTem) {
+    const f = shortfallFormat(style.price, state.money, formatMoneyShort);
+    return `Thiếu ${f(style.price - state.money)} và ${style.tickets - have} Tem (cần ${stylePriceText(style, f)}, có ${f(state.money)} + ${have} Tem). ${TEM_SOURCES_SENTENCE}`;
+  }
   if (noMoney) return shortOfMoney(style.price, state.money, formatMoneyShort);
   if (noTem) return `Thiếu ${style.tickets - have} Tem (cần ${style.tickets}, có ${have}). ${TEM_SOURCES_SENTENCE}`;
   return styleBlockedReason(state, style.id);

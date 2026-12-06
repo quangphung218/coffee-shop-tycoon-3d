@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { step } from '../../src/sim';
+import { dispatch, step } from '../../src/sim';
+import { loadGame, saveGame } from '../../src/save/save';
 import { createNewGame } from '../../src/sim/state';
 import { createMemoryStorage } from '../../src/save/storage';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
@@ -71,6 +72,30 @@ describe('UX-501 serving lessons with staff on day 1', () => {
       if (!hint.hidden) seen.add(hint.textContent ?? '');
     }
     expect([...seen]).toContain(SERVE_HINT_TEXT.order);
+  });
+
+  it('a day-1 save that already has a barista still gets the lessons when loaded', () => {
+    const storage = createMemoryStorage();
+    const saved = createNewGame('Quán Nạp', 'normal', 7);
+    expect(dispatch(saved, { type: 'hire_staff', candidateId: saved.candidates[0]!.id, role: 'barista' })).toBe(true);
+    expect(saveGame(saved, '1', storage, 1000).ok).toBe(true);
+    const loaded = loadGame('1', storage);
+    if (!loaded.ok) throw new Error(loaded.error.message);
+    expect(loaded.value.day).toBe(1);
+    expect(loaded.value.staff.length).toBeGreaterThan(0);
+
+    const s = boot();
+    s.startGame(loaded.value);
+    s.hud.el.querySelector<HTMLButtonElement>('header.hud [data-action="open"]')!.click();
+    expect(s.state!.phase).not.toBe('preparation');
+    const hint = document.querySelector<HTMLElement>('.serve-hint')!;
+    let seen = '';
+    const end = s.state!.minute + 120;
+    while (s.state!.minute < end && !seen) {
+      frame(s);
+      if (!hint.hidden) seen = hint.textContent ?? '';
+    }
+    expect(seen).toBe(SERVE_HINT_TEXT.order);
   });
 });
 

@@ -6,6 +6,7 @@
  */
 import type { Command, GameState } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid } from '../core/dom';
+import { formatMoney } from '../core/format';
 import { icon, type IconId } from '../core/icons';
 import type { PanelContext } from '../hud/panels';
 
@@ -425,13 +426,23 @@ export function linkBtn(text: string, panel: string): HTMLButtonElement {
   return h('button', { class: 'link-btn', attrs: { type: 'button', 'data-goto': panel }, on: { click: () => openOtherPanel(panel) } }, text, icon('i-forward', { size: 16 }));
 }
 
-/** "Thiếu 110.000đ (cần 1.850.000đ, có 1.740.000đ)." */
 /** Where Tem comes from, every source that pays it (addTickets callers): said wherever Tem is short or counted. */
 export const TEM_SOURCES_TEXT = 'kiếm Tem từ thử thách tuần, mốc khách quen, đơn đặc biệt, khách VIP và thành tích';
 
 /** TEM_SOURCES_TEXT as a sentence after a reason. */
 export const TEM_SOURCES_SENTENCE = `${TEM_SOURCES_TEXT.charAt(0).toUpperCase()}${TEM_SOURCES_TEXT.slice(1)}.`;
 
+/**
+ * The format for a "Thiếu … (cần …, có …)" line: `fmt`, unless it writes need
+ * and have the same ("cần 300 tr, có 300 tr" beside "Thiếu 400.000đ"), then
+ * formatMoney for the whole line so the gap shows in all three sums.
+ */
+export function shortfallFormat(need: number, have: number, fmt: (n: number) => string): (n: number) => string {
+  return fmt(need) === fmt(have) ? formatMoney : fmt;
+}
+
+/** "Thiếu 110.000đ (cần 1.850.000đ, có 1.740.000đ)."; "Thiếu 50,0 tr (cần 350 tr, có 300 tr)." */
 export function shortOfMoney(need: number, have: number, fmt: (n: number) => string): string {
-  return `Thiếu ${fmt(need - have)} (cần ${fmt(need)}, có ${fmt(have)}).`;
+  const f = shortfallFormat(need, have, fmt);
+  return `Thiếu ${f(need - have)} (cần ${f(need)}, có ${f(have)}).`;
 }
