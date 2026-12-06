@@ -28,23 +28,23 @@ function mount(state: GameState): { body: HTMLElement; handle: PanelHandle } {
   return { body, handle: renderUpgradesPanel(body, ctx) };
 }
 
-const line = (body: HTMLElement, which: 'tickets' | 'price'): string => body.querySelector(`[data-summary="${which}"]`)?.textContent ?? '';
+const line = (body: HTMLElement, which: 'tickets' | 'bonus'): string => body.querySelector(`[data-summary="${which}"]`)?.textContent ?? '';
 
 afterEach(() => document.body.replaceChildren());
 
 describe('E-13 Nâng cấp: Tem goal and price bonus lines', () => {
-  it('shows "Tem: X/Y → <item>" for the next level that costs Tem, and follows the ticket count', () => {
+  it('shows "Tem: X · <item> cần Y" for the next level that costs Tem (UX-504: not read as a fraction), and follows the ticket count', () => {
     const state = game(4);
     state.upgrades.plants = getUpgrade('plants').maxLevel;
     state.retention = { ...state.retention!, tickets: 3 };
     const next = nextTicketUpgrade(state)!;
     expect(next).not.toBeNull();
     const { body, handle } = mount(state);
-    expect(line(body, 'tickets')).toBe(`Tem: 3/${next.tickets} → ${getUpgrade(next.id).name} · ${TEM_SOURCES_TEXT}`);
+    expect(line(body, 'tickets')).toBe(`Tem: 3 · ${getUpgrade(next.id).name} cần ${next.tickets} · ${TEM_SOURCES_TEXT}`);
 
     state.retention!.tickets = 9;
     handle.update?.(state);
-    expect(line(body, 'tickets')).toBe(`Tem: 9/${next.tickets} → ${getUpgrade(next.id).name} · ${TEM_SOURCES_TEXT}`);
+    expect(line(body, 'tickets')).toBe(`Tem: 9 · ${getUpgrade(next.id).name} cần ${next.tickets} · ${TEM_SOURCES_TEXT}`);
   });
 
   it('shows just "Tem: X" when no open level costs Tem', () => {
@@ -54,11 +54,11 @@ describe('E-13 Nâng cấp: Tem goal and price bonus lines', () => {
     expect(line(body, 'tickets')).toBe(`Tem: ${state.retention?.tickets ?? 0} · ${TEM_SOURCES_TEXT}`);
   });
 
-  it('hides the price line at +0% (UX-104), then shows "Giá bán +X% nhờ nâng cấp" after a buy', () => {
+  it('hides the bonus line at +0% (UX-104), then shows "Nâng cấp đang cộng: giá bán +X%" after a buy (UX-504)', () => {
     const state = game(7);
     const { body, handle } = mount(state);
     expect(ownedPriceBonus(state)).toBe(0);
-    const price = body.querySelector<HTMLElement>('[data-summary="price"]')!;
+    const price = body.querySelector<HTMLElement>('[data-summary="bonus"]')!;
     expect(price.hidden).toBe(true);
     expect(body.textContent).not.toContain('Giá bán +0%');
 
@@ -66,7 +66,8 @@ describe('E-13 Nâng cấp: Tem goal and price bonus lines', () => {
     const bonus = ownedPriceBonus(state);
     expect(bonus).toBeGreaterThan(0);
     handle.update?.(state);
-    expect(line(body, 'price')).toBe(`Giá bán +${String(Math.round(bonus * 1000) / 10).replace('.', ',')}% nhờ nâng cấp`);
+    expect(line(body, 'bonus')).toMatch(/^Nâng cấp đang cộng: /);
+    expect(line(body, 'bonus')).toContain(`giá bán +${String(Math.round(bonus * 1000) / 10).replace('.', ',')}%`);
     expect(price.hidden).toBe(false);
   });
 

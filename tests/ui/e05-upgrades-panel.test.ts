@@ -89,7 +89,7 @@ describe('E-05 Nâng cấp: premium decor and extra levels', () => {
     const row = q(body, '[data-upgrade="chandelier"]');
     expect(row.classList.contains('is-locked')).toBe(false);
     expect(badgeOf(row).hidden).toBe(true);
-    expect(q(row, '.item-meta').textContent).toMatch(/^Giá [\d.]+đ · Cấp 0\/\d+ · .*giá bán \+[\d,]+%/);
+    expect(q(row, '.item-meta').textContent).toMatch(/^Giá ([\d.]+đ|[\d,]+ (tr|tỷ)) · Cấp 0\/\d+ · .*giá bán \+[\d,]+%/);
     const buy = q<HTMLButtonElement>(row, '[data-action="buy"]');
     expect(buy.getAttribute('aria-disabled')).not.toBe('true');
     buy.click();
@@ -122,7 +122,7 @@ describe('E-05 Nâng cấp: premium decor and extra levels', () => {
     state.upgrades.better_machine = def.maxLevel;
     const { body } = mount(state);
     const meta = q(q(body, '[data-upgrade="better_machine"]'), '.item-meta').textContent!;
-    expect(meta).toContain(`Giá 10.000.000đ · Cấp ${def.maxLevel}/${def.maxLevel + 1}`);
+    expect(meta).toContain(`Giá 10,0 tr · Cấp ${def.maxLevel}/${def.maxLevel + 1}`);
     expect(meta).not.toContain('Tem');
     expect(meta).toContain(`cấp ${def.maxLevel + 1}: +0,2 sao mỗi đơn`);
   });

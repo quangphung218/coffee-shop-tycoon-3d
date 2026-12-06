@@ -11,7 +11,7 @@ import { bookRegulars, movedInRegulars, regularBook, type RegularBookPage } from
 import type { GameState, MenuItemId, Mission, MissionId, SpecialOrder, SuggestionKind } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
-import { formatClock, formatMoney, formatRating } from '../core/format';
+import { formatClock, formatMoney, formatMoneyShort, formatRating } from '../core/format';
 import { DAY_EVENT_ICONS, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { localDateKey } from '../core/today';
@@ -34,6 +34,8 @@ export interface DayTask {
   detail: string;
   panel: string;
   link: string;
+  /** Listed but never counted: not in the Việc badge, "Đã xong x/y" or "Còn N việc nên làm" (UX-505). */
+  optional?: boolean;
 }
 
 export { stockMakesNoDish } from '../openGuard';
@@ -90,6 +92,7 @@ export function dayTasks(state: GameState): DayTask[] {
     {
       id: 'marketing',
       title: 'Chạy marketing (tuỳ chọn)',
+      optional: true,
       done: campaigns.length > 0,
       warn: false,
       detail:
@@ -449,9 +452,9 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
   );
 }
 
-/** "1.200.000đ" for the revenue achievement, plain counts for the others. */
+/** "1.200.000đ" / "121 tr" (formatMoneyShort from 10 triệu, UX-513) for the revenue achievement, plain counts for the others. */
 function achievementAmount(a: AchievementProgress, n: number): string {
-  return a.id === 'revenue' ? formatMoney(n) : String(n);
+  return a.id === 'revenue' ? formatMoneyShort(n) : String(n);
 }
 
 /** Achievement row: trophy | name + "Mốc 1/3 · 120/500" | bar toward the next tier. */
@@ -619,9 +622,10 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     (s) => `${s.phase}|${JSON.stringify(dayTasks(s))}`,
     (_, s) => {
       const tasks = dayTasks(s);
-      const done = tasks.filter((t) => t.done).length;
-      summary.textContent = `Đã xong ${done}/${tasks.length} việc`;
-      bar.setAttribute('style', `width:${Math.round((done / tasks.length) * 100)}%`);
+      const required = tasks.filter((t) => !t.optional);
+      const done = required.filter((t) => t.done).length;
+      summary.textContent = `Đã xong ${done}/${required.length} việc`;
+      bar.setAttribute('style', `width:${Math.round((done / Math.max(1, required.length)) * 100)}%`);
       setChildren(
         list,
         ...tasks.map((t) =>
@@ -641,7 +645,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         ),
       );
       const open = s.phase === 'preparation';
-      const left = tasks.filter((t) => !t.done).length;
+      const left = required.length - done;
       setAriaDisabled(openBtn, !open);
       if (!open) setReason(why, openBtn, 'Quán đã mở cửa hôm nay.');
       else if (left > 0) setReason(why, openBtn, `Còn ${left} việc nên làm. Vẫn mở cửa được.`, 'i-info');

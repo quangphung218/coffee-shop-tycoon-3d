@@ -79,10 +79,13 @@ Từ E-13 Tem nằm ở đồ trang trí rẻ, mở sớm (cấp 1 của Cây xa
 
 Số dư Tem hiện trên HUD cạnh tiền. Gỡ nội thất không hoàn Tem.
 
-Đầu bảng Nâng cấp có hai dòng tóm tắt (`src/ui/panels/upgrades.ts`):
+Đầu bảng Nâng cấp có tối đa ba dòng tóm tắt (`src/ui/panels/upgrades.ts`):
 
-- `Tem: X/Y → tên nâng cấp`: X là số dư, Y là Tem của cấp kế tiếp rẻ nhất về Tem trong các nâng cấp đã mở và không bị chặn (`nextTicketUpgrade`; bằng Tem thì lấy cấp rẻ tiền hơn). Khi không còn cấp nào cần Tem, dòng chỉ ghi `Tem: X`.
-- `Giá bán +X% nhờ nâng cấp`: tổng `priceBonus` của mọi cấp đã mua (`ownedPriceBonus`).
+- `Còn N món nâng được · M món đã tối đa.` (`upgradeProgressText`, UX-503): chỉ hiện khi đã có món tối đa. Hết cả 25 món thì ghi `Đã nâng hết 25 món. Còn X Tem: tiêu ở Phong cách.` kèm nút mở Phong cách.
+- `Nâng cấp đang cộng: giá bán +X%, khách +Y%` (`upgradeBonusText`, UX-504): giá bán là `ownedPriceBonus`, khách là `appeal` của nâng cấp cộng phần +sao trên 0,5 (`ratingBonusAppeal`), đúng như mô phỏng tính. Phần nào bằng 0 thì bỏ; cả hai bằng 0 thì ẩn dòng.
+- `Tem: X · tên nâng cấp cần Y` (UX-504, không viết `X/Y` vì đọc như phân số): X là số dư, Y là Tem của cấp kế tiếp rẻ nhất về Tem trong các nâng cấp đã mở và không bị chặn (`nextTicketUpgrade`; bằng Tem thì lấy cấp rẻ tiền hơn). Khi không còn cấp nào cần Tem, dòng chỉ ghi `Tem: X`.
+
+Trong mỗi nhóm, món còn bán cấp kế lên trước. Món đã tối đa hẳn (không cấp quán nào nâng trần nữa) gom vào nhóm thu gọn `Đã tối đa (N)` ở cuối bảng.
 
 ## Thành tựu
 
