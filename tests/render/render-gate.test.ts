@@ -4,6 +4,7 @@ import { POSE_EPSILON, RenderGate, type GateFrame } from '../../src/render/scene
 import { dispatch } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade } from '../../src/sim/upgrades';
+import { DEFAULT_ZOOM, homeZoom } from '../../src/render/scene/camera';
 import { ShopView } from '../../src/render/scene/shop';
 import type { GameState } from '../../src/sim/types';
 
@@ -94,7 +95,7 @@ describe('World.update with the game paused (#111)', () => {
     vi.resetModules();
   });
 
-  async function world() {
+  async function world(width = 800, height = 600) {
     const render = vi.fn();
     let onResize: ((w: number, h: number) => void) | null = null;
     const setQuality = vi.fn();
@@ -109,7 +110,7 @@ describe('World.update with the game paused (#111)', () => {
         setQuality,
         onResize: (fn: (w: number, h: number) => void) => {
           onResize = fn;
-          fn(800, 600);
+          fn(width, height);
         },
         dispose: () => undefined,
       }),
@@ -118,7 +119,7 @@ describe('World.update with the game paused (#111)', () => {
     vi.stubGlobal('window', win);
     vi.stubGlobal('document', { createElement: () => fakeCanvas() });
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    const canvas = target({ clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) });
+    const canvas = target({ clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left: 0, top: 0, width, height }) });
     const { createWorld } = await import('../../src/render/scene');
     const w = createWorld(canvas as unknown as HTMLCanvasElement, { quality: 'medium' });
     return { w, render, canvas, win, resize: (width: number, height: number) => onResize?.(width, height) };
@@ -211,6 +212,23 @@ describe('World.update with the game paused (#111)', () => {
       frames(w, render, state, 10);
       expect(buyUpgrade(state, 'tables').ok).toBe(true);
       expect(frames(w, render, state, 1)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens a short landscape phone at the home zoom of its size (UX-502)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render } = await world(844, 390);
+      const state = game();
+      frames(w, render, state, 1);
+      const zoom = (): number => (render.mock.calls.at(-1)![1] as { zoom: number }).zoom;
+      expect(homeZoom(844, 390)).not.toBe(DEFAULT_ZOOM);
+      expect(zoom()).toBeCloseTo(homeZoom(844, 390), 6);
+      // The first layout snapped there; it stays once the camera has settled.
+      frames(w, render, state, 120);
+      expect(zoom()).toBeCloseTo(homeZoom(844, 390), 6);
     } finally {
       vi.useRealTimers();
     }
