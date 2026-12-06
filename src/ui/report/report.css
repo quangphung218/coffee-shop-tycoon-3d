@@ -1316,6 +1316,15 @@
     width: auto;
     white-space: nowrap;
   }
+  /* Week end at 568 px: "Về màn hình chính", Chơi lại and Sang tuần N with
+     the save line ran 5 px past the card; the first is its icon only here
+     (aria-label names it), like Xem đánh giá at 480 px. */
+  .rpt-foot-actions.wk-foot-actions > [data-action='menu'] {
+    min-width: var(--size-target);
+  }
+  .rpt-foot-actions.wk-foot-actions > [data-action='menu'] .rpt-btn-text {
+    display: none;
+  }
 }
 
 /* Reduced motion: the card only fades in, the result strip does not stamp. */

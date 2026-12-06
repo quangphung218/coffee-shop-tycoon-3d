@@ -586,7 +586,13 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
     disarmReplay();
     actions.onReplay();
   });
-  const menu = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'menu' }, on: { click: () => actions.onMenu() } }, icon('i-home'), 'Về màn hình chính');
+  // Named by aria-label too: a phone held landscape shows it as its icon only (report.css), so the row fits.
+  const menu = h(
+    'button',
+    { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'menu', 'aria-label': 'Về màn hình chính' }, on: { click: () => actions.onMenu() } },
+    icon('i-home'),
+    h('span', { class: 'rpt-btn-text', text: 'Về màn hình chính' }),
+  );
   const dialog = h(
     'div',
     { class: 'rpt-dialog' },
