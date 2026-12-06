@@ -27,7 +27,9 @@ import { STRATEGIES, WEEKS, allStylesWeek, avgScore, inWeeks, playWeeks, share, 
  * seeds 1/42/7/2026 (threeCupMeans). E-29: the 4-seed mean 3-cup share of
  * b2_train, b2_wage_train, b2_nodecor, d_manage and c4_set is held to
  * THREE_CUP_MEANS (threeCupMeans, run from the means-*.sim.ts files); longSim
- * leaves those E-29 bots out (MEAN_ONLY).
+ * leaves those E-29 bots out (MEAN_ONLY). PO v0.47.1 việc 3: b2_nodecor is
+ * also held both ways over weeks 9-40 (TWO_WAY_MEANS): 3 cups in at most 20%
+ * and below 2 cups in at most 10% of the weeks.
  */
 
 /** Node's stdout and env (the tsconfig has no Node types); vitest drops console output of afterAll here. */
@@ -102,25 +104,41 @@ export const THREE_CUP_MEANS = {
   c4_set: [0.7, 1],
 } as const satisfies Partial<Record<StrategyName, readonly [number, number]>>;
 
+/**
+ * PO v0.47.1 việc 3: bots whose cups must stay near 2 in both directions over
+ * a wider span than weeks 21-40, on the 4-seed mean: [from, to] weeks, the
+ * most 3-cup weeks and the most weeks below 2 cups. b2_nodecor (no decor)
+ * read 3 cups in weeks 9-20 and 1 cup in weeks 21-30 before the non-decor
+ * floor started at week 9 (Normal 33% / 31%, Easy 30% / 27% over weeks 9-40).
+ * threeCupMeans asserts these on the same runs.
+ */
+export const TWO_WAY_MEANS = {
+  b2_nodecor: { from: 9, to: 40, threeMax: 0.2, belowTwoMax: 0.1 },
+} as const satisfies Partial<Record<keyof typeof THREE_CUP_MEANS, { from: number; to: number; threeMax: number; belowTwoMax: number }>>;
+
 /** Bots only measured on the 4-seed mean (threeCupMeans), not run by longSim. */
 const MEAN_ONLY: readonly StrategyName[] = ['b2_train', 'b2_wage_train', 'b2_nodecor', 'c4_set'];
 
 /**
  * Asserts each of `bots` (keys of THREE_CUP_MEANS) on its mean 3-cup share of
- * weeks 21-40 over `seeds`, and prints the per-seed shares. The *.sim.ts
- * files split the bots so vitest runs them side by side.
+ * weeks 21-40 over `seeds`, and prints the per-seed shares; a bot in
+ * TWO_WAY_MEANS is also held, on the same runs, to its 3-cup and below-2-cup
+ * maxima over its weeks. The *.sim.ts files split the bots so vitest runs
+ * them side by side.
  */
 export function threeCupMeans(difficulty: Difficulty, seeds: number[], bots: readonly (keyof typeof THREE_CUP_MEANS)[]): void {
   describe(`3 cups weeks 21-40, mean of seeds, ${difficulty}`, () => {
     for (const name of bots) {
       const [min, max] = THREE_CUP_MEANS[name];
       it(`${name}: mean 3-cup share over seeds ${seeds.join(', ')} in ${min * 100}-${max * 100}%`, { timeout: TIMEOUT }, () => {
-        const rates = seeds.map((seed) => {
-          const late = inWeeks(playWeeks(difficulty, seed, STRATEGIES[name], WEEKS), 21, 40);
-          expect(late, `${difficulty} s${seed} ${name} weeks 21-40`).toHaveLength(20);
+        const runs = seeds.map((seed) => playWeeks(difficulty, seed, STRATEGIES[name], WEEKS));
+        const rates = runs.map((rows, i) => {
+          const late = inWeeks(rows, 21, 40);
+          expect(late, `${difficulty} s${seeds[i]} ${name} weeks 21-40`).toHaveLength(20);
           return share(late, (r) => r.cups === 3);
         });
         const mean = rates.reduce((s, r) => s + r, 0) / rates.length;
+        if (name in TWO_WAY_MEANS) assertTwoWay(difficulty, name, seeds, runs, TWO_WAY_MEANS[name as keyof typeof TWO_WAY_MEANS]);
         process.stdout.write(
           `\n${difficulty} ${name} 3 cups weeks 21-40: ${seeds.map((s, i) => `s${s} ${Math.round(rates[i]! * 100)}%`).join(', ')} | mean ${Math.round(mean * 1000) / 10}%\n`,
         );
@@ -129,6 +147,29 @@ export function threeCupMeans(difficulty: Difficulty, seeds: number[], bots: rea
       });
     }
   });
+}
+
+/** TWO_WAY_MEANS of one bot over its runs (one per seed): prints the per-seed shares, asserts the 4-seed means. */
+function assertTwoWay(
+  difficulty: Difficulty,
+  name: string,
+  seeds: number[],
+  runs: WeekRows[],
+  band: { from: number; to: number; threeMax: number; belowTwoMax: number },
+): void {
+  const span = band.to - band.from + 1;
+  const weeks = runs.map((rows, i) => {
+    const w = inWeeks(rows, band.from, band.to);
+    expect(w, `${difficulty} s${seeds[i]} ${name} weeks ${band.from}-${band.to}`).toHaveLength(span);
+    return w;
+  });
+  const three = weeks.map((w) => share(w, (r) => r.cups === 3));
+  const below = weeks.map((w) => share(w, (r) => r.cups < 2));
+  const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+  const line = (xs: number[]) => `${seeds.map((s, i) => `s${s} ${Math.round(xs[i]! * 100)}%`).join(', ')} | mean ${Math.round(mean(xs) * 1000) / 10}%`;
+  process.stdout.write(`\n${difficulty} ${name} weeks ${band.from}-${band.to}: 3 cups ${line(three)}; below 2 ${line(below)}\n`);
+  expect(mean(three), `${difficulty} ${name} mean 3-cup share weeks ${band.from}-${band.to}`).toBeLessThanOrEqual(band.threeMax);
+  expect(mean(below), `${difficulty} ${name} mean below-2-cup share weeks ${band.from}-${band.to}`).toBeLessThanOrEqual(band.belowTwoMax);
 }
 
 /** E-22 Sổ khách quen spread for b_steady2: a milestone in at least 60% of weeks 5-40, never more than 3 in one week. */
