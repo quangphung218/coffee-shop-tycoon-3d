@@ -60,9 +60,6 @@ export const MONEY_BOUNCE_MS = 200;
 export const MONEY_BOUNCE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const MONEY_BOUNCE_GAP_MS = 300;
 
-/** Widths where the HUD shows money compact (formatMoneyShort); the 480 px step of ui.css. */
-export const NARROW_MONEY = '(max-width: 480px)';
-
 /**
  * Minute of the next phase change while open and before closing (the end or
  * start of a peak window, or closing time), from the sim clock; null otherwise.
@@ -440,13 +437,12 @@ export function createHud(actions: HudActions): Hud {
   });
 
   // Money counts up when it rises; drops and the first value are shown at once.
-  // At NARROW_MONEY widths large sums show compact ("109,6tr"), so Tiến độ
-  // stays clear of Điều khiển; the full sum is in the title and aria-label.
+  // Large sums show compact at every width ("110 tr", UX-513), one way to read
+  // money on every screen; the full sum is in the title and aria-label.
   // Below zero the sum is red and the title states the bankruptcy rule.
   const money = h('b', { attrs: { 'data-stat': 'money' } });
   let moneyLimit = 0;
-  const narrow = typeof matchMedia === 'function' ? matchMedia(NARROW_MONEY) : null;
-  const moneyText = (value: number): string => (narrow?.matches ? formatMoneyShort(value) : formatMoney(value));
+  const moneyText = formatMoneyShort;
   let shownMoney: number | null = null;
   let countFrame = 0;
   function labelMoney(value: number): void {
@@ -502,15 +498,6 @@ export function createHud(actions: HudActions): Hud {
     if (shownMoney !== null) labelMoney(shownMoney);
   });
   w.watch((s) => s.money, showMoney);
-  // Crossing NARROW_MONEY redraws the current sum in the other format.
-  const onNarrowMoney = (): void => {
-    if (shownMoney === null) return;
-    if (countFrame) cancelAnimationFrame(countFrame);
-    countFrame = 0;
-    labelMoney(shownMoney);
-    money.textContent = moneyText(shownMoney);
-  };
-  narrow?.addEventListener?.('change', onNarrowMoney);
 
   // Tem (tickets) beside the money; older saves without retention show 0.
   const tickets = h('b', { attrs: { 'data-stat': 'tickets' } });
@@ -999,7 +986,6 @@ export function createHud(actions: HudActions): Hud {
       if (resetTimer) clearTimeout(resetTimer);
       if (levelTimer) clearTimeout(levelTimer);
       if (countFrame) cancelAnimationFrame(countFrame);
-      narrow?.removeEventListener?.('change', onNarrowMoney);
     },
   };
 }

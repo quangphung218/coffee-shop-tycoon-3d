@@ -12,7 +12,7 @@ import { Watcher } from '../../src/ui/core/dom';
 import { formatClock, formatMoney, formatMoneyShort, formatRating } from '../../src/ui/core/format';
 import { MAX_TOASTS, TOAST_VISIBLE_MS, Toasts } from '../../src/ui/core/toast';
 import { toastForEvent } from '../../src/ui/hud/events';
-import { createHud, NARROW_MONEY } from '../../src/ui/hud/hud';
+import { createHud } from '../../src/ui/hud/hud';
 import { registerPanel } from '../../src/ui/hud/panels';
 import { lowStockCount, openTaskCount, registerPrepPanels } from '../../src/ui/panels';
 import { createLoadGame } from '../../src/ui/screens/loadGame';
@@ -499,18 +499,10 @@ describe('HUD', () => {
     }
   });
 
-  it('shows large money compact at 480 px and below, the full sum in the label', () => {
-    let narrow = true;
-    const listeners: (() => void)[] = [];
+  it('shows large money compact at every width (UX-513), the full sum in the label', () => {
+    // Wide screen: no media query makes the HUD show the full sum any more.
     const matchMedia = vi.fn(
-      (query: string) =>
-        ({
-          get matches() {
-            return query === NARROW_MONEY ? narrow : false;
-          },
-          addEventListener: (_: string, fn: () => void) => listeners.push(fn),
-          removeEventListener: vi.fn(),
-        }) as unknown as MediaQueryList,
+      () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList,
     );
     vi.stubGlobal('matchMedia', matchMedia);
     try {
@@ -522,14 +514,7 @@ describe('HUD', () => {
       expect(money.getAttribute('role')).toBe('img');
       expect(money.getAttribute('aria-label')).toBe('109.582.093đ');
       expect(money.title).toBe('Tiền: 109.582.093đ');
-      // Wider than 480 px: the full sum again, no label.
-      narrow = false;
-      for (const fn of listeners) fn();
-      expect(money.textContent).toBe('109.582.093đ');
-      expect(money.hasAttribute('role')).toBe(false);
-      expect(money.hasAttribute('aria-label')).toBe(false);
-      // Narrow with a small sum: nothing to shorten, no label.
-      narrow = true;
+      // A small sum: nothing to shorten, no label.
       state.money = 3_000_000;
       hud.update(state);
       expect(money.textContent).toBe('3.000.000đ');
