@@ -70,7 +70,7 @@ describe('UX-407 consent: what is sent, status line, place to change it', () => 
     const line = status(root);
     expect(line.hidden).toBe(false);
     expect(line.getAttribute('role')).toBe('status');
-    expect(line.closest('.rpt-foot')).not.toBeNull();
+    expect(line.closest('#rpt-summary')).not.toBeNull();
     expect(line.textContent).toBe(CONSENT_DONE[value]);
     expect(line.textContent).toContain('Cài đặt > Số liệu ẩn danh');
     expect(line.textContent!.length).toBeLessThanOrEqual(80);
@@ -80,6 +80,22 @@ describe('UX-407 consent: what is sent, status line, place to change it', () => 
     s.dispatch({ type: 'next_day' });
     s.update();
     expect(line.hidden).toBe(true);
+  });
+
+  it('UX-508: a redrawn Tổng kết keeps the strip, then the status line, at its end', () => {
+    const { root, s } = toDayOneReport();
+    const summary = root.querySelector<HTMLElement>('#rpt-summary')!;
+    // A new report object redraws the summary body (setChildren).
+    s.state!.lastReport = { ...s.state!.lastReport! };
+    s.update();
+    expect(strip(root).hidden).toBe(false);
+    expect(summary.lastElementChild).toBe(status(root));
+    expect(strip(root).closest('#rpt-summary')).toBe(summary);
+    strip(root).querySelector<HTMLElement>('[data-action="consent-yes"]')!.click();
+    s.state!.lastReport = { ...s.state!.lastReport! };
+    s.update();
+    expect(status(root).hidden).toBe(false);
+    expect(status(root).closest('#rpt-summary')).toBe(summary);
   });
 
   it('Settings has the Số liệu ẩn danh row with the same promise, and a change shows a status line', () => {

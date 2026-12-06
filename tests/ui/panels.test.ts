@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dispatch as simDispatch } from '../../src/sim';
-import { getIngredient } from '../../src/sim/data/ingredients';
+import { INGREDIENTS, getIngredient } from '../../src/sim/data/ingredients';
+import { getMenuItem } from '../../src/sim/data/menu';
 import { MAX_SHOP_LEVEL, maxLevelBonus } from '../../src/sim/data/levels';
 import { getUpgrade } from '../../src/sim/data/upgrades';
-import { autoRestockSuggestion, ingredientPrice, restockPlan } from '../../src/sim/inventory';
+import { autoRestockSuggestion, ingredientPrice, restockPlan, stockOutlook } from '../../src/sim/inventory';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { Command, GameState } from '../../src/sim/types';
 import { formatMoney } from '../../src/ui/core/format';
@@ -16,7 +17,7 @@ import { NOTHING_TO_BUY, PICK_HINT, renderInventoryPanel } from '../../src/ui/pa
 import { renderMarketingPanel } from '../../src/ui/panels/marketing';
 import { renderMenuPanel } from '../../src/ui/panels/menu';
 import { renderStaffPanel } from '../../src/ui/panels/staff';
-import { renderTasksPanel } from '../../src/ui/panels/tasks';
+import { dayTasks, renderTasksPanel } from '../../src/ui/panels/tasks';
 import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
 
 // The project has no Node types: read panels.css through a dynamically named
@@ -80,7 +81,8 @@ describe('registration', () => {
       expect(hud.openPanelId).toBe('inventory');
       expect(hud.panelEl.querySelectorAll('[data-ingredient]').length).toBeGreaterThan(0);
 
-      // Task Board links open another panel through its dock button.
+      // Task Board links open another panel through its dock button (day 2: on day 1 the staff task is done, UX-501).
+      state.day = 2;
       q<HTMLButtonElement>(hud.el, '[data-panel="tasks"]').click();
       q<HTMLButtonElement>(hud.panelEl, '[data-goto="staff"]').click();
       expect(hud.openPanelId).toBe('staff');
@@ -348,6 +350,8 @@ describe('inventory panel', () => {
     const state = game();
     state.inventory.find((i) => i.id === 'milk')!.qty = 10;
     state.inventory.find((i) => i.id === 'cacao')!.qty = 0;
+    // A dish with cacao on sale, so cacao counts (UX-506: unused ones read "Chưa dùng").
+    for (const m of state.menu) if (getMenuItem(m.id).ingredients.some((n) => n.id === 'cacao')) m.enabled = true;
     // Enough for the whole day-1 demand.
     state.inventory.find((i) => i.id === 'coffee_beans')!.qty = 10_000;
     const { body } = mount(renderInventoryPanel, state);
@@ -377,7 +381,7 @@ describe('inventory panel', () => {
     expect(badge.textContent).toBe('Sắp hết');
     expect(badge.classList.contains('is-level-changed')).toBe(true);
     expect(q(body, 'li[data-ingredient="coffee_beans"] .item-meta').textContent).toContain('đủ khoảng 39 ly hôm nay');
-    const notOk = body.querySelectorAll('li[data-ingredient] .badge:not(.badge-ok)').length;
+    const notOk = body.querySelectorAll('li[data-ingredient] .badge-warn, li[data-ingredient] .badge-danger').length;
     expect(lowStockCount(state)).toBe(notOk);
     expect(notOk).toBe(1);
     expect(toastForEvent({ type: 'low_stock', ingredientId: 'coffee_beans' }, state)?.title).toBe('Sắp hết Cà phê hạt');
@@ -718,6 +722,8 @@ describe('focus after an action', () => {
 describe('task board', () => {
   it('shows the checklist and opens the shop with start_day', () => {
     const state = game();
+    // Day 2: day 1 is self-service, with the staff task done and no question (UX-501).
+    state.day = 2;
     const { body, sent } = mount(renderTasksPanel, state);
     expect([...body.querySelectorAll('[data-task]')].map((t) => t.getAttribute('data-task'))).toEqual(['menu', 'restock', 'staff', 'marketing']);
     expect(q(body, '[data-task="staff"]').getAttribute('data-done')).toBe('false');
@@ -777,6 +783,14 @@ describe('task board', () => {
     expect(q(row, '.item-meta').textContent).toMatch(/^Nên nhập thêm: /);
     const link = q<HTMLButtonElement>(row, '[data-goto="inventory"]');
     expect(link.textContent).toBe('Mở Kho');
+  });
+
+  it('UX-520: a cut list of more than 3 ends in "…", not "…."', () => {
+    const state = game();
+    for (const i of state.inventory) i.qty = 0;
+    expect(autoRestockSuggestion(state).items.length).toBeGreaterThan(3);
+    const restock = dayTasks(state).find((t) => t.id === 'restock')!;
+    expect(restock.detail).toMatch(/^Nên nhập thêm: [^.]+…$/);
   });
 
   it('shows the week lines as plain text, not framed rows', () => {
@@ -873,5 +887,25 @@ describe('dropdown keyboard', () => {
     q(body, '[role="listbox"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(q(body, '.dd-btn').getAttribute('aria-expanded')).toBe('false');
     expect(onPanelKey).not.toHaveBeenCalled();
+  });
+});
+
+describe('UX-506 Kho counts only what the menu uses', () => {
+  it('a new game: the dock badge skips ingredients of dishes not on sale, which read "Chưa dùng"', () => {
+    const state = createNewGame('Quán Kho', 'normal', 7);
+    const used = new Set(state.menu.filter((m) => m.enabled).flatMap((m) => getMenuItem(m.id).ingredients.map((n) => n.id)));
+    const outlook = stockOutlook(state);
+    const unusedShort = INGREDIENTS.filter((d) => !used.has(d.id) && outlook[d.id].level !== 'ok');
+    // The bug: Bột cacao, Trân châu… of dishes not sold yet were counted on day 1.
+    expect(unusedShort.length).toBeGreaterThan(0);
+    expect(lowStockCount(state)).toBe(INGREDIENTS.filter((d) => used.has(d.id) && outlook[d.id].level !== 'ok').length);
+    const { body } = mount(renderInventoryPanel, state);
+    for (const d of unusedShort) {
+      const badge = q(body, `li[data-ingredient="${d.id}"] .badge`);
+      expect(badge.textContent).toBe('Chưa dùng');
+      expect(badge.classList.contains('badge-neutral')).toBe(true);
+    }
+    // What the badge counts is what the panel marks Sắp hết / Hết.
+    expect(body.querySelectorAll('li[data-ingredient] .badge-warn, li[data-ingredient] .badge-danger').length).toBe(lowStockCount(state));
   });
 });

@@ -1,6 +1,6 @@
 import { LEVELS, maxLevelBonus, upgradeUnlockLevel } from '../../sim/data/levels';
 import { getUpgrade, levelEffect, totalUpgradeEffect, UPGRADES, upgradeTier } from '../../sim/data/upgrades';
-import { RATING_BONUS_SATURATION, ratingBonusAppeal, ratingBonusPrice } from '../../sim/policies';
+import { ratingBonusAppeal } from '../../sim/policies';
 import { isUnlocked, weekDay } from '../../sim/progression';
 import {
   DECOR_REFUND_SHARE,
@@ -16,13 +16,14 @@ import {
 } from '../../sim/upgrades';
 import type { GameState, UpgradeDef, UpgradeEffect, UpgradeId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
-import { formatMoney } from '../core/format';
+import { formatMoneyShort, fullMoneyTitle } from '../core/format';
 import { fresh } from '../core/fresh';
 import { UPGRADE_ICONS } from '../core/iconMap';
 import { type IconId, loadTierAtlas, tierIcon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
 import { freshBadge, setFresh, unlockHint } from './menu';
-import { inlineConfirm, keepFocus, reasonLine, sender, setIconText, setReason, shortOfMoney, TEM_SOURCES_TEXT, withIcon } from './widgets';
+import { STYLES_PANEL_ID } from './styles';
+import { inlineConfirm, keepFocus, linkBtn, reasonLine, sender, setIconText, setReason, shortOfMoney, TEM_SOURCES_TEXT, withIcon } from './widgets';
 
 /** Heading per upgrade `category` (design/p20 §4): equipment / space / decor. */
 const GROUP_ORDER: readonly { title: string; icon: IconId; category: UpgradeDef['category'] }[] = [
@@ -51,6 +52,32 @@ export const needShopLevel = (level: number): string => `Cần cấp quán ${lev
 
 /** Summary of the collapsed group holding the rows a later shop level opens. */
 export const laterGroupTitle = (n: number): string => `Mở ở cấp sau (${n})`;
+
+/** Summary of the collapsed group holding the rows at their cap for good (UX-503). */
+export const maxedGroupTitle = (n: number): string => `Đã tối đa (${n})`;
+
+/** At its cap and no later shop level raises it: the row shows "Tối đa" and goes to "Đã tối đa" (UX-503). */
+export function isMaxedForGood(state: GameState, id: UpgradeId): boolean {
+  return nextUpgradeCost(state, id) === null && nextBonusShopLevel(state, id) === null && (upgradeLevel(state, id) > 0 || isUnlocked(state, 'upgrade', id));
+}
+
+/** A next level is on sale now (open, not at its cap), whatever money or Tem it needs: such rows lead their group (UX-503). */
+function onSale(state: GameState, id: UpgradeId): boolean {
+  return nextUpgradeCost(state, id) !== null && (upgradeLevel(state, id) > 0 || isUnlocked(state, 'upgrade', id));
+}
+
+/**
+ * The line over the groups once a row is maxed (UX-503): how many rows can
+ * still go up and how many are done; with every row maxed, that it is all
+ * done and the Tem left go to Phong cách. Empty (line hidden) while none is maxed.
+ */
+export function upgradeProgressText(state: GameState): string {
+  const maxed = UPGRADES.filter((u) => isMaxedForGood(state, u.id)).length;
+  if (maxed === 0) return '';
+  if (maxed < UPGRADES.length) return `Còn ${UPGRADES.length - maxed} món nâng được · ${maxed} món đã tối đa.`;
+  const tem = state.retention?.tickets ?? 0;
+  return `Đã nâng hết ${UPGRADES.length} món.${tem > 0 ? ` Còn ${tem} Tem: tiêu ở Phong cách.` : ''}`;
+}
 
 /** Not bought and waiting on the shop level: the row goes to "Mở ở cấp sau". */
 export function waitsForLevel(state: GameState, id: UpgradeId): boolean {
@@ -88,31 +115,28 @@ export function nextBonusShopLevel(state: GameState, id: UpgradeId): number | nu
 
 /** "50.000đ" or "50.000đ + 5 Tem" for the next level's price. */
 function priceText(cost: number, tickets: number): string {
-  return tickets > 0 ? `${formatMoney(cost)} + ${tickets} Tem` : formatMoney(cost);
+  return tickets > 0 ? `${formatMoneyShort(cost)} + ${tickets} Tem` : formatMoneyShort(cost);
 }
 
-/** "Tem: 3/15 → Cây xanh · kiếm Tem từ …" (TEM_SOURCES_TEXT) toward the next level that costs Tem, or "Tem: 3 · …" when none does. */
+/** "Tem: 3 · Cây xanh cần 15 · kiếm Tem từ …" (TEM_SOURCES_TEXT) toward the next level that costs Tem, or "Tem: 3 · …" when none does; never "3/15", read as a fraction (UX-504). */
 export function ticketGoalText(state: GameState): string {
   const have = state.retention?.tickets ?? 0;
   const next = nextTicketUpgrade(state);
-  return `${next ? `Tem: ${have}/${next.tickets} → ${getUpgrade(next.id).name}` : `Tem: ${have}`} · ${TEM_SOURCES_TEXT}`;
-}
-
-/** "Giá bán +6,5% nhờ nâng cấp": the sell-price bonus of every owned level; empty (line hidden) while it is 0. */
-export function priceBonusText(state: GameState): string {
-  const bonus = ownedPriceBonus(state);
-  return bonus > 0 ? `Giá bán +${pctDec(bonus)} nhờ nâng cấp` : '';
+  return `Tem: ${have}${next ? ` · ${getUpgrade(next.id).name} cần ${next.tickets}` : ''} · ${TEM_SOURCES_TEXT}`;
 }
 
 /**
- * "+sao từ nâng cấp: 1,15 · phần trên 0,5 thêm 4% khách và giá bán +2,3%":
- * past RATING_BONUS_SATURATION +sao no longer lifts reviews or the day score,
- * it brings customers and sell price instead (#89). Empty (line hidden) up to it.
+ * "Nâng cấp đang cộng: giá bán +6,5%, khách +12%" (UX-504): one line for what
+ * every owned level adds, each total as the sim charges it: the sell price of
+ * ownedPriceBonus and the arrivals of customers.ts (decor appeal plus the +sao
+ * past RATING_BONUS_SATURATION, #89). A part at 0 is left out; empty (line hidden) when both are.
  */
-export function ratingBonusText(state: GameState): string {
-  const bonus = totalUpgradeEffect(state.upgrades ?? {}).ratingBonus;
-  if (bonus <= RATING_BONUS_SATURATION) return '';
-  return `+sao từ nâng cấp: ${dec(bonus)} · phần trên ${dec(RATING_BONUS_SATURATION)} thêm ${pct(ratingBonusAppeal(bonus))} khách và giá bán +${pctDec(ratingBonusPrice(bonus))}`;
+export function upgradeBonusText(state: GameState): string {
+  const effect = totalUpgradeEffect(state.upgrades ?? {});
+  const price = ownedPriceBonus(state);
+  const guests = effect.appeal + ratingBonusAppeal(effect.ratingBonus);
+  const parts = [price > 0 ? `giá bán +${pctDec(price)}` : '', Math.round(guests * 100) > 0 ? `khách +${pct(guests)}` : ''].filter(Boolean);
+  return parts.length > 0 ? `Nâng cấp đang cộng: ${parts.join(', ')}` : '';
 }
 
 /** How long "Gỡ" stays armed waiting for a second click, ms (as "Về mặc định" in Cài đặt). */
@@ -149,7 +173,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
     let timer: ReturnType<typeof setTimeout> | null = null;
     let refund = 0;
     const paint = (): void => {
-      btn.textContent = armed ? 'Bấm lần nữa để gỡ' : `Gỡ (+${formatMoney(refund)})`;
+      btn.textContent = armed ? 'Bấm lần nữa để gỡ' : `Gỡ (+${formatMoneyShort(refund)})`;
     };
     const disarm = (): void => {
       armed = false;
@@ -211,7 +235,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
       showBuy(false);
       li.append(
         inlineConfirm(
-          `Mua ${def.name} cấp ${upgradeLevel(s, id) + 1} với ${priceText(cost, nextUpgradeTicketCost(s, id) ?? 0)}? Còn lại ${formatMoney(s.money - cost)}.`,
+          `Mua ${def.name} cấp ${upgradeLevel(s, id) + 1} với ${priceText(cost, nextUpgradeTicketCost(s, id) ?? 0)}? Còn lại ${formatMoneyShort(s.money - cost)}.`,
           'Mua',
           'btn-primary',
           () => {
@@ -234,6 +258,10 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
         const tickets = nextUpgradeTicketCost(s, id) ?? 0;
         // The level only; the look tier shows in the icon.
         meta.textContent = `${cost === null ? '' : `Giá ${priceText(cost, tickets)} · `}Cấp ${lv}/${max} · ${levelEffectText(def, lv, cost !== null)}`;
+        // The full price beside a shortened one (UX-513).
+        const full = fullMoneyTitle(cost);
+        if (full) meta.title = `Giá ${full}`;
+        else meta.removeAttribute('title');
         // Not open yet: a flat "Mở ngày N" / "Cần cấp quán N" label, Mua disabled with the reason.
         const locked = lv === 0 && !isUnlocked(s, 'upgrade', id);
         li.classList.toggle('is-locked', locked);
@@ -258,7 +286,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
           const have = s.retention?.tickets ?? 0;
           const short =
             upgradeBlockedReason(s, id) ??
-            (s.money < cost ? shortOfMoney(cost, s.money, formatMoney) : null) ??
+            (s.money < cost ? shortOfMoney(cost, s.money, formatMoneyShort) : null) ??
             (have < tickets ? `Thiếu ${tickets - have} Tem` : null);
           setAriaDisabled(buy, short !== null);
           setReason(why, buy, short);
@@ -293,35 +321,49 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
     .map((id, i) => ({ id, i }))
     .sort((a, b) => upgradeUnlockLevel(a.id) - upgradeUnlockLevel(b.id) || a.i - b.i)
     .map((u) => u.id);
+  // UX-503: rows at their cap for good, out of the way in one collapsed group at the end.
+  const maxedSummary = h('summary', { class: 'section-title' });
+  const maxedList = h('ul', { class: 'stack' });
+  const maxedGroup = h('details', { class: 'stack later-group', attrs: { 'data-group': 'maxed' } }, maxedSummary, maxedList);
+  /** Each row's place: L (Mở ở cấp sau), M (Đã tối đa), B (on sale, leads its group) or W (in its group after them). */
+  const place = (s: GameState, id: UpgradeId): string => (waitsForLevel(s, id) ? 'L' : isMaxedForGood(s, id) ? 'M' : onSale(s, id) ? 'B' : 'W');
   w.watch(
-    (s) => laterOrder.filter((id) => waitsForLevel(s, id)).join(','),
+    (s) => laterOrder.map((id) => place(s, id)).join(''),
     (key) => {
-      const waiting = new Set(key ? (key.split(',') as UpgradeId[]) : []);
+      const at = new Map(laterOrder.map((id, i) => [id, key[i]]));
       for (const g of groups) {
-        const open = g.ids.filter((id) => !waiting.has(id));
+        const open = [...g.ids.filter((id) => at.get(id) === 'B'), ...g.ids.filter((id) => at.get(id) === 'W')];
         g.list.replaceChildren(...open.map((id) => rows.get(id)!));
         g.section.hidden = open.length === 0;
       }
-      laterList.replaceChildren(...laterOrder.filter((id) => waiting.has(id)).map((id) => rows.get(id)!));
-      setIconText(laterSummary, 'i-lock', laterGroupTitle(waiting.size));
-      later.hidden = waiting.size === 0;
+      const waiting = laterOrder.filter((id) => at.get(id) === 'L');
+      laterList.replaceChildren(...waiting.map((id) => rows.get(id)!));
+      setIconText(laterSummary, 'i-lock', laterGroupTitle(waiting.length));
+      later.hidden = waiting.length === 0;
+      const maxed = UPGRADE_GROUPS.flatMap((g) => g.ids).filter((id) => at.get(id) === 'M');
+      maxedList.replaceChildren(...maxed.map((id) => rows.get(id)!));
+      setIconText(maxedSummary, 'i-ok', maxedGroupTitle(maxed.length));
+      maxedGroup.hidden = maxed.length === 0;
     },
   );
-  // Tem goal and the price bonus owned so far, above the groups.
+  const progressText = h('span');
+  const toStyles = linkBtn('Mở Phong cách', STYLES_PANEL_ID);
+  const progress = h('p', { attrs: { 'data-summary': 'progress' } }, progressText, toStyles);
+  w.watch(upgradeProgressText, (text, s) => {
+    progressText.textContent = text;
+    progress.hidden = text === '';
+    toStyles.hidden = !text.startsWith('Đã nâng hết') || (s.retention?.tickets ?? 0) === 0;
+  });
+  // Tem goal and what the owned levels add, above the groups.
   const ticketGoal = h('p', { attrs: { 'data-summary': 'tickets' } });
-  const priceBonus = h('p', { attrs: { 'data-summary': 'price' } });
+  const bonus = h('p', { attrs: { 'data-summary': 'bonus' } });
   w.watch(ticketGoalText, (text) => (ticketGoal.textContent = text));
-  w.watch(priceBonusText, (text) => {
-    priceBonus.textContent = text;
-    priceBonus.hidden = text === '';
+  w.watch(upgradeBonusText, (text) => {
+    bonus.textContent = text;
+    bonus.hidden = text === '';
   });
-  const saoExcess = h('p', { attrs: { 'data-summary': 'sao' } });
-  w.watch(ratingBonusText, (text) => {
-    saoExcess.textContent = text;
-    saoExcess.hidden = text === '';
-  });
-  const summary = h('div', { class: 'intro' }, ticketGoal, priceBonus, saoExcess);
-  body.append(h('div', { class: 'prep' }, summary, ...groups.map((g) => g.section), later));
+  const summary = h('div', { class: 'intro' }, progress, bonus, ticketGoal);
+  body.append(h('div', { class: 'prep' }, summary, ...groups.map((g) => g.section), later, maxedGroup));
   const state = ctx.getState();
   if (state) w.run(state);
   return { update: (s) => w.run(s) };

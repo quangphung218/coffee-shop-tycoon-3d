@@ -107,7 +107,7 @@ describe('UX-205/206 challenge surfacing', () => {
 
   it('the lock badge says the week before week 5, then the challenges left', () => {
     expect(lockedStyleBadge(gameInWeek(CHALLENGE_FIRST_WEEK - 1, 1), 'wall_wood')).toBe('Từ tuần 5');
-    expect(lockedStyleBadge(gameInWeek(CHALLENGE_FIRST_WEEK, 1), 'wall_wood')).toBe('Còn 2 thử thách');
+    expect(lockedStyleBadge(gameInWeek(CHALLENGE_FIRST_WEEK, 1), 'wall_wood')).toBe('Xong thêm 2 thử thách tuần');
   });
 
   it('the daily report shows the challenge on one line under the week strip', () => {

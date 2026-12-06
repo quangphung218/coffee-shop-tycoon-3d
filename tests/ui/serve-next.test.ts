@@ -145,8 +145,8 @@ describe('serving by keyboard on day 1 (#87)', () => {
     s.startGame(createNewGame('Quán Phím', 'normal', 7));
     expect(s.state!.staff).toHaveLength(0);
     // Opening is already keyboard-operable (HUD buttons); the serving is what #87 is about.
+    // Day 1 opens at once: no staff is not a warning that day (UX-501).
     s.hud.el.querySelector<HTMLButtonElement>('[data-action="open"]')!.click();
-    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Vẫn mở cửa')!.click();
     expect(s.state!.phase).not.toBe('preparation');
 
     let sawKeyHint = false;

@@ -110,7 +110,7 @@ export function startNextDay(state: GameState): boolean {
   if (plan) state.weather = plan.weather;
   expireHighPrice(state);
   expireHighWage(state);
-  state.today = createDayStats(state.day, state.rating);
+  state.today = createDayStats(state.day, state.rating, state.money);
   state.missions = rollMissions(state.seed, state.day, state.shopLevel);
   setPhase(state, 'preparation');
   openWeekDay(state);

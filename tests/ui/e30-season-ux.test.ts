@@ -108,7 +108,8 @@ describe('E-30: season UX (T-110)', { timeout: 300_000 }, () => {
   it('week 30 summary warns that the season ends after week 31; no season line in mid-season', () => {
     const { shell, state } = boot(30, 0);
     const week = playToWeekEnd(shell, state);
-    expect(week.querySelector('[data-next="season-last"]')?.textContent).toBe('Mùa xuân hết sau tuần này.');
+    // UX-520: names the week, so "tuần này" is not read as the week just played.
+    expect(week.querySelector('[data-next="season-last"]')?.textContent).toBe('Mùa xuân hết sau tuần 31 (tuần tới).');
     expect(week.querySelector('[data-next="season-start"]')).toBeNull();
     expect(week.textContent).not.toMatch(EMOJI);
     nextWeek(shell, state, week);

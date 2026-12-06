@@ -123,7 +123,7 @@ describe('week-end season line: colour variants (T-125)', () => {
   it('warns on the last week while a variant is unbought, and is silent once all are owned', () => {
     const state = atWeek(54);
     ownAll(state, SEASONAL_STYLES.map((s) => s.id));
-    expect(seasonWeekEndLine(state, 55)).toEqual({ kind: 'last', text: 'Mùa xuân hết sau tuần này.' });
+    expect(seasonWeekEndLine(state, 55)).toEqual({ kind: 'last', text: 'Mùa xuân hết sau tuần 55 (tuần tới).' });
     ownAll(state, seasonalVariantsFor(55).map((v) => v.id));
     expect(seasonWeekEndLine(state, 55)).toBeNull();
     expect(seasonWeekEndLine(state, 48)).toBeNull();

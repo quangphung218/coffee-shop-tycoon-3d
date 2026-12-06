@@ -57,7 +57,7 @@ export function buildSuggestions(state: GameState, outOfStock: readonly MenuItem
   let hireTip: Suggestion | null = null;
   if (lostToWait >= WAIT_LOSS_MIN && lostToWait >= t.customersArrived * WAIT_LOSS_SHARE) {
     hireTip = !hasRole(state, 'barista')
-      ? { kind: 'hire_barista', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển barista để pha nhanh hơn` }
+      ? { kind: 'hire_barista', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển Pha chế để pha nhanh hơn` }
       : { kind: 'hire_server', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển thêm phục vụ` };
   }
   // The report shows only the first tip: the one behind more lost customers goes first (#88).
@@ -123,6 +123,7 @@ export function buildDailyReport(state: GameState, prog?: ProgressionResult): Da
     rentNext: dailyRent(state),
     profit: profit(t),
     money: state.money,
+    ...(typeof t.moneyStart === 'number' ? { moneyStart: t.moneyStart } : {}),
     customersArrived: t.customersArrived,
     customersServed: t.customersServed,
     customersLost: t.customersLost,

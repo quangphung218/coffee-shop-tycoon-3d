@@ -2,7 +2,7 @@ import { deleteSave, isAutosaveSlot, listSlots, openSave, type SaveErrorKind, ty
 import type { StorageLike } from '../../save/storage';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
-import { formatMoney, formatSavedAt } from '../core/format';
+import { formatMoneyShort, formatSavedAt, fullMoneyTitle } from '../core/format';
 import { icon } from '../core/icons';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
@@ -15,6 +15,16 @@ export interface LoadGameActions {
 
 export function slotLabel(slot: SaveSlot): string {
   return isAutosaveSlot(slot) ? 'Tự lưu' : `Ô lưu ${slot}`;
+}
+
+/**
+ * What a button of a readable entry is called by a screen reader (UX-507):
+ * "Tải Quán Q, ngày 4, tự lưu" / "…, Ô lưu 2", so two autosaves of one shop
+ * still differ by day. Starts with the drawn word (`verb`), WCAG 2.5.3.
+ */
+export function slotActionName(verb: string, info: SlotInfo): string {
+  const label = slotLabel(info.slot);
+  return `${verb} ${info.shopName ?? label}, ngày ${info.day ?? 1}, ${isAutosaveSlot(info.slot) ? label.toLowerCase() : label}`;
 }
 
 const BROKEN_TEXT: Record<SaveErrorKind, string> = {
@@ -34,7 +44,16 @@ const BROKEN_TEXT: Record<SaveErrorKind, string> = {
  */
 export function createLoadGame(storage: StorageLike, actions: LoadGameActions, scene: SceneGate = new SceneGate()): Screen {
   const titleId = uid('load-title');
-  const list = h('ul', { class: 'slots stack' });
+  // UX-507: two groups, every line's autosave then Ô lưu 1–3, each under its heading.
+  const autoList = h('ul', { class: 'slots stack' });
+  const manualList = h('ul', { class: 'slots stack' });
+  const autoGroup = h('section', { class: 'slot-group', attrs: { 'data-group': 'autosave' } }, h('h3', { class: 'section-title', text: 'Tự lưu' }), autoList);
+  const list = h(
+    'div',
+    { class: 'slot-groups' },
+    autoGroup,
+    h('section', { class: 'slot-group', attrs: { 'data-group': 'manual' } }, h('h3', { class: 'section-title', text: 'Ô lưu' }), manualList),
+  );
   const back = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, icon('i-back'), 'Quay lại');
   const card = h(
     'div',
@@ -59,7 +78,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   }
 
   function confirmDelete(info: SlotInfo, actionsRow: HTMLElement): void {
-    const label = slotLabel(info.slot);
+    const label = info.shopName && !info.error ? `${info.shopName} (${slotLabel(info.slot)})` : slotLabel(info.slot);
     const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
     const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-delete'), 'Xoá vĩnh viễn');
     const box = h(
@@ -71,7 +90,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     );
     cancel.addEventListener('click', () => {
       box.replaceWith(actionsRow);
-      actionsRow.querySelector<HTMLElement>('.btn-danger')?.focus();
+      actionsRow.querySelector<HTMLElement>('[data-action="delete"]')?.focus();
     });
     confirm.addEventListener('click', () => {
       deleteSave(info.slot, storage);
@@ -94,7 +113,17 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       );
       return item;
     }
-    const del = h('button', { class: 'btn btn-danger', attrs: { type: 'button' }, on: { click: () => confirmDelete(info, actionsRow) } }, icon('i-delete'), `Xoá ${label}`);
+    // A plain text button (UX-507): the confirm it opens holds the red one.
+    const del = h(
+      'button',
+      {
+        class: 'btn btn-ghost',
+        attrs: { type: 'button', 'data-action': 'delete', 'aria-label': info.error ? `Xoá ${label.toLowerCase()} hỏng` : slotActionName('Xoá', info) },
+        on: { click: () => confirmDelete(info, actionsRow) },
+      },
+      icon('i-delete'),
+      'Xoá',
+    );
     if (info.error) {
       const reasonId = uid('r-broken');
       item.classList.add('slot-broken');
@@ -109,7 +138,12 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         ),
       );
       actionsRow.append(
-        h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'aria-disabled': 'true', 'aria-describedby': reasonId } }, icon('i-lock'), `Tải ${label.toLowerCase()}`),
+        h(
+          'button',
+          { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'load', 'aria-disabled': 'true', 'aria-describedby': reasonId, 'aria-label': `Tải ${label.toLowerCase()} hỏng` } },
+          icon('i-lock'),
+          'Tải',
+        ),
         del,
       );
       item.append(
@@ -123,13 +157,13 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       h(
         'div',
         { class: 'slot-detail' },
-        h('div', { class: 'slot-title' }, label, newest ? h('span', { class: 'badge badge-ok' }, icon('i-ok', { size: 16 }), 'Mới nhất') : null),
-        h('div', { text: `${info.shopName ?? ''} · Ngày ${info.day ?? 1}` }),
+        h('div', { class: 'slot-title' }, info.shopName ?? label, newest ? h('span', { class: 'badge badge-ok' }, icon('i-ok', { size: 16 }), 'Mới nhất') : null),
+        h('div', { text: `${label} · Ngày ${info.day ?? 1}` }),
         h(
           'div',
-          { class: 'slot-meta' },
+          { class: 'slot-meta', attrs: fullMoneyTitle(info.money) ? { title: `Tiền: ${fullMoneyTitle(info.money)}` } : {} },
           icon('i-coin', { size: 16 }),
-          `${formatMoney(info.money ?? 0)}${info.savedAt ? ` · Lưu ${formatSavedAt(info.savedAt)}` : ''}`,
+          `${formatMoneyShort(info.money ?? 0)}${info.savedAt ? ` · Lưu ${formatSavedAt(info.savedAt)}` : ''}`,
         ),
       ),
     );
@@ -137,7 +171,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       'button',
       {
         class: 'btn btn-primary',
-        attrs: { type: 'button' },
+        attrs: { type: 'button', 'data-action': 'load', 'aria-label': slotActionName('Tải', info) },
         on: {
           click: () => {
             if (isAriaDisabled(loadBtn)) return;
@@ -146,7 +180,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         },
       },
       icon('i-speed-1'),
-      `Tải ${label.toLowerCase()}`,
+      'Tải',
     );
     // Loading drops straight into the shop, so it waits for the 3D scene.
     scene.bind(loadBtn);
@@ -165,7 +199,10 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         newestAt = s.savedAt ?? 0;
       }
     }
-    setChildren(list, ...slots.map((s) => slotItem(s, s.slot === newest)));
+    const auto = slots.filter((s) => isAutosaveSlot(s.slot));
+    setChildren(autoList, ...auto.map((s) => slotItem(s, s.slot === newest)));
+    setChildren(manualList, ...slots.filter((s) => !isAutosaveSlot(s.slot)).map((s) => slotItem(s, s.slot === newest)));
+    autoGroup.hidden = auto.length === 0;
   }
 
   const el = screenLayer(card, { label: 'Tải game' });

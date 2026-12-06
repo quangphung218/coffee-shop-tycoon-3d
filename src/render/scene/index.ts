@@ -119,7 +119,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   });
   const picker = new Picker(camera.camera, shop);
   view.onResize((w, h) => {
-    camera.setAspect(w / h);
+    camera.setViewport(w, h);
     // Resizing the canvas clears it.
     gate.invalidate();
   });

@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 //   - the upgrade share a week's profit pays is "trừ dần tiền nâng cấp", never
 //     "khấu hao", "Nâng cấp … gánh" or "trừ tiền nâng cấp" (UX-511);
 //   - a button back to the start screen is "Về màn hình chính", never "Về menu" (UX-511).
+//   - the drink-making role is "Pha chế" (Nhân viên, Việc), never "barista" (UX-515).
 
 // node:fs through a dynamically named import: the project has no Node types.
 const FS_MODULE = 'node:fs';
@@ -128,6 +129,8 @@ const RULES: [string, (text: string) => boolean][] = [
   ['"Nâng cấp … gánh" → "trừ dần tiền nâng cấp"', (t) => /nâng\s+cấp[^.!?]{0,40}gánh|gánh[^.!?]{0,20}nâng\s+cấp/iu.test(t)],
   ['"trừ tiền nâng cấp" → "trừ dần tiền nâng cấp"', (t) => /trừ\s+tiền\s+nâng\s+cấp/iu.test(t)],
   ['"Về menu" → "Về màn hình chính"', (t) => /Về\s+menu(?!\p{L})/iu.test(t)],
+  // "barista" is also a code word (role id, hire_barista); only text with Vietnamese letters counts.
+  ['"barista" → "Pha chế"', (t) => NON_ASCII.test(t) && /barista/i.test(t)],
 ];
 
 function violations(file: string, literals: Literal[]): string[] {
@@ -174,6 +177,8 @@ describe('player-facing copy uses one word per thing (#94)', () => {
     ["'Lãi các ngày trừ tiền nâng cấp chia đều'", 8],
     ["h('button', {}, icon('i-home'), 'Về menu')", 9],
     ['"Về Menu"', 9],
+    ["'Khách chờ lâu: tuyển barista để pha nhanh hơn.'", 10],
+    ['`${n} khách bỏ về vì chờ lâu: tuyển Barista`', 10],
   ])('flags %s', (src, rule) => {
     const hits = stringLiterals(src).flatMap(({ text }) => RULES.filter(([, bad]) => bad(text)).map(([name]) => name));
     expect(hits).toContain(RULES[rule as number]![0]);
@@ -196,6 +201,8 @@ describe('player-facing copy uses one word per thing (#94)', () => {
     "'Huyền'",
     '`${slotLabel(x.slot)} · Ngày ${x.day}`',
     '`Ngày ${s.slot ? `${a}` : \'\'}`',
+    "{ kind: 'hire_barista' }",
+    "'Tuyển Pha chế'",
   ])('lets %s through', (src) => {
     const hits = stringLiterals(src).flatMap(({ text }) => RULES.filter(([, bad]) => bad(text)).map(([name]) => name));
     expect(hits).toEqual([]);

@@ -70,19 +70,19 @@ function until(s: Shell, done: () => boolean, maxMinutes = 120): void {
   }
 }
 
-/** HUD "Mở cửa", then "Vẫn mở cửa" on the no-staff question. */
+/** HUD "Mở cửa": on day 1 it opens at once, with no staff question (UX-501); later days answer "Vẫn mở cửa". */
 function openShop(root: HTMLElement, s: Shell): void {
   s.hud.el.querySelector<HTMLButtonElement>('header.hud [data-action="open"]')!.click();
   const confirm = [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Vẫn mở cửa');
-  expect(confirm).toBeDefined();
-  confirm!.click();
+  expect(confirm === undefined).toBe(s.state!.day === 1);
+  confirm?.click();
   expect(s.state!.phase).not.toBe('preparation');
   s.handleEvents(s.state!.events);
   s.state!.events = [];
 }
 
 describe('E-15 day-1 serving hints', () => {
-  it('new Normal game, no hires, Vẫn mở cửa: three labels in order, first customer served before 08:00', () => {
+  it('new Normal game, no hires, Mở cửa: three labels in order, first customer served before 08:00', () => {
     const storage = createMemoryStorage();
     const located: ServeHintTarget[] = [];
     const { root, shell: s } = boot(storage, located);
@@ -166,16 +166,7 @@ describe('E-15 day-1 serving hints', () => {
     expect(shownHint(root)).toBeNull();
   });
 
-  it('a hired barista means no label', () => {
-    const { root, shell: s } = boot(createMemoryStorage());
-    const game = createNewGame('Quán Thuê', 'normal', 7);
-    s.startGame(game);
-    expect(s.dispatch({ type: 'hire_staff', candidateId: game.candidates[0]!.id, role: 'barista' })).toBe(true);
-    s.hud.el.querySelector<HTMLButtonElement>('header.hud [data-action="open"]')!.click();
-    until(s, () => s.state!.customers.some((c) => c.state === 'queueing'));
-    for (let i = 0; i < 60; i++) frame(s);
-    expect(shownHint(root)).toBeNull();
-  });
+  // A barista hired on day 1 no longer ends the labels: tests/ui/ux501-day1-message.test.ts (UX-501).
 });
 
 describe('E-15 first Khách bỏ đi toast', () => {

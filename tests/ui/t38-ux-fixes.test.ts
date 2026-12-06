@@ -199,7 +199,7 @@ describe('UX-104 Nâng cấp summary lines', () => {
     const body = document.createElement('div');
     document.body.append(body);
     renderUpgradesPanel(body, { dispatch: () => true, getState: () => state, close: () => {} });
-    const price = body.querySelector<HTMLElement>('[data-summary="price"]')!;
+    const price = body.querySelector<HTMLElement>('[data-summary="bonus"]')!;
     expect(price.hidden).toBe(true);
     expect(price.textContent).toBe('');
     expect(body.querySelector('[data-summary="tickets"]')!.textContent).toMatch(/^Tem: \d+.* · kiếm Tem từ thử thách tuần/);

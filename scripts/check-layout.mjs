@@ -482,7 +482,7 @@ async function runHudOnly(browser, viewport, results) {
 const EVENT_DAY = [
   { width: 390, height: 844 },
   // At 390 px the nine-digit sum overlapped Điều khiển before opening; the
-  // HUD now shows it compact ("109,6tr", formatMoneyShort).
+  // HUD now shows it compact ("110 tr", formatMoneyShort).
   { width: 390, height: 844, late: true },
   // From 1024 px up with LATE_GAME values. Between the tablet grid and one
   // row: two rows (.is-stacked), never Điều khiển alone.
@@ -778,11 +778,14 @@ const CONSENT_VIEWPORTS = [{ width: 390, height: 844 }];
 /**
  * E-23 T-81: the day-1 report's consent strip must not overlap the HUD
  * (clusters, dock) and must fit the report card with full-size buttons.
+ * UX-508: the strip is the last block of the scrolling Tổng kết, so it is
+ * scrolled into view first, as a player reaches it.
  */
 async function checkConsentStrip(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-consent]:not([hidden])');
   try {
+    await page.locator('.rpt-layer:not([hidden]) [data-consent]').scrollIntoViewIfNeeded();
     await settle(page);
     await checkScreen(page, results, size, 'Daily Report: hỏi số liệu ẩn danh', REPORT_FRAME);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
@@ -1392,7 +1395,8 @@ async function checkPreviewBar(page, results, size) {
       const box = el.getBoundingClientRect();
       const text = (sel) => (bar.querySelector(sel)?.textContent ?? '').trim();
       if (!text('.item-title')) fails.push('no style name in the bar');
-      if (!/đ/.test(text('.item-meta'))) fails.push(`price "${text('.item-meta')}" has no đ`);
+      // A sum from 10 triệu shows compact ("60,0 tr", UX-513).
+      if (!/đ| tr\b| tỷ\b/.test(text('.item-meta'))) fails.push(`price "${text('.item-meta')}" has no đ, tr or tỷ`);
       if (text('[data-action="unpreview"]') !== 'Bỏ xem thử') fails.push(`unpreview button reads "${text('[data-action="unpreview"]')}"`);
       if (text('[data-action="buy"]') !== 'Mua') fails.push(`buy button reads "${text('[data-action="buy"]')}"`);
       for (const sel of ['.panel-head', '.style-list']) if (el.querySelector(sel)?.checkVisibility()) fails.push(`${sel} still shown`);
@@ -1691,6 +1695,8 @@ async function checkLandscapePanels(browser, viewport, results) {
           if (!inside(head.getBoundingClientRect())) fails.push('panel head outside the viewport');
           if (!onTop(close)) fails.push('Đóng is covered');
           if (!onTop(head.querySelector('h2'))) fails.push('panel title is covered');
+          // UX-512: wider than 640 px the side panel leaves the dock in sight, so another panel opens without Đóng.
+          if (innerWidth > 640) for (const b of document.querySelectorAll('.dock .dock-btn')) if (!onTop(b)) fails.push(`dock button ${b.dataset.panel} is covered`);
           // Over the HUD and the dock by DOM order only: a z-index would also lift it over the report, toasts and screens that follow it.
           if (getComputedStyle(panel).zIndex !== 'auto') fails.push(`panel z-index ${getComputedStyle(panel).zIndex}, expected auto`);
           let buy = null;

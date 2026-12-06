@@ -84,21 +84,28 @@ describe('format', () => {
     expect(formatRating(3.84)).toBe('3,8');
   });
 
-  it('formats large money compact for the narrow HUD', () => {
+  it('formats large money compact, one way at every size (UX-513): three figures, a space before tr / tỷ', () => {
     expect(formatMoneyShort(9_999_999)).toBe('9.999.999đ');
-    expect(formatMoneyShort(10_000_000)).toBe('10,0tr');
-    expect(formatMoneyShort(109_582_093)).toBe('109,6tr');
-    expect(formatMoneyShort(-12_540_000)).toBe('−12,5tr');
+    expect(formatMoneyShort(10_000_000)).toBe('10,0 tr');
+    expect(formatMoneyShort(99_940_000)).toBe('99,9 tr');
+    // Rounds to 100,0: from 100 on, whole units.
+    expect(formatMoneyShort(99_960_000)).toBe('100 tr');
+    expect(formatMoneyShort(109_582_093)).toBe('110 tr');
+    expect(formatMoneyShort(300_000_000)).toBe('300 tr');
+    expect(formatMoneyShort(-12_540_000)).toBe('−12,5 tr');
     // Debts shorten from 1 triệu, two decimals; positive sums below 10 triệu stay full.
-    expect(formatMoneyShort(-2_150_000)).toBe('−2,15tr');
+    expect(formatMoneyShort(-2_150_000)).toBe('−2,15 tr');
     expect(formatMoneyShort(-999_999)).toBe('−999.999đ');
-    expect(formatMoneyShort(-9_999_999)).toBe('−10,0tr');
+    expect(formatMoneyShort(-9_999_999)).toBe('−10,0 tr');
     expect(formatMoneyShort(2_150_000)).toBe('2.150.000đ');
-    expect(formatMoneyShort(999_949_999)).toBe('999,9tr');
-    // Rounds up to 1000,0tr: shown in tỷ instead.
-    expect(formatMoneyShort(999_960_000)).toBe('1,0 tỷ');
+    expect(formatMoneyShort(999_449_999)).toBe('999 tr');
+    // Rounds up to 1000 tr: shown in tỷ instead.
+    expect(formatMoneyShort(999_500_000)).toBe('1,0 tỷ');
     expect(formatMoneyShort(1_234_567_890)).toBe('1,2 tỷ');
     expect(formatMoneyShort(12_345_678_901)).toBe('12,3 tỷ');
+    expect(formatMoneyShort(16_021_873_815)).toBe('16,0 tỷ');
+    expect(formatMoneyShort(99_960_000_000)).toBe('100 tỷ');
+    expect(formatMoneyShort(123_456_000_000)).toBe('123 tỷ');
   });
 });
 
@@ -246,12 +253,12 @@ describe('Load Game', () => {
     const broken = q(screen.el, '[data-slot="3"]');
     expect(broken.classList.contains('slot-broken')).toBe(true);
     expect(broken.textContent).toContain('Hỏng');
-    button(broken, 'Tải ô lưu 3').click();
+    q<HTMLButtonElement>(broken, '[data-action="load"]').click();
     expect(onLoaded).not.toHaveBeenCalled();
     expect(storage.getItem(saveKey('3'))).toBe('{not json');
 
     expect(q(screen.el, '[data-slot="1"]').classList.contains('slot-empty')).toBe(true);
-    button(q(screen.el, '[data-slot="line:a"]'), 'Tải tự lưu').click();
+    q<HTMLButtonElement>(screen.el, '[data-slot="line:a"] [data-action="load"]').click();
     expect(onLoaded).toHaveBeenCalledOnce();
     expect(onLoaded.mock.calls[0]![0].shopName).toBe('Tự Động');
   });
@@ -263,12 +270,12 @@ describe('Load Game', () => {
     mount(screen.el);
     screen.onShow?.();
 
-    button(screen.el, 'Xoá Ô lưu 1').click();
+    q<HTMLButtonElement>(screen.el, '[data-slot="1"] [data-action="delete"]').click();
     expect(document.activeElement?.textContent).toBe('Huỷ');
     button(screen.el, 'Huỷ').click();
     expect(storage.getItem(saveKey('1'))).not.toBeNull();
 
-    button(screen.el, 'Xoá Ô lưu 1').click();
+    q<HTMLButtonElement>(screen.el, '[data-slot="1"] [data-action="delete"]').click();
     button(screen.el, 'Xoá vĩnh viễn').click();
     expect(storage.getItem(saveKey('1'))).toBeNull();
     expect(q(screen.el, '[data-slot="1"]').classList.contains('slot-empty')).toBe(true);
@@ -419,9 +426,10 @@ describe('HUD', () => {
 
   it('sends speed and open commands, all buttons labelled', () => {
     const state = game();
+    // Day 2 with no staff: the shared guard asks first (UX-004); day 1 does not (UX-501).
+    state.day = 2;
     const { hud, dispatch } = makeHud(state);
     button(hud.el, 'Mở cửa').click();
-    // No staff yet: the shared guard asks first (UX-004).
     expect(dispatch).not.toHaveBeenCalled();
     q<HTMLButtonElement>(hud.el, '.hud-confirm [data-action="confirm"]').click();
     expect(dispatch).toHaveBeenCalledWith({ type: 'start_day' });
@@ -510,7 +518,7 @@ describe('HUD', () => {
       state.money = 109_582_093;
       const { hud } = makeHud(state);
       const money = q(hud.el, '[data-stat="money"]');
-      expect(money.textContent).toBe('109,6tr');
+      expect(money.textContent).toBe('110 tr');
       expect(money.getAttribute('role')).toBe('img');
       expect(money.getAttribute('aria-label')).toBe('109.582.093đ');
       expect(money.title).toBe('Tiền: 109.582.093đ');
@@ -529,7 +537,7 @@ describe('HUD', () => {
       // A debt shortens the same way, with the full sum in the label.
       state.money = -2_150_000;
       hud.update(state);
-      expect(money.textContent).toBe('−2,15tr');
+      expect(money.textContent).toBe('−2,15 tr');
       expect(money.getAttribute('aria-label')).toBe('−2.150.000đ');
       expect(money.title).toContain('Tiền: −2.150.000đ.');
       expect(money.classList.contains('hud-money-danger')).toBe(true);
@@ -900,7 +908,7 @@ describe('no emoji on the screens', () => {
     const load = createLoadGame(storage, { onLoaded: vi.fn(), onBack: vi.fn() });
     mount(load.el);
     load.onShow?.();
-    button(load.el, 'Xoá Ô lưu 1').click();
+    q<HTMLButtonElement>(load.el, '[data-slot="1"] [data-action="delete"]').click();
     expect(load.el.textContent).not.toMatch(EMOJI);
 
     const settings = createSettings(createMemoryStorage(), { ...DEFAULT_SETTINGS }, { onChange: vi.fn(), onBack: vi.fn() });

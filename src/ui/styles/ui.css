@@ -188,6 +188,20 @@ button:not([aria-disabled='true'], :disabled):active .ic,
   background: var(--accent-danger);
   color: var(--text-on-accent);
 }
+/* A secondary destructive step drawn as text (Xoá in Tải game, UX-507): the
+   in-place confirm it opens holds the red .btn-danger. Same 44 px target. */
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-danger);
+}
+@media (hover: hover) {
+  .btn.btn-ghost:not([aria-disabled='true'], :disabled):hover {
+    box-shadow: none;
+    text-decoration: underline;
+  }
+}
 @media (hover: hover) {
   .btn:not([aria-disabled='true'], :disabled):hover {
     transform: translateY(-2px);
@@ -474,8 +488,12 @@ kbd {
   .menu-keys {
     display: none;
   }
-  /* Settings' Điều khiển group (camera keys, mouse rotate, Phím tắt) too (UX-412). */
+  /* Settings' Điều khiển group (camera keys, mouse rotate, Phím tắt) too
+     (UX-412), and the "phím 1 / 2 / 3" hint under Tốc độ mặc định (UX-517). */
   .set-group-keys {
+    display: none;
+  }
+  .set-hint-keys {
     display: none;
   }
 }
@@ -1040,10 +1058,15 @@ legend {
   display: none;
 }
 
-/* Save slots */
+/* Save slots: Tự lưu then Ô lưu, each under its heading (UX-507). */
+.slot-groups {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
 .slots {
   list-style: none;
-  margin: var(--space-6) 0 0;
+  margin: var(--space-3) 0 0;
   padding: 0;
 }
 .slot {
@@ -1102,8 +1125,11 @@ legend {
   background: var(--surface-panel-solid);
   border: var(--size-border-thin) solid var(--text-danger);
 }
+/* The question on its own line, then Huỷ and the main button side by side
+   on the next (UX-516): a 200 px basis left Huỷ beside the question and the
+   main button wrapped under it, flipping the reading order. */
 .confirm p {
-  flex: 1 1 200px;
+  flex: 1 1 100%;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -2017,19 +2043,21 @@ legend {
   white-space: nowrap;
   box-shadow: var(--frame-shadow);
 }
+/* UX-510: the count plus what to do; wraps to two lines on a narrow phone. */
 #ui > .walkout-count {
   position: absolute;
   right: var(--space-3);
   top: 30%;
+  max-width: min(60vw, 18rem);
   pointer-events: none;
   padding: var(--space-1) var(--space-2);
   border: var(--size-outline-sm) solid var(--border-outline);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--surface-panel-solid);
   color: var(--text-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
-  white-space: nowrap;
+  text-align: right;
 }
 /* E-30: a brewed drink nobody carries (carryHint.ts): one tappable pill a
    day, centred under the HUD; wraps on a narrow phone. */
@@ -2610,6 +2638,43 @@ legend {
     grid-template-areas: 'main pause menu';
   }
 }
+/* Landscape wider than 640 px (UX-512): the side panel takes the full height
+   (below) over the right of the dock, hiding Nâng cấp, Phong cách, Đánh giá
+   and their "Mới" dot, so changing panel needed Đóng first. The dock goes to
+   one row of 44 px icons (each label stays the button's accessible name, as
+   at 640 px) on the left, its width capped short of the panel column
+   (#ui > .panel: right inset --space-3, width min(--size-panel, 42vw)), so
+   every dock button stays visible and tappable while a panel is open
+   (scripts/check-layout.mjs, part "landscape"). */
+@media (min-width: 641px) and (max-height: 500px) {
+  #ui {
+    --dock-space: calc(var(--size-target) + 2 * var(--space-1) + 2 * var(--size-frame-outline) + var(--shadow-sm-y) + var(--space-2));
+  }
+  .dock {
+    left: var(--space-2);
+    bottom: var(--space-2);
+    max-width: calc(100% - min(var(--size-panel), 42vw) - var(--space-3) - 2 * var(--space-2));
+    padding: var(--space-1);
+    transform: none;
+  }
+  .dock-btn {
+    min-width: var(--size-target);
+    min-height: var(--size-target);
+    padding: 0 var(--space-1);
+  }
+  .dock-btn > .ic + span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dock-badge {
+    top: calc(-1 * var(--space-1));
+    right: calc(-1 * var(--space-1));
+  }
+}
 /* Phone held landscape (#78): between the two HUD rows and the dock a panel
    was a 40–170 px strip. While open it takes the full height, over the HUD
    and the dock on its side, so its list and its main button show; Đóng or
@@ -2621,6 +2686,20 @@ legend {
   #ui > .panel {
     top: var(--space-2);
     bottom: var(--space-2);
+  }
+}
+
+/* UX-512, landscape 641–799 px: the icon dock (about 406 px) does not fit
+   beside the side panel, so there the panel stops above the dock instead of
+   taking the full height: every dock button stays in sight and the body
+   keeps at least 200 px at 667×375 (check-layout, part "landscape"). After
+   the block above so its bottom wins. */
+@media (min-width: 641px) and (max-width: 799px) and (max-height: 500px) {
+  #ui > .panel {
+    bottom: calc(var(--dock-h, var(--dock-space)) + var(--space-2));
+  }
+  .dock {
+    max-width: calc(100% - 2 * var(--space-2));
   }
 }
 

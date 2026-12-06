@@ -118,7 +118,7 @@ describe('#109 Daily Report and Tổng kết tuần under 500 px of height', () 
     // "Về màn hình chính" (UX-511) is its icon only here, so the week-end row fits 568 px.
     expect(valueIn(block, ".rpt-foot-actions.wk-foot-actions > [data-action='menu'] .rpt-btn-text", 'display')).toBe('none');
     expect(valueIn(block, ".rpt-foot-actions.wk-foot-actions > [data-action='menu']", 'min-width')).toBe('var(--size-target)');
-    for (const sel of ['.rpt-foot .btn', '.rpt-foot .btn-primary', ".rpt-foot-actions > [data-action='reviews']", '.rpt-tab']) {
+    for (const sel of ['.rpt-foot .btn', '.rpt-foot .btn-primary', '.rpt-tab']) {
       expect(valueIn(block, sel, 'min-height'), sel).toBe('var(--size-target)');
     }
   });
@@ -133,5 +133,47 @@ describe('#114 Phong cách quán slot tabs below 1024 px', () => {
 
   it('drops the label side padding, the tick being out of its line', () => {
     expect(valueIn(block, '.styles-panel .seg-opt span', 'padding-inline')).toBe('0');
+  });
+});
+
+// UX-512: at 844×390 (landscape, wider than 640 px) the side panel took the
+// full height over the right half of the dock, hiding Nâng cấp, Phong cách,
+// Đánh giá and the "Mới" dot: switching panels needed Đóng first. The dock
+// becomes one row of 44 px icons on the left, never reaching the panel column.
+describe('UX-512 dock beside the side panel in landscape wider than 640 px', () => {
+  const query = '(min-width: 641px) and (max-height: 500px)';
+  const blocks = mediaBlocks(UI_CSS, query);
+  const block = blocks[0] ?? '';
+
+  it('has one block, after the 1023 px block whose dock it changes', () => {
+    expect(blocks).toHaveLength(1);
+    expect(UI_CSS.indexOf(`@media ${query}`)).toBeGreaterThan(UI_CSS.lastIndexOf('@media (max-width: 1023px) {'));
+  });
+
+  it('anchors the dock left and keeps it out of the panel column', () => {
+    expect(valueIn(block, '.dock', 'left')).toBe('var(--space-2)');
+    expect(valueIn(block, '.dock', 'transform')).toBe('none');
+    const max = valueIn(block, '.dock', 'max-width') ?? '';
+    // The panel's own width (#ui > .panel) and its right inset.
+    expect(max).toContain('min(var(--size-panel), 42vw)');
+    expect(max).toContain('var(--space-3)');
+    expect(UI_CSS).toMatch(/#ui > \.panel \{[^}]*width: min\(var\(--size-panel\), 42vw\)/);
+  });
+
+  it('draws 44 px icon buttons, each label kept as the accessible name', () => {
+    expect(valueIn(block, '.dock-btn', 'min-width')).toBe('var(--size-target)');
+    expect(valueIn(block, '.dock-btn', 'min-height')).toBe('var(--size-target)');
+    const label = '.dock-btn > .ic + span';
+    expect(valueIn(block, label, 'display')).toBeUndefined();
+    expect(valueIn(block, label, 'clip-path')).toBe('inset(50%)');
+  });
+
+  it('below 800 px, where the dock does not fit beside the panel, stops the panel above the dock', () => {
+    const narrow = '(min-width: 641px) and (max-width: 799px) and (max-height: 500px)';
+    const [nb = ''] = mediaBlocks(UI_CSS, narrow);
+    expect(valueIn(nb, '#ui > .panel', 'bottom')).toBe('calc(var(--dock-h, var(--dock-space)) + var(--space-2))');
+    expect(valueIn(nb, '.dock', 'max-width')).toBe('calc(100% - 2 * var(--space-2))');
+    // After the full-height (max-height: 500px) block, so its bottom wins.
+    expect(UI_CSS.indexOf(`@media ${narrow}`)).toBeGreaterThan(UI_CSS.lastIndexOf('@media (max-height: 500px) {'));
   });
 });

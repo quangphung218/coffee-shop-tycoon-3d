@@ -213,6 +213,8 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     () => value.gameSpeed,
     (s) => commit({ gameSpeed: s }),
   );
+  // A touch screen has no number keys: the hint hides with the Điều khiển group (UX-517).
+  speed.row.querySelector('.hint')?.classList.add('set-hint-keys');
 
   // Neither option is checked until the player answers (consent 'unasked').
   const consentActions = actions.consent;

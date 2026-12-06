@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
+import { dotJoin } from '../../src/ui/panels/widgets';
 import { lineSlot, loadGame, saveGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { WEEK_LENGTH } from '../../src/sim/data/week';
@@ -177,9 +178,12 @@ describe('Daily Report', () => {
     expect([...goods.querySelectorAll<HTMLElement>('[data-block="top"] [data-item]')].map((li) => li.dataset.item)).toEqual(['latte', 'croissant', 'mocha']);
     expect(q(goods, '[data-block="out"] [data-item="mocha"]')).toBeTruthy();
     expect(q(goods, '.rpt-goods-out').classList.contains('is-warn')).toBe(true);
-    // One line of text, not two blocks.
     expect(el.querySelectorAll('#rpt-summary [data-block="top"]')).toHaveLength(1);
-    expect(goods.tagName).toBe('P');
+    // UX-514: Bán chạy and Hết nguyên liệu are two lines, with no "·" left at the end of the first.
+    expect([...goods.children].map((c) => c.tagName)).toEqual(['P', 'P']);
+    expect(goods.children[0]!.textContent).toMatch(/^Bán chạy: /);
+    expect(goods.children[1]!.textContent).toMatch(/^Hết nguyên liệu: /);
+    expect(goods.textContent).not.toContain('·');
   });
 
   it('says so on the goods line when nothing sold or ran out', () => {
@@ -227,7 +231,7 @@ describe('Daily Report', () => {
     expect(reportResult(report({ profit: 50_000, customersArrived: 0 })).kind).toBe('none');
   });
 
-  it('"Sang ngày mới" sends next_day and "Xem reviews" switches to the reviews tab', () => {
+  it('"Sang ngày mới" sends next_day; the Đánh giá tab is the one way to the reviews (UX-508)', () => {
     const state = atReport(report(), [review(2, 5, 'nice_decor'), review(3, 2, 'out_of_stock')]);
     const { view, sent, el } = mountReport(state);
 
@@ -235,15 +239,17 @@ describe('Daily Report', () => {
     q<HTMLButtonElement>(el, '[data-action="next-day"]').click();
     expect(sent).toEqual([{ type: 'next_day' }]);
 
-    const toggle = q<HTMLButtonElement>(el, '[data-action="reviews"]');
-    expect(toggle.textContent).toBe('Xem đánh giá');
+    // The footer has only the main button: no "Xem đánh giá" next to the tab of the same name.
+    expect(el.querySelector('[data-action="reviews"]')).toBeNull();
+    expect([...el.querySelectorAll('.rpt-foot-actions > *')].map((b) => b.getAttribute('data-action'))).toEqual(['next-day']);
+    const toggle = q<HTMLButtonElement>(el, '[data-tab="reviews"]');
     toggle.click();
     expect(view.tab).toBe('reviews');
     expect(q(el, '#rpt-summary').hidden).toBe(true);
     expect(q(el, '#rpt-reviews').hidden).toBe(false);
     expect(text(el, '[data-tab="reviews"]')).toContain('(2)');
     expect(el.querySelectorAll('#rpt-reviews .rpt-review')).toHaveLength(2);
-    toggle.click();
+    q<HTMLButtonElement>(el, '[data-tab="summary"]').click();
     expect(view.tab).toBe('summary');
   });
 
@@ -270,16 +276,11 @@ describe('Daily Report', () => {
     expect(save.textContent).toBe('');
   });
 
-  it('names both footer buttons by aria-label, so the phone layout can show the secondary one as an icon', () => {
+  it('names the footer button by aria-label', () => {
     const { el } = mountReport(atReport(report()));
-    const toggle = q(el, '.rpt-foot [data-action="reviews"]');
     const next = q(el, '.rpt-foot [data-action="next-day"]');
-    expect(toggle.getAttribute('aria-label')).toBe('Xem đánh giá');
-    expect(text(toggle, '.rpt-btn-text')).toBe('Xem đánh giá');
     expect(next.getAttribute('aria-label')).toBe('Sang ngày mới');
     expect(text(next, '.rpt-btn-text')).toBe('Sang ngày mới');
-    toggle.click();
-    expect(toggle.getAttribute('aria-label')).toBe('Về Tổng kết');
   });
 
   it('keeps a sub row in all four figures, empty for profit and revenue, then the changes', () => {
@@ -564,21 +565,16 @@ describe('report.css', () => {
     expect(src).toMatch(/\.rpt-foot\s*\{[^}]*flex:\s*none/);
   });
 
-  it('fits the summary in one view: one-line tip, a compact level card, a wider report card', async () => {
+  it('fits the summary in one view: a wrapping tip, a compact level card, a wider report card', async () => {
     const src = await css();
-    const tip = src.match(/\.rpt-tip p\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(tip).toMatch(/white-space:\s*nowrap/);
-    expect(tip).toMatch(/text-overflow:\s*ellipsis/);
+    // UX-519: the tip wraps at every width ("Nhập thêm nguyên liệu cho: Trà sữa, Trà …" was cut at 844 and 1280 px).
+    expect(src).not.toMatch(/\.rpt-tip p\s*\{[^}]*(text-overflow|white-space:\s*nowrap)/);
     expect(src).toMatch(/\.rpt-tips\s*\{[^}]*display:\s*flex/);
     // 4 px padding + 2 px frame around a 40 px badge, the title and one 24 px chip line (from 1024 px) stays under 56 px.
     expect(src).toMatch(/\.rpt-levelup\s*\{[^}]*padding:\s*var\(--space-1\) var\(--space-3\)/);
-    expect(src).toMatch(/\n\.rpt-unlocks\s*\{[^}]*max-height:\s*calc\(2 \* var\(--size-icon-md\) \+ var\(--space-1\)\)/);
     expect(src).toMatch(/\.rpt-unlock,\s*\.rpt-unlock-more\s*\{[^}]*height:\s*var\(--size-icon-md\)/);
     expect(src).toMatch(/\.rpt-layer\[data-screen='report'\] \.rpt-dialog\s*\{[^}]*max-width:\s*calc\(var\(--size-dialog\)/);
     expect(src).toMatch(/\.rpt-body\.is-summary\s*\{[^}]*gap:\s*var\(--space-2\)/);
-    // On a phone the tip wraps rather than hiding text behind an ellipsis.
-    const narrow = src.slice(src.indexOf('@media (max-width: 640px)'));
-    expect(narrow).toMatch(/\.rpt-tip p\s*\{[^}]*white-space:\s*normal/);
   });
 
   it('lines up the changes of all four figures through a subgrid', async () => {
@@ -588,14 +584,14 @@ describe('report.css', () => {
     expect(fig).toMatch(/grid-template-rows:\s*subgrid/);
   });
 
-  it('keeps the phone footer to one row: one-line buttons, the main one widest, the other an icon', async () => {
+  it('keeps the phone footer to one row: one-line buttons, the main one widest', async () => {
     const src = await css();
     const narrow = src.slice(src.indexOf('@media (max-width: 640px)'));
     expect(narrow).toMatch(/\.rpt-foot-actions\s*\{[^}]*flex-wrap:\s*nowrap/);
     expect(narrow).toMatch(/\.rpt-foot \.btn\s*\{[^}]*white-space:\s*nowrap/);
     expect(narrow).toMatch(/\.rpt-foot-actions > \.btn-primary\s*\{[^}]*flex:\s*1 1 auto/);
-    expect(narrow).toMatch(/\.rpt-foot-actions > \[data-action='reviews'\]\s*\{[^}]*min-height:\s*var\(--size-control-lg\)/);
-    expect(narrow).toMatch(/\.rpt-foot-actions > \[data-action='reviews'\] \.rpt-btn-text\s*\{[^}]*display:\s*none/);
+    // UX-508: the "Xem đánh giá" button is gone, and so are its rules.
+    expect(src).not.toContain("[data-action='reviews']");
     expect(narrow).not.toMatch(/\.rpt-foot \.btn\s*\{[^}]*flex:\s*1 1 10rem/);
   });
 
@@ -723,5 +719,65 @@ describe('Daily Report: rent', () => {
     const { el } = mountReport(atReport(report()));
     expect(el.textContent).not.toContain('Tiền thuê');
     expect(el.querySelector('[data-block="rent-next"]')).toBeNull();
+  });
+});
+
+describe('UX-514 dotJoin', () => {
+  it('puts "·" only between parts, never after the last one', () => {
+    const p = document.createElement('p');
+    p.append(...dotJoin(['Americano 1 ly', 'Hết nguyên liệu']));
+    expect(p.textContent).toBe('Americano 1 ly · Hết nguyên liệu');
+    expect(p.textContent!.trim().endsWith('·')).toBe(false);
+    const one = document.createElement('p');
+    one.append(...dotJoin(['Americano 1 ly']));
+    expect(one.textContent).toBe('Americano 1 ly');
+  });
+});
+
+describe('UX-509 the money block adds up', () => {
+  const mission = (status: 'completed' | 'failed', rewardMoney: number) =>
+    ({ id: 'serve_customers', target: 10, progress: 12, rewardXp: 60, rewardMoney, status }) as const;
+
+  it('day 1: lists the mission reward and the money before → after; the rest is named with its amount', () => {
+    // Designer's day 1: loss 377.350đ, missions +220.000đ, 7.350đ of stock used that was there from the start.
+    const r = report({
+      day: 1,
+      revenue: 0,
+      ingredientCost: 7_350,
+      wages: 0,
+      marketingCost: 0,
+      rent: 370_000,
+      profit: -377_350,
+      money: 1_850_000,
+      moneyStart: 2_000_000,
+      missions: [mission('completed', 120_000), mission('completed', 100_000), mission('failed', 80_000)],
+    });
+    const { el } = mountReport(atReport(r));
+    const money = q(el, '[data-block="money"]');
+    expect(money.textContent).toContain('Thưởng nhiệm vụ+220.000đ');
+    const cash = q(el, '.rpt-cash');
+    // −377.350 + 220.000 = −157.350, the money fell 150.000: 7.350đ left, said with its amount.
+    expect(cash.textContent).toBe('Tiền: 2.000.000đ → 1.850.000đ · chênh +7.350đ (nhập hàng, nâng cấp, thưởng khác, hàng có sẵn)');
+    const rest = q(cash, '[data-block="money-rest"]');
+    expect(rest.textContent).toContain('+7.350đ');
+    // From 1024 px the sources are the title (the summary fits 1280×720); on a phone they show.
+    expect(rest.title).toBe('nhập hàng, nâng cấp, thưởng khác, hàng có sẵn');
+    // Costs of 0 (wages, marketing) have no row; the rows left still add up to the profit.
+    const rows = [...money.querySelectorAll('.rpt-stat dt')].map((d) => d.textContent);
+    expect(rows).toEqual(['Doanh thu', 'Nguyên liệu đã dùng', 'Tiền thuê mặt bằng', 'Lợi nhuận', 'Thưởng nhiệm vụ']);
+  });
+
+  it('adds up exactly: no rest line', () => {
+    const r = report({ profit: 600_000, money: 2_700_000, moneyStart: 2_000_000, missions: [mission('completed', 100_000)] });
+    const { el } = mountReport(atReport(r));
+    expect(q(el, '.rpt-cash').textContent).toBe('Tiền: 2.000.000đ → 2.700.000đ');
+    expect(el.querySelector('[data-block="money-rest"]')).toBeNull();
+  });
+
+  it('a report saved before moneyStart keeps "Tiền hiện có", and no mission reward row without a reward', () => {
+    const { el } = mountReport(atReport(report({ missions: [mission('failed', 100_000)] })));
+    expect(q(el, '.rpt-cash').textContent).toBe('Tiền hiện có: 2.600.000đ');
+    expect(q(el, '[data-block="money"]').textContent).not.toContain('Thưởng nhiệm vụ');
+    expect(el.querySelector('[data-block="money-rest"]')).toBeNull();
   });
 });

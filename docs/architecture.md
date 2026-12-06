@@ -531,6 +531,7 @@ Mỗi slot là JSON:
   | `Customer.regularId` | Khách vô danh. |
   | `WeekState.challenge` (E-16) | Tuần đang chơi không có thử thách; nạp đúng sáng ngày 1 của tuần ≥ 5 (pha chuẩn bị) thì `migrate` gọi `ensureWeekChallenge` rút luôn, còn lại tuần kế tiếp tự rút. Thử thách đọc không được (mẫu hay món lạ) bị bỏ. |
   | `DayStats.regularsServed` | 0 khách quen được phục vụ hôm đó. |
+  | `DayStats.moneyStart`, `DailyReport.moneyStart` (UX-509) | Báo cáo ngày ghi "Tiền hiện có: B" thay cho "Tiền: A → B" và không có dòng "Chênh". Ngày kế tiếp ghi lại từ `state.money` lúc sang ngày. |
 
   `retention.lifetime` của save cũ được điền khi tạo (`backfillLifetime`): `served` và `revenue` cộng từ các tuần đã xong trong `week.archive`, rồi các ngày trong `history` không thuộc tuần đó, cộng hôm nay nếu đang ở pha `report`. `fiveStar`, `perfectDays`, `threeCupWeeks` bắt đầu từ 0. Mốc thành tựu đã đủ nhờ phần điền này được trả Tem ở `closeDay` đầu tiên.
 - Thêm trường bắt buộc vào `GameState`: tăng `SAVE_VERSION`, thêm hàm vào `MIGRATIONS` điền giá trị mặc định, và thêm ca kiểm trong `tests/save/`. Trường tùy chọn (`?`) không cần tăng phiên bản.

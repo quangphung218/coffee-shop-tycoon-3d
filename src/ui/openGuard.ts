@@ -16,11 +16,15 @@ export function stockMakesNoDish(state: GameState): boolean {
   return enabled.length > 0 && !enabled.some((m) => canMake(state, m.id));
 }
 
-/** What the "Mở cửa" confirmation asks about (UX-004); empty means open at once. */
+/**
+ * What the "Mở cửa" confirmation asks about (UX-004); empty means open at once.
+ * Day 1 is self-service (the serving lessons only teach it then), so no staff
+ * is not a warning that day (UX-501).
+ */
 export function openWarnings(state: GameState): OpenWarning[] {
   const out: OpenWarning[] = [];
   if (stockMakesNoDish(state)) out.push({ id: 'stock', text: 'Kho trống: không bán được món nào', panel: 'inventory', link: 'Mở Kho' });
-  if (state.staff.length === 0) out.push({ id: 'staff', text: 'Chưa có nhân viên: tự nhận order, pha và bưng', panel: 'staff', link: 'Mở Nhân viên' });
+  if (state.staff.length === 0 && state.day > 1) out.push({ id: 'staff', text: 'Chưa có nhân viên: tự nhận order, pha và bưng', panel: 'staff', link: 'Mở Nhân viên' });
   return out;
 }
 
