@@ -35,6 +35,9 @@ export interface WeekGoalView {
   size?: { levels: number; profit: number; hint: SizeGoalHint | null };
 }
 
+/** The one name of the upgrade share a week's profit pays (weekUpgradeCharge), on Việc and the week end (UX-511). */
+export const UPGRADE_CHARGE_LABEL = 'Trừ dần tiền nâng cấp';
+
 /** Shown under the bars when the week's goal is scaled. */
 export const SCALED_GOAL_TEXT = 'Quán đã lớn: mục tiêu theo 4 tuần gần nhất';
 
@@ -67,7 +70,20 @@ export function sizeGoalLineText(profit: number): string {
 /** The size goal's hint and, when it asks for a change, the dock panel that makes it. */
 export interface SizeGoalHint {
   text: string;
-  panel?: 'menu';
+  panel?: 'menu' | 'staff';
+}
+
+/** "Mở Menu", "Mở Nhân viên": the link of a hint that asks for a change. */
+export const SIZE_GOAL_HINT_LINKS: Readonly<Record<NonNullable<SizeGoalHint['panel']>, string>> = { menu: 'Mở Menu', staff: 'Mở Nhân viên' };
+
+/** Below SIZE_GOAL_HIRE_MAX_CUPS cups with under SIZE_GOAL_HIRE_MIN_STAFF staff the size goal asks for a hire, not the High price (PO v0.47.1 việc 2). */
+const SIZE_GOAL_HIRE_MAX_CUPS = 2;
+const SIZE_GOAL_HIRE_MIN_STAFF = 2;
+
+/** "Thuê Pha chế để giữ 2 cúp." with nobody or no barista, else "Thuê người phục vụ để giữ 2 cúp.". */
+export function sizeGoalHireText(state: GameState): string {
+  const barista = state.staff.some((s) => s.role === 'barista');
+  return `Thuê ${barista ? 'người phục vụ' : 'Pha chế'} để giữ ${SIZE_GOAL_HIRE_MAX_CUPS} cúp.`;
 }
 
 /** The size goal's hint when the price is not High: where to set it. */
@@ -80,13 +96,16 @@ export function sizeGoalHighLeftText(days: number): string {
 
 /**
  * What to do for more cups under a size goal (UX-405): nothing once the week
- * has 3 cups; while the High price runs, its days left (HIGH_PRICE_DAYS,
- * E-28); else SIZE_GOAL_PRICE_HINT with the Menu panel to open.
+ * has 3 cups; below 2 cups with under 2 staff, a hire (sizeGoalHireText) with
+ * the Nhân viên panel, since the High price does not fix a missing hand; while
+ * the High price runs, its days left (HIGH_PRICE_DAYS, E-28); else
+ * SIZE_GOAL_PRICE_HINT with the Menu panel to open.
  */
 export function sizeGoalHint(state: GameState): SizeGoalHint | null {
   // A scored week (week end) reads its result; a running one its score so far.
   const cups = state.week?.result?.cups ?? scoreWeek(state)?.cups ?? 0;
   if (cups >= MAX_CUPS) return null;
+  if (cups < SIZE_GOAL_HIRE_MAX_CUPS && state.staff.length < SIZE_GOAL_HIRE_MIN_STAFF) return { text: sizeGoalHireText(state), panel: 'staff' };
   const left = highPriceDaysLeft(state);
   if (left !== null) return { text: sizeGoalHighLeftText(left) };
   return { text: `${SIZE_GOAL_PRICE_HINT}.`, panel: 'menu' };
@@ -188,12 +207,12 @@ export function weekGoalBlock(v: WeekGoalView, link?: (text: string, panel: stri
           'p',
           { class: 'week-goal-line item-meta', attrs: { 'data-goal': 'size-hint' } },
           h('span', { text: hint.text }),
-          hint.panel && link ? link('Mở Menu', hint.panel) : null,
+          hint.panel && link ? link(SIZE_GOAL_HINT_LINKS[hint.panel], hint.panel) : null,
         )
       : null,
     !v.size && v.scaled ? h('p', { class: 'week-goal-line', attrs: { 'data-goal': 'scaled' } }, SCALED_GOAL_TEXT) : null,
     v.upgradeCharge > 0
-      ? h('p', { class: 'week-goal-line', attrs: { 'data-goal': 'charge' } }, `Nâng cấp tuần này gánh: ${formatMoney(v.upgradeCharge)}`)
+      ? h('p', { class: 'week-goal-line', attrs: { 'data-goal': 'charge' } }, `${UPGRADE_CHARGE_LABEL} tuần này: ${formatMoney(v.upgradeCharge)}`)
       : null,
   );
 }

@@ -294,13 +294,23 @@ export const TRAINING_ROW_LEVELS = 1;
 /**
  * Weeks NON_DECOR_FLOOR_WEEKS read their row at least at
  * floor(NON_DECOR_FLOOR_RATIO x non-decor upgrade levels) (E-29): a shop that
- * skips decor and puts the money into revenue upgrades gets the row of a shop
- * with the same revenue upgrades and the decor b_steady2 buys alongside them.
- * The ratio is just under the lowest total / non-decor levels b_steady2 had in
- * those weeks (1.629 over the seeds), so standard play keeps its row.
+ * skips decor and puts the money into revenue upgrades gets about the row of
+ * a shop with the same revenue upgrades and the decor b_steady2 buys
+ * alongside them. b_steady2's lowest total / non-decor levels over weeks 9-40
+ * is 1.629 (Normal, Easy; seeds 1/42/7/2026), and Hard rows do not move up
+ * to 1.6, so standard play keeps its row.
+ * PO v0.47.1 việc 3: the floor starts at SIZE_GOAL_FIRST_WEEK (it was weeks
+ * 21-30, so b2_nodecor read 3 cups in weeks 9-20 and 1 cup in weeks 21-30),
+ * and the ratio is 1.45, chosen by re-scoring the weeks b2_nodecor played
+ * (seeds 1/42/7/2026): weeks 9-40 at 3 cups Normal 11.7%, Easy 7.0%, Hard
+ * 18.8%, below 2 cups 0%, 1.6%, 0.8%. It sits between two edges: 1.4 left
+ * 37-38% of the weeks at 3 cups, 1.55 sent 12-26% below 2 (1.6: 43-50%).
+ * Weeks 31 on keep no floor: there it only added weeks below 2 cups
+ * (LEVEL_CURVE already holds the row up). The other gated bots (b_steady2,
+ * d_manage, c4_set, b2_hi_weekly, b2_train, b2_wage_train) re-score the same.
  */
-export const NON_DECOR_FLOOR_RATIO = 1.6;
-export const NON_DECOR_FLOOR_WEEKS: readonly [number, number] = [21, 30];
+export const NON_DECOR_FLOOR_RATIO = 1.45;
+export const NON_DECOR_FLOOR_WEEKS: readonly [number, number] = [SIZE_GOAL_FIRST_WEEK, 30];
 
 /** What the shop has at a week's start beyond its total upgrade levels (E-29). */
 export interface SizeGoalExtra {

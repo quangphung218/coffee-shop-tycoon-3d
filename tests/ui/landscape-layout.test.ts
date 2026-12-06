@@ -115,6 +115,9 @@ describe('#109 Daily Report and Tổng kết tuần under 500 px of height', () 
       expect(valueIn(block, sel, 'flex-wrap'), sel).toBe('nowrap');
     }
     expect(valueIn(block, '.rpt-foot-actions.wk-foot-actions > .btn-primary', 'flex')).toBe('none');
+    // "Về màn hình chính" (UX-511) is its icon only here, so the week-end row fits 568 px.
+    expect(valueIn(block, ".rpt-foot-actions.wk-foot-actions > [data-action='menu'] .rpt-btn-text", 'display')).toBe('none');
+    expect(valueIn(block, ".rpt-foot-actions.wk-foot-actions > [data-action='menu']", 'min-width')).toBe('var(--size-target)');
     for (const sel of ['.rpt-foot .btn', '.rpt-foot .btn-primary', '.rpt-tab']) {
       expect(valueIn(block, sel, 'min-height'), sel).toBe('var(--size-target)');
     }

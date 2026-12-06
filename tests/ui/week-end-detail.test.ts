@@ -99,7 +99,7 @@ describe('Week-end score table (item 2)', () => {
     const charge = Math.round(4_000_000 / upgradeAmortizeWeeks(state.difficulty));
     const days = r.profit! + charge;
     expect(q(el, '[data-line="profit-formula"]')!.textContent).toBe(
-      `Lãi các ngày ${formatMoney(days)} − khấu hao nâng cấp ${formatMoney(charge)} = ${formatMoney(r.profit!)}`,
+      `Lãi các ngày ${formatMoney(days)} − trừ dần tiền nâng cấp ${formatMoney(charge)} = ${formatMoney(r.profit!)}`,
     );
   });
 

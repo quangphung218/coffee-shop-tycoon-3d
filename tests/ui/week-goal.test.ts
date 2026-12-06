@@ -127,7 +127,7 @@ describe('Việc panel: live week goal', () => {
     expect(charge).toBeGreaterThan(0);
     expect(weekGoalView(state)!.bars[1]!.value).toBe(profitBefore - charge);
     expect(nums(body, 'profit')).not.toBe(before);
-    expect(q(body, '[data-goal="charge"]').textContent).toBe(`Nâng cấp tuần này gánh: ${formatMoney(charge)}`);
+    expect(q(body, '[data-goal="charge"]').textContent).toBe(`Trừ dần tiền nâng cấp tuần này: ${formatMoney(charge)}`);
   });
 
   it('keeps the profit bar and hides the charge line when there is not enough money', () => {
@@ -175,7 +175,7 @@ describe('Daily report weekStrip: live week goal', () => {
     state.today.upgradeCost = 2_000_000;
     const el = mountReport(onReport(state));
     // Week 1 pays half, like later weeks (E-11).
-    expect(q(el, '[data-goal="charge"]').textContent).toBe('Nâng cấp tuần này gánh: 1.000.000đ');
+    expect(q(el, '[data-goal="charge"]').textContent).toBe('Trừ dần tiền nâng cấp tuần này: 1.000.000đ');
   });
 
   it('heads for 3 cups when every target is met', () => {

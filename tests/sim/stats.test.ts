@@ -223,6 +223,26 @@ describe('weekCompare', () => {
     expect(r.abandonRate.delta).toBeCloseTo(-5);
   });
 
+  it('compares the week profit the score counts: daily profits less the upgrade charge (UX-511)', () => {
+    const days = Array.from({ length: 14 }, (_, i) => day(i + 1, 100_000, 90, 100, 5, 4));
+    const state = onReport(days, (s) => {
+      s.week = {
+        ...s.week!,
+        index: 2,
+        startedDay: 8,
+        archive: [
+          { ...summary(1, 1, 700_000, 500_000, 630, 3.8), upgradeCharge: 100_000 },
+          { ...summary(2, 8, 1_000_000, 650_000, 700, 4.2), upgradeCharge: 300_000 },
+        ],
+      };
+    });
+    const r = byId(weekCompare(state)!.rows);
+    expect(r.profit).toEqual({ id: 'profit', value: 350_000, previous: 400_000, delta: -50_000 });
+    // A week scored before the spread (no upgradeCharge) keeps its daily profits.
+    delete state.week!.archive![0]!.upgradeCharge;
+    expect(byId(weekCompare(state)!.rows).profit.previous).toBe(500_000);
+  });
+
   it('has no abandon rate for a week whose days left the history', () => {
     const days = Array.from({ length: 7 }, (_, i) => day(i + 8, 100_000, 90, 100, 5, 4));
     const state = onReport(days, (s) => {

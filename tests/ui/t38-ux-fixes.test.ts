@@ -168,7 +168,7 @@ describe('UX-101 cups line', () => {
 });
 
 describe('UX-103 week-end footer at 480 px', () => {
-  it('gives Sang tuần the full first row; Về menu and Chơi lại share the second', () => {
+  it('gives Sang tuần the full first row; Về màn hình chính and Chơi lại share the second', () => {
     const phone = media(REPORT_CSS, '(max-width: 480px)');
     const row = rule(phone, '.rpt-foot-actions.wk-foot-actions');
     expect(row).toMatch(/flex-direction:\s*row/);

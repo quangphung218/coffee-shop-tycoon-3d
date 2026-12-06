@@ -71,16 +71,18 @@ describe('E-29 SIZE_GOAL row: training levels (k)', () => {
   });
 });
 
-describe('E-29 SIZE_GOAL row: non-decor floor in weeks 21-30', () => {
-  it('reads at least floor(1.6 x non-decor levels) in weeks 21..30 only', () => {
-    expect(NON_DECOR_FLOOR_RATIO).toBe(1.6);
-    expect(NON_DECOR_FLOOR_WEEKS).toEqual([21, 30]);
+describe('SIZE_GOAL row: non-decor floor in weeks 9-30 (E-29, PO v0.47.1 việc 3)', () => {
+  it('reads at least floor(1.45 x non-decor levels) in weeks 9..30 only', () => {
+    expect(NON_DECOR_FLOOR_RATIO).toBe(1.45);
+    expect(NON_DECOR_FLOOR_WEEKS).toEqual([SIZE_GOAL_FIRST_WEEK, 30]);
     for (const d of DIFFS) {
-      // 41 non-decor levels and no decor (b2_nodecor's shop): row 65 in weeks 21-30.
-      for (const week of [21, 25, 30]) expect(sizeGoalRowIndex(d, week, 41, { nonDecorLevels: 41 })).toBe(Math.max(65, floorOf(d, week)));
-      for (const week of [9, 20, 31, 40]) expect(sizeGoalRowIndex(d, week, 41, { nonDecorLevels: 41 })).toBe(Math.max(41, floorOf(d, week)));
-      // A shop with decor bought like b_steady2 (total / non-decor >= 1.6) keeps its own levels.
-      expect(sizeGoalRowIndex(d, 25, 56, { nonDecorLevels: 34 })).toBe(Math.max(56, floorOf(d, 25)));
+      // 41 non-decor levels and no decor (b2_nodecor's shop): row 59 in weeks 9-30.
+      for (const week of [9, 10, 20, 21, 25, 30]) expect(sizeGoalRowIndex(d, week, 41, { nonDecorLevels: 41 })).toBe(Math.max(59, floorOf(d, week)));
+      for (const week of [8, 31, 40]) expect(sizeGoalRowIndex(d, week, 41, { nonDecorLevels: 41 })).toBe(Math.max(41, floorOf(d, week)));
+      // 12 non-decor levels in week 9 (b2_nodecor early): row 17.
+      expect(sizeGoalRowIndex(d, 9, 12, { nonDecorLevels: 12 })).toBe(Math.max(17, floorOf(d, 9)));
+      // A shop with decor bought like b_steady2 (total / non-decor >= 1.629) keeps its own levels.
+      for (const week of [9, 15, 25]) expect(sizeGoalRowIndex(d, week, 56, { nonDecorLevels: 34 })).toBe(Math.max(56, floorOf(d, week)));
     }
   });
 });
@@ -99,7 +101,8 @@ describe('E-29 sizeGoalExtra / nextWeekGoal', () => {
   });
 
   it('the next week goal and challenge read the same row, raised by training', () => {
-    const big = { tables: 5, better_machine: 3, fast_machine: 3, big_counter: 3, outdoor_seating: 3, expand_area: 3, grinder: 3, pastry_case: 3, blender: 3, ice_maker: 3, dishwasher: 3, cold_brew_tower: 3, oven: 3, plants: 3, paintings: 3, lights: 2 };
+    // 26 non-decor and 13 decor levels: total / non-decor is 1.5 (over 1.45), so the non-decor floor (weeks 9-30) keeps the shop's own row.
+    const big = { tables: 5, better_machine: 3, fast_machine: 3, big_counter: 3, outdoor_seating: 3, expand_area: 3, grinder: 3, pastry_case: 3, plants: 3, paintings: 3, lights: 2, window_bar: 2, bookshelf: 2, neon_sign: 1 };
     const untrained = lastDayOf(19, [1, 1], big);
     const trained = lastDayOf(19, [4, 3], big);
     const levels = totalUpgradeLevels(trained);

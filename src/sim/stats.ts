@@ -190,8 +190,15 @@ function weekAbandonRate(state: GameState, row: WeekSummary): number | null {
   return abandonRate(lost, arrived);
 }
 
+/**
+ * A finished week's figure as the week end shows it. Profit is the score's
+ * week profit (the daily profits less the upgrade charge, UX-511), the one
+ * number the summary calls the week profit; a row without upgradeCharge
+ * (scored before the spread) has none to take off.
+ */
 function summaryFigure(state: GameState, row: WeekSummary, id: StatId): number | null {
   if (id === 'abandonRate') return weekAbandonRate(state, row);
+  if (id === 'profit') return row.profit - (row.upgradeCharge ?? 0);
   return row[id];
 }
 
