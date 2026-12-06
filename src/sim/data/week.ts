@@ -282,14 +282,19 @@ export function levelCurve(difficulty: Difficulty, index: number): number {
 }
 
 /**
- * SIZE_GOAL rows one training level of an employed member adds to the row
- * index (k, E-29). Training (+LEVEL_SPEED_STEP speed a level) lasts for good,
- * so it counts like a bought upgrade level. Chosen by one re-score of sampled
- * weeks 21-40 (seeds 1/42/7/2026, Normal and Easy): every k from 0.5 to 8 gave
- * b2_train and b2_wage_train the same share of 3-cup weeks, so the smallest
- * whole k is used; b_steady2 never trains, so its rows do not move.
+ * Share one training level of an employed member adds to both targets of the
+ * week's SIZE_GOAL row (sizeGoalTargets; PO v0.47.1 việc 1). Training
+ * (+LEVEL_SPEED_STEP speed a level) lasts for good, so the goal follows what
+ * it earns: measured on seeds 1/42/7/2026, 8 training levels (two staff at
+ * level 5) raised revenue 7.0% and score profit 7.4% at the same upgrade
+ * levels (b2_train against b_steady2, Normal), and 9.8% / 9.7% on a shop with
+ * every upgrade (b2_spend_train against b2_spend), so about 1% a level.
+ * E-29 added k = 1 row a level to the row index instead: the table rises
+ * 0-20% a row, so 8 rows asked up to 60% more where the shop grows fast
+ * (b2_train below 2 cups in 40% of weeks 21-40) and nothing past the last
+ * row (b2_spend_train 3 cups in 72-91%). b_steady2 never trains.
  */
-export const TRAINING_ROW_LEVELS = 1;
+export const TRAINING_GOAL_STEP = 0.01;
 
 /**
  * Weeks NON_DECOR_FLOOR_WEEKS read their row at least at
@@ -320,20 +325,37 @@ export interface SizeGoalExtra {
   nonDecorLevels?: number;
 }
 
+const whole = (n: number | undefined) => Math.max(0, Math.floor(Number.isFinite(n) ? n! : 0));
+
 /**
  * SIZE_GOAL row index of week `index` started with `totalLevels` upgrade
- * levels: the largest of those levels plus TRAINING_ROW_LEVELS x the staff's
- * training levels (E-29), floor(LEVEL_FLOOR_SHARE x LEVEL_CURVE[week]), so
- * not upgrading does not lower the goal below that of a shop of the same age
- * (E-24), and in NON_DECOR_FLOOR_WEEKS floor(NON_DECOR_FLOOR_RATIO x
- * non-decor levels), so skipping decor does not lower it either (E-29).
+ * levels: the largest of those levels, floor(LEVEL_FLOOR_SHARE x
+ * LEVEL_CURVE[week]), so not upgrading does not lower the goal below that of
+ * a shop of the same age (E-24), and in NON_DECOR_FLOOR_WEEKS
+ * floor(NON_DECOR_FLOOR_RATIO x non-decor levels), so skipping decor does not
+ * lower it either (E-29). Training does not move the row (sizeGoalTargets
+ * scales the row's targets instead), so the week challenge, which reads this
+ * row, does not follow training either.
  */
 export function sizeGoalRowIndex(difficulty: Difficulty, index: number, totalLevels: number, extra: SizeGoalExtra = {}): number {
-  const whole = (n: number | undefined) => Math.max(0, Math.floor(Number.isFinite(n) ? n! : 0));
-  const levels = whole(totalLevels) + TRAINING_ROW_LEVELS * whole(extra.trainingLevels);
   const [from, to] = NON_DECOR_FLOOR_WEEKS;
   const nonDecor = index >= from && index <= to ? Math.floor(NON_DECOR_FLOOR_RATIO * whole(extra.nonDecorLevels)) : 0;
-  return Math.min(SIZE_GOAL_MAX_LEVELS, Math.max(levels, nonDecor, Math.floor(LEVEL_FLOOR_SHARE * levelCurve(difficulty, index))));
+  return Math.min(SIZE_GOAL_MAX_LEVELS, Math.max(whole(totalLevels), nonDecor, Math.floor(LEVEL_FLOOR_SHARE * levelCurve(difficulty, index))));
+}
+
+/**
+ * Revenue and profit targets of week `index`: the SIZE_GOAL row of
+ * sizeGoalRowIndex, each times (1 + TRAINING_GOAL_STEP x the staff's training
+ * levels) and rounded to 100.000 đồng like the table, so a trained team is
+ * asked for what its training earns at any shop size, a shop with every
+ * upgrade included. Without training it is the row itself.
+ */
+export function sizeGoalTargets(difficulty: Difficulty, index: number, totalLevels: number, extra: SizeGoalExtra = {}): SizeGoalRow {
+  const row = sizeGoal(difficulty, sizeGoalRowIndex(difficulty, index, totalLevels, extra));
+  const scale = 1 + TRAINING_GOAL_STEP * whole(extra.trainingLevels);
+  if (scale === 1) return row;
+  const round = (x: number) => Math.round((x * scale) / 100_000) * 100_000;
+  return { revenue: round(row.revenue), profit: round(row.profit) };
 }
 
 /** Fewest cups a week needs to pay WEEK_REWARDS. */

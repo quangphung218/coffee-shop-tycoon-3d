@@ -8,12 +8,14 @@ import {
   SCALED_GOAL_MIN_LEVEL,
   SIZE_GOAL_FIRST_WEEK,
   SIZE_GOAL_MAX_LEVELS,
-  TRAINING_ROW_LEVELS,
+  TRAINING_GOAL_STEP,
   WEEK_LENGTH,
   sizeGoal,
   sizeGoalRowIndex,
+  sizeGoalTargets,
   weekGoal,
 } from '../../src/sim/data/week';
+import { TOP_MAX_STAFF } from '../../src/sim/staffGrowth';
 import { dispatch } from '../../src/sim/index';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { GameState, Staff, WeekGoal } from '../../src/sim/types';
@@ -41,21 +43,54 @@ function lastDayOf(index: number, levels: readonly number[], upgrades: GameState
   return state;
 }
 
-describe('E-29 SIZE_GOAL row: training levels (k)', () => {
-  it('adds TRAINING_ROW_LEVELS (k = 1) rows per training level, still clamped to the table', () => {
-    expect(TRAINING_ROW_LEVELS).toBe(1);
+describe('SIZE_GOAL targets: training scales them (PO v0.47.1 việc 1)', () => {
+  const scaled = (d: (typeof DIFFS)[number], row: number, t: number) => {
+    const r = sizeGoal(d, row);
+    const f = 1 + 0.01 * t;
+    return { revenue: Math.round((r.revenue * f) / 100_000) * 100_000, profit: Math.round((r.profit * f) / 100_000) * 100_000 };
+  };
+
+  it('training never moves the row index (the week challenge reads it), only the targets', () => {
+    expect(TRAINING_GOAL_STEP).toBe(0.01);
     for (const d of DIFFS) {
       for (const week of [9, 20, 25, 35]) {
         const above = floorOf(d, week) + 2;
-        expect(sizeGoalRowIndex(d, week, above, { trainingLevels: 0 })).toBe(above);
-        expect(sizeGoalRowIndex(d, week, above, { trainingLevels: 5 })).toBe(above + 5);
-        // Training under the floor only moves the row once levels + training pass it.
-        expect(sizeGoalRowIndex(d, week, 0, { trainingLevels: 3 })).toBe(Math.max(3, floorOf(d, week)));
+        for (const t of [0, 5, 8, 32]) expect(sizeGoalRowIndex(d, week, above, { trainingLevels: t })).toBe(above);
       }
-      expect(sizeGoalRowIndex(d, 35, SIZE_GOAL_MAX_LEVELS - 1, { trainingLevels: 8 })).toBe(SIZE_GOAL_MAX_LEVELS);
-      expect(sizeGoalRowIndex(d, 35, 60, { trainingLevels: Number.NaN })).toBe(60);
-      expect(sizeGoalRowIndex(d, 35, 60, { trainingLevels: -4 })).toBe(60);
     }
+  });
+
+  // (levels under 77 | 77) x (training 0 | 8 | 32 = 4 levels x TOP_MAX_STAFF), and the floors above the levels.
+  it('scales both targets by 1 + 0.01 x training levels at any size, a shop with every upgrade included', () => {
+    expect(4 * TOP_MAX_STAFF).toBe(32);
+    for (const d of DIFFS) {
+      for (const levels of [floorOf(d, 35) + 2, SIZE_GOAL_MAX_LEVELS]) {
+        expect(sizeGoalTargets(d, 35, levels, { trainingLevels: 0 })).toEqual(sizeGoal(d, levels));
+        expect(sizeGoalTargets(d, 35, levels)).toEqual(sizeGoal(d, levels));
+        for (const t of [8, 32]) {
+          const g = sizeGoalTargets(d, 35, levels, { trainingLevels: t });
+          expect(g).toEqual(scaled(d, levels, t));
+          expect(g.revenue).toBeGreaterThan(sizeGoal(d, levels).revenue);
+          expect(g.profit).toBeGreaterThan(sizeGoal(d, levels).profit);
+          expect(g.profit).toBeLessThan(g.revenue);
+        }
+      }
+      // The last row is no cap for training: 77 levels + 8 training asks 8% more than 77 levels alone.
+      expect(sizeGoalTargets(d, 35, SIZE_GOAL_MAX_LEVELS, { trainingLevels: 8 }).revenue).toBeGreaterThan(sizeGoal(d, SIZE_GOAL_MAX_LEVELS).revenue * 1.07);
+      // The level floor (E-24) above the levels: training scales the floor row.
+      expect(sizeGoalTargets(d, 35, 0, { trainingLevels: 8 })).toEqual(scaled(d, floorOf(d, 35), 8));
+      // The non-decor floor (weeks 9-30) above the levels: training scales that row.
+      expect(sizeGoalTargets(d, 20, 41, { nonDecorLevels: 41, trainingLevels: 8 })).toEqual(scaled(d, Math.max(59, floorOf(d, 20)), 8));
+      expect(sizeGoalTargets(d, 35, 60, { trainingLevels: Number.NaN })).toEqual(sizeGoal(d, 60));
+      expect(sizeGoalTargets(d, 35, 60, { trainingLevels: -4 })).toEqual(sizeGoal(d, 60));
+    }
+  });
+
+  it('a trained team is asked about what training earns, far less than E-29 k = 1 row a level in the steep rows', () => {
+    // Normal row 50 -> 58 rises 166.2M -> 274.5M (65%); 8 training levels earned b2_train about 7% (seeds 1/42/7/2026).
+    const g = sizeGoalTargets('normal', 25, 50, { trainingLevels: 8 });
+    expect(g.revenue / sizeGoal('normal', 50).revenue).toBeCloseTo(1.08, 2);
+    expect(g.revenue).toBeLessThan(sizeGoal('normal', 58).revenue);
   });
 
   it('without training or non-decor levels the row is the E-24 one (b_steady2, the generators)', () => {
@@ -100,7 +135,7 @@ describe('E-29 sizeGoalExtra / nextWeekGoal', () => {
     expect(sizeGoalExtra(lastDayOf(20, [], {}))).toEqual({ trainingLevels: 0, nonDecorLevels: 0 });
   });
 
-  it('the next week goal and challenge read the same row, raised by training', () => {
+  it('the next week goal and challenge read the same row; training scales the goal only', () => {
     // 26 non-decor and 13 decor levels: total / non-decor is 1.5 (over 1.45), so the non-decor floor (weeks 9-30) keeps the shop's own row.
     const big = { tables: 5, better_machine: 3, fast_machine: 3, big_counter: 3, outdoor_seating: 3, expand_area: 3, grinder: 3, pastry_case: 3, plants: 3, paintings: 3, lights: 2, window_bar: 2, bookshelf: 2, neon_sign: 1 };
     const untrained = lastDayOf(19, [1, 1], big);
@@ -109,12 +144,15 @@ describe('E-29 sizeGoalExtra / nextWeekGoal', () => {
     expect(levels).toBeGreaterThan(floorOf('normal', 20));
     expect(nextWeekGoal(untrained).goal.row).toBe(levels);
     const g = nextWeekGoal(trained).goal;
-    expect(g.row).toBe(levels + 5);
+    expect(g.row).toBe(levels);
     expect(g.levels).toBe(levels);
-    expect(g.revenue).toBe(sizeGoal('normal', levels + 5).revenue);
-    expect(g.profit).toBe(sizeGoal('normal', levels + 5).profit);
+    // 5 training levels: both targets 5% above the row.
+    expect(g.revenue).toBe(Math.round((sizeGoal('normal', levels).revenue * 1.05) / 100_000) * 100_000);
+    expect(g.profit).toBe(Math.round((sizeGoal('normal', levels).profit * 1.05) / 100_000) * 100_000);
+    expect(nextWeekGoal(untrained).goal.revenue).toBe(sizeGoal('normal', levels).revenue);
+    expect(challengeSize(trained, 20)).toEqual(challengeSize(untrained, 20));
     expect(challengeSize(trained, 20).row).toBe(sizeGoalRowOf(trained, 20));
-    expect(sizeGoalRowOf(trained, 20)).toBe(levels + 5);
+    expect(sizeGoalRowOf(trained, 20)).toBe(levels);
   });
 
   it('weeks 1-8 ignore training and decor (goal before SIZE_GOAL_FIRST_WEEK)', () => {
@@ -136,6 +174,7 @@ describe('E-29 sizeGoalExtra / nextWeekGoal', () => {
     expect(dispatch(s, { type: 'next_day' })).toBe(true);
     expect(s.week!.index).toBe(24);
     expect(s.week!.goal).toEqual(goal);
-    expect(sizeGoalRowOf(s, 25)).toBe(Math.max(9 + 4, floorOf('normal', 25)));
+    expect(sizeGoalRowOf(s, 25)).toBe(Math.max(9, floorOf('normal', 25)));
+    expect(nextWeekGoal(s).goal.revenue).toBe(Math.round((sizeGoal('normal', sizeGoalRowOf(s, 25)).revenue * 1.04) / 100_000) * 100_000);
   });
 });

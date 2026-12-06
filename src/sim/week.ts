@@ -7,8 +7,8 @@ import {
   WEEK_LENGTH,
   goalProfitTarget,
   scaledWeekGoal,
-  sizeGoal,
   sizeGoalRowIndex,
+  sizeGoalTargets,
   upgradeAmortizeWeeks,
   weekGoal,
   type SizeGoalExtra,
@@ -335,7 +335,8 @@ export function sizeGoalRowOf(state: GameState, index: number): number {
  * Targets of the week that follows the current one. From week
  * SIZE_GOAL_FIRST_WEEK at shop level SCALED_GOAL_MIN_LEVEL they are the
  * SIZE_GOAL row sizeGoalRowOf picks from the shop's total upgrade levels,
- * its staff's training and non-decor levels (E-29) and the week (revenue and profit; stars of weekGoal). Otherwise scaledWeekGoal: from shop level 10 they follow the
+ * its non-decor levels (E-29) and the week, scaled by its staff's training
+ * (sizeGoalTargets; revenue and profit; stars of weekGoal). Otherwise scaledWeekGoal: from shop level 10 they follow the
  * revenue of the archived weeks, and `scaled` is true when that revenue set
  * the target. Call before next_day to preview the next week.
  */
@@ -344,7 +345,7 @@ export function nextWeekGoal(state: GameState): { goal: WeekGoal; scaled: boolea
   if (state.shopLevel >= SCALED_GOAL_MIN_LEVEL && index >= SIZE_GOAL_FIRST_WEEK) {
     const levels = totalUpgradeLevels(state);
     const rowIndex = sizeGoalRowOf(state, index);
-    const row = sizeGoal(state.difficulty, rowIndex);
+    const row = sizeGoalTargets(state.difficulty, index, levels, sizeGoalExtra(state));
     return {
       goal: { revenue: row.revenue, stars: weekGoal(state.difficulty, index).stars, profit: row.profit, levels, row: rowIndex },
       scaled: false,

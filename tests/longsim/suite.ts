@@ -29,7 +29,9 @@ import { STRATEGIES, WEEKS, allStylesWeek, avgScore, inWeeks, playWeeks, share, 
  * THREE_CUP_MEANS (threeCupMeans, run from the means-*.sim.ts files); longSim
  * leaves those E-29 bots out (MEAN_ONLY). PO v0.47.1 việc 3: b2_nodecor is
  * also held both ways over weeks 9-40 (TWO_WAY_MEANS): 3 cups in at most 20%
- * and below 2 cups in at most 10% of the weeks.
+ * and below 2 cups in at most 10% of the weeks. PO v0.47.1 việc 1: so are
+ * b2_train, b2_wage_train and b2_spend_train (every upgrade plus training,
+ * at most 30% 3-cup weeks), since training scales the goal.
  */
 
 /** Node's stdout and env (the tsconfig has no Node types); vitest drops console output of afterAll here. */
@@ -94,11 +96,15 @@ function assertPromise(label: string, run: (name: StrategyName) => WeekRows): vo
  * b2_train was planned at most 10%, relaxed to 20% by owner decision Q-16 A:
  * measured on E-29 (T-104 + T-105) Normal 16.3%, Easy 17.5%
  * (v0.39.0 was 22% / 32%); k and the floor were not retuned.
+ * PO v0.47.1 việc 1: buying every upgrade and training (b2_spend_train, no
+ * weekly play) at most 30%; it read 3 cups in 72-91% while training did not
+ * count past the table's last row.
  */
 export const THREE_CUP_MEANS = {
   b2_hi_weekly: [HI_WEEKLY_THREE_CUPS_MIN, 1],
   b2_train: [0, 0.2],
   b2_wage_train: [0, 0.3],
+  b2_spend_train: [0, 0.3],
   b2_nodecor: [0, 0.2],
   d_manage: [MANAGE_THREE_CUPS_MIN, 1],
   c4_set: [0.7, 1],
@@ -110,14 +116,21 @@ export const THREE_CUP_MEANS = {
  * most 3-cup weeks and the most weeks below 2 cups. b2_nodecor (no decor)
  * read 3 cups in weeks 9-20 and 1 cup in weeks 21-30 before the non-decor
  * floor started at week 9 (Normal 33% / 31%, Easy 30% / 27% over weeks 9-40).
+ * PO v0.47.1 việc 1: the training bots, from week 9 like the goal's SIZE_GOAL
+ * rows. b2_train and b2_wage_train fell below 2 cups in 39-40% of weeks 21-40
+ * on Normal (weeks 17-28 mostly 1 cup) while E-29 added a row per training
+ * level; b2_spend_train read 3 cups in 79% of weeks 9-20 and 73% of 21-40.
  * threeCupMeans asserts these on the same runs.
  */
 export const TWO_WAY_MEANS = {
   b2_nodecor: { from: 9, to: 40, threeMax: 0.2, belowTwoMax: 0.1 },
+  b2_train: { from: 9, to: 40, threeMax: 0.2, belowTwoMax: 0.1 },
+  b2_wage_train: { from: 9, to: 40, threeMax: 0.3, belowTwoMax: 0.1 },
+  b2_spend_train: { from: 9, to: 40, threeMax: 0.3, belowTwoMax: 0.1 },
 } as const satisfies Partial<Record<keyof typeof THREE_CUP_MEANS, { from: number; to: number; threeMax: number; belowTwoMax: number }>>;
 
 /** Bots only measured on the 4-seed mean (threeCupMeans), not run by longSim. */
-const MEAN_ONLY: readonly StrategyName[] = ['b2_train', 'b2_wage_train', 'b2_nodecor', 'c4_set'];
+const MEAN_ONLY: readonly StrategyName[] = ['b2_train', 'b2_wage_train', 'b2_nodecor', 'c4_set', 'b2_spend_train'];
 
 /**
  * Asserts each of `bots` (keys of THREE_CUP_MEANS) on its mean 3-cup share of

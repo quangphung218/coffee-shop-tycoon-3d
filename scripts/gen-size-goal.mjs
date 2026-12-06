@@ -33,11 +33,12 @@
 // SIZE_GOAL_FIRST_WEEK the game reads the SIZE_GOAL row at
 // max(levels at week start, floor(LEVEL_FLOOR_SHARE x LEVEL_CURVE[week])), so a
 // shop that never upgrades still gets the goal of a shop of its age.
-// E-29 adds the staff's training levels (TRAINING_ROW_LEVELS each) and, in
-// NON_DECOR_FLOOR_WEEKS (weeks 9-30 since PO v0.47.1), a floor of
-// NON_DECOR_FLOOR_RATIO x non-decor levels; b_steady2 never trains and keeps
-// total / non-decor levels above that ratio, so its rows, and this table, do
-// not change.
+// E-29 adds, in NON_DECOR_FLOOR_WEEKS (weeks 9-30 since PO v0.47.1), a floor
+// of NON_DECOR_FLOOR_RATIO x non-decor levels; since PO v0.47.1 việc 1 the
+// staff's training scales the row's targets by 1 + TRAINING_GOAL_STEP a level
+// (sizeGoalTargets) instead of moving the row. b_steady2 never trains and
+// keeps total / non-decor levels above that ratio, so its rows, and this
+// table, do not change.
 //
 // Usage: node scripts/gen-size-goal.mjs [--samples file.json] [--save file.json] [--dry]
 //   --samples reads samples saved before instead of playing; --save writes them;
