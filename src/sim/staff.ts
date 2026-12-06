@@ -1,12 +1,12 @@
 import { DOOR_POS, claimSpot } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
 import { buildNavGrid, cellAt, nearestFree } from './nav';
-import { TASK_MINUTES, cleanMinutes, finishTask, isClaimed, workMinute } from './orders';
+import { BARISTA_CARRY_WAIT, BARISTA_SERVE_MINUTES, TASK_MINUTES, cleanMinutes, finishTask, isClaimed, workMinute } from './orders';
 import { staffSpeedMult, wageMult } from './policies';
 import { DIRTY_HITS_MIN, QUIET_DAY_CUSTOMERS, WAIT_LOSS_MIN, WAIT_LOSS_SHARE } from './report';
 import { BASE_MAX_STAFF, growthSpeedMult, maxStaff, onStaffTick } from './staffGrowth';
 import { CANDIDATE_COUNT, generateCandidates, withTraits } from './state';
-import type { DayStats, GameState, Staff, StaffRole, StaffTask, StaffTaskKind, Vec2 } from './types';
+import type { DayStats, GameState, Order, Staff, StaffRole, StaffTask, StaffTaskKind, Vec2 } from './types';
 import { getShopLayout, type ShopLayout } from './upgrades';
 
 /** Base team size cap; hireStaff checks maxStaff(state), which expansions can raise. */
@@ -22,9 +22,13 @@ export const ROLE_NAMES: Readonly<Record<StaffRole, string>> = {
   none: 'Chưa phân vai',
 };
 
-/** Job kinds each role picks from the shared work pool, in priority order. */
+/**
+ * Job kinds each role picks from the shared work pool, in priority order.
+ * A barista's `serve` only covers drinks nobody else will carry (see
+ * baristaMayCarry), so it comes first: that customer has waited longest.
+ */
 export const ROLE_JOBS: Readonly<Record<StaffRole, readonly StaffTaskKind[]>> = {
-  barista: ['brew', 'take_order'],
+  barista: ['serve', 'brew', 'take_order'],
   server: ['serve', 'collect'],
   cleaner: ['clean'],
   marketer: ['promote'],
@@ -175,6 +179,16 @@ export function setAutoAssign(state: GameState, enabled: boolean): void {
   if (enabled) autoAssignRoles(state);
 }
 
+/**
+ * PO việc 5: a barista carries a ready drink only when the team has nobody in
+ * the server role and the drink has waited BARISTA_CARRY_WAIT minutes. A drink
+ * from an old save (no readyAt) counts as having waited.
+ */
+function baristaMayCarry(state: GameState, order: Order): boolean {
+  if (state.staff.some((s) => s.role === 'server')) return false;
+  return state.minute - (order.readyAt ?? -Infinity) >= BARISTA_CARRY_WAIT;
+}
+
 /** Next job for this staff member from the shared pool, or null when there is nothing for their role. */
 export function findJob(state: GameState, member: Staff): StaffTask | null {
   const free = (kind: StaffTaskKind, id: number) => !isClaimed(state, kind, id, member.id);
@@ -191,8 +205,9 @@ export function findJob(state: GameState, member: Staff): StaffTask | null {
         break;
       }
       case 'serve': {
-        const order = state.orders.find((o) => o.status === 'ready' && free('serve', o.id));
-        if (order) return { kind, targetId: order.id, remaining: TASK_MINUTES.serve };
+        const barista = member.role === 'barista';
+        const order = state.orders.find((o) => o.status === 'ready' && free('serve', o.id) && (!barista || baristaMayCarry(state, o)));
+        if (order) return { kind, targetId: order.id, remaining: barista ? BARISTA_SERVE_MINUTES : TASK_MINUTES.serve };
         break;
       }
       case 'collect': {

@@ -388,6 +388,12 @@ export interface Order {
   /** Minutes of preparation left; 0 = ready to serve. */
   remaining: number;
   staffId: number | null;
+  /**
+   * Game minute the order became ready (finishTask brew). A lone barista
+   * carries it once it has waited BARISTA_CARRY_WAIT minutes. Absent in old
+   * saves: such a drink counts as having waited long enough.
+   */
+  readyAt?: number;
 }
 
 /** Main thing a customer liked or disliked. */

@@ -14,9 +14,11 @@ export const CARRY_HINT_TEXT = 'Ly đã pha xong, chạm để mang ra hoặc th
 
 /**
  * Game minutes a ready drink waits before the pill: a working server picks a
- * drink up at once and carries it in TASK_MINUTES.serve (2), so 5 only fires
- * when nobody is going to; it is an eighth of BASE_PATIENCE (40), so the tap
- * still saves the customer.
+ * drink up at once and carries it in TASK_MINUTES.serve (2); with no server a
+ * free barista picks it up at the same mark (BARISTA_CARRY_WAIT, staff work
+ * before the UI reads the tick), so the pill only fires when nobody is going
+ * to, e.g. the lone barista is still brewing. It is an eighth of
+ * BASE_PATIENCE (40), so the tap still saves the customer.
  */
 export const CARRY_HINT_MINUTES = 5;
 

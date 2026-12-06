@@ -22,6 +22,21 @@ export const TASK_MINUTES = {
 } as const;
 
 /**
+ * PO việc 5: a shop with nobody in the server role still gets drinks out.
+ * A barista carries a ready drink once it has waited this many game minutes
+ * (a server picks one up at once, so 5 only kicks in when nobody is going to;
+ * it is an eighth of the 40-minute patience, so the customer is still there).
+ */
+export const BARISTA_CARRY_WAIT = 5;
+
+/**
+ * A barista's carry takes 1.5 times a server's (3 minutes instead of 2): they
+ * leave the machines, come round the counter to the table and walk back,
+ * while a server already stands on the floor.
+ */
+export const BARISTA_SERVE_MINUTES = TASK_MINUTES.serve * 1.5;
+
+/**
  * How fast an item is prepared, 1 at the start. `brewSpeed` (fast machine)
  * speeds up every item; the grinder, blender and pastry case add on top for
  * coffee drinks, cold drinks and food respectively.
@@ -194,6 +209,7 @@ export function finishTask(state: GameState, task: StaffTask): void {
       if (!order) return;
       order.status = 'ready';
       order.remaining = 0;
+      order.readyAt = state.minute;
       return;
     }
     case 'serve': {
