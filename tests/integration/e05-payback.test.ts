@@ -130,9 +130,16 @@ describe('E-05 payback of the late-game levels on Normal', { timeout: 600_000 },
     expect(rows.length).toBeGreaterThan(0);
   });
 
+  /**
+   * Lower bound 0.65 weeks (was 0.75). PO việc 5 lets the spender's lone
+   * barista carry drinks nobody carries, so the shop reaches day 21 on another
+   * path and every level moved by up to 0.3 weeks; pastry_case level 3 was
+   * already the lowest at 0.77 and fell to 0.70. Owner chose to lower the bound
+   * (06/12) over raising the price or slowing the barista's carry.
+   */
   it('pays every level back in about one to two weeks', () => {
     for (const r of rows) {
-      expect(r.payback, `${r.id} level ${r.level}`).toBeGreaterThanOrEqual(0.75);
+      expect(r.payback, `${r.id} level ${r.level}`).toBeGreaterThanOrEqual(0.65);
       expect(r.payback, `${r.id} level ${r.level}`).toBeLessThanOrEqual(2.25);
     }
   });
