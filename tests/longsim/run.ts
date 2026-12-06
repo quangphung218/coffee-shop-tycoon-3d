@@ -38,7 +38,8 @@ import { playDay } from '../integration/helpers';
  * week 9; b2_hi_weekly is b_steady2 that keeps setting it from week 9.
  * E-29: Strategy flags for the High wage (also 7 days), training and no
  * decor; new bots are entries in STRATEGIES: b2_train, b2_wage_train,
- * b2_nodecor and c4_set.
+ * b2_nodecor and c4_set. PO v0.47.1 việc 1 adds b2_spend_train (every
+ * upgrade plus training, no weekly play).
  * suite.ts (the *.sim.ts files) prints the table and asserts the style unlock and determinism;
  * it runs with `npm run sim:long`, not in `npm run check`.
  */
@@ -95,6 +96,8 @@ export const STRATEGIES = {
   b2_wage_train: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2, highWageFromWeek: 9, highWage: 'once', train: true },
   /** E-29: b_steady2 that never buys decor. */
   b2_nodecor: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2, noDecor: true },
+  /** PO v0.47.1 việc 1: two staff, standard prices, buys every upgrade it can afford (decor included) and trains; nothing to do each week. */
+  b2_spend_train: { hireDay: 2, spend: true, steady: false, chase: 'relaxed', staff: 2, train: true },
   /** E-29: c_spend with 4 staff that keeps High price and High wage from week 9 (set again every 7 days) and trains its staff. */
   c4_set: { hireDay: 1, spend: true, steady: false, chase: 'eager', staff: 4, highPriceFromWeek: 9, highPrice: 'renew', highWageFromWeek: 9, highWage: 'renew', train: true },
 } satisfies Record<string, Strategy>;

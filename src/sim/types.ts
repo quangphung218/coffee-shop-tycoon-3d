@@ -730,7 +730,8 @@ export interface WeekGoal {
   /**
    * SIZE_GOAL row the targets were read at (sizeGoalRowIndex: at least the
    * week's level floor, E-24). Absent in goals set before E-24, whose row was
-   * `levels`.
+   * `levels`. From PO v0.47.1 việc 1 the targets are this row scaled by the
+   * staff's training (sizeGoalTargets), so they can sit above the row's.
    */
   row?: number;
 }
