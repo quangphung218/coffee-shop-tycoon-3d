@@ -326,7 +326,47 @@ function challengeLine(v: ChallengeView): HTMLElement {
 
 // ── Money | missions, sellers, stock-outs ───────────────────────────────────
 
+/** Cash rewards of the missions reached today, paid at the close on top of the profit (UX-509). */
+function missionCash(r: DailyReport): number {
+  return (r.missions ?? []).reduce((sum, m) => sum + (m.status === 'completed' ? m.rewardMoney : 0), 0);
+}
+
+/**
+ * "Tiền: A → B" when the report knows the money the day began with, and the
+ * part of the change that profit and mission rewards do not explain (stock
+ * bought or used from before, upgrades, other rewards), named with its amount,
+ * so the numbers on screen add up (UX-509). Old reports keep "Tiền hiện có".
+ */
+/** What the "chênh" on the money line is made of (UX-509). */
+const REST_WHY = 'nhập hàng, nâng cấp, thưởng khác, hàng có sẵn';
+
+function cashLines(r: DailyReport, reward: number): HTMLElement[] {
+  if (typeof r.moneyStart !== 'number' || !Number.isFinite(r.moneyStart)) {
+    return [h('p', { class: 'rpt-muted rpt-cash' }, 'Tiền hiện có: ', h('b', { text: formatMoney(r.money) }))];
+  }
+  const rest = r.money - r.moneyStart - r.profit - reward;
+  return [
+    h(
+      'p',
+      { class: 'rpt-muted rpt-cash' },
+      'Tiền: ',
+      h('b', { text: `${formatMoney(r.moneyStart)} → ${formatMoney(r.money)}` }),
+      // One line with the cash, so a level-up day still fits 1280×720.
+      rest === 0
+        ? null
+        : h(
+            'span',
+            { attrs: { 'data-block': 'money-rest', title: REST_WHY } },
+            ` · chênh ${signedMoney(rest)}`,
+            // The sources show on a phone, where the summary scrolls; from 1024 px they are the title (report.css).
+            h('span', { class: 'rpt-rest-why', text: ` (${REST_WHY})` }),
+          ),
+    ),
+  ];
+}
+
 function money(r: DailyReport): HTMLElement {
+  const reward = missionCash(r);
   return h(
     'div',
     { class: 'rpt-col' },
@@ -335,14 +375,16 @@ function money(r: DailyReport): HTMLElement {
       'dl',
       { class: 'rpt-stats', attrs: { 'data-block': 'money' } },
       statRow('Doanh thu', `+${formatMoney(r.revenue)}`, 'pos'),
-      statRow('Nguyên liệu đã dùng', cost(r.ingredientCost), r.ingredientCost > 0 ? 'neg' : ''),
-      statRow('Lương nhân viên', cost(r.wages), r.wages > 0 ? 'neg' : ''),
-      statRow('Marketing', cost(r.marketingCost), r.marketingCost > 0 ? 'neg' : ''),
+      // A cost of 0 adds nothing to the sum: its row is left out, so the reward row fits (UX-509).
+      r.ingredientCost > 0 ? statRow('Nguyên liệu đã dùng', cost(r.ingredientCost), 'neg') : null,
+      r.wages > 0 ? statRow('Lương nhân viên', cost(r.wages), 'neg') : null,
+      r.marketingCost > 0 ? statRow('Marketing', cost(r.marketingCost), 'neg') : null,
       // Reports saved before rent existed have no rent line.
-      typeof r.rent === 'number' ? statRow('Tiền thuê mặt bằng', cost(r.rent), r.rent > 0 ? 'neg' : '') : null,
+      typeof r.rent === 'number' && r.rent > 0 ? statRow('Tiền thuê mặt bằng', cost(r.rent), 'neg') : null,
       statRow('Lợi nhuận', signedMoney(r.profit), r.profit > 0 ? 'pos' : r.profit < 0 ? 'neg' : '', true),
+      reward > 0 ? statRow('Thưởng nhiệm vụ', `+${formatMoney(reward)}`, 'pos') : null,
     ),
-    h('p', { class: 'rpt-muted rpt-cash' }, 'Tiền hiện có: ', h('b', { text: formatMoney(r.money) })),
+    ...cashLines(r, reward),
     typeof r.rentNext === 'number'
       ? h('p', { class: 'rpt-muted rpt-rent', attrs: { 'data-block': 'rent-next' } }, 'Tiền thuê ngày mai (trừ lúc đóng cửa): ', h('b', { text: formatMoney(r.rentNext) }))
       : null,
@@ -357,8 +399,21 @@ const MISSION_RESULT: Record<Mission['status'], { label: string; badge: string; 
 
 /** Today's missions, reached or missed, with their rewards, plus the XP earned. Old saves lack both. */
 function missionsBlock(r: DailyReport): HTMLElement[] {
-  const xp = typeof r.xpGained === 'number' ? h('span', { class: 'rpt-xp', attrs: { 'data-block': 'xp' } }, ' · ', h('b', { text: `+${r.xpGained} KN` })) : null;
   const missions = r.missions;
+  // UX-520: "KN" spelled out once here, with the part beyond the missions, so the numbers add up.
+  const rest = xpBeyondMissions(r, missions ?? []);
+  const xp =
+    typeof r.xpGained === 'number'
+      ? h(
+          'span',
+          { class: 'rpt-xp', attrs: { 'data-block': 'xp' } },
+          ' · ',
+          h('b', { text: `+${r.xpGained} KN` }),
+          ' (kinh nghiệm',
+          rest > 0 ? h('span', { attrs: { 'data-block': 'xp-rest' }, text: `, +${rest} ngoài nhiệm vụ` }) : null,
+          ')',
+        )
+      : null;
   if (!missions) return [cap(MISSION_ICON, 'Nhiệm vụ ngày', xp), muted('Báo cáo này lưu từ bản cũ, chưa có nhiệm vụ ngày.')];
   if (missions.length === 0) return [cap(MISSION_ICON, 'Nhiệm vụ ngày', xp), muted('Ngày này chưa có nhiệm vụ.')];
   return [
@@ -380,6 +435,16 @@ function missionsBlock(r: DailyReport): HTMLElement[] {
       }),
     ),
   ];
+}
+
+/**
+ * The KN of the day beyond the missions reached (served customers, good
+ * reviews), so the mission rewards and it add up to the total (UX-520); 0
+ * without a total or when the missions account for all of it.
+ */
+function xpBeyondMissions(r: DailyReport, missions: readonly Mission[]): number {
+  if (typeof r.xpGained !== 'number') return 0;
+  return Math.max(0, r.xpGained - missions.reduce((sum, m) => sum + (m.status === 'completed' ? m.rewardXp : 0), 0));
 }
 
 function topSellers(r: DailyReport): Child[] {
@@ -427,12 +492,17 @@ function milestonesLine(list: readonly ReportMilestone[]): HTMLElement {
   );
 }
 
-/** Best sellers and stock-outs as one line of text. */
+/** Best sellers, then stock-outs, as two items with no "·" between them to be left at a line end (UX-514). */
 function goodsLine(r: DailyReport): HTMLElement {
-  return h('p', { class: 'rpt-line rpt-goods', attrs: { 'data-block': 'goods' } }, ...topSellers(r), h('span', { class: 'rpt-muted', text: '·' }), outOfStock(r));
+  return h(
+    'div',
+    { class: 'rpt-goods', attrs: { 'data-block': 'goods' } },
+    h('p', { class: 'rpt-line' }, ...topSellers(r)),
+    h('p', { class: 'rpt-line' }, outOfStock(r)),
+  );
 }
 
-/** One tip on one line next to its heading; the full text is in the title and on the Chỉ số tab. */
+/** One tip next to its heading, wrapped whole (UX-519); the Chỉ số tab has the rest. */
 function suggestions(r: DailyReport, weekEnded: boolean): HTMLElement {
   const tips = r.suggestions.slice(0, REPORT_TIPS);
   return h(
@@ -491,7 +561,7 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
         'li',
         { class: 'rpt-unlock-group', attrs: { 'data-group': group } },
         h('b', { text: title }),
-        // A long name ends in "…" on screen; the title and the text node keep it whole.
+        // The whole name shows (UX-519); the title keeps it too.
         ...shown.map((c) =>
           h('span', { class: 'rpt-unlock', attrs: { 'data-unlock': c.id, title: c.name } }, icon(c.icon, { size: 24 }), h('span', { class: 'rpt-unlock-name', text: c.name })),
         ),
@@ -565,9 +635,11 @@ function renderBusy(day: number): HTMLElement {
 
 /**
  * End-of-day overlay after the Daily Report of design/t237-cartoon: tabs
- * "Tổng kết", "Chỉ số" and "Đánh giá", the autosave status, "Xem đánh giá" and
- * "Sang ngày mới" (next_day), or "Xem tổng kết tuần" once the week is scored.
- * The footer stays in view; only the tab body scrolls.
+ * "Tổng kết", "Chỉ số" and "Đánh giá", the autosave status and "Sang ngày
+ * mới" (next_day), or "Xem tổng kết tuần" once the week is scored. The
+ * footer stays in view; only the tab body scrolls. UX-508: the footer holds
+ * only the save line and the main button (the Đánh giá tab is the way to the
+ * reviews); the day-1 consent strip sits at the end of Tổng kết.
  */
 export function createDailyReport(options: DailyReportOptions): DailyReportView {
   const w = new Watcher<GameState>();
@@ -592,10 +664,9 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   const tabPanels: Record<ReportTab, HTMLElement> = { summary, insights, reviews };
 
   const save = h('div', { class: 'rpt-save', attrs: { 'data-save': '' } });
-  const toggleBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'reviews' } });
   const nextBtn = h('button', { class: 'btn btn-primary btn-lg', attrs: { type: 'button', 'data-action': 'next-day' } });
   footLabel(nextBtn, 'i-next-day', 'Sang ngày mới');
-  // E-23 consent strip: a row in the footer, not a dialog; "Sang ngày mới" works without an answer.
+  // E-23 consent strip: a row at the end of Tổng kết (UX-508), not a dialog; "Sang ngày mới" works without an answer.
   const consentQuestionId = 'rpt-consent-q';
   const consentDetailId = 'rpt-consent-d';
   // UX-407: after an answer a one-line status (role=status, announced) says what was chosen and where to change it; it goes with the report.
@@ -632,7 +703,6 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   summaryTab.addEventListener('click', () => showTab('summary'));
   insightsTab.addEventListener('click', () => showTab('insights'));
   reviewsTab.addEventListener('click', () => showTab('reviews'));
-  toggleBtn.addEventListener('click', () => showTab(tab === 'summary' ? 'reviews' : 'summary'));
   nextBtn.addEventListener('click', () => (weekEnded ? options.onWeekEnd?.() : options.dispatch({ type: 'next_day' })));
   const tabs = h('div', { class: 'rpt-tabs', attrs: { role: 'tablist', 'aria-label': 'Báo cáo ngày' } }, summaryTab, insightsTab, reviewsTab);
   tabs.addEventListener('keydown', (e) => {
@@ -651,7 +721,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     summary,
     insights,
     reviews,
-    h('div', { class: 'rpt-foot' }, consentStrip, consentStatus, save, h('div', { class: 'rpt-foot-actions' }, toggleBtn, nextBtn)),
+    h('div', { class: 'rpt-foot' }, save, h('div', { class: 'rpt-foot-actions' }, nextBtn)),
   );
   dialog.addEventListener('keydown', (e) => trapFocus(dialog, e));
   const el = h('div', { class: 'ui-screen is-scrim rpt-layer', hidden: true, attrs: { 'data-screen': 'report' } }, dialog);
@@ -663,8 +733,6 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       tabButtons[name].tabIndex = name === next ? 0 : -1;
       tabPanels[name].hidden = name !== next;
     }
-    if (next === 'summary') footLabel(toggleBtn, 'i-reviews', 'Xem đánh giá');
-    else footLabel(toggleBtn, 'i-chart', 'Về Tổng kết');
   }
 
   function renderSave(): void {
@@ -719,7 +787,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
             debt: reportDebt(s),
             challenge: challengeView(s),
             milestones: reportMilestones(s, r.day),
-          }) : [renderBusy(day)]));
+          }) : [renderBusy(day)]), consentStrip, consentStatus);
     setChildren(insights, ...(r ? renderInsights(r, ended ? null : (panel) => options.onOpenPanel?.(panel)) : [renderBusy(day)]));
   }
 

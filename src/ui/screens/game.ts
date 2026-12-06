@@ -60,6 +60,8 @@ export const SPEED_HINT = 'Bấm 2x để một ngày còn 3,5 phút';
 export const SPEED_HINT_ACTION = 'Chuyển 2x';
 /** Added once per run to the first "Khách bỏ đi" toast. */
 export const ANGRY_HINT = 'Chạm vào khách đang chờ, hoặc thuê pha chế.';
+/** The same line on day 1, which teaches self-service: no hiring yet (UX-501). */
+export const ANGRY_HINT_DAY1 = 'Chạm vào khách đang chờ để nhận order.';
 /** Day 1: the "Khách bỏ đi" toast hides by itself after this long (UX-306). */
 export const DAY1_WALKOUT_TOAST_MS = 6000;
 /** A save refused because the running game holds values a save cannot (#86); the slot keeps its last good save. */
@@ -239,9 +241,12 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     },
   });
   // Under the screens, as when the whole shell was built at once: they share
-  // a stacking level and the later element paints on top.
+  // a stacking level and the later element paints on top. The serving label
+  // comes after the HUD bar, so a target near the top of a zoomed-in
+  // landscape view (UX-502) keeps its label over the clusters; the side panel,
+  // report and toasts still cover it.
   const firstScreen = screens.get('menu')?.el ?? null;
-  for (const el of [serveHints.el, serveHints.walkoutEl, carryHint.el, serveNext.el, hud.el, hud.panelEl, report.el, toasts.el]) root.insertBefore(el, firstScreen);
+  for (const el of [carryHint.el, serveNext.el, hud.el, serveHints.el, serveHints.walkoutEl, hud.panelEl, report.el, toasts.el]) root.insertBefore(el, firstScreen);
 
   // UX-406: under an open screen (Settings, Tạm dừng, ...) or the report the
   // dock is inert: no focus, no clicks, out of the accessibility tree. CSS
@@ -550,7 +555,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           toasts.dismiss('angry');
         }
         if (toast && event.type === 'angry' && state.day === 1) toast = { ...toast, visibleMs: DAY1_WALKOUT_TOAST_MS };
-        if (toast && event.type === 'angry' && !angryHinted) {
+        // UX-501: day 1 gets the tap line without hiring; the hire line waits for a later day.
+        if (toast && event.type === 'angry' && state.day === 1) toast = { ...toast, text: `${toast.text ?? ''} ${ANGRY_HINT_DAY1}`.trim() };
+        else if (toast && event.type === 'angry' && !angryHinted) {
           angryHinted = true;
           toast = { ...toast, text: `${toast.text ?? ''} ${ANGRY_HINT}`.trim() };
         }

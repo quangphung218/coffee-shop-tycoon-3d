@@ -121,7 +121,7 @@ describe('report.css narrow footer', () => {
     expect(at).toBeGreaterThan(0);
     const block = reportCss.slice(at);
     expect(block).toMatch(/\.rpt-foot-actions \{[^}]*flex-direction: column;/);
-    expect(block).toMatch(/\.rpt-foot-actions > \.btn,[^{]*\{[^}]*width: 100%;/);
+    expect(block).toMatch(/\.rpt-foot-actions > \.btn \{[^}]*width: 100%;/);
     expect(block).toMatch(/\.rpt-foot-actions > \.btn-primary \{\s*order: -1;/);
   });
 });

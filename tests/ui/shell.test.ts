@@ -426,9 +426,10 @@ describe('HUD', () => {
 
   it('sends speed and open commands, all buttons labelled', () => {
     const state = game();
+    // Day 2 with no staff: the shared guard asks first (UX-004); day 1 does not (UX-501).
+    state.day = 2;
     const { hud, dispatch } = makeHud(state);
     button(hud.el, 'Mở cửa').click();
-    // No staff yet: the shared guard asks first (UX-004).
     expect(dispatch).not.toHaveBeenCalled();
     q<HTMLButtonElement>(hud.el, '.hud-confirm [data-action="confirm"]').click();
     expect(dispatch).toHaveBeenCalledWith({ type: 'start_day' });

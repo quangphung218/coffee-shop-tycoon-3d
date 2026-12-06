@@ -778,11 +778,14 @@ const CONSENT_VIEWPORTS = [{ width: 390, height: 844 }];
 /**
  * E-23 T-81: the day-1 report's consent strip must not overlap the HUD
  * (clusters, dock) and must fit the report card with full-size buttons.
+ * UX-508: the strip is the last block of the scrolling Tổng kết, so it is
+ * scrolled into view first, as a player reaches it.
  */
 async function checkConsentStrip(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-consent]:not([hidden])');
   try {
+    await page.locator('.rpt-layer:not([hidden]) [data-consent]').scrollIntoViewIfNeeded();
     await settle(page);
     await checkScreen(page, results, size, 'Daily Report: hỏi số liệu ẩn danh', REPORT_FRAME);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);

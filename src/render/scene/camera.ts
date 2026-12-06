@@ -54,6 +54,15 @@ const FIT_MARGIN = 1;
 /** Height of the shop's walls (parts.ts WALL_HEIGHT), counted when fitting the shop on screen. */
 const FIT_HEIGHT = 2.2;
 
+/**
+ * CSS px per world unit a short landscape screen starts at (UX-502): a
+ * customer (1.45 units, rig.ts hitbox) is then 1.45 × cos(pitch) × 38 ≈ 45 px
+ * tall, over the 44 px touch target, like on a 390 × 844 portrait phone.
+ */
+export const TOUCH_PX_PER_UNIT = 38;
+/** Landscape screens up to this CSS height (a phone held sideways) get the touch home zoom. */
+export const SHORT_LANDSCAPE_MAX_PX = 500;
+
 export function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
@@ -101,6 +110,18 @@ export function fitZoom(width: number, depth: number, height: number, aspect: nu
   const across = (VIEW_HEIGHT * aspect) / diag;
   const up = VIEW_HEIGHT / (diag * Math.sin(pitch) + height * Math.cos(pitch));
   return Math.min(across, up);
+}
+
+/**
+ * Zoom that "reset" and the first layout start from for a `width` × `height`
+ * CSS px view: DEFAULT_ZOOM, except on a short landscape screen (wider than
+ * tall, at most SHORT_LANDSCAPE_MAX_PX tall), where the fixed VIEW_HEIGHT made
+ * people about 20 px tall; there it zooms in to TOUCH_PX_PER_UNIT, at most
+ * MAX_ZOOM (UX-502). Portrait phones and desktops keep DEFAULT_ZOOM.
+ */
+export function homeZoom(width: number, height: number): number {
+  if (!(height > 0) || !(width > height) || height > SHORT_LANDSCAPE_MAX_PX) return DEFAULT_ZOOM;
+  return clampZoom((TOUCH_PX_PER_UNIT * VIEW_HEIGHT) / height, DEFAULT_ZOOM, MAX_ZOOM);
 }
 
 export function clampPitch(pitch: number): number {
@@ -372,6 +393,8 @@ export class CameraController {
   private pointerY = -1;
   private pointerInside = false;
   private aspect = 1;
+  /** homeZoom of the current view size: what reset() returns to (UX-502). */
+  private homeLevel = DEFAULT_ZOOM;
   private readonly removers: (() => void)[] = [];
 
   constructor(
@@ -441,7 +464,7 @@ export class CameraController {
     this.lastTarget.yaw -= turns;
     t.yaw = DEFAULT_YAW;
     t.pitch = DEFAULT_PITCH;
-    t.zoom = DEFAULT_ZOOM;
+    t.zoom = this.homeLevel;
     t.x = this.home.x;
     t.z = this.home.z;
     this.stopSpin();
@@ -469,6 +492,23 @@ export class CameraController {
   setAspect(aspect: number): void {
     this.aspect = aspect > 0 ? aspect : 1;
     this.updateZoomMin();
+    this.apply();
+  }
+
+  /**
+   * The view is `width` × `height` CSS px: sets the aspect and the home zoom
+   * (homeZoom, UX-502). When the home zoom changes (the phone turned), the
+   * zoom the player is at moves with it, so a pinch made before stays.
+   */
+  setViewport(width: number, height: number): void {
+    const next = homeZoom(width, height);
+    const ratio = next / this.homeLevel;
+    this.homeLevel = next;
+    this.aspect = height > 0 && width > 0 ? width / height : 1;
+    this.target.zoom *= ratio;
+    this.updateZoomMin();
+    // No zoom animation on a turn: the rendered zoom jumps with the target.
+    if (ratio !== 1) this.current.zoom = this.lastTarget.zoom = this.target.zoom;
     this.apply();
   }
 

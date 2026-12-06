@@ -115,7 +115,7 @@ describe('#109 Daily Report and Tổng kết tuần under 500 px of height', () 
       expect(valueIn(block, sel, 'flex-wrap'), sel).toBe('nowrap');
     }
     expect(valueIn(block, '.rpt-foot-actions.wk-foot-actions > .btn-primary', 'flex')).toBe('none');
-    for (const sel of ['.rpt-foot .btn', '.rpt-foot .btn-primary', ".rpt-foot-actions > [data-action='reviews']", '.rpt-tab']) {
+    for (const sel of ['.rpt-foot .btn', '.rpt-foot .btn-primary', '.rpt-tab']) {
       expect(valueIn(block, sel, 'min-height'), sel).toBe('var(--size-target)');
     }
   });

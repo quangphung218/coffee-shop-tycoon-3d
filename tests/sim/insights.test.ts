@@ -131,7 +131,7 @@ describe('buildInsights — thresholds and advice on a bad day', () => {
     expect(food.panel).toBe('menu');
 
     const wait = metric(s, stats, 'avg_wait');
-    expect(wait.advice).toContain('barista'); // no barista on staff yet
+    expect(wait.advice).toContain('tuyển Pha chế'); // no barista on staff yet
     expect(wait.panel).toBe('staff');
 
     expect(metric(s, stats, 'seat_fill').panel).toBe('upgrades');

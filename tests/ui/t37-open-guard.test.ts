@@ -10,8 +10,10 @@ import { renderTasksPanel } from '../../src/ui/panels/tasks';
 
 const NO_STAFF = 'Chưa có nhân viên: tự nhận order, pha và bưng';
 
-function game(staffed: boolean): GameState {
+/** A new game on `day` (2 by default: day 1 never asks about staff, UX-501). */
+function game(staffed: boolean, day = 2): GameState {
   const s = createNewGame('Quán Thử', 'normal', 42);
+  s.day = day;
   if (staffed) expect(simDispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role: 'barista' })).toBe(true);
   return s;
 }
@@ -54,9 +56,16 @@ afterEach(() => {
 });
 
 describe('T-37 openWarnings', () => {
-  it('lists no staff on a new game, nothing once a barista is hired', () => {
+  it('lists no staff from day 2, nothing once a barista is hired', () => {
     expect(openWarnings(game(false)).map((w) => w.id)).toEqual(['staff']);
     expect(openWarnings(game(true))).toEqual([]);
+  });
+
+  it('UX-501: day 1 is self-service, so no staff warning; empty stock still warns', () => {
+    expect(openWarnings(game(false, 1))).toEqual([]);
+    const s = game(false, 1);
+    for (const i of s.inventory) i.qty = 0;
+    expect(openWarnings(s).map((w) => w.id)).toEqual(['stock']);
   });
 });
 
@@ -102,6 +111,14 @@ for (const [where, mount] of [
       expect(clicked).toBe(1);
       expect(m.sent).toEqual([]);
       expect(m.confirm()).toBeNull();
+    });
+
+    it('UX-501: day 1 with 0 staff opens at once, with no Mở Nhân viên button', () => {
+      const m = mount(game(false, 1));
+      m.open.click();
+      expect(m.confirm()).toBeNull();
+      expect(document.querySelector('[data-goto="staff"]')).toBeNull();
+      expect(m.sent).toEqual([{ type: 'start_day' }]);
     });
 
     it('staff and stock: opens at once, no confirmation', () => {

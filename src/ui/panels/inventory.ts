@@ -1,4 +1,5 @@
 import { INGREDIENTS, getIngredient } from '../../sim/data/ingredients';
+import { getMenuItem } from '../../sim/data/menu';
 import { canBuyOnCredit, ingredientPrice, restockPlan, stockOutlook, type StockLevel } from '../../sim/inventory';
 import type { GameState, IngredientDef, IngredientId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
@@ -19,6 +20,16 @@ export const NOTHING_TO_BUY = 'Kho đã đủ cho ngày tới, không cần nh�
 
 /** The one line under "Gợi ý nhập tự động"; it never changes. */
 const INTRO = 'Gợi ý theo lượng bán gần nhất, cộng 20% dự phòng.';
+
+/** Ingredients some dish on sale uses; the rest read "Chưa dùng" and stay out of the dock count (UX-506). */
+export function ingredientsInUse(state: GameState): Set<IngredientId> {
+  const used = new Set<IngredientId>();
+  for (const m of state.menu) if (m.enabled) for (const need of getMenuItem(m.id).ingredients) used.add(need.id);
+  return used;
+}
+
+/** An ingredient no dish on sale uses: grey, whatever the stock (UX-506). */
+const UNUSED_BADGE = { cls: 'badge badge-neutral', icon: 'i-dot-empty' as IconId, text: 'Chưa dùng' };
 
 /** Icon + word, so the level never rests on colour alone. */
 const BADGES: Record<StockLevel, { cls: string; icon: IconId; text: string }> = {
@@ -97,20 +108,21 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
       badge,
       step.el,
     );
-    let shown: StockLevel | null = null;
+    let shown: StockLevel | 'unused' | null = null;
     // stockOutlook is cached, so this is the same object until stock, menu or clock bucket change.
     w.watch(
       (s) => stockOutlook(s)[def.id],
       (o, s) => {
-        const b = BADGES[o.level];
+        const level = ingredientsInUse(s).has(def.id) ? o.level : 'unused';
+        const b = level === 'unused' ? UNUSED_BADGE : BADGES[level];
         badge.className = b.cls;
         setIconText(badge, b.icon, b.text);
-        if (shown !== null && shown !== o.level) {
+        if (shown !== null && shown !== level) {
           // Restart the pulse when levels change in quick succession.
           void badge.offsetWidth;
           badge.classList.add('is-level-changed');
         }
-        shown = o.level;
+        shown = level;
         const cups = o.cups === null ? '' : ` · đủ khoảng ${o.cups} ly hôm nay`;
         meta.textContent = `Còn ${o.qty} ${def.unit}${cups} · ${formatMoney(ingredientPrice(s, def.id, def.packSize))}/gói ${def.packSize} ${def.unit}`;
       },

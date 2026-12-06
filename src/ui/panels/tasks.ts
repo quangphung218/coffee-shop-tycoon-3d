@@ -48,6 +48,10 @@ export function dayTasks(state: GameState): DayTask[] {
   const unassigned = state.staff.filter((m) => m.role === 'none');
   const campaigns = state.campaigns.filter((c) => c.daysLeft > 0);
   const names = (ids: string[]): string => (ids.length > 3 ? `${ids.slice(0, 3).join(', ')}…` : ids.join(', '));
+  // A cut list already ends in "…": no "." after it (UX-520).
+  const sentence = (text: string): string => (text.endsWith('…') ? text : `${text}.`);
+  // UX-501: day 1 is self-service; hiring is a task from day 2.
+  const selfServe = state.staff.length === 0 && state.day === 1;
 
   return [
     {
@@ -69,17 +73,18 @@ export function dayTasks(state: GameState): DayTask[] {
       title: 'Nhập nguyên liệu',
       done: restock.length === 0,
       warn: locked.length > 0,
-      detail: restock.length === 0 ? 'Xong · kho đủ cho lượng khách dự kiến.' : `Nên nhập thêm: ${names(restock.map((l) => getIngredient(l.id).name))}.`,
+      detail: restock.length === 0 ? 'Xong · kho đủ cho lượng khách dự kiến.' : sentence(`Nên nhập thêm: ${names(restock.map((l) => getIngredient(l.id).name))}`),
       panel: 'inventory',
       link: 'Mở Kho',
     },
     {
       id: 'staff',
       title: 'Phân vai nhân viên',
-      done: state.staff.length > 0 && unassigned.length === 0,
+      done: selfServe || (state.staff.length > 0 && unassigned.length === 0),
       warn: false,
-      detail:
-        state.staff.length === 0
+      detail: selfServe
+        ? 'Hôm nay tự phục vụ để học cách làm; tuyển Pha chế từ ngày 2.'
+        : state.staff.length === 0
           ? 'Chưa có nhân viên; bạn tự làm mọi việc. Tuyển ít nhất một Pha chế.'
           : unassigned.length > 0
             ? `${names(unassigned.map((m) => m.name))} chưa có vai.`

@@ -348,6 +348,8 @@ describe('camera limits for the largest shop', () => {
   const VIEWPORTS: readonly (readonly [number, number])[] = [
     [390, 844],
     [1280, 720],
+    // UX-502: a phone held sideways starts zoomed in, and can still pinch out to the whole shop.
+    [844, 390],
   ];
 
   function settle(cam: CameraController): void {
@@ -365,7 +367,7 @@ describe('camera limits for the largest shop', () => {
     for (const [w, h] of VIEWPORTS) {
       const canvas = document.createElement('canvas');
       const cam = new CameraController(canvas, { edgePan: false, reducedMotion: () => true });
-      cam.setAspect(w / h);
+      cam.setViewport(w, h);
       cam.setBounds(e.minX, e.maxX, e.minZ, e.maxZ);
       expect(cam.minZoom).toBeLessThanOrEqual(MIN_ZOOM);
       // The pan limits reach past the whole shop.
