@@ -135,8 +135,11 @@ describe('#137 HUD steps past is-compact', () => {
 describe('#137 a "·" never starts a wrapped line', () => {
   it('joins with a no-break space before the dot in Tạm dừng and Cài đặt', () => {
     expect(SRC('src/ui/screens/game.ts')).toContain(".join('\\u00a0· ')");
-    const settings = SRC('src/ui/screens/settings.ts');
-    for (const label of ['WASD di chuyển', 'Mũi tên di chuyển', 'Kéo chuột trái: xoay', 'Lần dừng gần nhất: Ngày ${last.day}']) expect(settings).toContain(`${label}\\u00a0· `);
+    // Settings' labels live in the screens catalogue (#134), in both locales.
+    const vi = SRC('src/i18n/vi/screens.ts');
+    for (const label of ['WASD di chuyển', 'Mũi tên di chuyển', 'Kéo chuột trái: xoay', 'Lần dừng gần nhất: Ngày {day}']) expect(vi).toContain(`${label}\\u00a0· `);
+    const en = SRC('src/i18n/en/screens.ts');
+    for (const label of ['WASD move', 'Arrows move', 'Left drag: rotate', 'Last stop: Day {day}']) expect(en).toContain(`${label}\\u00a0· `);
   });
 });
 

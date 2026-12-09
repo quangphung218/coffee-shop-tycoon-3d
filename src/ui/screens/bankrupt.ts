@@ -4,8 +4,10 @@ import { runLabel } from '../../sim/custom';
 import { BANKRUPT_DAYS, debtLimit } from '../../sim/economy';
 import type { GameState } from '../../sim/types';
 import { h, setAriaDisabled, setChildren, uid, isAriaDisabled } from '../core/dom';
-import { formatMoney, formatSavedAt } from '../core/format';
+import { formatSavedAt } from '../core/format';
+import { t } from '../core/i18n';
 import { icon, type IconId } from '../core/icons';
+import { money } from '../core/l10n';
 import { screenLayer, type Screen } from '../core/screens';
 import { slotLabel } from './loadGame';
 
@@ -76,16 +78,16 @@ function stat(iconId: IconId, label: string, value: string, block: string): HTML
  */
 export function createBankrupt(actions: BankruptActions): Screen {
   const titleId = uid('bankrupt-t');
-  const title = h('h3', { id: titleId, text: 'Quán đã phá sản' });
+  const title = h('h3', { id: titleId, text: t('screens.bankrupt.title') });
   const sub = h('p', { class: 'rpt-sub' });
-  const body = h('div', { class: 'rpt-body', attrs: { role: 'region', tabindex: '0', 'aria-label': 'Nội dung phá sản' } });
+  const body = h('div', { class: 'rpt-body', attrs: { role: 'region', tabindex: '0', 'aria-label': t('screens.bankrupt.body') } });
   const loadNote = h('p', { class: 'rpt-muted', attrs: { 'data-load-note': '' } });
   let latest: ReturnType<BankruptActions['latestSave']> = null;
   const restart = h(
     'button',
     { class: 'btn btn-primary btn-lg', attrs: { type: 'button', 'data-action': 'restart' }, on: { click: () => actions.onRestart() } },
     icon('i-retry'),
-    'Chơi lại từ đầu',
+    t('screens.bankrupt.restart'),
   );
   const load = h(
     'button',
@@ -99,7 +101,7 @@ export function createBankrupt(actions: BankruptActions): Screen {
       },
     },
     icon('i-load'),
-    'Tải bản lưu gần nhất',
+    t('screens.bankrupt.loadLatest'),
   );
   const dialog = h(
     'div',
@@ -109,7 +111,7 @@ export function createBankrupt(actions: BankruptActions): Screen {
     h('div', { class: 'rpt-foot' }, loadNote, h('div', { class: 'rpt-foot-actions' }, load, restart)),
   );
 
-  const el = screenLayer(dialog, { variant: 'scrim', modal: true, label: 'Quán đã phá sản' });
+  const el = screenLayer(dialog, { variant: 'scrim', modal: true, label: t('screens.bankrupt.title') });
   el.classList.add('rpt-layer');
   el.setAttribute('data-screen', 'bankrupt');
   el.setAttribute('aria-labelledby', titleId);
@@ -118,7 +120,7 @@ export function createBankrupt(actions: BankruptActions): Screen {
     el,
     onShow: () => {
       const state = actions.getState();
-      sub.textContent = state ? `${state.shopName} · ${runLabel(state)} · nợ quá hạn mức nhiều ngày liền` : '';
+      sub.textContent = state ? `${state.shopName} · ${runLabel(state)} · ${t('screens.bankrupt.why')}` : '';
       if (!state) setChildren(body);
       else {
         const s = bankruptSummary(state);
@@ -127,9 +129,9 @@ export function createBankrupt(actions: BankruptActions): Screen {
           h(
             'div',
             { class: 'bk-stats' },
-            stat('i-clock', 'Số ngày trụ được', `${s.days} ngày`, 'days'),
-            stat('i-coin', 'Tổng doanh thu', formatMoney(s.revenue), 'revenue'),
-            stat('i-trophy', 'Cúp đã giành', String(s.trophies), 'trophies'),
+            stat('i-clock', t('screens.bankrupt.days'), t('screens.bankrupt.daysValue', { n: s.days }), 'days'),
+            stat('i-coin', t('screens.bankrupt.revenue'), money(s.revenue), 'revenue'),
+            stat('i-trophy', t('screens.bankrupt.trophies'), String(s.trophies), 'trophies'),
           ),
           h(
             'p',
@@ -138,12 +140,12 @@ export function createBankrupt(actions: BankruptActions): Screen {
             h(
               'span',
               {},
-              'Tiền lúc phá sản: ',
-              h('b', { attrs: { 'data-debt': 'money' }, text: formatMoney(s.money) }),
-              ' · Hạn mức nợ: ',
-              h('b', { attrs: { 'data-debt': 'limit' }, text: formatMoney(-s.limit) }),
-              ' · Vượt hạn mức: ',
-              h('b', { attrs: { 'data-debt': 'days' }, text: `${s.debtDays} ngày liền` }),
+              `${t('screens.bankrupt.money')}: `,
+              h('b', { attrs: { 'data-debt': 'money' }, text: money(s.money) }),
+              ` · ${t('screens.bankrupt.limit')}: `,
+              h('b', { attrs: { 'data-debt': 'limit' }, text: money(-s.limit) }),
+              ` · ${t('screens.bankrupt.over')}: `,
+              h('b', { attrs: { 'data-debt': 'days' }, text: t('screens.bankrupt.overDays', { n: s.debtDays }) }),
             ),
           ),
         );
@@ -151,8 +153,8 @@ export function createBankrupt(actions: BankruptActions): Screen {
       latest = actions.latestSave();
       setAriaDisabled(load, !latest);
       loadNote.textContent = latest
-        ? `${slotLabel(latest.slot)} · Ngày ${latest.day}${latest.savedAt ? ` · ${formatSavedAt(latest.savedAt)}` : ''}`
-        : 'Chưa có bản lưu nào để tải.';
+        ? `${slotLabel(latest.slot)} · ${t('screens.common.day', { day: latest.day })}${latest.savedAt ? ` · ${formatSavedAt(latest.savedAt)}` : ''}`
+        : t('screens.bankrupt.noSave');
     },
     initialFocus: () => restart,
     onEscape: () => true,

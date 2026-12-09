@@ -3,7 +3,8 @@ import { SANDBOX_MONEY } from '../../sim/custom';
 import { assistRow } from '../core/assist';
 import { copyText, seedCopyText } from '../core/clipboard';
 import { h, setChildren, uid } from '../core/dom';
-import { formatMoney } from '../core/format';
+import { formatMessage } from '../../i18n/format';
+import { t } from '../core/i18n';
 import { icon } from '../core/icons';
 import { overwriteBox, overwriteChanged, type Overwrite } from '../core/overwrite';
 import { screenLayer, type Screen } from '../core/screens';
@@ -35,8 +36,8 @@ export interface PauseActions {
   onAddMoney?(): boolean;
 }
 
-/** Label of the Chơi tự do money button. */
-export const SANDBOX_MONEY_LABEL = `+${SANDBOX_MONEY / 1_000_000} tr đ`;
+/** Label of the Chơi tự do money button, in Vietnamese for tests; the button calls t(). */
+export const SANDBOX_MONEY_LABEL = formatMessage('vi', 'screens.pause.addMoney', { m: SANDBOX_MONEY / 1_000_000 });
 
 /** Pause overlay: resume, save into slot 1–3 in place, settings, the patience assist, back to the main menu. */
 export function createPause(actions: PauseActions): Screen {
@@ -47,23 +48,23 @@ export function createPause(actions: PauseActions): Screen {
     'button',
     { class: 'btn btn-primary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onResume() } },
     icon('i-speed-1'),
-    'Tiếp tục',
+    t('screens.menu.continue'),
     h('kbd', { text: 'Space' }),
   );
   const saveLabelId = uid('save-l');
   const saveRow = h(
     'div',
     { class: 'save-row', attrs: { role: 'group', 'aria-labelledby': saveLabelId } },
-    h('span', { class: 'label', id: saveLabelId }, icon('i-save'), 'Lưu ngay vào'),
+    h('span', { class: 'label', id: saveLabelId }, icon('i-save'), t('screens.pause.saveTo')),
     ...MANUAL_SLOTS.map((slot) =>
       h(
         'button',
         {
           class: 'btn btn-secondary',
-          attrs: { type: 'button', 'data-save-slot': slot, 'aria-label': `Lưu vào ô lưu ${slot}` },
+          attrs: { type: 'button', 'data-save-slot': slot, 'aria-label': t('screens.pause.saveInto', { n: slot }) },
           on: { click: () => trySave(slot) },
         },
-        `Ô lưu ${slot}`,
+        t('screens.load.slot', { n: slot }),
       ),
     ),
   );
@@ -71,7 +72,7 @@ export function createPause(actions: PauseActions): Screen {
   // Seed and kind of the game (#136): one text node, so no " · " can start a line.
   const runText = h('span', { attrs: { 'data-run': '' } });
   let runSeed: number | null = null;
-  const copyBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'copy-seed', 'aria-label': 'Chép seed' } }, 'Chép');
+  const copyBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'copy-seed', 'aria-label': t('screens.pause.copySeed') } }, t('screens.newGame.copy'));
   copyBtn.addEventListener('click', () => {
     const seed = runSeed;
     if (seed === null) return;
@@ -85,12 +86,12 @@ export function createPause(actions: PauseActions): Screen {
     'button',
     { class: 'btn btn-secondary btn-block', attrs: { type: 'button', 'data-action': 'sandbox-money' }, hidden: true },
     icon('i-coin'),
-    SANDBOX_MONEY_LABEL,
+    t('screens.pause.addMoney', { m: SANDBOX_MONEY / 1_000_000 }),
   );
   moneyBtn.addEventListener('click', () => {
     const ok = actions.onAddMoney?.() ?? false;
     status.classList.toggle('is-error', !ok);
-    setChildren(status, icon(ok ? 'i-ok' : 'i-warning', { size: 16 }), ok ? `Đã thêm ${formatMoney(SANDBOX_MONEY)}` : 'Chỉ Chơi tự do mới thêm được tiền');
+    setChildren(status, icon(ok ? 'i-ok' : 'i-warning', { size: 16 }), ok ? t('screens.pause.added', { money: SANDBOX_MONEY }) : t('screens.pause.sandboxOnly'));
   });
   const slotButton = (slot: ManualSlot): HTMLElement | null => saveRow.querySelector<HTMLElement>(`[data-save-slot="${slot}"]`);
   /** Saves at once into an empty slot or this line's own; asks first over any other game. */
@@ -103,7 +104,7 @@ export function createPause(actions: PauseActions): Screen {
     const error = actions.onSave(slot);
     setChildren(saveArea, saveRow);
     status.classList.toggle('is-error', error !== null);
-    setChildren(status, icon(error ? 'i-warning' : 'i-ok', { size: 16 }), error ?? `Đã lưu vào Ô lưu ${slot}`);
+    setChildren(status, icon(error ? 'i-warning' : 'i-ok', { size: 16 }), error ?? t('screens.pause.saved', { n: slot }));
     slotButton(slot)?.focus();
   }
   /**
@@ -131,10 +132,10 @@ export function createPause(actions: PauseActions): Screen {
   const assist = assistRow((on) => {
     actions.setAssist(on);
     status.classList.remove('is-error');
-    setChildren(status, icon('i-ok', { size: 16 }), on ? 'Đã bật khách kiên nhẫn hơn' : 'Đã tắt khách kiên nhẫn hơn');
+    setChildren(status, icon('i-ok', { size: 16 }), t(on ? 'screens.pause.assistOn' : 'screens.pause.assistOff'));
   });
   assist.row.classList.add('pause-assist');
-  const menuBtn = h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => leave() } }, icon('i-home'), 'Về màn hình chính');
+  const menuBtn = h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => leave() } }, icon('i-home'), t('screens.pause.home'));
   const menuRow = h('div', {}, menuBtn);
   function leave(): void {
     const error = actions.onMenu();
@@ -142,12 +143,12 @@ export function createPause(actions: PauseActions): Screen {
   }
   /** The save before leaving failed: ask in place (focus on "Hủy"), as the Load screen does. */
   function confirmLeave(error: string): void {
-    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
-    const anyway = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-home'), 'Vẫn về màn hình chính');
+    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, t('screens.common.cancel'));
+    const anyway = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-home'), t('screens.pause.homeAnyway'));
     const box = h(
       'div',
-      { class: 'confirm', attrs: { role: 'group', 'aria-label': 'Xác nhận về màn hình chính' } },
-      h('p', {}, icon('i-warning'), `${error} Về màn hình chính bây giờ thì tiến độ từ lần lưu trước sẽ mất.`),
+      { class: 'confirm', attrs: { role: 'group', 'aria-label': t('screens.pause.homeConfirm') } },
+      h('p', {}, icon('i-warning'), t('screens.pause.homeLoss', { error })),
       cancel,
       anyway,
     );
@@ -162,7 +163,7 @@ export function createPause(actions: PauseActions): Screen {
   const card = h(
     'div',
     { class: 'card w-pause' },
-    h('h2', { id: titleId }, icon('i-pause', { size: 32 }), 'Đang tạm dừng'),
+    h('h2', { id: titleId }, icon('i-pause', { size: 32 }), t('screens.pause.title')),
     sub,
     runRow,
     h(
@@ -172,7 +173,7 @@ export function createPause(actions: PauseActions): Screen {
       resume,
       moneyBtn,
       saveArea,
-      h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } }, icon('i-settings'), 'Cài đặt'),
+      h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } }, icon('i-settings'), t('screens.menu.settings')),
       assist.row,
       // Leaving the game sits on its own below a rule, away from the rest.
       h('hr', { class: 'stack-rule' }),
@@ -180,7 +181,7 @@ export function createPause(actions: PauseActions): Screen {
     ),
     status,
   );
-  const el = screenLayer(card, { variant: 'scrim', modal: true, label: 'Đang tạm dừng' });
+  const el = screenLayer(card, { variant: 'scrim', modal: true, label: t('screens.pause.title') });
   el.setAttribute('aria-labelledby', titleId);
   el.removeAttribute('aria-label');
   return {
@@ -191,7 +192,7 @@ export function createPause(actions: PauseActions): Screen {
       runSeed = run?.seed ?? null;
       runRow.hidden = run === null;
       // A no-break space before each "·", so a wrapped line never starts with it.
-      runText.textContent = run ? `Seed ${run.seed} · ${run.label}`.replaceAll(' · ', '\u00a0· ') : '';
+      runText.textContent = run ? t('screens.pause.run', { seed: String(run.seed), label: run.label }).replaceAll(' · ', '\u00a0· ') : '';
       moneyBtn.hidden = !run?.sandbox;
       status.textContent = '';
       status.classList.remove('is-error');

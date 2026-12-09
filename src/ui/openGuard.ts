@@ -3,6 +3,7 @@ import { canMake } from '../sim/inventory';
 import type { GameState } from '../sim/types';
 import { todayPlan } from '../sim/week';
 import { h } from './core/dom';
+import { t } from './core/i18n';
 import { inlineConfirm, openOtherPanel } from './panels/widgets';
 
 export interface OpenWarning {
@@ -43,9 +44,9 @@ export function focusEventDecision(): void {
 export function openWarnings(state: GameState): OpenWarning[] {
   const out: OpenWarning[] = [];
   const event = unansweredEvent(state);
-  if (event) out.push({ id: 'event', text: `Chưa trả lời ${event}: mở cửa là Bỏ qua`, panel: 'tasks', link: 'Trả lời' });
-  if (stockMakesNoDish(state)) out.push({ id: 'stock', text: 'Kho trống: không bán được món nào', panel: 'inventory', link: 'Mở Kho' });
-  if (state.staff.length === 0 && state.day > 1) out.push({ id: 'staff', text: 'Chưa có nhân viên: tự nhận order, pha và bưng', panel: 'staff', link: 'Mở Nhân viên' });
+  if (event) out.push({ id: 'event', text: t('screens.open.event', { event }), panel: 'tasks', link: t('screens.open.answer') });
+  if (stockMakesNoDish(state)) out.push({ id: 'stock', text: t('screens.open.noStock'), panel: 'inventory', link: t('screens.open.openStock') });
+  if (state.staff.length === 0 && state.day > 1) out.push({ id: 'staff', text: t('screens.open.noStaff'), panel: 'staff', link: t('screens.open.openStaff') });
   return out;
 }
 
@@ -78,7 +79,7 @@ export function guardStartDay(g: StartDayGuard): void {
   }
   const ask = inlineConfirm(
     warnings.map((w) => w.text).join('. '),
-    'Vẫn mở cửa',
+    t('screens.open.anyway'),
     'btn-accent',
     () => g.start(),
     () => g.back.focus(),

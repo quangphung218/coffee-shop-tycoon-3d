@@ -4,8 +4,11 @@ import { IMPORT_MAX_BYTES, importSave, readImport, type ImportErrorKind } from '
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
 import { downloadText, saveFileName } from '../core/download';
-import { formatMoneyShort, formatSavedAt, fullMoneyTitle } from '../core/format';
+import type { MessageKey } from '../../i18n/vi';
+import { formatSavedAt } from '../core/format';
+import { t } from '../core/i18n';
 import { icon } from '../core/icons';
+import { moneyShort, moneyTitle } from '../core/l10n';
 import { overwriteBox, overwriteChanged, slotOverwrite, type Overwrite } from '../core/overwrite';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
@@ -17,7 +20,12 @@ export interface LoadGameActions {
 }
 
 export function slotLabel(slot: SaveSlot): string {
-  return isAutosaveSlot(slot) ? 'Tự lưu' : `Ô lưu ${slot}`;
+  return isAutosaveSlot(slot) ? t('screens.load.autosave') : t('screens.load.slot', { n: slot });
+}
+
+/** slotLabel inside a sentence: "tự lưu", "ô lưu 2". */
+function slotLabelInline(slot: SaveSlot): string {
+  return isAutosaveSlot(slot) ? t('screens.load.autosaveInline') : t('screens.load.slotInline', { n: slot });
 }
 
 /**
@@ -27,29 +35,27 @@ export function slotLabel(slot: SaveSlot): string {
  */
 export function slotActionName(verb: string, info: SlotInfo): string {
   const label = slotLabel(info.slot);
-  return `${verb} ${info.shopName ?? label}, ngày ${info.day ?? 1}, ${isAutosaveSlot(info.slot) ? label.toLowerCase() : label}`;
+  return t('screens.load.actionName', { verb, name: info.shopName ?? label, day: info.day ?? 1, where: isAutosaveSlot(info.slot) ? slotLabelInline(info.slot) : label });
 }
 
-const BROKEN_TEXT: Record<SaveErrorKind, string> = {
-  not_found: 'Ô lưu này đang trống.',
-  corrupt: 'Dữ liệu bị ghi dở hoặc hỏng.',
-  invalid: 'Dữ liệu thiếu thông tin cần thiết.',
-  version_unsupported: 'Bản lưu từ phiên bản game mới hơn.',
-  storage: 'Trình duyệt không cho đọc bộ nhớ.',
-  quota: 'Bộ nhớ trình duyệt đã đầy.',
+const BROKEN_TEXT: Record<SaveErrorKind, MessageKey> = {
+  not_found: 'screens.load.brokenNotFound',
+  corrupt: 'screens.load.brokenCorrupt',
+  invalid: 'screens.load.brokenInvalid',
+  version_unsupported: 'screens.load.brokenNewer',
+  storage: 'screens.load.brokenStorage',
+  quota: 'screens.load.brokenQuota',
 };
 
 /** Why Nhập file took no file (#130); no slot changed. */
-const IMPORT_TEXT: Record<ImportErrorKind | 'too_large' | 'read', string> = {
-  not_json: 'File không phải JSON. Hãy chọn file .json đã xuất từ game này.',
-  not_save: 'File JSON này không phải bản lưu của game.',
-  newer: 'Bản lưu từ phiên bản game mới hơn. Tải lại trang để cập nhật game rồi nhập lại.',
-  broken: 'Bản lưu bị hỏng hoặc thiếu thông tin cần thiết.',
-  too_large: 'File quá lớn, không phải bản lưu của game.',
-  read: 'Trình duyệt không đọc được file này.',
+const IMPORT_TEXT: Record<ImportErrorKind | 'too_large' | 'read', MessageKey> = {
+  not_json: 'screens.import.notJson',
+  not_save: 'screens.import.notSave',
+  newer: 'screens.import.newer',
+  broken: 'screens.import.broken',
+  too_large: 'screens.import.tooLarge',
+  read: 'screens.import.read',
 };
-
-const NOT_KEPT = 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn.';
 
 /**
  * Load Game: every line's autosave, newest first (no limit, #120), then slots
@@ -62,12 +68,12 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   // UX-507: two groups, every line's autosave then Ô lưu 1–3, each under its heading.
   const autoList = h('ul', { class: 'slots stack' });
   const manualList = h('ul', { class: 'slots stack' });
-  const autoGroup = h('section', { class: 'slot-group', attrs: { 'data-group': 'autosave' } }, h('h3', { class: 'section-title', text: 'Tự lưu' }), autoList);
+  const autoGroup = h('section', { class: 'slot-group', attrs: { 'data-group': 'autosave' } }, h('h3', { class: 'section-title', text: t('screens.load.autosave') }), autoList);
   const list = h(
     'div',
     { class: 'slot-groups' },
     autoGroup,
-    h('section', { class: 'slot-group', attrs: { 'data-group': 'manual' } }, h('h3', { class: 'section-title', text: 'Ô lưu' }), manualList),
+    h('section', { class: 'slot-group', attrs: { 'data-group': 'manual' } }, h('h3', { class: 'section-title', text: t('screens.load.slots') }), manualList),
   );
   // #130 Nhập file: pick a file, check it like a slot is loaded, then write it into Ô lưu 1–3.
   const fileId = uid('import-file');
@@ -77,25 +83,25 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     'button',
     { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'import' }, on: { click: () => fileInput.click() } },
     icon('i-load'),
-    'Nhập file',
+    t('screens.import.button'),
   );
   const importBody = h('div', { class: 'stack' });
   const importStatus = h('p', { class: 'status-line', attrs: { role: 'status' } });
   const importGroup = h(
     'section',
     { class: 'slot-group', attrs: { 'data-group': 'import', style: 'margin-top:var(--space-6)' } },
-    h('h3', { class: 'section-title', text: 'Nhập từ file' }),
-    h('label', { class: 'sr-only', attrs: { for: fileId }, text: 'Chọn file bản lưu (.json) để nhập' }),
+    h('h3', { class: 'section-title', text: t('screens.import.title') }),
+    h('label', { class: 'sr-only', attrs: { for: fileId }, text: t('screens.import.pick') }),
     fileInput,
     importBody,
     importStatus,
   );
-  const back = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, icon('i-back'), 'Quay lại');
+  const back = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, icon('i-back'), t('screens.common.back'));
   const card = h(
     'div',
     { class: 'card w-wide', attrs: { role: 'region', 'aria-labelledby': titleId } },
-    h('h2', { id: titleId }, icon('i-load', { size: 32 }), 'Tải game'),
-    h('p', { class: 'card-sub', text: 'Dữ liệu lưu trong trình duyệt này (localStorage). Xoá dữ liệu trình duyệt sẽ mất bản lưu; Xuất file để giữ một bản sao.' }),
+    h('h2', { id: titleId }, icon('i-load', { size: 32 }), t('screens.menu.load')),
+    h('p', { class: 'card-sub', text: t('screens.load.sub') }),
     list,
     importGroup,
     scene.statusLine(),
@@ -105,7 +111,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   /** The slot failed to open after the list was built: say so in it, keep the data. */
   function showBroken(item: HTMLElement, kind: SaveErrorKind): void {
     item.className = 'slot slot-broken';
-    const msg = h('div', { class: 'reason reason-danger', attrs: { role: 'alert' } }, icon('i-error', { size: 16 }), `Không mở được bản lưu. ${BROKEN_TEXT[kind]}`);
+    const msg = h('div', { class: 'reason reason-danger', attrs: { role: 'alert' } }, icon('i-error', { size: 16 }), t('screens.load.cannotOpen', { reason: t(BROKEN_TEXT[kind]) }));
     item.querySelector('.slot-detail')?.replaceWith(msg);
   }
 
@@ -128,7 +134,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         'p',
         { class: 'reason reason-danger', attrs: { role: 'alert', 'data-note': 'export', style: 'grid-column:1/-1' } },
         icon('i-warning', { size: 16 }),
-        'Không xuất được file: trình duyệt này chặn tải file xuống.',
+        t('screens.load.exportBlocked'),
       ),
     );
   }
@@ -141,11 +147,11 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     setChildren(importStatus, icon(ok ? 'i-ok' : 'i-warning', { size: 16 }), text);
   }
   function importIdle(): void {
-    setChildren(importBody, h('p', { class: 'slot-meta', text: 'Mở file .json đã xuất từ game để chép ván vào Ô lưu 1–3.' }), h('div', { class: 'slot-actions' }, pickBtn));
+    setChildren(importBody, h('p', { class: 'slot-meta', text: t('screens.import.hint') }), h('div', { class: 'slot-actions' }, pickBtn));
   }
   function importFailed(kind: keyof typeof IMPORT_TEXT): void {
     importIdle();
-    noteImport(false, `Không nhập được. ${IMPORT_TEXT[kind]}`);
+    noteImport(false, t('screens.import.failed', { reason: t(IMPORT_TEXT[kind]) }));
     pickBtn.focus();
   }
   fileInput.addEventListener('change', () => {
@@ -189,19 +195,19 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
           },
         },
       },
-      'Huỷ',
+      t('screens.common.cancel'),
     );
     setChildren(
       importBody,
       h(
         'div',
         { class: 'save-row', attrs: { role: 'group', 'aria-labelledby': labelId } },
-        h('span', { class: 'label', id: labelId }, icon('i-save'), `File có ván ${file.state.shopName} (ngày ${file.state.day}). Ghi vào ô nào?`),
+        h('span', { class: 'label', id: labelId }, icon('i-save'), t('screens.import.which', { shop: file.state.shopName, day: file.state.day })),
         ...MANUAL_SLOTS.map((slot) =>
           h(
             'button',
-            { class: 'btn btn-secondary', attrs: { type: 'button', 'data-import-slot': slot, 'aria-label': `Nhập vào ô lưu ${slot}` }, on: { click: () => pickSlot(file, slot) } },
-            `Ô lưu ${slot}`,
+            { class: 'btn btn-secondary', attrs: { type: 'button', 'data-import-slot': slot, 'aria-label': t('screens.import.into', { n: slot }) }, on: { click: () => pickSlot(file, slot) } },
+            t('screens.load.slot', { n: slot }),
           ),
         ),
       ),
@@ -231,25 +237,25 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     const r = importSave(file, slot, storage);
     if (!r.ok) {
       chooseSlot(file, slot);
-      noteImport(false, r.error.kind === 'invalid' ? `Không nhập được. ${IMPORT_TEXT.broken}` : NOT_KEPT);
+      noteImport(false, r.error.kind === 'invalid' ? t('screens.import.failed', { reason: t(IMPORT_TEXT.broken) }) : t('screens.import.notKept'));
       return;
     }
     render();
     importIdle();
     // The in-memory fallback holds it only until the tab closes (#85).
-    if (isPersistentStorage(storage)) noteImport(true, `Đã nhập ván ${file.state.shopName} vào Ô lưu ${slot}.`);
-    else noteImport(false, NOT_KEPT);
+    if (isPersistentStorage(storage)) noteImport(true, t('screens.import.done', { shop: file.state.shopName, n: slot }));
+    else noteImport(false, t('screens.import.notKept'));
     list.querySelector<HTMLElement>(`[data-slot="${slot}"] [data-action="load"]`)?.focus();
   }
 
   function confirmDelete(info: SlotInfo, actionsRow: HTMLElement): void {
     const label = info.shopName && !info.error ? `${info.shopName} (${slotLabel(info.slot)})` : slotLabel(info.slot);
-    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
-    const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-delete'), 'Xoá vĩnh viễn');
+    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, t('screens.common.cancel'));
+    const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-delete'), t('screens.load.deleteForever'));
     const box = h(
       'div',
-      { class: 'confirm', attrs: { role: 'group', 'aria-label': `Xác nhận xoá ${label}` } },
-      h('p', {}, icon('i-delete'), `Xoá ${label}? Không hoàn tác được.`),
+      { class: 'confirm', attrs: { role: 'group', 'aria-label': t('screens.load.deleteLabel', { label }) } },
+      h('p', {}, icon('i-delete'), t('screens.load.deleteAsk', { label })),
       cancel,
       confirm,
     );
@@ -274,7 +280,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       item.classList.add('slot-empty');
       item.append(
         h('div', { class: 'slot-thumb', attrs: { 'aria-hidden': 'true' } }, icon('i-dot-empty', { size: 32 })),
-        h('div', {}, h('div', { class: 'slot-title' }, label, h('span', { class: 'badge badge-neutral', text: 'Trống' })), h('div', { class: 'slot-meta', text: 'Chưa có ván nào ở đây.' })),
+        h('div', {}, h('div', { class: 'slot-title' }, label, h('span', { class: 'badge badge-neutral', text: t('screens.load.empty') })), h('div', { class: 'slot-meta', text: t('screens.load.emptyHint') })),
       );
       return item;
     }
@@ -283,11 +289,11 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       'button',
       {
         class: 'btn btn-ghost',
-        attrs: { type: 'button', 'data-action': 'delete', 'aria-label': info.error ? `Xoá ${label.toLowerCase()} hỏng` : slotActionName('Xoá', info) },
+        attrs: { type: 'button', 'data-action': 'delete', 'aria-label': info.error ? t('screens.load.brokenAction', { verb: t('screens.load.delete'), where: slotLabelInline(info.slot) }) : slotActionName(t('screens.load.delete'), info) },
         on: { click: () => confirmDelete(info, actionsRow) },
       },
       icon('i-delete'),
-      'Xoá',
+      t('screens.load.delete'),
     );
     if (info.error) {
       const reasonId = uid('r-broken');
@@ -297,23 +303,23 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         h(
           'div',
           {},
-          h('div', { class: 'slot-title' }, label, h('span', { class: 'badge badge-danger' }, icon('i-error', { size: 16 }), 'Hỏng')),
-          h('div', { text: `Không đọc được dữ liệu của ô lưu này. ${BROKEN_TEXT[info.error]}` }),
-          h('div', { class: 'slot-meta', text: 'Dữ liệu vẫn được giữ nguyên; ô lưu khác vẫn dùng được.' }),
+          h('div', { class: 'slot-title' }, label, h('span', { class: 'badge badge-danger' }, icon('i-error', { size: 16 }), t('screens.load.broken'))),
+          h('div', { text: t('screens.load.unreadable', { reason: t(BROKEN_TEXT[info.error]) }) }),
+          h('div', { class: 'slot-meta', text: t('screens.load.kept') }),
         ),
       );
       actionsRow.append(
         h(
           'button',
-          { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'load', 'aria-disabled': 'true', 'aria-describedby': reasonId, 'aria-label': `Tải ${label.toLowerCase()} hỏng` } },
+          { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'load', 'aria-disabled': 'true', 'aria-describedby': reasonId, 'aria-label': t('screens.load.brokenAction', { verb: t('screens.load.loadVerb'), where: slotLabelInline(info.slot) }) } },
           icon('i-lock'),
-          'Tải',
+          t('screens.load.loadVerb'),
         ),
         del,
       );
       item.append(
         actionsRow,
-        h('p', { class: 'reason reason-danger', id: reasonId, attrs: { style: 'grid-column:1/-1' } }, icon('i-lock', { size: 16 }), 'Không tải được vì dữ liệu hỏng.'),
+        h('p', { class: 'reason reason-danger', id: reasonId, attrs: { style: 'grid-column:1/-1' } }, icon('i-lock', { size: 16 }), t('screens.load.cannotLoad')),
       );
       return item;
     }
@@ -322,13 +328,13 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       h(
         'div',
         { class: 'slot-detail' },
-        h('div', { class: 'slot-title' }, info.shopName ?? label, newest ? h('span', { class: 'badge badge-ok' }, icon('i-ok', { size: 16 }), 'Mới nhất') : null),
-        h('div', { text: `${label}${info.sandbox ? '\u00a0· Chơi tự do' : ''} · Ngày ${info.day ?? 1}` }),
+        h('div', { class: 'slot-title' }, info.shopName ?? label, newest ? h('span', { class: 'badge badge-ok' }, icon('i-ok', { size: 16 }), t('screens.load.newest')) : null),
+        h('div', { text: `${label}${info.sandbox ? `\u00a0· ${t('screens.newGame.sandbox')}` : ''} · ${t('screens.common.day', { day: info.day ?? 1 })}` }),
         h(
           'div',
-          { class: 'slot-meta', attrs: fullMoneyTitle(info.money) ? { title: `Tiền: ${fullMoneyTitle(info.money)}` } : {} },
+          { class: 'slot-meta', attrs: moneyTitle(info.money) ? { title: t('screens.load.moneyTitle', { money: moneyTitle(info.money) }) } : {} },
           icon('i-coin', { size: 16 }),
-          `${formatMoneyShort(info.money ?? 0)}${info.savedAt ? ` · Lưu ${formatSavedAt(info.savedAt)}` : ''}`,
+          `${moneyShort(info.money ?? 0)}${info.savedAt ? ` · ${t('screens.load.savedAt', { at: formatSavedAt(info.savedAt) })}` : ''}`,
         ),
       ),
     );
@@ -336,7 +342,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       'button',
       {
         class: 'btn btn-primary',
-        attrs: { type: 'button', 'data-action': 'load', 'aria-label': slotActionName('Tải', info) },
+        attrs: { type: 'button', 'data-action': 'load', 'aria-label': slotActionName(t('screens.load.loadVerb'), info) },
         on: {
           click: () => {
             if (isAriaDisabled(loadBtn)) return;
@@ -345,15 +351,15 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         },
       },
       icon('i-speed-1'),
-      'Tải',
+      t('screens.load.loadVerb'),
     );
     // Loading drops straight into the shop, so it waits for the 3D scene.
     scene.bind(loadBtn);
     const exportBtn = h(
       'button',
-      { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'export', 'aria-label': slotActionName('Xuất file', info) }, on: { click: () => exportSlot(info, item) } },
+      { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'export', 'aria-label': slotActionName(t('screens.load.export'), info) }, on: { click: () => exportSlot(info, item) } },
       icon('i-save'),
-      'Xuất file',
+      t('screens.load.export'),
     );
     actionsRow.append(loadBtn, exportBtn, del);
     item.append(actionsRow);
@@ -376,7 +382,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     autoGroup.hidden = auto.length === 0;
   }
 
-  const el = screenLayer(card, { label: 'Tải game' });
+  const el = screenLayer(card, { label: t('screens.menu.load') });
   return {
     el,
     onShow: () => {

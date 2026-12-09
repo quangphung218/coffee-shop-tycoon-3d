@@ -2,6 +2,7 @@ import { slotInfo, slotText } from '../../save/save';
 import type { ManualSlot } from '../../save/slots';
 import type { StorageLike } from '../../save/storage';
 import { h } from './dom';
+import { t } from './i18n';
 import { icon } from './icons';
 
 /** A write into Ô lưu N over a game already there (ca 22, #130). */
@@ -21,8 +22,8 @@ export function slotOverwrite(slot: ManualSlot, storage: StorageLike): Overwrite
   const info = slotInfo(slot, storage);
   if (info.empty) return null;
   const question = info.error
-    ? `Ô lưu ${slot} đang giữ một bản lưu không đọc được. Ghi đè?`
-    : `Ô lưu ${slot} đang giữ ván ${info.shopName ?? ''} (ngày ${info.day ?? ''}). Ghi đè?`;
+    ? t('screens.overwrite.broken', { n: slot })
+    : t('screens.overwrite.game', { n: slot, shop: info.shopName ?? '', day: info.day ?? '' });
   return { question, text: slotText(slot, storage) };
 }
 
@@ -37,11 +38,11 @@ export function overwriteChanged(asked: Overwrite, now: Overwrite | null): boole
  * focuses `cancel`; "Ghi đè" must check the slot again at the click.
  */
 export function overwriteBox(slot: ManualSlot, asked: Overwrite, on: { cancel(): void; confirm(): void }): { box: HTMLElement; cancel: HTMLElement } {
-  const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => on.cancel() } }, 'Huỷ');
-  const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' }, on: { click: () => on.confirm() } }, icon('i-save'), 'Ghi đè');
+  const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => on.cancel() } }, t('screens.common.cancel'));
+  const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' }, on: { click: () => on.confirm() } }, icon('i-save'), t('screens.overwrite.confirm'));
   const box = h(
     'div',
-    { class: 'confirm', attrs: { role: 'group', 'aria-label': `Xác nhận ghi đè Ô lưu ${slot}` } },
+    { class: 'confirm', attrs: { role: 'group', 'aria-label': t('screens.overwrite.label', { n: slot }) } },
     h('p', {}, icon('i-warning'), asked.question),
     cancel,
     confirm,
