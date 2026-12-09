@@ -2788,3 +2788,31 @@ html.reduce-motion .range::-moz-range-thumb {
   border: var(--size-frame-outline) solid var(--border-outline);
   border-radius: var(--radius-md);
 }
+
+/* "Tua đến lúc đóng cửa" (#132): covers the canvas, HUD and toasts while the
+   day runs at once. No z-index: it follows the toasts in the DOM and comes
+   before the screens, so Pause and Settings still show above it. */
+.skip-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-scrim);
+  pointer-events: auto;
+}
+.skip-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  background: var(--surface-panel-solid);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-heavy);
+}
+.skip-clock {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}

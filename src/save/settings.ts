@@ -3,7 +3,7 @@ import { defaultStorage, isPersistentStorage, type StorageLike } from './storage
 export const SETTINGS_KEY = 'cst3d:settings';
 
 export type Quality = 'low' | 'medium' | 'high';
-export type GameSpeed = 1 | 2 | 4;
+export type GameSpeed = 1 | 2 | 4 | 8;
 /**
  * 'qe-wasd': Q/E rotate, WASD or arrows pan.
  * 'qa-arrows': Q/A rotate, arrows pan (WASD panning off).
@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
 };
 
 const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
-const SPEEDS: readonly GameSpeed[] = [1, 2, 4];
+const SPEEDS: readonly GameSpeed[] = [1, 2, 4, 8];
 const CAMERA_KEYS: readonly CameraKeys[] = ['qe-wasd', 'qa-arrows'];
 const ROTATE_SPEEDS: readonly CameraRotateSpeed[] = ['slow', 'normal', 'fast'];
 const REDUCED_MOTIONS: readonly ReducedMotion[] = ['system', 'reduce'];

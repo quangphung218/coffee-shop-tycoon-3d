@@ -35,6 +35,6 @@ describe('UX-517 key hints on touch', () => {
 
   it('still shows the speed hint where there is a keyboard', () => {
     const screen = createSettings(createMemoryStorage(), { ...DEFAULT_SETTINGS }, { onChange: vi.fn(), onBack: vi.fn() });
-    expect(screen.el.textContent).toContain('Đổi nhanh bằng phím 1 / 2 / 3 trên HUD.');
+    expect(screen.el.textContent).toContain('Đổi nhanh bằng phím 1 / 2 / 3 / 4 trên HUD.');
   });
 });

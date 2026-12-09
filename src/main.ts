@@ -145,9 +145,11 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
     if (sim && game && state) {
       const [s, g] = [sim, game];
       // The step too: if it throws mid-day, the events it already queued still go out once.
+      // A skip (#132) runs the sim for a time budget in place of the frame's minutes; the overlay hides the world, which catches up afterwards.
+      const skipping = g.skipping;
       runEvents(state.events, [
-        () => s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed),
-        () => world?.update(state, state.tickAccumulator),
+        () => (skipping ? g.skipFrame() : s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed)),
+        () => (skipping ? undefined : world?.update(state, state.tickAccumulator)),
         () => g.update(),
         () => audio?.handleEvents(state.events),
         () => fresh.handleEvents(state.events),

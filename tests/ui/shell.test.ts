@@ -454,7 +454,7 @@ describe('HUD', () => {
     state.phase = 'peak';
     hud.update(state);
     check();
-    expect([...hud.el.querySelectorAll<HTMLElement>('[data-speed] .ic')].map((u) => u.dataset.icon)).toEqual(['i-speed-1', 'i-speed-2', 'i-speed-4']);
+    expect([...hud.el.querySelectorAll<HTMLElement>('[data-speed] .ic')].map((u) => u.dataset.icon)).toEqual(['i-speed-1', 'i-speed-2', 'i-speed-4', 'i-speed-4']);
     expect(hud.el.querySelector('[data-action="pause"]')).toBeTruthy();
     const clock = q(hud.el, '.hud [data-stat="clock"]');
     expect(clock.textContent).toBe('07:00');

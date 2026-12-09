@@ -4,6 +4,7 @@ import { DAY_START_MINUTE } from '../../sim/state';
 import { MAX_SHOP_LEVEL, levelDef, xpToReach } from '../../sim/data/levels';
 import { BANKRUPT_DAYS, debtDaysLeft, debtLimit, isOverDebtLimit } from '../../sim/economy';
 import { DAY_EVENTS } from '../../sim/data/week';
+import { skipBlockedReason } from '../../sim/skip';
 import { weekDay, weekIndex } from '../../sim/progression';
 import type { Command, DayEventId, GameState, Phase, StyleSlot, Weather } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
@@ -24,7 +25,11 @@ export interface HudActions {
   onResetCamera(): void;
   /** Style preview on the 3D shop (Phong cách quán); see PanelContext.previewStyle. */
   previewStyle?(slot: StyleSlot, id: string | null): void;
+  /** "Tua đến lúc đóng cửa" (#132); the button shows only when this is given. */
+  onSkip?(): void;
 }
+
+export const SKIP_LABEL = 'Tua đến lúc đóng cửa';
 
 export interface Hud {
   /** The HUD layer: status bar on top and the panel dock at the bottom. */
@@ -39,11 +44,12 @@ export interface Hud {
   dispose(): void;
 }
 
-export const HUD_SPEEDS = [1, 2, 4] as const;
+export const HUD_SPEEDS = [1, 2, 4, 8] as const;
 
-const SPEED_ICONS: Record<(typeof HUD_SPEEDS)[number], IconId> = { 1: 'i-speed-1', 2: 'i-speed-2', 4: 'i-speed-4' };
+// 8x shares the 4x arrows (the icon atlas has no 8x art yet); the "8x" label beside it tells them apart.
+const SPEED_ICONS: Record<(typeof HUD_SPEEDS)[number], IconId> = { 1: 'i-speed-1', 2: 'i-speed-2', 4: 'i-speed-4', 8: 'i-speed-4' };
 
-/** The speed after `speed` in HUD_SPEEDS, back to 1x after 4x (and from an unknown speed). */
+/** The speed after `speed` in HUD_SPEEDS, back to 1x after 8x (and from an unknown speed). */
 export function nextSpeed(speed: number): number {
   const i = HUD_SPEEDS.findIndex((v) => v === speed);
   return HUD_SPEEDS[(i + 1) % HUD_SPEEDS.length]!;
@@ -525,7 +531,7 @@ export function createHud(actions: HudActions): Hud {
   );
   const speedGroup = h('div', { class: 'seg speed', attrs: { role: 'group', 'aria-label': 'Tốc độ game' } }, ...speedButtons);
   // Phones (ui.css, 640 px down) show one button in place of the group: the
-  // current speed's icon and "2x"; a press steps 1x → 2x → 4x → 1x.
+  // current speed's icon and "2x"; a press steps 1x → 2x → 4x → 8x → 1x.
   let shownSpeed: number = HUD_SPEEDS[0];
   const speedCycle = h('button', {
     class: 'hud-btn speed-cycle',
@@ -548,6 +554,30 @@ export function createHud(actions: HudActions): Hud {
     { class: 'hud-btn', attrs: { type: 'button', 'aria-label': 'Tạm dừng (Space)', 'data-action': 'pause' }, on: { click: () => actions.onPause() } },
     icon('i-pause'),
     h('span', { class: 'lbl-long', text: 'Dừng' }),
+  );
+  // Skip to closing (#132): shown while the shop is open; when the day cannot
+  // be skipped it stays visible but aria-disabled, with the reason as its
+  // tooltip and name (a press then shows that reason, see game.ts startSkip).
+  const skipBtn = h(
+    'button',
+    {
+      class: 'hud-btn hud-skip',
+      attrs: { type: 'button', 'data-action': 'skip', 'aria-label': SKIP_LABEL, title: SKIP_LABEL },
+      on: { click: () => actions.onSkip?.() },
+    },
+    icon('i-forward'),
+    h('span', { class: 'lbl-long', text: 'Tua' }),
+  );
+  skipBtn.hidden = true;
+  w.watch(
+    (s) => (actions.onSkip ? skipBlockedReason(s) : null),
+    (reason) => {
+      const text = reason ? `${SKIP_LABEL}: ${reason}` : SKIP_LABEL;
+      skipBtn.title = text;
+      skipBtn.setAttribute('aria-label', text);
+      if (reason) skipBtn.setAttribute('aria-disabled', 'true');
+      else skipBtn.removeAttribute('aria-disabled');
+    },
   );
   const openBtn = h(
     'button',
@@ -575,6 +605,7 @@ export function createHud(actions: HudActions): Hud {
       const open = phase === 'opening' || phase === 'peak' || phase === 'closing';
       speedGroup.hidden = !open;
       speedCycle.hidden = !open;
+      skipBtn.hidden = !open || !actions.onSkip;
       openBtn.hidden = phase !== 'preparation';
       nextDayBtn.hidden = phase !== 'report';
     },
@@ -885,7 +916,7 @@ export function createHud(actions: HudActions): Hud {
       ),
     ),
     cluster('progress', 'Tiến độ', value('i-coin', 'Tiền', money), value('i-sparkle', 'Tem', tickets), value('i-star', 'Đánh giá', ratingValue), levelChip),
-    cluster('controls', 'Điều khiển', openBtn, nextDayBtn, speedGroup, speedCycle, pauseBtn, menuWrap),
+    cluster('controls', 'Điều khiển', openBtn, nextDayBtn, speedGroup, speedCycle, skipBtn, pauseBtn, menuWrap),
     note,
     debt,
     resetLive,

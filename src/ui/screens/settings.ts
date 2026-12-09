@@ -45,6 +45,7 @@ const SPEED_OPTIONS: readonly { value: GameSpeed; label: string }[] = [
   { value: 1, label: '1x' },
   { value: 2, label: '2x' },
   { value: 4, label: '4x' },
+  { value: 8, label: '8x' },
 ];
 const ROTATE_OPTIONS: readonly { value: CameraRotateSpeed; label: string }[] = [
   { value: 'slow', label: 'Chậm' },
@@ -207,7 +208,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   const speed = seg(
     'i-speed-2',
     'Tốc độ mặc định khi mở cửa',
-    'Đổi nhanh bằng phím 1 / 2 / 3 trên HUD.',
+    'Đổi nhanh bằng phím 1 / 2 / 3 / 4 trên HUD.',
     'speed',
     SPEED_OPTIONS,
     () => value.gameSpeed,
