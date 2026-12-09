@@ -1,6 +1,7 @@
 # coffee-shop-tycoon-3d
 
 Game web 3D low-poly quản lý quán cà phê (Three.js), chơi ngay trên trình duyệt.
+Trang này dành cho người chơi muốn biết game có gì, và người đóng góp muốn chạy code ở máy.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -9,10 +10,15 @@ Game web 3D low-poly quản lý quán cà phê (Three.js), chơi ngay trên trì
 ![Một ngày ở quán: mở cửa, khách vào, phục vụ, báo cáo cuối ngày](docs/media/demo.gif)
 
 - **Cho ai:** người thích game quản lý nhẹ nhàng, chơi một ngày trong khoảng 7 phút.
-- **Trạng thái:** chơi không giới hạn số ngày. Mỗi 7 ngày là một tuần có sự kiện, thời tiết và mục tiêu riêng, hết tuần có màn Tổng kết tuần chấm điểm rồi sang tuần sau; có nhân viên, nâng cấp, cấp quán 1–10, phố xá và save/load.
-- **Ngôn ngữ:** chữ trong game là tiếng Việt, tiền tính bằng đồng (vd `25.000đ`).
+- **Trạng thái:** chơi không giới hạn số ngày.
+  - Mỗi 7 ngày là một tuần có sự kiện, thời tiết và mục tiêu riêng.
+  - Hết tuần, màn Tổng kết tuần chấm điểm, rồi game sang tuần sau.
+  - Game có nhân viên, nâng cấp, cấp quán 1–10, phố xá và save/load.
+- **Ngôn ngữ:** chữ trong game là tiếng Việt, tiền tính bằng đồng (ví dụ `25.000đ`).
 
 ## Mục lục
+
+Trang có các mục sau:
 
 - [Tính năng](#tính-năng)
 - [Cài và chạy](#cài-và-chạy)
@@ -63,34 +69,57 @@ Game web 3D low-poly quản lý quán cà phê (Three.js), chơi ngay trên trì
 
 ## Cài và chạy
 
-Yêu cầu:
+Trước khi bắt đầu, cài các phần sau:
 
 - Node.js và npm.
 - Trình duyệt có WebGL (Chrome, Edge, Firefox, Safari bản mới).
 
-Các bước:
+Để chạy game ở máy:
 
 1. Cài thư viện: `npm install`.
 2. Chạy dev server: `npm run dev`.
-3. Mở địa chỉ Vite in ra (mặc định `http://localhost:5173`); Main Menu hiện ra.
+3. Mở địa chỉ Vite in ra (mặc định `http://localhost:5173`). Main Menu hiện ra.
 
-Build bản tĩnh và deploy lên GitHub Pages: xem [docs/deploy.md](docs/deploy.md).
+Để build bản tĩnh và deploy lên GitHub Pages, xem [docs/deploy.md](docs/deploy.md).
 
 ## Cách chơi một ngày
 
-1. **Main Menu** → **Ván mới**: đặt tên quán, chọn độ khó Dễ/Thường/Khó.
-2. **Chuẩn bị** (đồng hồ dừng ở 07:00): HUD trên cùng gồm ba cụm: **Hôm nay** (ngày, tuần, thời tiết, sự kiện, giờ, pha), **Tiến độ** (tiền, Tem, sao, cấp quán và thanh XP) và **Điều khiển** (Mở cửa hoặc tốc độ, Dừng, menu camera và cài đặt). Dock giữa đáy chia hai nhóm — Vận hành (Việc, Menu, Kho, Nhân viên) và Phát triển (Marketing, Nâng cấp). Bảng **Việc** có thẻ **Quà hằng ngày** (bấm nhận mỗi ngày thật), 3 nhiệm vụ ngày, đơn đặc biệt và thành tựu; món và dụng cụ mở theo cấp quán hoặc theo ngày trong tuần, mốc nào tới trước thì mở; bảng **Menu** và **Nâng cấp** khóa thứ chưa mở với nhãn "Mở ngày N" hoặc "Mở ở cấp N". **Mức giá** (bảng Menu) và **Mức lương** (bảng Nhân viên) chỉ đổi được lúc chuẩn bị. Xong thì bấm **Mở cửa** trên HUD.
-3. **Mở cửa** và **Cao điểm** (11:00–13:00, 17:00–19:00): khách vào, xếp hàng, gọi món; thiếu nhân viên thì tự bấm vào khách, quầy, bàn để phục vụ.
-4. **Đóng cửa** (từ 20:00): không nhận khách mới; ngày kết thúc khi khách cuối rời quán.
-5. **Daily Report** (ba tab Tổng kết · Chỉ số · Đánh giá). Tab Tổng kết vừa một màn:
-   - thẻ "Lên cấp N" (ngày có lên cấp): huy hiệu cấp bật lên kèm confetti, chip có icon cho món, nâng cấp và dụng cụ vừa mở (tối đa 3, phần dư ghi "+N");
-   - 4 ô số chính: Lãi/Lỗ, Doanh thu, Khách (phục vụ/đến), Sao; mỗi ô có Δ so hôm qua và Δ so trung bình các ngày trước trong tuần;
-   - dòng Tuần N · ngày d/7 với doanh thu tuần so mục tiêu;
-   - Thu chi cạnh nhiệm vụ đạt/hụt kèm thưởng và KN, một dòng 3 món bán chạy và món hết nguyên liệu;
-   - 1 gợi ý cho ngày mai (các gợi ý khác ở tab Chỉ số).
+Một ngày chơi đi qua các pha sau:
 
-   Chỉ số xem food cost, lương, thời gian chờ… với nhãn Tốt/Cần chú ý; Đánh giá xem review. Game tự lưu trước khi báo cáo hiện; bấm **Ngày tiếp theo** để sang ngày mới.
-6. **Tổng kết tuần**: hết ngày 7 của tuần, nút chính của báo cáo thành **Xem tổng kết tuần**. Màn Tổng kết tuần N hiện điểm 0–100, 0–3 cúp và tiền thưởng, doanh thu và sao so mục tiêu, bảng so với tuần trước (từ tuần 2), cột doanh thu 7 ngày có đánh dấu ngày tốt nhất, mục tiêu tuần tới và cấp quán tiếp theo. **Sang tuần N+1** (nút chính) mở ngày đầu tuần mới ở pha chuẩn bị; **Chơi lại** (bấm 2 lần, lần đầu nút đổi thành "Bấm lần nữa để bỏ ván") mở ván mới cùng tên quán và độ khó; **Về menu** (hoặc `Esc`) về Main Menu.
+1. Ở **Main Menu**, bấm **Ván mới**. Đặt tên quán và chọn độ khó Dễ/Thường/Khó.
+2. **Chuẩn bị**: đồng hồ dừng ở 07:00.
+   - HUD trên cùng có ba cụm:
+     - **Hôm nay**: ngày, tuần, thời tiết, sự kiện, giờ, pha.
+     - **Tiến độ**: tiền, Tem, sao, cấp quán và thanh XP.
+     - **Điều khiển**: Mở cửa hoặc tốc độ, Dừng, menu camera và cài đặt.
+   - Dock giữa đáy có hai nhóm: Vận hành (Việc, Menu, Kho, Nhân viên) và Phát triển (Marketing, Nâng cấp).
+   - Bảng **Việc** có thẻ **Quà hằng ngày** (bấm nhận mỗi ngày thật), 3 nhiệm vụ ngày, đơn đặc biệt và thành tựu.
+   - Món và dụng cụ mở theo cấp quán hoặc theo ngày trong tuần. Mốc nào tới trước thì món mở theo mốc đó.
+   - Bảng **Menu** và **Nâng cấp** khoá thứ chưa mở, với nhãn "Mở ngày N" hoặc "Mở ở cấp N".
+   - **Mức giá** (bảng Menu) và **Mức lương** (bảng Nhân viên) chỉ đổi được lúc chuẩn bị.
+
+   Khi chuẩn bị xong, bấm **Mở cửa** trên HUD.
+3. **Mở cửa** và **Cao điểm** (11:00–13:00, 17:00–19:00): khách vào, xếp hàng, gọi món. Nếu thiếu nhân viên, bấm vào khách, quầy, bàn để tự phục vụ.
+4. **Đóng cửa** (từ 20:00): quán không nhận khách mới. Ngày kết thúc khi khách cuối rời quán.
+5. **Daily Report** có ba tab: Tổng kết, Chỉ số, Đánh giá. Tab Tổng kết vừa một màn và có các phần sau:
+   - Thẻ "Lên cấp N", chỉ có ở ngày lên cấp. Huy hiệu cấp bật lên kèm confetti. Chip có icon cho món, nâng cấp và dụng cụ vừa mở (tối đa 3, phần dư ghi "+N").
+   - 4 ô số chính: Lãi/Lỗ, Doanh thu, Khách (phục vụ/đến), Sao. Mỗi ô có Δ so hôm qua và Δ so trung bình các ngày trước trong tuần.
+   - Dòng Tuần N · ngày d/7 với doanh thu tuần so mục tiêu.
+   - Thu chi cạnh nhiệm vụ đạt/hụt kèm thưởng và KN. Một dòng 3 món bán chạy và món hết nguyên liệu.
+   - 1 gợi ý cho ngày mai. Các gợi ý khác ở tab Chỉ số.
+
+   Tab Chỉ số có food cost, lương, thời gian chờ và các chỉ số khác, với nhãn Tốt/Cần chú ý. Tab Đánh giá có review. Game tự lưu trước khi báo cáo hiện. Bấm **Ngày tiếp theo** để sang ngày mới.
+6. **Tổng kết tuần**: hết ngày 7 của tuần, nút chính của báo cáo thành **Xem tổng kết tuần**. Màn Tổng kết tuần N có các phần sau:
+   - Điểm 0–100, 0–3 cúp và tiền thưởng.
+   - Doanh thu và sao so mục tiêu.
+   - Bảng so với tuần trước (từ tuần 2).
+   - Cột doanh thu 7 ngày, có đánh dấu ngày tốt nhất.
+   - Mục tiêu tuần tới và cấp quán tiếp theo.
+
+   Màn này có ba nút:
+   - **Sang tuần N+1** (nút chính): mở ngày đầu tuần mới ở pha chuẩn bị.
+   - **Chơi lại**: mở ván mới cùng tên quán và độ khó. Bấm 2 lần: lần đầu nút đổi thành "Bấm lần nữa để bỏ ván".
+   - **Về menu** (hoặc `Esc`): về Main Menu.
 
 Bảng **Đánh giá** (nhóm riêng cuối dock) liệt kê các review gần nhất bất cứ lúc nào.
 
@@ -119,19 +148,27 @@ Bảng **Đánh giá** (nhóm riêng cuối dock) liệt kê các review gần n
 | Trò chơi | Tốc độ mặc định khi mở cửa | 1x / 2x / 4x (đổi nhanh bằng `1` / `2` / `3` trên HUD) |
 | Số liệu chơi | Lần dừng gần nhất, Xem JSON, Xuất JSON, Xoá | Log ẩn danh (ngày, pha, giờ game, thời điểm) lưu trong `localStorage` khoá `cst3d:playlog`, không gửi đi đâu; Xuất JSON tải file `playlog-<ngày>.json`, Xoá bấm hai lần |
 
-Phím tắt nằm trong mục **Phím tắt** sổ ra ở nhóm Điều khiển. **Về mặc định** xác nhận tại chỗ: bấm lần đầu đổi thành "Bấm lần nữa để đặt lại", bấm lại trong 3 giây để áp dụng.
+Phím tắt nằm trong mục **Phím tắt** sổ ra ở nhóm Điều khiển.
 
-Thả chuột sau khi kéo thì camera trôi thêm một chút rồi dừng (tắt khi Giảm chuyển động là Luôn giảm, hoặc hệ điều hành bật giảm chuyển động).
+Nút **Về mặc định** hỏi xác nhận tại chỗ:
 
-Version đang chạy (vd `v0.1.0`) hiện ở chân Main Menu và cuối màn Cài đặt.
+1. Bấm **Về mặc định**. Nút đổi thành "Bấm lần nữa để đặt lại".
+2. Bấm lại trong 3 giây để áp dụng.
+
+Khi thả chuột sau khi kéo, camera chạy tiếp một đoạn ngắn rồi dừng. Hiệu ứng này tắt khi Giảm chuyển động là Luôn giảm, hoặc khi hệ điều hành bật giảm chuyển động.
+
+Version đang chạy (ví dụ `v0.1.0`) hiện ở chân Main Menu và cuối màn Cài đặt.
 
 ## Lưu game
 
-- Lưu trong `localStorage` của trình duyệt: slot tự động (ghi cuối mỗi ngày) và 3 slot lưu tay trong menu Tạm dừng.
-- **Tải game** ở Main Menu mở mọi slot; slot hỏng được báo, không bị xóa.
-- Định dạng lưu là phiên bản 3. Save từ bản cũ tự nâng khi tải, giữ nguyên tiền và mọi món, nâng cấp đã mua: save v1 được tính cấp quán từ lịch sử đã chơi và thêm nhiệm vụ ngày; save v2 đã hết tuần 1 mở được tuần 2 và chơi tiếp (chi tiết ở [docs/architecture.md](docs/architecture.md#save-schema)).
-- Save từ trước khi có Tem và quà ngày tải bình thường: Tem 0, chuỗi quà bắt đầu từ ngày 1, nhân viên ở cấp 1 và có đặc điểm theo seed của ván.
-- Mỗi save có chuỗi quà ngày riêng. Main Menu ghi "Quà ngày N đang chờ" dưới **Tiếp tục** khi save gần nhất chưa nhận quà hôm nay.
+- Game lưu trong `localStorage` của trình duyệt. Có slot tự động (ghi cuối mỗi ngày) và 3 slot lưu tay trong menu Tạm dừng.
+- **Tải game** ở Main Menu mở mọi slot. Game báo slot hỏng và không xoá slot đó.
+- Định dạng lưu là phiên bản 3. Save từ bản cũ tự nâng khi tải. Tiền, mọi món và nâng cấp đã mua giữ nguyên.
+  - Save v1 được tính cấp quán từ lịch sử đã chơi và được thêm nhiệm vụ ngày.
+  - Save v2 đã hết tuần 1 mở được tuần 2 và chơi tiếp.
+  - Chi tiết ở [docs/architecture.md](docs/architecture.md#save-schema).
+- Save từ trước khi có Tem và quà ngày tải bình thường. Tem là 0, chuỗi quà bắt đầu từ ngày 1. Nhân viên ở cấp 1 và có đặc điểm theo seed của ván.
+- Mỗi save có chuỗi quà ngày riêng. Nếu save gần nhất chưa nhận quà hôm nay, Main Menu ghi "Quà ngày N đang chờ" dưới **Tiếp tục**.
 
 ## Cấu trúc thư mục
 
@@ -164,31 +201,34 @@ Chi tiết các lớp: [docs/architecture.md](docs/architecture.md).
 | `npm run perf:frames` | Build rồi đo frame time và long task 5 s đầu sau khi cảnh 3D hiện; thêm `-- --base <commit>` để so với bản cũ ([báo cáo](docs/reports/p23-loading-frames.md)). |
 | `npm run icons` | Dựng lại atlas icon 3D trong `public/icons3d/`. |
 
-- `npm run media`, `npm run layout` và `npm run perf:frames` cần Chromium của Playwright: `npx playwright install chromium`.
-- Xem nhân vật và animation riêng: `npm run dev` rồi mở `/?preview=actors`.
-- Commit theo [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `perf:`…); version tự tăng theo các commit này.
+- `npm run media`, `npm run layout` và `npm run perf:frames` mở Google Chrome cài sẵn trên máy, hoặc Chrome ở `CHROME_PATH`. Chrome vẽ WebGL bằng GPU.
+- Nếu không có Chrome, các lệnh này dùng Chromium của Playwright (`npx playwright install chromium`). Chromium này vẽ bằng CPU, nên ảnh và số đo không dùng được.
+- Để xem nhân vật và animation riêng, chạy `npm run dev` rồi mở `/?preview=actors`.
+- Commit theo [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `perf:`…). Version tự tăng theo các commit này.
+- Viết docs theo [docs/writing-style.md](docs/writing-style.md).
 
 ## Phát hành và version
 
-Mỗi lần deploy bằng `sh scripts/deploy-pages.sh`, script tự tăng version theo commit kể từ tag `v*` gần nhất:
+Mỗi lần deploy bằng `sh scripts/deploy-pages.sh`, script tự tăng version. Mức tăng tính theo commit kể từ tag `v*` gần nhất:
 
 | Commit kể từ tag trước | Version mới |
 | --- | --- |
-| Có `BREAKING CHANGE` hoặc `!` (vd `feat!:`) | Tăng major; khi còn `0.x` thì tăng minor |
+| Có `BREAKING CHANGE` hoặc `!` (ví dụ `feat!:`) | Tăng major; khi còn `0.x` thì tăng minor |
 | Có `feat` | Tăng minor (`0.1.0` → `0.2.0`) |
 | Chỉ có `fix` hoặc `perf` | Tăng patch (`0.1.0` → `0.1.1`) |
 | Không có các loại trên | Giữ nguyên |
 
-- Version mới được ghi vào `package.json`, `package-lock.json` và [CHANGELOG.md](CHANGELOG.md), commit `chore(release): vX.Y.Z` và tag `vX.Y.Z`.
-- Script chỉ chạy trên `main` sạch và trùng `origin/main` (tự `git fetch origin`); lệch thì dừng trước khi build và in cách xử lý.
-- Sau khi deploy, script tự `git push origin main vX.Y.Z`; push lỗi thì in cảnh báo đỏ và thoát mã 1.
+- Script ghi version mới vào `package.json`, `package-lock.json` và [CHANGELOG.md](CHANGELOG.md). Sau đó script tạo commit `chore(release): vX.Y.Z` và tag `vX.Y.Z`.
+- Script chỉ chạy trên `main` sạch và trùng `origin/main`. Script tự chạy `git fetch origin`. Nếu lệch, script dừng trước khi build và in cách xử lý.
+- Sau khi deploy, script tự chạy `git push origin main vX.Y.Z`. Nếu push lỗi, script in cảnh báo đỏ và thoát mã 1.
 
-Các bước đầy đủ, cách tạo tag gốc lần đầu: [docs/deploy.md](docs/deploy.md#version-và-phát-hành).
+Các bước đầy đủ và cách tạo tag gốc lần đầu có ở [docs/deploy.md](docs/deploy.md#version-và-phát-hành).
 
 ## Tài liệu khác
 
 | Trang | Nội dung |
 | --- | --- |
+| [docs/writing-style.md](docs/writing-style.md) | Văn phong viết docs theo ASD-STE100 và Google developer documentation style. |
 | [docs/architecture.md](docs/architecture.md) | Ba lớp sim/render/ui, lệnh và sự kiện, vòng ngày, FSM khách, save, hiệu năng. |
 | [docs/deploy.md](docs/deploy.md) | Build, version và deploy lên GitHub Pages. |
 | [docs/media.md](docs/media.md) | Tạo lại ảnh chụp, GIF/mp4 demo, ảnh trước/sau và atlas icon 3D. |
