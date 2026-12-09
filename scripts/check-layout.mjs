@@ -2281,6 +2281,9 @@ const LANDSCAPE_REPORT = [
   // the landscape rules must not reach here; only overflow and targets are checked.
   { width: 320, height: 480, portrait: true },
   { width: 360, height: 480, portrait: true },
+  // #135: phone and tablet portrait, for "Chia sẻ" in the score block.
+  { width: 390, height: 844, portrait: true },
+  { width: 768, height: 1024, portrait: true },
 ];
 
 /** #109: autosave on the Daily Report of day 7, the week scored (its foot offers Xem tổng kết tuần). */
@@ -2328,6 +2331,7 @@ async function checkLandscapeReport(browser, viewport, save, results) {
       const small = await page.evaluate(smallButtons, { root: layer, target, eps: EPS });
       const fails = [...(over.error ? [over.error] : [...over.wide, ...over.outside]), ...small.out];
       if (!body) fails.push('no shown .rpt-body');
+      if (id === 'weekEnd' && !(await page.locator(`${layer} [data-block="score"] [data-action="share"]`).isVisible())) fails.push('no visible "Chia sẻ" in the score block');
       else if (!viewport.portrait && body.client < min) fails.push(`.rpt-body ${body.client} px tall, at least ${min} (half of ${viewport.height})`);
       results.push({ viewport: size, screen, pass: fails.length === 0, detail: body ? `thân ${body.client} / ${body.scroll} px (≥ ${min}), thẻ cao ${body.dialog} px; ${small.count} nút ≥ ${target} px` : '—', fails });
     }

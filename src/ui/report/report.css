@@ -989,6 +989,23 @@
   opacity: 0.3;
   filter: grayscale(1);
 }
+/* "Chia sẻ" (#135) after the cups and reward; its status line wraps under it. */
+.wk-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.wk-share-note {
+  font-size: var(--font-size-label);
+  color: var(--text-muted);
+}
+.wk-share-note:empty {
+  display: none;
+}
+.wk-share-note.is-error {
+  color: var(--text-danger);
+}
 /* Figures on the Daily Report scale: the score as large as the day's profit
    (.rpt-fig.is-result .rpt-fig-value), the other figures --font-size-value,
    labels --font-size-label. The seven day columns keep their chart text so
