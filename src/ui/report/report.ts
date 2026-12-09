@@ -10,9 +10,9 @@ import { dayCompare, weekToDate, type StatDelta, type WeekToDate } from '../../s
 import type { Command, DailyReport, GameState, InsightPanel, Mission, SuggestionKind } from '../../sim/types';
 import { h, setChildren, trapFocus, Watcher, type Child } from '../core/dom';
 import { formatMoney, formatRating, formatSavedAt } from '../core/format';
-import { LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } from '../core/iconMap';
+import { DAY_EVENT_ICONS, LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
-import { debtHints, debtWarning } from '../hud/hud';
+import { DAY_EVENT_LABELS, debtHints, debtWarning } from '../hud/hud';
 import { MISSION_META, missionValueText } from '../panels/tasks';
 import { challengeStyleText, challengeView, weekGoalBlock, weekGoalView, type ChallengeView, type WeekGoalView } from '../weekGoal';
 import { renderInsights } from './insights';
@@ -492,6 +492,32 @@ function milestonesLine(list: readonly ReportMilestone[]): HTMLElement {
   );
 }
 
+/**
+ * #133: "Sự kiện: Khách đoàn (Đã nhận) → +1.200.000 đ / -0,3★" for today's new
+ * day event: the đồng it moved, the day-score stars and any Tem, joined by " / ".
+ */
+export function eventResultText(e: NonNullable<DailyReport['event']>): string {
+  const parts: string[] = [];
+  if (e.money !== 0) parts.push(signedMoney(e.money));
+  // The minus sign of formatMoney (U+2212), so money and stars read alike.
+  if (e.stars !== 0) parts.push(`${e.stars > 0 ? '+' : '\u2212'}${String(Math.abs(e.stars)).replace('.', ',')}★`);
+  if (e.tickets) parts.push(`+${e.tickets} Tem`);
+  return parts.length > 0 ? parts.join(' / ') : 'không đổi';
+}
+
+const DECISION_TEXT = { accepted: 'Đã nhận', declined: 'Bỏ qua' } as const;
+
+function eventLine(e: NonNullable<DailyReport['event']>): HTMLElement {
+  const name = e.decision ? `${DAY_EVENT_LABELS[e.id]} (${DECISION_TEXT[e.decision]})` : DAY_EVENT_LABELS[e.id];
+  return h(
+    'p',
+    { class: 'rpt-line', attrs: { 'data-block': 'event', 'data-event': e.id } },
+    icon(DAY_EVENT_ICONS[e.id], { size: 16 }),
+    h('b', { text: ' Sự kiện: ' }),
+    `${name} → ${eventResultText(e)}`,
+  );
+}
+
 /** Best sellers, then stock-outs, as two items with no "·" between them to be left at a line end (UX-514). */
 function goodsLine(r: DailyReport): HTMLElement {
   return h(
@@ -615,7 +641,14 @@ export function renderSummary(r: DailyReport, weekEnded = false, stats: SummaryS
       'div',
       { class: 'rpt-split' },
       money(r),
-      h('div', { class: 'rpt-col' }, ...missionsBlock(r), goodsLine(r), ...(stats.milestones?.length ? [milestonesLine(stats.milestones)] : [])),
+      h(
+        'div',
+        { class: 'rpt-col' },
+        ...missionsBlock(r),
+        goodsLine(r),
+        ...(r.event ? [eventLine(r.event)] : []),
+        ...(stats.milestones?.length ? [milestonesLine(stats.milestones)] : []),
+      ),
     ),
     suggestions(r, weekEnded),
   ];

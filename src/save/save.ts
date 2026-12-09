@@ -8,7 +8,7 @@ import { clampItemPrice, isValidItemPrice } from '../sim/menuPrice';
 import { e18MilestonesReached } from '../sim/data/regularMilestones';
 import { REGULARS, isFirstRegular, regularById } from '../sim/data/regulars';
 import { STYLE_SLOTS, styleById } from '../sim/data/styles';
-import { WEEK_LENGTH } from '../sim/data/week';
+import { DAY_EVENTS, WEEK_LENGTH } from '../sim/data/week';
 import { settleActors } from '../sim/index';
 import { coverLevel, deriveSeed, historyXp, rollMissions } from '../sim/progression';
 import { createDayStats } from '../sim/state';
@@ -229,6 +229,7 @@ export function migrate(raw: unknown): Result<SaveFile> {
   addMissingMenuItems(file.state);
   dropUnknownItems(file.state);
   dropUnknownChallenge(file.state);
+  cleanDayEvents(file.state);
   cleanStyles(file.state);
   keepE18Milestones(file.state);
   cleanRegularChain(file.state);
@@ -389,6 +390,39 @@ function dropUnknownItems(state: GameState): void {
   }
   if (isObject(r.levelUp) && isObject(r.levelUp.unlocks)) r.levelUp.unlocks.menu = keepKnown(r.levelUp.unlocks.menu);
   if (isObject(r.specialOrder) && !known.has(r.specialOrder.itemId)) delete r.specialOrder;
+}
+
+/**
+ * #133: keeps the day events readable. A plan day whose event the game does
+ * not know becomes 'none' (DAY_EVENTS[event] would be undefined), a decision
+ * other than 'accepted' or 'declined' is dropped (the day reads as not
+ * answered), and today's event tally is dropped when it is not an object,
+ * its numbers set to 0 when they are not finite, and its group fields
+ * dropped when the item is not on the menu catalogue. Saves from before #133
+ * have none of these and pass through unchanged.
+ */
+function cleanDayEvents(state: GameState): void {
+  const week: unknown = state.week;
+  if (isObject(week) && Array.isArray(week.plan)) {
+    for (const day of week.plan) {
+      if (!isObject(day)) continue;
+      if (typeof day.event !== 'string' || !Object.hasOwn(DAY_EVENTS, day.event)) day.event = 'none';
+      if (day.decision !== undefined && day.decision !== 'accepted' && day.decision !== 'declined') delete day.decision;
+    }
+  }
+  const today: unknown = state.today;
+  if (!isObject(today) || today.dayEvent === undefined) return;
+  const run = today.dayEvent;
+  if (!isObject(run)) {
+    delete today.dayEvent;
+    return;
+  }
+  for (const key of ['money', 'stars']) if (!isFiniteNumber(run[key])) run[key] = 0;
+  for (const key of ['tickets', 'groupLeft', 'groupServed']) if (run[key] !== undefined && !isFiniteNumber(run[key])) delete run[key];
+  if (run.groupItem !== undefined && !MENU.some((m) => m.id === run.groupItem)) {
+    delete run.groupItem;
+    delete run.groupLeft;
+  }
 }
 
 /** Drops a week challenge the game cannot read (unknown template or item); the next week draws a new one. */

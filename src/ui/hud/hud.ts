@@ -122,6 +122,12 @@ export const DAY_EVENT_LABELS: Readonly<Record<DayEventId, string>> = {
   grand_opening: 'Khai trương',
   fair: 'Hội chợ',
   supplier_hike: 'Tăng giá nhập',
+  power_cut: 'Cúp điện',
+  influencer: 'KOL ghé quán',
+  health_inspection: 'Kiểm tra vệ sinh',
+  group_booking: 'Khách đoàn',
+  street_festival_stall: 'Quầy lễ hội',
+  bulk_offer: 'Chào hàng',
 };
 
 /** A multiplier as a signed percent: 1.4 → "+40%", 0.75 → "-25%". */
@@ -146,6 +152,7 @@ export function weatherEffect(weather: Weather): string {
  */
 export function dayEventEffect(event: DayEventId): string {
   const def = DAY_EVENTS[event];
+  if (def.effect) return def.effect;
   const parts: string[] = [];
   if (def.arrivalMult > 1) parts.push(`lượt ghé tăng tới ${percent(def.arrivalMult)}`);
   else if (def.arrivalMult < 1) parts.push(`khách ${percent(def.arrivalMult)}`);

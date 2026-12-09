@@ -99,6 +99,12 @@ export const DAY_EVENT_ICONS: Readonly<Record<DayEventId, IconId>> = {
   grand_opening: 'i-open',
   fair: 'i-people',
   supplier_hike: 'i-trend-up',
+  power_cut: 'i-machine',
+  influencer: 'i-kol',
+  health_inspection: 'i-role-cleaner',
+  group_booking: 'i-tables',
+  street_festival_stall: 'i-outdoor',
+  bulk_offer: 'i-inventory',
 };
 
 export const ROLE_ICONS: Readonly<Record<StaffRole, IconId>> = {

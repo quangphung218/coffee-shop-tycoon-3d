@@ -16,6 +16,7 @@ import { getMenuItem } from './data/menu';
 import { getUpgrade } from './data/upgrades';
 import { claimDailyGift } from './retention';
 import { startDaySpecialOrder, tickSpecialOrders } from './specialOrders';
+import { answerEvent, startDayEvent, tickDayEvent } from './dayEvents';
 import { trainStaff } from './staffGrowth';
 import { uniformById, uniformOf } from './data/uniforms';
 import { buyStyle, selectStyle } from './styles';
@@ -35,6 +36,7 @@ function accrueSeatMinutes(state: GameState): void {
 /** One fixed tick: one game minute. */
 function tick(state: GameState): void {
   advanceClock(state);
+  tickDayEvent(state);
   if (state.phase !== 'closing') {
     spawnArrivals(state);
     accrueSeatMinutes(state);
@@ -99,6 +101,7 @@ export function dispatch(state: GameState, cmd: Command): boolean {
   switch (cmd.type) {
     case 'start_day':
       if (!openShop(state)) return false;
+      startDayEvent(state);
       startDaySpecialOrder(state);
       return true;
     case 'next_day':
@@ -193,6 +196,8 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       return buyStyle(state, cmd.styleId);
     case 'select_style':
       return selectStyle(state, cmd.styleId);
+    case 'answer_event':
+      return answerEvent(state, cmd.accept === true);
     default:
       return false;
   }
