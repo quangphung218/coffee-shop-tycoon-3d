@@ -51,6 +51,13 @@ export function nextSpeed(speed: number): number {
 
 /** Count-up length when money rises, if --duration-count cannot be read. */
 const COUNT_FALLBACK_MS = 400;
+/** gesturestart (iOS Safari only): stops a pinch from zooming the page, except on a text field. */
+function blockPagePinch(e: Event): void {
+  if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
+  e.preventDefault();
+}
+/** What Tab reaches inside a panel body (as panels/widgets.ts FOCUS_TARGET). */
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
 /**
  * Money bounce on a rise (scale 1 → 1.12 → 1): length and easing come from
  * --duration-base and --easing-out; these are used if those cannot be read.
@@ -726,18 +733,33 @@ export function createHud(actions: HudActions): Hud {
   const panelIcon = h('span', { class: 'panel-head-icon' });
   const panelTitle = h('h2');
   const panelBody = h('div', { class: 'panel-body' });
-  const panelEl = h(
-    'aside',
-    { class: 'panel', hidden: true, attrs: { 'aria-label': 'Bảng quản lý' } },
-    h(
-      'div',
-      { class: 'panel-head' },
-      panelIcon,
-      panelTitle,
-      h('button', { class: 'icon-btn', attrs: { type: 'button', 'aria-label': 'Đóng bảng (Esc)' }, on: { click: () => closePanel() } }, icon('i-close'), 'Đóng'),
-    ),
-    panelBody,
+  const panelHead = h(
+    'div',
+    { class: 'panel-head' },
+    panelIcon,
+    panelTitle,
+    h('button', { class: 'icon-btn', attrs: { type: 'button', 'aria-label': 'Đóng bảng (Esc)' }, on: { click: () => closePanel() } }, icon('i-close'), 'Đóng'),
   );
+  const panelEl = h('aside', { class: 'panel', hidden: true, attrs: { 'aria-label': 'Bảng quản lý' } }, panelHead, panelBody);
+  // #141: a panel of plain text (Đánh giá) holds nothing Tab can reach, and
+  // Safari never focuses a scroller by itself, so its body takes focus
+  // instead, named after the panel; arrows and Page Down then scroll it.
+  // Re-checked whenever the body's content changes.
+  function syncBodyFocus(): void {
+    const reachable = [...panelBody.querySelectorAll<HTMLElement>(FOCUSABLE)].some((el) => !el.closest('[hidden]'));
+    const label = reachable || panelEl.hidden ? null : `Nội dung bảng ${panelTitle.textContent ?? ''}`.trim();
+    // The body keeps focus it already has until the panel closes.
+    if (label === null && document.activeElement === panelBody && !panelEl.hidden) return;
+    if (label === null) {
+      panelBody.removeAttribute('tabindex');
+      panelBody.removeAttribute('aria-label');
+      return;
+    }
+    if (panelBody.getAttribute('tabindex') !== '0') panelBody.setAttribute('tabindex', '0');
+    if (panelBody.getAttribute('aria-label') !== label) panelBody.setAttribute('aria-label', label);
+  }
+  const bodyWatch = typeof MutationObserver === 'function' ? new MutationObserver(() => syncBodyFocus()) : null;
+  bodyWatch?.observe(panelBody, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled', 'tabindex'] });
   panelEl.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -820,6 +842,7 @@ export function createHud(actions: HudActions): Hud {
     fresh.clearTab(closed);
     panelBody.replaceChildren();
     panelEl.hidden = true;
+    syncBodyFocus();
     syncPressed();
     watchFoot();
     // The dock may have been rebuilt while the panel was open; fall back to its current button.
@@ -850,7 +873,10 @@ export function createHud(actions: HudActions): Hud {
     panelBody.scrollTop = 0;
     // The head stays in view: focusing the first control must not scroll it away.
     // Skip controls under [hidden] (e.g. the menu's "Đặt lại giá Cao" notice): they cannot take focus.
-    [...panelBody.querySelectorAll<HTMLElement>('button, input, select, [tabindex]')].find((el) => !el.closest('[hidden]'))?.focus({ preventScroll: true });
+    const first = [...panelBody.querySelectorAll<HTMLElement>('button, input, select, [tabindex]')].find((el) => !el.closest('[hidden]'));
+    first?.focus({ preventScroll: true });
+    syncBodyFocus();
+    if (!first && panelBody.hasAttribute('tabindex')) panelBody.focus({ preventScroll: true });
   }
 
   const offPanels = onPanelsChanged(() => {
@@ -891,6 +917,10 @@ export function createHud(actions: HudActions): Hud {
     resetLive,
   );
   const el = h('div', { class: 'hud-layer', hidden: true }, bar, dock);
+  // #138: iOS Safari zooms the page on a pinch whatever touch-action says, so
+  // a pinch that starts on the HUD, the dock or a panel head is cancelled
+  // here (ui.css gives them touch-action: pan-x pan-y for other browsers).
+  for (const part of [bar, dock, panelHead]) part.addEventListener('gesturestart', blockPagePinch);
 
   // The panel sits between the HUD and the dock (ui.css): --hud-h is the HUD's
   // bottom edge from the top of #ui, --dock-h the dock's top edge from its
@@ -980,6 +1010,7 @@ export function createHud(actions: HudActions): Hud {
       offFresh();
       edges?.disconnect();
       footSize?.disconnect();
+      bodyWatch?.disconnect();
       closeMenu(false);
       closePhases(false);
       closePanel();

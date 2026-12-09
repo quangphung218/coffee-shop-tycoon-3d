@@ -1469,6 +1469,85 @@ async function checkChallengeBar(browser, viewport, save, results) {
   }
 }
 
+/** #140: phone widths of the issue (390, 402, 430), the narrowest phone and a desktop, all with the card at its widest or narrower. */
+const PREPARING_VIEWPORTS = [
+  { width: 360, height: 780 },
+  { width: 390, height: 844 },
+  { width: 402, height: 874 },
+  { width: 430, height: 932 },
+  { width: 1280, height: 720 },
+];
+/** three.js, held back so Tiếp tục stays in its loading state (scripts/capture-loading.mjs). */
+const THREE_CHUNK = /\/assets\/three-[^/]+\.js$/;
+
+/**
+ * Runs in the page: the Tiếp tục button while the scene loads. Every child
+ * must lie inside its padding box, the button must not clip (overflow
+ * visible: the old overflow: hidden cut the third line), and the progress
+ * note must sit on one line of its own.
+ */
+function preparingProbe({ eps }) {
+  const btn = document.querySelector('nav.w-menu .menu-list .btn.is-preparing');
+  if (!btn) return { fails: ['no Tiếp tục button in its loading state'], detail: '' };
+  const cs = getComputedStyle(btn);
+  const r = btn.getBoundingClientRect();
+  const inner = {
+    left: r.left + parseFloat(cs.borderLeftWidth),
+    right: r.right - parseFloat(cs.borderRightWidth),
+    top: r.top + parseFloat(cs.borderTopWidth),
+    bottom: r.bottom - parseFloat(cs.borderBottomWidth),
+  };
+  const fails = [];
+  if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') fails.push(`button overflow ${cs.overflowX}/${cs.overflowY}, expected visible (only ::before is cut)`);
+  for (const el of btn.children) {
+    const b = el.getBoundingClientRect();
+    if (b.width <= 1 || b.height <= 1) continue;
+    const name = el.className || el.tagName.toLowerCase();
+    if (b.left < inner.left - eps || b.right > inner.right + eps || b.top < inner.top - eps || b.bottom > inner.bottom + eps)
+      fails.push(`.${name} ${b.left.toFixed(1)}–${b.right.toFixed(1)} × ${b.top.toFixed(1)}–${b.bottom.toFixed(1)} outside the button ${inner.left.toFixed(1)}–${inner.right.toFixed(1)} × ${inner.top.toFixed(1)}–${inner.bottom.toFixed(1)}`);
+  }
+  const note = btn.querySelector(':scope > .btn-prep');
+  const range = document.createRange();
+  if (note) range.selectNodeContents(note);
+  const lines = note ? new Set([...range.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size : 0;
+  if (!note) fails.push('no .btn-prep note');
+  else if (lines !== 1) fails.push(`"${note.textContent}" on ${lines} lines, expected 1`);
+  const detail = btn.querySelector(':scope > .btn-sm-text');
+  if (note && detail && note.getBoundingClientRect().top < detail.getBoundingClientRect().bottom - eps) fails.push('the note is not on a row below the save line');
+  return { fails, detail: `nút cao ${r.height.toFixed(0)} px; "${note?.textContent ?? ''}" ${lines} dòng` };
+}
+
+/** #140: Tiếp tục while three.js is held back, at each of PREPARING_VIEWPORTS. */
+async function checkContinuePreparing(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  let release = () => {};
+  const held = new Promise((r) => (release = r));
+  await context.addInitScript(
+    ({ now, save }) => {
+      Date.now = () => now;
+      localStorage.setItem(save.key, save.text);
+    },
+    { now: FIXED_NOW, save },
+  );
+  try {
+    const page = await context.newPage();
+    await page.route(THREE_CHUNK, async (route) => {
+      await held;
+      await route.abort().catch(() => {});
+    });
+    await page.goto(URL_BASE);
+    await page.locator('#boot').waitFor({ state: 'detached' });
+    await page.locator('nav.w-menu .menu-list .btn.is-preparing > .btn-prep').waitFor();
+    await settle(page);
+    const m = await page.evaluate(preparingProbe, { eps: EPS });
+    results.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục lúc đang tải 3D', pass: m.fails.length === 0, detail: m.detail, fails: m.fails });
+  } finally {
+    release();
+    await context.close();
+  }
+}
+
 /** Widths of the no-wrap check on the Main Menu (UX-309). */
 const MENU_VIEWPORTS = [
   { width: 390, height: 844 },
@@ -1811,7 +1890,8 @@ const PINCH_PHONE = { width: 390, height: 844 };
  * #77 at 390×844 with touch: a two-finger pinch-out in the middle of the 3D
  * view (2 × 120 px over 15 moves, by CDP as in the issue) must leave
  * visualViewport.scale at 1 (the camera zooms, not the page), and #scene
- * must have touch-action: none.
+ * must have touch-action: none. #138: the same pinch starting on the dock and
+ * on the HUD leaves the scale at 1 too.
  */
 async function checkPinch(browser, results) {
   const size = `${PINCH_PHONE.width}×${PINCH_PHONE.height}`;
@@ -1821,21 +1901,50 @@ async function checkPinch(browser, results) {
     await startDayOne(page);
     await settle(page);
     const cdp = await context.newCDPSession(page);
-    const x = PINCH_PHONE.width / 2;
-    const y = PINCH_PHONE.height / 2;
-    const points = (gap) => [
-      { x: x - gap, y, id: 0 },
-      { x: x + gap, y, id: 1 },
-    ];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(30) });
-    for (let i = 1; i <= 15; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(30 + (120 * i) / 15) });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await settle(page);
-    const m = await page.evaluate(() => ({ scale: visualViewport.scale, touchAction: getComputedStyle(document.getElementById('scene')).touchAction }));
+    const pinchAt = async (x, y) => {
+      const points = (gap) => [
+        { x: x - gap, y, id: 0 },
+        { x: x + gap, y, id: 1 },
+      ];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(30) });
+      for (let i = 1; i <= 15; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(30 + (120 * i) / 15) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await settle(page);
+      return page.evaluate(() => visualViewport.scale);
+    };
+    const scale = await pinchAt(PINCH_PHONE.width / 2, PINCH_PHONE.height / 2);
+    const touchAction = await page.evaluate(() => getComputedStyle(document.getElementById('scene')).touchAction);
     const fails = [];
-    if (Math.abs(m.scale - 1) > 1e-3) fails.push(`visualViewport.scale ${m.scale.toFixed(2)} after a pinch, expected 1`);
-    if (m.touchAction !== 'none') fails.push(`#scene touch-action ${m.touchAction}, expected none`);
-    results.push({ viewport: size, screen: 'Kẹp hai ngón trên cảnh 3D', pass: fails.length === 0, detail: `scale ${m.scale.toFixed(2)}; touch-action ${m.touchAction}`, fails });
+    if (Math.abs(scale - 1) > 1e-3) fails.push(`visualViewport.scale ${scale.toFixed(2)} after a pinch, expected 1`);
+    if (touchAction !== 'none') fails.push(`#scene touch-action ${touchAction}, expected none`);
+    results.push({ viewport: size, screen: 'Kẹp hai ngón trên cảnh 3D', pass: fails.length === 0, detail: `scale ${scale.toFixed(2)}; touch-action ${touchAction}`, fails });
+
+    // #138: the same pinch starting on the dock, then on the HUD, leaves the page at 1x too.
+    const chrome = [];
+    const chromeFails = [];
+    for (const [name, sel] of [
+      ['dock', '#ui .dock'],
+      ['HUD', '#ui .hud .hud-day'],
+    ]) {
+      const box = await page.locator(sel).first().boundingBox();
+      if (!box) {
+        chromeFails.push(`${sel} not shown`);
+        continue;
+      }
+      const s = await pinchAt(PINCH_PHONE.width / 2, box.y + box.height / 2);
+      chrome.push(`${name} ${s.toFixed(2)}`);
+      if (Math.abs(s - 1) > 1e-3) chromeFails.push(`visualViewport.scale ${s.toFixed(2)} after a pinch on the ${name}, expected 1`);
+    }
+    const actions = await page.evaluate(() => ['#ui', '#ui .hud', '#ui .dock'].map((sel) => [sel, getComputedStyle(document.querySelector(sel)).touchAction]));
+    const want = { '#ui': 'manipulation', '#ui .hud': 'pan-x pan-y', '#ui .dock': 'pan-x pan-y' };
+    for (const [sel, value] of actions) if (value !== want[sel]) chromeFails.push(`${sel} touch-action ${value}, expected ${want[sel]}`);
+    results.push({
+      viewport: size,
+      screen: 'Kẹp hai ngón trên dock, HUD',
+      pass: chromeFails.length === 0,
+      detail: `scale ${chrome.join(', ')}; touch-action ${actions.map(([sel, v]) => `${sel} ${v}`).join(', ')}`,
+      fails: chromeFails,
+    });
   } finally {
     await context.close();
   }
@@ -2150,6 +2259,15 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Màn hình chính', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('menu') ? PREPARING_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkContinuePreparing(browser, viewport, menu, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục lúc đang tải 3D', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     const resetSave = part('reset') ? highExpirySave(mods) : null;

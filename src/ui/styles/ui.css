@@ -446,21 +446,25 @@ kbd {
 .scene-load > .btn {
   justify-self: start;
 }
+/* #140: only the progress fill is clipped (to the button's inner corners),
+   never the text: a third wrapped line used to lose its descenders and the
+   dot of "bị". */
 .btn.is-preparing {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
 }
 .btn.is-preparing::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
   background: var(--data-bar);
   opacity: 0.55;
-  transform-origin: left;
-  transform: scaleX(var(--prep, 0));
-  transition: transform var(--duration-slow) var(--easing-out);
+  /* Cut from the right, not scaled: a scaled box would squeeze its rounded
+     left corners out past the button's own. */
+  clip-path: inset(0 calc(100% - var(--prep, 0) * 100%) 0 0);
+  transition: clip-path var(--duration-slow) var(--easing-out);
 }
 .btn.is-failed::before {
   display: none;
@@ -471,8 +475,24 @@ kbd {
   font-variant-numeric: tabular-nums;
   margin-left: auto;
 }
+/* #140: beside a detail line (Tiếp tục and its save) the note takes its own
+   row under it, whole, instead of a third column broken word by word. The
+   menu card is at most 440 px wide at every viewport, so this is the layout
+   on a phone and on a desktop alike. */
+.btn.is-preparing:has(> .btn-sm-text + .btn-prep) {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+/* Basis 0 keeps the detail on the label's row (wrapping inside it), as without the note. */
+.btn.is-preparing > .btn-sm-text:has(+ .btn-prep) {
+  flex: 1 1 0;
+}
 .btn-sm-text + .btn-prep {
-  margin-left: var(--space-2);
+  flex-basis: 100%;
+  margin-left: 0;
+  text-align: right;
+  white-space: nowrap;
 }
 .menu-foot {
   margin-top: var(--space-6);
@@ -1930,6 +1950,52 @@ legend {
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--space-4);
+}
+/* #141: a body that takes focus itself (hud.ts syncBodyFocus) shows the
+   ring inside its own box: the panel clips anything outside it. */
+.panel-body:focus-visible {
+  outline: var(--size-focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-width));
+}
+
+/* Touch (#138): a double-tap anywhere on the UI never zooms the page
+   (manipulation keeps scrolling and pinch). The HUD, dock and panel heads
+   scroll nothing, so a pinch that starts there never zooms either (iOS
+   Safari also needs hud.ts's gesturestart guard); a pinch on a panel's body
+   or a full-screen menu still zooms, for low-vision players. */
+#ui {
+  touch-action: manipulation;
+}
+.hud,
+.dock,
+.panel-head {
+  touch-action: pan-x pan-y;
+}
+/* #139: a long press on game chrome (HUD, dock, panel heads, buttons,
+   chips) neither selects its text nor opens the iOS Copy/Look Up bar, and a
+   tap draws no default highlight box (each control has its own :active
+   look). Inputs, review text and report numbers stay selectable. */
+.hud,
+.dock,
+.panel-head,
+#ui button,
+#ui label,
+#ui [role='tab'],
+.week-chip,
+.rpt-chip {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#ui button,
+#ui label,
+#ui [role='tab'] {
+  -webkit-tap-highlight-color: transparent;
+}
+#ui input,
+#ui textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* Toasts */
