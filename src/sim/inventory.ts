@@ -6,7 +6,8 @@ import { getMenuItem } from './data/menu';
 import { itemDemandMult } from './menuPrice';
 import { totalUpgradeEffect } from './data/upgrades';
 import { DAY_START_MINUTE } from './state';
-import { messageText, msg, notify } from './notify';
+import { viName } from './messageNames';
+import { messageText, msg, notify, type Message } from './notify';
 import type { DayStats, Difficulty, GameState, IngredientId, MenuItemId } from './types';
 import { dayIngredientPriceMult } from './week';
 
@@ -91,11 +92,10 @@ export function canBuyOnCredit(state: GameState, id: IngredientId, qty: number):
  * price, unless canBuyOnCredit allows it.
  */
 export function buyIngredient(state: GameState, id: IngredientId, qty: number): BuyResult {
-  if (!Number.isInteger(qty) || qty <= 0) return { ok: false, reason: 'Số lượng không hợp lệ' };
-  const def = getIngredient(id);
+  if (!Number.isInteger(qty) || qty <= 0) return { ok: false, reason: messageText(msg('buy.badQty')) };
   const cost = ingredientPrice(state, id, qty);
   if (state.money < cost && !canBuyOnCredit(state, id, qty)) {
-    const reason = msg('buy.noMoney', { name: def.name });
+    const reason = msg('buy.noMoneyIngredient', { ingredient: id });
     notify(state, 'error', reason);
     return { ok: false, reason: messageText(reason) };
   }
@@ -103,7 +103,7 @@ export function buyIngredient(state: GameState, id: IngredientId, qty: number): 
   const item = state.inventory.find((i) => i.id === id);
   if (item) item.qty += qty;
   else state.inventory.push({ id, qty });
-  state.events.push({ type: 'spend', kind: 'restock', label: def.name, amount: cost, moneyLeft: state.money });
+  state.events.push({ type: 'spend', kind: 'restock', label: viName('ingredient', id), amount: cost, moneyLeft: state.money, id });
   return { ok: true, cost };
 }
 
@@ -128,16 +128,14 @@ export function toggleMenuItem(state: GameState, itemId: MenuItemId): boolean | 
   return entry.enabled;
 }
 
-export type SellableResult = { ok: true } | { ok: false; reason: string };
+export type SellableResult = { ok: true } | { ok: false; reason: Message };
 
 /** Whether customers can buy the item right now, with the reason when not. */
 export function sellable(state: GameState, itemId: MenuItemId): SellableResult {
   const entry = state.menu.find((m) => m.id === itemId);
-  if (!entry?.enabled) return { ok: false, reason: 'Món đang tắt trong menu hôm nay' };
+  if (!entry?.enabled) return { ok: false, reason: msg('menu.itemOff') };
   const missing = getMenuItem(itemId).ingredients.filter((need) => stockOf(state, need.id) < need.qty);
-  if (missing.length > 0) {
-    return { ok: false, reason: `Thiếu ${missing.map((n) => getIngredient(n.id).name).join(', ')}` };
-  }
+  if (missing.length > 0) return { ok: false, reason: msg('menu.missingIngredients', { ingredients: missing.map((n) => n.id).join(',') }) };
   return { ok: true };
 }
 
@@ -354,8 +352,7 @@ export function applyRestockSuggestion(state: GameState): RestockResult {
     }
   }
   if (result.skipped.length > 0) {
-    const names = result.skipped.map((id) => getIngredient(id).name).join(', ');
-    notify(state, 'warning', msg('restock.short', { short: Math.max(0, skippedCost - state.money), names }));
+    notify(state, 'warning', msg('restock.short', { short: Math.max(0, skippedCost - state.money), ingredients: result.skipped.join(',') }));
   }
   return result;
 }

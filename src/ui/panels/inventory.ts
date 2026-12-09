@@ -5,6 +5,7 @@ import type { GameState, IngredientDef, IngredientId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
 import { t } from '../core/i18n';
+import { ingredientName, ingredientUnit } from '../core/names';
 import { money } from '../core/l10n';
 import { INGREDIENT_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
@@ -87,7 +88,7 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     // Off by class, not `hidden`: the tag keeps its room so the row never reflows.
     const sug = h('span', { class: 'sug is-off' }, ...withIcon('i-sparkle', t('panels.inventory.suggested')));
     const step = stepper(
-      t('panels.inventory.packs', { name: def.name }),
+      t('panels.inventory.packs', { name: ingredientName(def.id) }),
       0,
       MAX_PACKS,
       () => {
@@ -97,14 +98,14 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
         const s = ctx.getState();
         if (s) refreshFoot(s);
       },
-      def.name,
+      ingredientName(def.id),
     );
     step.el.setAttribute('data-ingredient', def.id);
     const li = h(
       'li',
       { class: 'item item-row', attrs: { 'data-ingredient': def.id } },
       h('span', { class: 'item-icon' }, icon(INGREDIENT_ICONS[def.id], { size: 32 })),
-      h('div', { class: 'item-text' }, h('p', { class: 'item-title' }, def.name, ' ', sug), meta),
+      h('div', { class: 'item-text' }, h('p', { class: 'item-title' }, ingredientName(def.id), ' ', sug), meta),
       badge,
       step.el,
     );
@@ -124,7 +125,7 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
         }
         shown = level;
         // qty as String(), as before #134: never regrouped or re-rounded.
-        const params = { qty: String(o.qty), unit: def.unit, price: ingredientPrice(s, def.id, def.packSize), pack: String(def.packSize) };
+        const params = { qty: String(o.qty), unit: ingredientUnit(def.id), price: ingredientPrice(s, def.id, def.packSize), pack: String(def.packSize) };
         meta.textContent = o.cups === null ? t('panels.inventory.meta', params) : t('panels.inventory.metaCups', { ...params, cups: o.cups });
       },
     );
@@ -172,13 +173,13 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     hint.classList.toggle('reason-danger', short);
     if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(nothingToBuy ? 'panels.inventory.nothingToBuy' : 'panels.inventory.pickHint'));
     else if (short && leftOut.length > 0) {
-      const names = leftOut.map((id) => getIngredient(id).name).join(', ');
+      const names = leftOut.map((id) => ingredientName(id)).join(', ');
       setIconText(hint, 'i-lock', t('panels.inventory.leftOut', { names }));
     }
     else if (short) {
       // Name the costliest line: trimming it frees the most money.
       const top = lines.reduce((a, l) => (l.cost > a.cost ? l : a));
-      setIconText(hint, 'i-lock', t('panels.inventory.short', { short: sum - s.money, name: getIngredient(top.id).name }));
+      setIconText(hint, 'i-lock', t('panels.inventory.short', { short: sum - s.money, name: ingredientName(top.id) }));
     }
     else if (credit) setIconText(hint, 'i-warning', t('panels.inventory.credit', { left: s.money - sum }));
     else setIconText(hint, 'i-info', t('panels.inventory.check'));

@@ -4,6 +4,7 @@ import {
   type CameraKeys,
   type CameraRotateSpeed,
   type GameSpeed,
+  type Language,
   type Quality,
   type ReducedMotion,
   type Settings,
@@ -48,6 +49,10 @@ export interface SettingsScreen extends Screen {
   readonly value: Settings;
   /** Saves a change made outside the form (the HUD speed buttons) and reports it like one made here. */
   apply(patch: Partial<Settings>): void;
+  /** Whether the last change made here was kept (null: none yet), for a form built again in a new language. */
+  readonly lastSaved: boolean | null;
+  /** Shows the status line of a change (saved, or kept for this session only); null clears it. */
+  showSaved(saved: boolean | null): void;
 }
 
 // The option lists are built when the form is, so their labels follow the locale.
@@ -75,6 +80,11 @@ const TEXT_SIZE_OPTIONS = (): readonly { value: TextSize; label: string }[] => [
   { value: 'small', label: t('screens.settings.small') },
   { value: 'medium', label: t('screens.settings.medium') },
   { value: 'large', label: t('screens.settings.large') },
+];
+// Each language is named in itself, the same in every locale (#134).
+const LANGUAGE_OPTIONS = (): readonly { value: Language; label: string }[] => [
+  { value: 'vi', label: t('screens.settings.languageVi') },
+  { value: 'en', label: t('screens.settings.languageEn') },
 ];
 const CONSENT_OPTIONS = (): readonly { value: 'yes' | 'no'; label: string }[] => [
   { value: 'yes', label: t('screens.settings.consentYes') },
@@ -113,16 +123,18 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   let value: Settings = { ...initial };
   const titleId = uid('set-title');
   const status = h('span', { class: 'status-line', attrs: { role: 'status' } });
+  let lastSaved: boolean | null = null;
+
+  function showSaved(saved: boolean | null): void {
+    lastSaved = saved;
+    status.classList.toggle('is-error', saved === false);
+    if (saved === null) setChildren(status);
+    else setChildren(status, icon(saved ? 'i-ok' : 'i-warning', { size: 16 }), t(saved ? 'screens.settings.saved' : 'screens.settings.notSaved'));
+  }
 
   function commit(patch: Partial<Settings>): void {
     value = { ...value, ...patch };
-    const saved = saveSettings(value, storage);
-    status.classList.toggle('is-error', !saved);
-    setChildren(
-      status,
-      icon(saved ? 'i-ok' : 'i-warning', { size: 16 }),
-      t(saved ? 'screens.settings.saved' : 'screens.settings.notSaved'),
-    );
+    showSaved(saveSettings(value, storage));
     actions.onChange({ ...value });
   }
 
@@ -179,6 +191,17 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     return { row, sync };
   }
 
+  const language = seg(
+    'i-social',
+    t('screens.settings.language'),
+    t('screens.settings.languageHint'),
+    'language',
+    LANGUAGE_OPTIONS(),
+    () => value.language,
+    (lang) => commit({ language: lang }),
+  );
+  // Each option is read in its own language (lang), whatever the page's is.
+  language.row.querySelectorAll<HTMLElement>('.seg-opt span').forEach((span, i) => span.setAttribute('lang', LANGUAGE_OPTIONS()[i]!.value));
   const music = range('i-music', t('screens.settings.music'), t('screens.settings.musicHint'), 'musicVolume');
   const sfx = range('i-sound', t('screens.settings.sfx'), t('screens.settings.sfxHint'), 'sfxVolume');
   const quality = seg(
@@ -289,6 +312,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   }
 
   function syncAll(): void {
+    language.sync();
     music.sync();
     sfx.sync();
     quality.sync();
@@ -324,7 +348,8 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       return;
     }
     disarmReset();
-    commit({ ...DEFAULT_SETTINGS });
+    // The language stays: a reset should not leave the player in one they cannot read (#134).
+    commit({ ...DEFAULT_SETTINGS, language: value.language });
     syncAll();
   });
   paintReset();
@@ -420,6 +445,10 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     const id = uid('set-group');
     return h('section', { class: 'set-group', attrs: { 'aria-labelledby': id } }, h('p', { class: 'section-title', id, text: title }), ...rows);
   }
+  function languageGroup(): HTMLElement {
+    const id = uid('set-group');
+    return h('section', { class: 'set-group', attrs: { 'aria-labelledby': id, 'data-group': 'language' } }, h('p', { class: 'section-title', id, text: t('screens.settings.language') }), language.row);
+  }
   // UX-412: camera keys, mouse rotate speed and shortcuts mean nothing on a touch screen; ui.css hides the group there.
   const controls = group(
     t('screens.settings.controls'),
@@ -438,6 +467,8 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     h(
       'div',
       { class: 'settings-body' },
+      // First, so a player who cannot read the current language still finds it.
+      languageGroup(),
       group(t('screens.settings.sound'), music.row, sfx.row),
       group(t('screens.settings.display'), quality.row, motion.row),
       group(t('screens.settings.access'), textSize.row, ...(assist ? [assist.row] : [])),
@@ -463,8 +494,12 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       syncAll();
       actions.onChange({ ...value });
     },
+    get lastSaved() {
+      return lastSaved;
+    },
+    showSaved,
     onShow: () => {
-      status.textContent = '';
+      showSaved(null);
       setChildren(playLogNote);
       disarmReset();
       disarmClear();

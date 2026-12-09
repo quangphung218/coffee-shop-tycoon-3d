@@ -14,6 +14,7 @@ import type { PanelContext, PanelHandle } from '../../src/ui/hud/panels';
 import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
 import { createMainMenu, pendingGiftDay } from '../../src/ui/screens/mainMenu';
 import { nextUpgradeCost } from '../../src/sim/upgrades';
+import { viName } from '../../src/sim/messageNames';
 
 function game(): GameState {
   return createNewGame('Quán Tem', 'normal', 27);
@@ -111,7 +112,7 @@ describe('Nâng cấp: Tem price and blocked reasons', () => {
     const row = q(body, '[data-upgrade="sofa_corner"]');
     const buy = q<HTMLButtonElement>(row, '[data-action="buy"]');
     expect(buy.getAttribute('aria-disabled')).toBe('true');
-    expect(reasonOf(row)).toBe(`Cần ${getUpgrade('expand_area').name} trước khi mua ${getUpgrade('sofa_corner').name}`);
+    expect(reasonOf(row)).toBe(`Cần ${viName('upgrade', 'expand_area')} trước khi mua ${viName('upgrade', 'sofa_corner')}`);
 
     state.upgrades.expand_area = 1;
     handle.update?.(state);

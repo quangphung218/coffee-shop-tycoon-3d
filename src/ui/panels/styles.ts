@@ -6,6 +6,7 @@ import { isStyleUnlocked, ownsStyle, styleBlockedMessage, styleOf, styleTickets 
 import type { GameState, StyleSlot } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { t } from '../core/i18n';
+import { seasonSetName, styleName } from '../core/names';
 import { moneyShort, moneyTitle } from '../core/l10n';
 import type { PanelContext, PanelHandle } from '../hud/panels';
 import { messageText } from './menu';
@@ -47,7 +48,7 @@ export function styleConfirmText(state: Pick<GameState, 'money' | 'retention' | 
   const cash = style.price > 0 || style.tickets <= 0 ? moneyShort(state.money - style.price) : null;
   const tem = style.tickets > 0 ? t('panels.styles.temOnly', { tickets: (state.retention?.tickets ?? 0) - style.tickets }) : null;
   const left = cash !== null && tem !== null ? t('panels.styles.leftBoth', { money: cash, tem }) : (cash ?? tem ?? '');
-  return t('panels.styles.confirm', { name: style.name, price: stylePriceText(style), left });
+  return t('panels.styles.confirm', { name: styleName(style.id), price: stylePriceText(style), left });
 }
 
 /**
@@ -163,7 +164,7 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
       'button',
       { class: 'style-opt', attrs: { type: 'button', 'data-action': 'preview', 'aria-pressed': 'false' } },
       swatch(style),
-      h('span', { class: 'style-text' }, h('span', { class: 'item-title', text: style.name }), meta),
+      h('span', { class: 'style-text' }, h('span', { class: 'item-title', text: styleName(style.id) }), meta),
       badge,
     );
     const act = h('button', { class: 'btn btn-primary btn-sm', attrs: { type: 'button', 'data-action': 'buy' } });
@@ -292,13 +293,13 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
   w.watch(
     (s) => {
       const now = seasonFor(s.week?.index ?? 1);
-      return now ? `${now.index}|${now.weeksLeft}|${now.name}` : '';
+      return now ? `${now.index}|${now.weeksLeft}|${now.set}` : '';
     },
     (_, s) => {
       const now = seasonFor(s.week?.index ?? 1);
       season.hidden = !now;
       if (!now) return;
-      seasonTitle.textContent = t('panels.styles.seasonTitle', { name: now.name });
+      seasonTitle.textContent = t('panels.styles.seasonTitle', { name: seasonSetName(now.set) });
       seasonLeft.textContent = t('panels.styles.seasonLeft', { n: now.weeksLeft });
       for (const [id, li] of seasonRows) li.hidden = !now.ids.includes(id);
       const variants = seasonalVariantsFor(s.week?.index ?? 1);
@@ -413,7 +414,7 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
         return;
       }
       barSwatch.replaceChildren(swatch(style));
-      barName.textContent = style.name;
+      barName.textContent = styleName(style.id);
       barPrice.textContent = styleMetaText(s, style);
       const owned = ownsStyle(s, style.id);
       barBuy.textContent = t(owned ? 'panels.styles.use' : 'panels.styles.buy');

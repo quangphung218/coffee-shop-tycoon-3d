@@ -30,12 +30,31 @@ const CHROME_PATHS = [
  * software (and the launch log say so) instead of failing with no GPU.
  */
 export const BROWSER_ARGS = [
+  // The game picks its language from the browser on a first run (#134): the
+  // scripts click and read Vietnamese labels, so the browser says Vietnamese.
+  '--lang=vi-VN',
   '--ignore-gpu-blocklist',
   '--enable-unsafe-swiftshader',
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
   '--disable-background-timer-throttling',
 ];
+
+/** The locale every page opens in unless a context asks for another (#134: the game's first-run language follows it). */
+export const DEFAULT_LOCALE = 'vi-VN';
+
+/**
+ * Makes `browser.newContext()` and `browser.newPage()` default to
+ * DEFAULT_LOCALE (navigator.language), so a script that writes no
+ * `language` setting still gets the Vietnamese game. Returns the browser.
+ */
+export function defaultLocale(browser) {
+  const newContext = browser.newContext.bind(browser);
+  const newPage = browser.newPage.bind(browser);
+  browser.newContext = (options = {}) => newContext({ locale: DEFAULT_LOCALE, ...options });
+  browser.newPage = (options = {}) => newPage({ locale: DEFAULT_LOCALE, ...options });
+  return browser;
+}
 
 /** The installed Chrome: $CHROME_PATH, else the first of CHROME_PATHS that exists; null when none (or MEDIA_CHROMIUM=1). */
 export function findChrome() {
@@ -93,6 +112,7 @@ export async function launchBrowser({ headless = true, args = [], ignoreDefaultA
     browser = await chromium.launch(options);
     how = `Playwright Chromium headless shell ${browser.version()}`;
   }
+  defaultLocale(browser);
   const gpu = await gpuName(browser);
   browser.gpu = gpu;
   browser.softwareGl = isSoftwareGl(gpu);

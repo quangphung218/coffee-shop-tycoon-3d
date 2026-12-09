@@ -243,19 +243,38 @@
       // Boot progress from the files the page really loads, no timer. The
       // build replaces the empty lists (vite.config.ts): window.__cstAssets
       // holds [file, bytes] for the Main Menu (boot) and the 3D scene (scene,
-      // read by src/ui/core/loadProgress.ts); the tips come from
-      // src/ui/core/tips.ts. A failed script or stylesheet shows "Thử lại".
+      // read by src/ui/core/loadProgress.ts); the texts and tips in both
+      // languages come from the catalogue (bootTexts in src/ui/core/tips.ts).
+      // A failed script or stylesheet shows "Thử lại".
       (function () {
         var assets = (window.__cstAssets = /*CST_ASSETS*/ { boot: [], scene: [] });
-        var tips = /*CST_TIPS*/ [];
+        var texts = /*CST_BOOT*/ {};
+        // The language (#134): the one saved in Settings, else the browser's
+        // first (detectLanguage in src/save/settings.ts); set before the first paint.
+        var lang = null;
+        try {
+          var saved = JSON.parse(localStorage.getItem('cst3d:settings') || 'null');
+          if (saved && (saved.language === 'vi' || saved.language === 'en')) lang = saved.language;
+        } catch (e) {}
+        if (!lang) {
+          var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).filter(function (l) {
+            return typeof l === 'string' && l.length > 0;
+          });
+          lang = langs.length && /^vi\b/i.test(langs[0]) ? 'vi' : 'en';
+        }
+        document.documentElement.lang = lang;
+        var T = texts[lang] || {};
+        var tips = T.tips || [];
         var boot = document.getElementById('boot');
         var text = boot.querySelector('.boot-text');
         var pct = boot.querySelector('.boot-pct');
         var retry = boot.querySelector('.boot-retry');
         var failed = false;
+        if (T.opening) text.textContent = T.opening;
+        if (T.retry) retry.textContent = T.retry;
         var tip = Math.floor(Math.random() * tips.length) || 0;
         window.__cstTip = tip;
-        if (tips.length) boot.querySelector('.boot-tip').textContent = 'Mẹo: ' + tips[tip];
+        if (tips.length) boot.querySelector('.boot-tip').textContent = tips[tip];
 
         var total = 0;
         var got = 0;
@@ -294,7 +313,7 @@
           if (failed || gone()) return;
           failed = true;
           boot.classList.add('is-failed');
-          text.textContent = 'Không tải được game. Kiểm tra mạng rồi bấm Thử lại.';
+          text.textContent = T.failed || 'Không tải được game. Kiểm tra mạng rồi bấm Thử lại.';
           retry.hidden = false;
           retry.focus();
         }
@@ -315,7 +334,7 @@
         setTimeout(function () {
           if (failed || gone()) return;
           boot.classList.add('is-slow');
-          text.textContent = 'Mạng đang chậm, game vẫn đang tải…';
+          text.textContent = T.slow || 'Mạng đang chậm, game vẫn đang tải…';
         }, 5000);
       })();
     </script>

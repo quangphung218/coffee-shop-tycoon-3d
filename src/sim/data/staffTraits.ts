@@ -2,8 +2,6 @@ import type { StaffTaskKind, StaffTraitId } from '../types';
 
 export interface StaffTraitDef {
   id: StaffTraitId;
-  name: string;
-  description: string;
   /** Work speed multiplier per job kind; kinds left out work at 1. 'promote' scales the marketer's arrival bonus. */
   taskMult: Partial<Record<StaffTaskKind, number>>;
 }
@@ -11,26 +9,18 @@ export interface StaffTraitDef {
 export const STAFF_TRAITS: Readonly<Record<StaffTraitId, StaffTraitDef>> = {
   quick: {
     id: 'quick',
-    name: 'Nhanh nhẹn',
-    description: 'Làm mọi việc nhanh hơn 6%.',
     taskMult: { brew: 1.06, take_order: 1.06, serve: 1.06, clean: 1.06, collect: 1.06, promote: 1.06 },
   },
   barista_pro: {
     id: 'barista_pro',
-    name: 'Tay pha cứng',
-    description: 'Pha đồ uống và nhận order nhanh hơn 10%.',
     taskMult: { brew: 1.1, take_order: 1.1 },
   },
   tidy: {
     id: 'tidy',
-    name: 'Gọn gàng',
-    description: 'Dọn bàn và thu tiền nhanh hơn 12%.',
     taskMult: { clean: 1.12, collect: 1.12 },
   },
   charming: {
     id: 'charming',
-    name: 'Duyên dáng',
-    description: 'Phục vụ nhanh hơn 10%; tiếp thị kéo khách hơn 10%.',
     taskMult: { serve: 1.1, promote: 1.1 },
   },
 };

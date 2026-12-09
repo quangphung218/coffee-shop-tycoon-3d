@@ -16,14 +16,6 @@ export const MAX_STAFF = BASE_MAX_STAFF;
 /** A marketer's promote task restarts every this many minutes (only for display). */
 export const PROMOTE_MINUTES = 30;
 
-export const ROLE_NAMES: Readonly<Record<StaffRole, string>> = {
-  barista: 'Pha chế',
-  server: 'Phục vụ',
-  cleaner: 'Dọn dẹp',
-  marketer: 'Tiếp thị',
-  none: 'Chưa phân vai',
-};
-
 /**
  * Job kinds each role picks from the shared work pool, in priority order.
  * A barista's `serve` only covers drinks nobody else will carry (see
@@ -103,7 +95,7 @@ export function hireStaff(state: GameState, candidateId: number, role: StaffRole
   member.busy = false;
   state.staff.push(member);
   placeStaff(state);
-  notify(state, 'success', msg('staff.hired', { name: member.name }));
+  notify(state, 'success', msg('staff.hired', { person: member.name }));
   if (state.autoAssign) autoAssignRoles(state);
   return member;
 }
@@ -120,7 +112,7 @@ export function fireStaff(state: GameState, staffId: number): boolean {
   }
   releaseTask(state, member);
   state.staff = state.staff.filter((s) => s.id !== staffId);
-  notify(state, 'info', msg('staff.left', { name: member.name }));
+  notify(state, 'info', msg('staff.left', { person: member.name }));
   return true;
 }
 

@@ -52,10 +52,10 @@ export function isStyleUnlocked(state: Pick<GameState, 'styles' | 'mode'>, id: s
 export function styleBlockedMessage(state: GameState, id: string): Message | null {
   const style = styleById(id);
   if (!style) return msg('style.unknown');
-  if (ownsStyle(state, id)) return msg('style.owned', { name: style.name });
-  if (!isStyleUnlocked(state, id)) return msg('style.locked', { name: style.name });
-  if (!styleOnSale(style, weekIndex(state))) return msg('style.notOnSale', { name: style.name, week: nextStyleSaleWeek(style, weekIndex(state)) });
-  if (state.money < style.price) return msg('buy.noMoney', { name: style.name });
+  if (ownsStyle(state, id)) return msg('style.owned', { style: id });
+  if (!isStyleUnlocked(state, id)) return msg('style.locked', { style: id });
+  if (!styleOnSale(style, weekIndex(state))) return msg('style.notOnSale', { style: id, week: nextStyleSaleWeek(style, weekIndex(state)) });
+  if (state.money < style.price) return msg('buy.noMoneyStyle', { style: id });
   const tickets = state.retention?.tickets ?? 0;
   const need = styleTickets(state, style);
   if (tickets < need) return msg('tickets.short', { n: need - tickets });
@@ -81,7 +81,7 @@ function refuse(state: GameState, reason: Message): false {
 export function selectStyle(state: GameState, id: string): boolean {
   const style = styleById(id);
   if (!style) return refuse(state, msg('style.unknown'));
-  if (!ownsStyle(state, id)) return refuse(state, msg('style.notOwned', { name: style.name }));
+  if (!ownsStyle(state, id)) return refuse(state, msg('style.notOwned', { style: id }));
   if (styleOf(state, style.slot).id === id) return true;
   ensureStyles(state).chosen[style.slot] = id;
   state.events.push({ type: 'style_changed', slot: style.slot, styleId: id });

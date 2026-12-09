@@ -317,7 +317,7 @@ describe('boot screen in index.html', () => {
     expect(INDEX_HTML).not.toContain('boot-fill');
     expect(INDEX_HTML).toContain("observe({ type: 'resource', buffered: true })");
     expect(INDEX_HTML).toContain('/*CST_ASSETS*/ { boot: [], scene: [] }');
-    expect(INDEX_HTML).toContain('/*CST_TIPS*/ []');
+    expect(INDEX_HTML).toContain('/*CST_BOOT*/ {}');
     expect(INDEX_HTML).toContain('Mạng đang chậm, game vẫn đang tải…');
   });
 

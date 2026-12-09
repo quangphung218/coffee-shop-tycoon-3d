@@ -1,4 +1,4 @@
-import { formatMessage } from '../../i18n/format';
+import { LOCALES, formatMessage, type Locale } from '../../i18n/format';
 import type { MessageKey } from '../../i18n/vi';
 import { t } from './i18n';
 
@@ -23,6 +23,35 @@ const TIP_KEYS: readonly MessageKey[] = [
  */
 export const LOADING_TIPS: readonly string[] = TIP_KEYS.map((key) => formatMessage('vi', key));
 
+/** What the #boot screen writes, per language (#134). */
+export interface BootTexts {
+  opening: string;
+  retry: string;
+  failed: string;
+  slow: string;
+  /** "Mẹo: …" lines, in the order of LOADING_TIPS. */
+  tips: string[];
+}
+
+/**
+ * The #boot screen's texts in every language: vite.config.ts writes them
+ * into index.html, whose boot script picks the player's language before
+ * the game's code runs.
+ */
+export function bootTexts(): Record<Locale, BootTexts> {
+  const out = {} as Record<Locale, BootTexts>;
+  for (const l of LOCALES) {
+    out[l] = {
+      opening: formatMessage(l, 'screens.boot.opening'),
+      retry: formatMessage(l, 'screens.common.retry'),
+      failed: formatMessage(l, 'screens.boot.failed'),
+      slow: formatMessage(l, 'screens.load.slow'),
+      tips: TIP_KEYS.map((key) => formatMessage(l, 'screens.load.tip', { tip: formatMessage(l, key) })),
+    };
+  }
+  return out;
+}
+
 /** Tip `i` in the current locale. */
 export function loadingTip(i: number): string {
   const key = TIP_KEYS[i];
@@ -32,5 +61,5 @@ export function loadingTip(i: number): string {
 /** Index of the tip the #boot screen picked (window.__cstTip), so the menu keeps showing the same one. */
 export function currentTipIndex(): number {
   const i = (globalThis as { __cstTip?: unknown }).__cstTip;
-  return typeof i === 'number' && i >= 0 && i < LOADING_TIPS.length ? i : 0;
+  return typeof i === 'number' && i >= 0 && i < TIP_KEYS.length ? i : 0;
 }

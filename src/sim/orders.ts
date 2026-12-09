@@ -165,7 +165,7 @@ function beginTask(state: GameState, task: StaffTask, worker: WorkerId): boolean
       const order = findOrder(state, task.targetId);
       if (!order) return false;
       if (order.status !== 'ready') {
-        notify(state, 'warning', msg('order.notReady', { item: getMenuItem(order.itemId).name }));
+        notify(state, 'warning', msg('order.notReady', { item: order.itemId }));
         return false;
       }
       return true;

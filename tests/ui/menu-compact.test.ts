@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { dispatch as simDispatch } from '../../src/sim';
-import { getIngredient } from '../../src/sim/data/ingredients';
 import { createNewGame } from '../../src/sim/state';
 import type { Command, GameState } from '../../src/sim/types';
 import { createHud } from '../../src/ui/hud/hud';
@@ -9,6 +8,7 @@ import type { PanelContext } from '../../src/ui/hud/panels';
 import { registerPrepPanels } from '../../src/ui/panels';
 import { renderMenuPanel } from '../../src/ui/panels/menu';
 import { toggle } from '../../src/ui/panels/widgets';
+import { viName } from '../../src/sim/messageNames';
 
 // The project has no Node types: read panels.css through a dynamically named
 // node:fs import, from the project root (jsdom's URL is rejected by node:fs).
@@ -91,13 +91,13 @@ describe('compact Menu rows', () => {
       expect(short.querySelector('[data-icon="i-warning"]')).not.toBeNull();
       // A forward arrow after the text says it goes somewhere.
       expect((short.lastElementChild as HTMLElement).dataset.icon).toBe('i-forward');
-      expect(short.textContent).toBe(`Thiếu ${getIngredient('lemon').name}`);
+      expect(short.textContent).toBe(`Thiếu ${viName('ingredient', 'lemon')}`);
       // The status label sits in its own slot (under the meta), not inside the text.
       expect(short.closest('.item-status')).not.toBeNull();
       // The amounts stay in the description, off screen.
       const why = q(document, `#${short.getAttribute('aria-describedby')}`);
       expect(why.classList.contains('sr-only')).toBe(true);
-      expect(why.textContent).toContain(getIngredient('lemon').name);
+      expect(why.textContent).toContain(viName('ingredient', 'lemon'));
       // The switch keeps the full line (price, margin, popularity) and adds the reason after it.
       const detail = q(row, '[id^="menu-detail"]');
       expect(q(row, '[role="switch"]').getAttribute('aria-describedby')).toBe(`${detail.id} ${why.id}`);

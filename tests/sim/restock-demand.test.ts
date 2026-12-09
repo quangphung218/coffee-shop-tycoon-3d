@@ -5,6 +5,7 @@ import { getIngredient } from '../../src/sim/data/ingredients';
 import { applyRestockSuggestion, autoRestockSuggestion, expectedDemand, type RestockLine } from '../../src/sim/inventory';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { GameState, IngredientId, MenuItemId } from '../../src/sim/types';
+import { viName } from '../../src/sim/messageNames';
 
 function setStock(s: GameState, id: IngredientId, qty: number): void {
   s.inventory.find((i) => i.id === id)!.qty = qty;
@@ -59,8 +60,8 @@ describe('restock demand for items the last day did not sell', () => {
     const r = applyRestockSuggestion(s);
     expect(r.skipped).toEqual(expect.arrayContaining(['orange', 'flour']));
     const amount = String(shortfall).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const names = r.skipped.map((id) => getIngredient(id).name).join(', ');
-    expect(s.events).toContainEqual({ type: 'notify', level: 'warning', key: 'restock.short', params: { short: shortfall, names }, text: `Thiếu ${amount}đ để nhập ${names}` });
+    const names = r.skipped.map((id) => viName('ingredient', id)).join(', ');
+    expect(s.events).toContainEqual({ type: 'notify', level: 'warning', key: 'restock.short', params: { short: shortfall, ingredients: r.skipped.join(',') }, text: `Thiếu ${amount}đ để nhập ${names}` });
   });
 
   it('(d2) buys the first line and names only the later lines with what they still lack', () => {
@@ -82,8 +83,8 @@ describe('restock demand for items the last day did not sell', () => {
         type: 'notify',
         level: 'warning',
         key: 'restock.short',
-        params: { short: second.cost - 1000, names: getIngredient('flour').name },
-        text: `Thiếu ${amount}đ để nhập ${getIngredient('flour').name}`,
+        params: { short: second.cost - 1000, ingredients: 'flour' },
+        text: `Thiếu ${amount}đ để nhập ${viName('ingredient', 'flour')}`,
       },
     ]);
   });

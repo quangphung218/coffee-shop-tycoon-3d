@@ -2,9 +2,11 @@ import type { GameState, Review, ReviewReason } from '../../sim/types';
 import type { MessageKey } from '../../i18n/vi';
 import { h, setChildren, Watcher } from '../core/dom';
 import { t } from '../core/i18n';
+import { reviewText } from '../core/names';
 import { rating } from '../core/l10n';
 import { avatarIcon, REVIEW_REASON_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
+import { reviewAuthorName } from '../core/regularNames';
 import { registerPanel, type PanelContext, type PanelHandle } from '../hud/panels';
 
 /** A reason chip: its text, read in the current locale, and whether it is the green chip. */
@@ -50,7 +52,7 @@ function reasonChip(reason: ReviewReason): HTMLElement {
   return h('span', { class: `rpt-chip ${info.good ? 'is-good' : 'is-bad'}`, attrs: { 'data-reason': reason } }, icon(REVIEW_REASON_ICONS[reason], { size: 16 }), info.label);
 }
 
-/** Same author → same avatar look. */
+/** Same author → same avatar look; give it the stored (Vietnamese) name, so the avatar is the same in every locale. */
 function authorLook(author: string): number {
   let n = 0;
   for (const ch of author) n = (n * 31 + (ch.codePointAt(0) ?? 0)) % 9973;
@@ -63,8 +65,8 @@ export function reviewItem(review: Review): HTMLLIElement {
     'li',
     { class: 'rpt-review', attrs: { 'data-stars': review.stars } },
     avatarIcon(authorLook(review.author), { size: 32, class: 'rpt-review-av' }),
-    h('div', { class: 'rpt-review-head' }, h('span', { class: 'rpt-review-name', text: review.author }), starsEl(review.stars), h('span', { class: 'rpt-review-time', text: t('report.review.day', { day: review.day }) })),
-    h('p', { text: `"${review.text}"` }),
+    h('div', { class: 'rpt-review-head' }, h('span', { class: 'rpt-review-name', text: reviewAuthorName(review.author) }), starsEl(review.stars), h('span', { class: 'rpt-review-time', text: t('report.review.day', { day: review.day }) })),
+    h('p', { text: `"${reviewText(review)}"` }),
     review.reason ? h('div', { class: 'rpt-chips' }, reasonChip(review.reason)) : null,
   );
 }
@@ -147,5 +149,5 @@ export const REVIEWS_DOCK_GROUP = 'feedback';
 
 /** Adds the Reviews button to the dock. Returns a function that removes it. */
 export function registerReviewsPanel(): () => void {
-  return registerPanel(REVIEWS_PANEL_ID, t('report.reviews.panel'), 'i-reviews', renderReviewsPanel, undefined, REVIEWS_DOCK_GROUP);
+  return registerPanel(REVIEWS_PANEL_ID, () => t('report.reviews.panel'), 'i-reviews', renderReviewsPanel, undefined, REVIEWS_DOCK_GROUP);
 }

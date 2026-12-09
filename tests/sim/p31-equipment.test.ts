@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { FULL_UNLOCK_LEVEL, MAX_SHOP_LEVEL } from '../../src/sim/data/levels';
-import { getMenuItem } from '../../src/sim/data/menu';
 import { UPGRADES } from '../../src/sim/data/upgrades';
 import { dispatch, isUnlocked } from '../../src/sim/index';
 import { validateLayout } from '../../src/sim/nav';
@@ -9,6 +8,7 @@ import { ensureRetention } from '../../src/sim/retention';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent, GameState, MenuItemId } from '../../src/sim/types';
 import { MENU_REQUIRES, buyUpgrade, getShopLayout, maxUpgradeLevel, menuBlockedReason, upgradeBlockedReason, upgradeLevel } from '../../src/sim/upgrades';
+import { viName } from '../../src/sim/messageNames';
 
 /** A Normal game at `shopLevel` with money and tickets to spare. */
 function rich(shopLevel = MAX_SHOP_LEVEL): GameState {
@@ -65,7 +65,7 @@ describe('MENU_REQUIRES', () => {
     const s = rich(7);
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cold_brew', enabled: true })).toBe(false);
     expect(enabled(s, 'cold_brew')).toBe(false);
-    expect(notes(s).at(-1)).toEqual({ type: 'notify', level: 'error', key: 'menu.needsTool', params: { tool: 'Tháp cold brew' }, text: 'Cần Tháp cold brew' });
+    expect(notes(s).at(-1)).toEqual({ type: 'notify', level: 'error', key: 'menu.needsTool', params: { upgrade: 'cold_brew_tower' }, text: 'Cần Tháp cold brew' });
     // Switching it off needs no tool.
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cold_brew', enabled: false })).toBe(true);
   });
@@ -73,14 +73,14 @@ describe('MENU_REQUIRES', () => {
   it('says the item is locked, not the tool, below the shop level', () => {
     const s = rich(FULL_UNLOCK_LEVEL);
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cookie', enabled: true })).toBe(false);
-    expect(notes(s).at(-1)!.text).toBe(`${getMenuItem('cookie').name} chưa mở khoá ở cấp quán này`);
+    expect(notes(s).at(-1)!.text).toBe(`${viName('menu', 'cookie')} chưa mở khoá ở cấp quán này`);
   });
 
   it('puts Cold brew on the menu with one info note when the tower level 1 is bought', () => {
     const s = rich(7);
     expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'cold_brew_tower' })).toBe(true);
     expect(enabled(s, 'cold_brew')).toBe(true);
-    expect(notes(s)).toEqual([{ type: 'notify', level: 'info', key: 'menu.newItem', params: { item: 'Cold brew' }, text: 'Món mới: Cold brew đã lên Menu' }]);
+    expect(notes(s)).toEqual([{ type: 'notify', level: 'info', key: 'menu.newItem', params: { item: 'cold_brew' }, text: 'Món mới: Cold brew đã lên Menu' }]);
     expect(menuBlockedReason(s, 'cold_brew')).toBeNull();
     // Level 2 does not announce it again, nor turn it back on once the player switched it off.
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cold_brew', enabled: false })).toBe(true);
@@ -98,8 +98,8 @@ describe('MENU_REQUIRES', () => {
       type: 'notify',
       level: 'info',
       key: 'menu.newItem',
-      params: { item: getMenuItem('cookie').name },
-      text: `Món mới: ${getMenuItem('cookie').name} đã lên Menu`,
+      params: { item: 'cookie' },
+      text: `Món mới: ${viName('menu', 'cookie')} đã lên Menu`,
     });
   });
 

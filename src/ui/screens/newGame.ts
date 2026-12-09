@@ -6,6 +6,7 @@ import type { CustomGame, Difficulty } from '../../sim/types';
 import { copyText, seedCopyText } from '../core/clipboard';
 import { h, isAriaDisabled, setChildren, uid, type Child } from '../core/dom';
 import { t } from '../core/i18n';
+import { difficultyName } from '../core/names';
 import { icon, type IconId } from '../core/icons';
 import { money } from '../core/l10n';
 import { SceneGate } from '../core/sceneGate';
@@ -52,22 +53,45 @@ export interface NewGameActions {
 }
 
 /**
+ * What the player put in the form, kept across a rebuild of it (#134: a
+ * language change rebuilds the screens). `name` is null while it is still the
+ * default name, so the default follows the new language.
+ */
+export interface NewGameCarry {
+  name: string | null;
+  /** The typed seed; null while the field shows the random one. */
+  seed: string | null;
+  difficulty: string;
+  startMoney: string;
+  customerMult: string;
+  patienceMult: string;
+  customOpen: boolean;
+}
+
+export interface NewGameScreen extends Screen {
+  carry(): NewGameCarry;
+  restore(carry: NewGameCarry): void;
+}
+
+/**
  * New Game form: shop name with inline validation, Easy/Normal/Hard/Chơi tự do
  * with starting money, and a collapsed Tuỳ chỉnh with the seed, start money and
  * the customer and patience multipliers.
  */
-export function createNewGame(actions: NewGameActions, scene: SceneGate = new SceneGate()): Screen {
+export function createNewGame(actions: NewGameActions, scene: SceneGate = new SceneGate()): NewGameScreen {
   const inputId = uid('shop-name');
   const hintId = uid('shop-hint');
   const countId = uid('shop-count');
   const errId = uid('shop-err');
   const titleId = uid('ng-title');
+  /** The default shop name in the language the form is built in. */
+  const defaultName = t('screens.newGame.defaultName');
 
   const input = h('input', {
     class: 'input',
     id: inputId,
     attrs: { type: 'text', name: 'shop-name', maxlength: SHOP_NAME_MAX, autocomplete: 'off', 'aria-describedby': `${hintId} ${countId}` },
-    props: { value: t('screens.newGame.defaultName') },
+    props: { value: defaultName },
   });
   const count = h('span', { class: 'hint', id: countId });
   const errMsg = h('span', { class: 'error-msg', id: errId, hidden: true }, icon('i-error', { size: 16 }), t('screens.newGame.error', { message: nameError() }));
@@ -108,7 +132,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   };
   const choices = (Object.keys(DIFFICULTIES) as Difficulty[]).map((id) => {
     const def = DIFFICULTIES[id];
-    return choice(id, [icon(DIFFICULTY_TEXT[id].icon), def.name], [
+    return choice(id, [icon(DIFFICULTY_TEXT[id].icon), difficultyName(id)], [
       h('span', { class: 'choice-meta', attrs: { 'data-start-money': def.startMoney }, text: t('screens.newGame.startMoney', { money: def.startMoney }) }),
       h('span', { class: 'choice-meta', text: t(DIFFICULTY_TEXT[id].note) }),
     ]);
@@ -311,6 +335,30 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     onEscape: () => {
       actions.onBack();
       return true;
+    },
+    carry: () => ({
+      name: input.value === defaultName ? null : input.value,
+      seed: seedEdited ? seedInput.value : null,
+      difficulty: radios.find((r) => r.checked)?.value ?? 'normal',
+      startMoney: moneySelect.value,
+      customerMult: multSelects.customerMult.value,
+      patienceMult: multSelects.patienceMult.value,
+      customOpen: custom.open,
+    }),
+    restore: (c) => {
+      if (c.name !== null) input.value = c.name;
+      if (c.seed !== null) {
+        seedInput.value = c.seed;
+        seedEdited = true;
+      }
+      for (const r of radios) r.checked = r.value === c.difficulty;
+      moneySelect.value = c.startMoney;
+      multSelects.customerMult.value = c.customerMult;
+      multSelects.patienceMult.value = c.patienceMult;
+      custom.open = c.customOpen;
+      updateCount();
+      syncMoneyDefault();
+      syncSummary();
     },
   };
 }

@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { dispatch as simDispatch } from '../../src/sim';
-import { getMenuItem } from '../../src/sim/data/menu';
-import { MILESTONE_VISITS, regularBookEntry } from '../../src/sim/data/regularMilestones';
+import { MILESTONE_VISITS } from '../../src/sim/data/regularMilestones';
+import { regularStory } from '../../src/ui/core/regularNames';
 import { NEW_REGULARS, REGULARS } from '../../src/sim/data/regulars';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
@@ -14,6 +14,7 @@ import { registerPrepPanels } from '../../src/ui/panels';
 import { renderTasksPanel } from '../../src/ui/panels/tasks';
 import { MILESTONE_ACTION } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { viName } from '../../src/sim/messageNames';
 
 /**
  * E-27 T-98: season-2 regulars in the merged Khách quen list (E-22/E-25) and
@@ -73,7 +74,7 @@ describe('E-27 new regular row in the merged Khách quen list', () => {
     expect(mai.dataset.reached).toBe('1');
     expect(mai.querySelectorAll('.book-dot.is-reached')).toHaveLength(1);
     expect(mai.querySelector('.regular-head')!.textContent).toContain('Cô Mai');
-    expect(mai.querySelector('.item-meta')!.textContent).toBe(`Ghé ${reachedOne} lần · Hay gọi ${getMenuItem('cold_brew').name}`);
+    expect(mai.querySelector('.item-meta')!.textContent).toBe(`Ghé ${reachedOne} lần · Hay gọi ${viName('menu', 'cold_brew')}`);
     // Opening the page and milestone 1 shows the new regular's story, in place (no dialog).
     const head = () => body.querySelector<HTMLElement>('[data-book="co_mai"] .regular-head')!;
     head().click();
@@ -82,7 +83,7 @@ describe('E-27 new regular row in the merged Khách quen list', () => {
     body.querySelector<HTMLElement>('[data-book="co_mai"] [data-milestone="1"]')!.click();
     const detail = body.querySelector<HTMLElement>('[data-book="co_mai"] [data-book-detail]')!;
     expect(detail.hidden).toBe(false);
-    expect(detail.textContent).toContain(regularBookEntry('co_mai')!.milestones[0]!.story);
+    expect(detail.textContent).toContain(regularStory('co_mai', 1));
     expect(body.querySelectorAll('[role="dialog"]')).toHaveLength(0);
     expect(EMOJI.test(body.textContent ?? '')).toBe(false);
   });

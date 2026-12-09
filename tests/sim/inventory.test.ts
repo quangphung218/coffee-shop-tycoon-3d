@@ -21,6 +21,8 @@ import {
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import { playDay } from '../integration/helpers';
 import type { GameState, IngredientId, MenuItemId } from '../../src/sim/types';
+import { viName } from '../../src/sim/messageNames';
+import { messageText } from '../../src/sim/notify';
 
 function setStock(s: GameState, id: IngredientId, qty: number): void {
   s.inventory.find((i) => i.id === id)!.qty = qty;
@@ -106,7 +108,7 @@ describe('menu', () => {
     toggleMenuItem(s, 'latte');
     const r = sellable(s, 'latte');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toContain('tắt');
+    if (!r.ok) expect(messageText(r.reason)).toContain('tắt');
     for (let i = 0; i < 30; i++) expect(pickOrder(s)).toBe('espresso');
   });
 
@@ -117,7 +119,7 @@ describe('menu', () => {
     setStock(s, 'milk', 0);
     const r = sellable(s, 'latte');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toBe(`Thiếu ${getIngredient('milk').name}`);
+    if (!r.ok) expect(messageText(r.reason)).toBe(`Thiếu ${viName('ingredient', 'milk')}`);
   });
 });
 

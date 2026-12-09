@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatMessage, placeholders } from '../../src/i18n/format';
+import { placeholders } from '../../src/i18n/format';
 import { vi, type MessageKey } from '../../src/i18n/vi';
 import { dispatch } from '../../src/sim';
+import { namedText } from '../../src/sim/messageNames';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent, GameState, MarketingId, MenuItemId, UniformId, UpgradeId } from '../../src/sim/types';
 import { Toasts } from '../../src/ui/core/toast';
@@ -55,7 +56,8 @@ describe('#134 sim notify events', () => {
     s.phase = 'preparation';
     for (const e of seen) {
       expect(Object.keys(vi), e.text).toContain(e.key);
-      expect(formatMessage('vi', e.key, e.params), e.key).toBe(e.text);
+      // Id params (src/sim/messageNames.ts) read as their Vietnamese names in the stored text.
+      expect(namedText(e), e.key).toBe(e.text);
       expect(toastForEvent(e, s, 0)?.title, e.key).toBe(e.text);
       // The params the sim really sent fill every placeholder (#152 review 🟠1): no "{amount:money}" on screen.
       expect(Object.keys(e.params ?? {}).sort(), e.key).toEqual(placeholders(vi[e.key]));
@@ -63,19 +65,22 @@ describe('#134 sim notify events', () => {
     }
   });
 
-  it('toast in the current locale, from the key and not the text', () => {
+  it('toast in the current locale, from the key and not the text, an id param as its name', () => {
     const s = createNewGame('Quán Chữ', 'normal', 3);
-    const e: Notify = { type: 'notify', level: 'error', key: 'buy.noMoney', params: { name: 'Milk' }, text: 'Không đủ tiền mua Milk' };
-    expect(toastForEvent(e, s, 0)?.title).toBe('Không đủ tiền mua Milk');
+    const e: Notify = { type: 'notify', level: 'error', key: 'buy.noMoney', params: { upgrade: 'ice_maker' }, text: 'stored text' };
+    expect(toastForEvent(e, s, 0)?.title).toBe('Không đủ tiền mua Máy làm đá');
     setLocale('en');
-    expect(toastForEvent(e, s, 0)?.title).toBe('Not enough money for Milk');
+    expect(toastForEvent(e, s, 0)?.title).toBe('Not enough money for Ice maker');
+    // A staff name (person) loses its tone marks in en; an id this build does not know shows the stored text.
+    expect(toastForEvent({ type: 'notify', level: 'info', key: 'staff.hired', params: { person: 'Tuấn' }, text: 'Đã tuyển Tuấn' }, s, 0)?.title).toBe('Hired Tuan');
+    expect(toastForEvent({ type: 'notify', level: 'error', key: 'buy.noMoney', params: { upgrade: 'jukebox' }, text: 'Không đủ tiền mua Máy hát' }, s, 0)?.title).toBe('Không đủ tiền mua Máy hát');
   });
 
   it('two notifies with one key and other values stay two toasts', () => {
     const s = createNewGame('Quán Chữ', 'normal', 3);
     const toasts = new Toasts();
-    for (const name of ['Sữa', 'Cà phê']) {
-      const input = toastForEvent({ type: 'notify', level: 'error', key: 'buy.noMoney', params: { name }, text: `Không đủ tiền mua ${name}` }, s, 0);
+    for (const upgrade of ['plants', 'paintings']) {
+      const input = toastForEvent({ type: 'notify', level: 'error', key: 'buy.noMoney', params: { upgrade }, text: `Không đủ tiền mua ${upgrade}` }, s, 0);
       toasts.show(input!);
     }
     expect(toasts.count).toBe(2);
@@ -86,6 +91,6 @@ describe('#134 sim notify events', () => {
     s.phase = 'report';
     expect(toastForEvent({ type: 'notify', level: 'info', key: 'day.ended', params: { day: 3 }, text: 'Kết thúc ngày 3' }, s, 0)).toBeNull();
     // A text that reads like the day end but has another key still shows.
-    expect(toastForEvent({ type: 'notify', level: 'info', key: 'staff.hired', params: { name: 'Kết thúc ngày 3' }, text: 'Đã tuyển Kết thúc ngày 3' }, s, 0)).not.toBeNull();
+    expect(toastForEvent({ type: 'notify', level: 'info', key: 'staff.hired', params: { person: 'Kết thúc ngày 3' }, text: 'Đã tuyển Kết thúc ngày 3' }, s, 0)).not.toBeNull();
   });
 });

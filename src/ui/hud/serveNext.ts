@@ -1,8 +1,8 @@
-import { getMenuItem } from '../../sim/data/menu';
 import { isClaimed } from '../../sim/orders';
 import type { Command, GameState, StaffTaskKind } from '../../sim/types';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
+import { itemName as menuItemName } from '../core/names';
 import { icon } from '../core/icons';
 import { commandForCustomer, commandForHit } from '../core/serveCommands';
 
@@ -56,7 +56,7 @@ function free(state: GameState, cmd: Command | null): cmd is Command {
 
 function itemName(state: GameState, orderId: number): string {
   const order = state.orders.find((o) => o.id === orderId);
-  return order ? getMenuItem(order.itemId).name : t('hud.serveNext.itemFallback');
+  return order ? menuItemName(order.itemId) : t('hud.serveNext.itemFallback');
 }
 
 /** The job F would queue now, or null when the shop is closed or there is nothing to do. */
@@ -98,10 +98,13 @@ export interface ServeNext {
   run(): boolean;
   /** Per frame: names the next job on the button; hidden while the shop is closed or under a screen. */
   update(state: GameState | null, covered: boolean): void;
+  /** Writes the button text again in the current locale; the next update names the job anew (#134). */
+  relabel(): void;
 }
 
 export function createServeNext(getState: () => GameState | null, dispatch: (cmd: Command) => boolean): ServeNext {
   const live = h('span', { class: 'sr-only', attrs: { 'aria-live': 'polite', 'data-live': 'serve-next' } });
+  const buttonText = h('span', { text: t('hud.serveNext.button') });
   const button = h(
     'button',
     {
@@ -110,7 +113,7 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
       on: { click: () => void run() },
     },
     icon('i-role-server'),
-    h('span', { text: t('hud.serveNext.button') }),
+    buttonText,
     h('kbd', { text: SERVE_NEXT_KEY_LABEL }),
   );
   const el = h('div', { class: 'serve-next', hidden: true }, button, live);
@@ -139,6 +142,10 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
   return {
     el,
     run,
+    relabel() {
+      buttonText.textContent = t('hud.serveNext.button');
+      shownText = undefined;
+    },
     update(state, covered) {
       const open = !!state && !covered && OPEN.has(state.phase);
       el.hidden = !open;

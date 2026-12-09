@@ -168,3 +168,13 @@ export function placeholders(template: string): string[] {
   }
   return [...names].sort();
 }
+
+/**
+ * Vietnamese text without its tone marks: "Tuấn" → "Tuan", "Đức" → "Duc".
+ * How the English UI writes the Vietnamese proper names the game makes up
+ * (staff, regulars, review authors), so an en screen shows no Vietnamese
+ * letter; the player's own shop name is shown as typed.
+ */
+export function latinize(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').normalize('NFC');
+}

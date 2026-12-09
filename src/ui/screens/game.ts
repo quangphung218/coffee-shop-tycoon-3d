@@ -5,14 +5,15 @@ import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
 import { isOpen } from '../../sim/clock';
-import { skipBlockedReason, skipFrame } from '../../sim/skip';
-import { isSandbox, runSetupLabel } from '../../sim/custom';
+import { skipBlockedMessage, skipFrame } from '../../sim/skip';
+import { isSandbox } from '../../sim/custom';
 import { createNewGame as createGameState } from '../../sim/state';
 import type { Command, GameEvent, GameState } from '../../sim/types';
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
 import { formatMessage } from '../../i18n/format';
 import { h, isTyping } from '../core/dom';
 import { t } from '../core/i18n';
+import { messageLine, runSetupName } from '../core/names';
 import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
 import { MAX_TOASTS, Toasts } from '../core/toast';
@@ -24,7 +25,9 @@ import { createServeHints } from '../hud/serveHints';
 import { createServeNext, SERVE_NEXT_CODE } from '../hud/serveNext';
 import { focusRegular, revealRegular } from '../panels/tasks';
 import { openOtherPanel } from '../panels/widgets';
-import { createDailyReport, type DailyReportView, type SaveStatus } from '../report';
+import { registerPrepPanels } from '../panels';
+import { createDailyReport, registerReviewsPanel, REVIEWS_PANEL_ID, type DailyReportView, type SaveStatus } from '../report';
+import { listPanels } from '../hud/panels';
 import { createBankrupt, latestPlayableSave } from './bankrupt';
 import { createLoadGame } from './loadGame';
 import type { GameMount, MenuShell, ShellOptions, ShellScreen } from './menuShell';
@@ -160,7 +163,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     return screens.current === 'weekEnd' ? 'week_end' : undefined;
   }
 
-  const hud = createHud({
+  const buildHud = (): Hud => createHud({
     dispatch,
     getState: () => state,
     onPause: () => openPause(),
@@ -169,20 +172,22 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     previewStyle: (slot, id) => options.previewStyle?.(slot, id),
     onSkip: () => startSkip(),
   });
+  let hud = buildHud();
   // Skip to closing (#132). The overlay covers the canvas, HUD and toasts so no
   // click reaches the day while it runs; it sits under the screens, so Pause
   // (Esc, Space, a hidden tab, Settings) still shows and the skip goes on after Tiếp tục.
   let skipping = false;
   const skipClock = h('span', { class: 'skip-clock' });
+  const skipText = h('span', { text: t('screens.game.skipping') });
   const skipOverlay = h(
     'div',
     { class: 'skip-overlay', attrs: { 'data-skip-overlay': '', role: 'status', 'aria-live': 'polite' } },
-    h('div', { class: 'skip-card' }, icon('i-forward', { size: 32 }), h('span', { text: t('screens.game.skipping') }), skipClock),
+    h('div', { class: 'skip-card' }, icon('i-forward', { size: 32 }), skipText, skipClock),
   );
   skipOverlay.hidden = true;
   function startSkip(): boolean {
     if (!state || skipping) return false;
-    const reason = skipBlockedReason(state);
+    const reason = messageLine(skipBlockedMessage(state));
     if (reason) {
       toasts.show({ key: 'skip', replace: true, level: 'info', icon: 'i-forward', title: reason });
       return false;
@@ -254,11 +259,14 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     const inReport = state.phase === 'report';
     const r = runAutosave(state, inReport ? (state.lastReport?.day ?? state.day) : state.day);
     if (inReport) {
+      lastSaveStatus = r;
       report.setSaveStatus(r);
       weekEnd.setSaveStatus(r);
     }
   }
-  const report = createDailyReport({
+  // The last autosave result shown by the report and the week end, for screens built again in a new language (#134).
+  let lastSaveStatus: SaveStatus | null = null;
+  const buildReport = (): DailyReportView => createDailyReport({
     consent: {
       ask: () => !consentChosen && tracking.analytics.consent() === 'unasked',
       choose: chooseConsent,
@@ -273,6 +281,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     },
     onRetrySave: () => {
       const r = retryAutosave();
+      lastSaveStatus = r;
       weekEnd.setSaveStatus(r);
       return r;
     },
@@ -290,6 +299,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       syncReport();
     },
   });
+  let report = buildReport();
   // Under the screens, as when the whole shell was built at once: they share
   // a stacking level and the later element paints on top. The serving label
   // comes after the HUD bar, so a target near the top of a zoomed-in
@@ -301,7 +311,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // UX-406: under an open screen (Settings, Tạm dừng, ...) or the report the
   // dock is inert: no focus, no clicks, out of the accessibility tree. CSS
   // also hides it there, so its badges never show over the modal.
-  const dockEl = hud.el.querySelector<HTMLElement>('.dock');
+  let dockEl = hud.el.querySelector<HTMLElement>('.dock');
   function syncDock(): void {
     const covered = screens.current !== null || report.visible;
     if (dockEl && dockEl.hasAttribute('inert') !== covered) dockEl.toggleAttribute('inert', covered);
@@ -349,6 +359,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     hud.el.hidden = false;
     screens.show(null);
     hud.update(state);
+    lastSaveStatus = null;
     report.setSaveStatus(null);
     weekEnd.setSaveStatus(null);
     syncReport();
@@ -390,23 +401,24 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // Same screen order as before the split (menu, new game, load, settings…):
   // lookups such as the first form under the root depend on it.
   const settingsEl = screens.get('settings')?.el ?? null;
-  const newGame = createNewGame({
+  const buildNewGame = (): ReturnType<typeof createNewGame> => createNewGame({
     // The seed comes from the form: the random one it showed, or the one typed in Tuỳ chỉnh (#136).
     onStart: (name, difficulty, start) => startGame(createGameState(name, difficulty, start.seed, { sandbox: start.sandbox, custom: start.custom })),
     onBack: () => screens.show('menu'),
     storageBlocked: () => !isPersistentStorage(storage),
     randomSeed,
   }, scene);
+  let newGame = buildNewGame();
   screens.add('newGame', newGame);
   root.insertBefore(newGame.el, settingsEl);
-  const load = createLoadGame(storage, {
+  const buildLoad = (): ReturnType<typeof createLoadGame> => createLoadGame(storage, {
     onLoaded: (loaded, slot, text) => startGame(loaded, slot, text),
     onBack: () => screens.show('menu'),
   }, scene);
+  const load = buildLoad();
   screens.add('load', load);
   root.insertBefore(load.el, settingsEl);
-  screens.add(
-    'pause',
+  const buildPause = (): ReturnType<typeof createPause> =>
     createPause({
       onResume: resume,
       overwrite,
@@ -417,14 +429,14 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       onMenu: quitToMenu,
       // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
       subtitle: () => (state ? [state.shopName, t('screens.common.day', { day: state.day }), formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
-      run: () => (state ? { seed: state.seed, label: runSetupLabel(state), sandbox: isSandbox(state) } : null),
+      run: () => (state ? { seed: state.seed, label: runSetupName(state), sandbox: isSandbox(state) } : null),
       onAddMoney: () => {
         if (!state || !dispatch({ type: 'sandbox_money' })) return false;
         hud.update(state);
         return true;
       },
-    }),
-  );
+    });
+  screens.add('pause', buildPause());
   /**
    * What "Lưu vào Ô lưu N" would write over (ca 22): null when it may save at
    * once (the slot is empty, or holds what this line last wrote there), else
@@ -460,7 +472,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     options.onReplay?.(finished);
     startGame(createGameState(finished.shopName, finished.difficulty, randomSeed(), { sandbox: isSandbox(finished), custom: finished.custom ?? null }));
   }
-  const weekEnd = createWeekEnd({
+  const buildWeekEnd = (): ReturnType<typeof createWeekEnd> => createWeekEnd({
     getState: () => state,
     // Leaves the scored week's report into day 1 of the next week, in preparation.
     onNextWeek: () => {
@@ -479,13 +491,14 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     },
     onRetrySave: () => {
       const r = retryAutosave();
+      lastSaveStatus = r;
       report.setSaveStatus(r);
       return r;
     },
   });
+  let weekEnd = buildWeekEnd();
   screens.add('weekEnd', weekEnd);
-  screens.add(
-    'bankrupt',
+  const buildBankrupt = (): ReturnType<typeof createBankrupt> =>
     createBankrupt({
       getState: () => state,
       latestSave: () => latestPlayableSave(storage),
@@ -495,8 +508,55 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         if (r.ok) startGame(r.value.state, slot, r.value.text);
         else toasts.show({ level: 'error', icon: 'i-load', title: t('screens.game.loadFailed'), text: t('screens.game.loadFailedText') });
       },
-    }),
-  );
+    });
+  screens.add('bankrupt', buildBankrupt());
+
+  /**
+   * A new language (#134): every part of the game UI is built again in the new
+   * locale and put where the old one was. Only the DOM changes: the running
+   * game, its slot and line (parent, manualWrites, runId), the hints and the
+   * skip go on. What the old report and week end showed is carried over (the
+   * save line, the open tab, the confetti already thrown); an open side panel
+   * closes and toasts are dropped.
+   */
+  function relocalize(): void {
+    // The dock reads its labels when the HUD is built: re-register the panels the game has (main.ts registers them once).
+    const ids = new Set(listPanels().map((p) => p.id));
+    if (ids.has('tasks')) registerPrepPanels();
+    if (ids.has(REVIEWS_PANEL_ID)) registerReviewsPanel();
+    hud.closePanel();
+    const oldHud = hud;
+    hud = buildHud();
+    oldHud.el.replaceWith(hud.el);
+    oldHud.panelEl.replaceWith(hud.panelEl);
+    oldHud.dispose();
+    hud.el.hidden = oldHud.el.hidden;
+    dockEl = hud.el.querySelector<HTMLElement>('.dock');
+    const carry = report.carry();
+    const oldReport = report;
+    report = buildReport();
+    oldReport.update(null, false);
+    oldReport.el.replaceWith(report.el);
+    report.restore(carry);
+    toasts.clear();
+    skipText.textContent = t('screens.game.skipping');
+    carryHint.relabel();
+    serveNext.relabel();
+    serveHints.relabel();
+    // The form keeps what the player typed between visits (name, seed, Tuỳ chỉnh): carry it into the rebuilt one.
+    const typed = newGame.carry();
+    newGame = buildNewGame();
+    newGame.restore(typed);
+    screens.replace('newGame', newGame);
+    screens.replace('load', buildLoad());
+    screens.replace('pause', buildPause());
+    weekEnd = buildWeekEnd();
+    screens.replace('weekEnd', weekEnd);
+    weekEnd.setSaveStatus(lastSaveStatus);
+    screens.replace('bankrupt', buildBankrupt());
+    if (state) hud.update(state);
+    syncReport();
+  }
 
   // Esc reaches here only when no screen took it (menuShell.ts).
   function onKeyDown(e: KeyboardEvent): void {
@@ -596,8 +656,12 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     get screen() {
       return screens.current;
     },
-    hud,
-    report,
+    get hud() {
+      return hud;
+    },
+    get report() {
+      return report;
+    },
     toasts,
     dispatch,
     get skipping() {
@@ -665,6 +729,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
             continue;
           }
           const r = runAutosave(state, event.day);
+          lastSaveStatus = r;
           report.setSaveStatus(r);
           weekEnd.setSaveStatus(r);
           // "Đã tự lưu" is a line in the report's footer, not a toast.
@@ -696,6 +761,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     onSettingsChange(next) {
       if (state) state.speed = next.gameSpeed;
     },
+    relocalize,
     onKeyDown,
     onKeyUp,
     teardown() {

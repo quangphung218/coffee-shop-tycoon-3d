@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getIngredient } from '../../src/sim/data/ingredients';
 import { getCampaign } from '../../src/sim/data/marketing';
-import { getUpgrade } from '../../src/sim/data/upgrades';
 import { dispatch } from '../../src/sim/index';
 import { applyRestockSuggestion, autoRestockSuggestion, buyIngredient, ingredientPrice } from '../../src/sim/inventory';
 import { runCampaign } from '../../src/sim/marketing';
@@ -9,6 +7,7 @@ import { hireStaff } from '../../src/sim/staff';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import { buyUpgrade, nextUpgradeCost } from '../../src/sim/upgrades';
 import type { GameEvent, GameState } from '../../src/sim/types';
+import { viName } from '../../src/sim/messageNames';
 
 type SpendEvent = Extract<GameEvent, { type: 'spend' }>;
 
@@ -28,7 +27,7 @@ describe('spend event', () => {
     const cost = ingredientPrice(s, 'milk', 10);
     expect(buyIngredient(s, 'milk', 10)).toEqual({ ok: true, cost });
     expect(spends(s)).toEqual([
-      { type: 'spend', kind: 'restock', label: getIngredient('milk').name, amount: cost, moneyLeft: money - cost },
+      { type: 'spend', kind: 'restock', label: viName('ingredient', 'milk'), amount: cost, moneyLeft: money - cost, id: 'milk' },
     ]);
     expect(s.money).toBe(money - cost);
   });
@@ -59,7 +58,7 @@ describe('spend event', () => {
     const r = applyRestockSuggestion(s);
     expect(r.bought).toHaveLength(lines.length);
     const events = spends(s);
-    expect(events.map((e) => e.label)).toEqual(lines.map((l) => getIngredient(l.id).name));
+    expect(events.map((e) => e.label)).toEqual(lines.map((l) => viName('ingredient', l.id)));
     expect(events.map((e) => e.amount)).toEqual(lines.map((l) => l.cost));
     expect(events.at(-1)!.moneyLeft).toBe(s.money);
     expect(s.events.some((e) => e.type === 'notify')).toBe(false);
@@ -73,7 +72,7 @@ describe('spend event', () => {
     expect(r.ok).toBe(true);
     const level = r.ok ? r.level : 0;
     expect(spends(s)).toEqual([
-      { type: 'spend', kind: 'upgrade', label: `${getUpgrade('tables').name} lên cấp ${level}`, amount: cost, moneyLeft: money - cost },
+      { type: 'spend', kind: 'upgrade', label: `${viName('upgrade', 'tables')} lên cấp ${level}`, amount: cost, moneyLeft: money - cost, id: 'tables', level },
     ]);
     expect(successNotices(s)).toEqual([]);
   });
@@ -92,7 +91,7 @@ describe('spend event', () => {
     const def = getCampaign('flyers');
     expect(runCampaign(s, 'flyers').ok).toBe(true);
     expect(spends(s)).toEqual([
-      { type: 'spend', kind: 'campaign', label: def.name, amount: def.cost, moneyLeft: money - def.cost },
+      { type: 'spend', kind: 'campaign', label: viName('campaign', 'flyers'), amount: def.cost, moneyLeft: money - def.cost, id: 'flyers' },
     ]);
     expect(successNotices(s)).toEqual([]);
   });

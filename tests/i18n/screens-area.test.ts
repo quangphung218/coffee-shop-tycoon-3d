@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { en } from '../../src/i18n/en';
 import { saveGame } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { saveKey } from '../../src/save/slots';
@@ -25,6 +26,7 @@ import { createNewGame } from '../../src/ui/screens/newGame';
 import { createPause } from '../../src/ui/screens/pause';
 import { createSettings } from '../../src/ui/screens/settings';
 import { challengeBlock, challengeView, cupsLineText, weekGoalBlock, weekGoalView } from '../../src/ui/weekGoal';
+import { viText } from '../../src/sim/messageNames';
 
 // #134, screens area: with the locale set to English, every screen of the
 // area shows no Vietnamese and no raw catalogue key. Text that other areas
@@ -71,7 +73,7 @@ function game(): GameState {
 }
 
 /** The difficulty names and multiplier texts src/sim writes (data area). */
-const SIM_TEXTS = [...Object.values(DIFFICULTIES).map((d) => d.name), ...MULT_CHOICES.map(multText)];
+const SIM_TEXTS = [...Object.values(DIFFICULTIES).map((d) => viText(`data.difficulty.${d.id}.name`)!), ...MULT_CHOICES.map(multText)];
 
 beforeEach(() => setLocale('en'));
 afterEach(() => {
@@ -132,7 +134,8 @@ describe('#134 screens area in English', () => {
     });
     screen.onShow?.();
     expect(screen.el.textContent).toContain('Graphics quality');
-    expectEnglish(allText(screen.el));
+    // The language picker names Vietnamese in Vietnamese (#134): its title and that option are the one exception.
+    expectEnglish(allText(screen.el), [en['screens.settings.language'], en['screens.settings.languageVi']]);
   });
 
   it('Pause, with the run line, the sandbox money and the overwrite question', () => {

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dispatch as simDispatch } from '../../src/sim';
-import { ACHIEVEMENT_IDS, ACHIEVEMENTS } from '../../src/sim/data/retention';
-import { getMenuItem } from '../../src/sim/data/menu';
+import { ACHIEVEMENT_IDS } from '../../src/sim/data/retention';
 import { isVipDay, VIP_TICKETS } from '../../src/sim/specialOrders';
 import { createNewGame } from '../../src/sim/state';
 import type { Command, GameEvent, GameState, SpecialOrder } from '../../src/sim/types';
@@ -10,6 +9,8 @@ import { localDateKey } from '../../src/ui/core/today';
 import { toastForEvent } from '../../src/ui/hud/events';
 import type { PanelContext, PanelHandle } from '../../src/ui/hud/panels';
 import { renderTasksPanel } from '../../src/ui/panels/tasks';
+import { viName } from '../../src/sim/messageNames';
+import { viText } from '../../src/sim/messageNames';
 
 interface Mounted {
   body: HTMLElement;
@@ -173,7 +174,7 @@ describe('special order block', () => {
 
   it('shows the running order with its progress bar and reward', () => {
     const state = withOrder('active', 1);
-    const name = getMenuItem(state.specialOrder!.itemId).name;
+    const name = viName('menu', state.specialOrder!.itemId);
     const { body } = mount(state);
     const row = q(body, '[data-special-order]');
     expect(row.getAttribute('data-status')).toBe('active');
@@ -194,7 +195,7 @@ describe('special order block', () => {
 
   it('shows the result line once the order is missed', () => {
     const state = withOrder('failed', 2);
-    const name = getMenuItem(state.specialOrder!.itemId).name;
+    const name = viName('menu', state.specialOrder!.itemId);
     const { body } = mount(state);
     const row = q(body, '[data-special-order]');
     expect(q(row, '.item-status').textContent).toBe('Hụt');
@@ -262,7 +263,7 @@ describe('achievements', () => {
     const { body } = mount(state);
     expect(q(body, '[data-action="achievements"]').textContent).toBe('Thành tựu · 4/18 mốc');
     const served = q(body, '[data-achievement="served"]');
-    expect(q(served, '.item-title').textContent).toBe(ACHIEVEMENTS.served.name);
+    expect(q(served, '.item-title').textContent).toBe(viText('data.achievement.served.name'));
     expect(q(served, '.item-meta').textContent).toBe('Mốc 1/3 · 120/500');
     expect(q(served, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe('24');
     expect(q(body, '[data-achievement="revenue"] .item-meta').textContent).toBe('Mốc 0/3 · 0đ/5.000.000đ');
@@ -284,14 +285,14 @@ describe('P27 toasts', () => {
 
   it('achievement_unlocked names the achievement and the tier', () => {
     const t = toast({ type: 'achievement_unlocked', id: 'served', tier: 2 })!;
-    expect(t.title).toBe(`Thành tựu: ${ACHIEVEMENTS.served.name} mốc 2`);
+    expect(t.title).toBe(`Thành tựu: ${viText('data.achievement.served.name')} mốc 2`);
     expect(t.text).toBe('+4 Tem');
   });
 
   it('special_order reports a done order with its reward and a missed one', () => {
     const state = game();
     const itemId = state.menu[0]!.id;
-    const name = getMenuItem(itemId).name;
+    const name = viName('menu', itemId);
     state.specialOrder = { itemId, target: 3, byMinute: 780, progress: 3, rewardTickets: 2, rewardMoney: 60000, status: 'completed' };
     const done = toast({ type: 'special_order', status: 'completed', itemId }, state)!;
     expect(done.level).toBe('success');

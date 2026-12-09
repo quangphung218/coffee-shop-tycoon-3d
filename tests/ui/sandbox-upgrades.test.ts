@@ -8,6 +8,7 @@ import { createNewGame } from '../../src/sim/state';
 import { maxUpgradeLevel } from '../../src/sim/upgrades';
 import type { Command, GameState, UpgradeId } from '../../src/sim/types';
 import { isMaxedForGood, nextBonusShopLevel, renderUpgradesPanel, waitsForLevel } from '../../src/ui/panels/upgrades';
+import { viName } from '../../src/sim/messageNames';
 
 // #136 review: Chơi tự do opens every upgrade on day 1 (isUnlocked), but the
 // Nâng cấp panel compared the shop level itself, so 23 open rows sat in the
@@ -90,7 +91,7 @@ describe('Daily Report upgrade tip in Chơi tự do (same class: src/sim/report.
     const tip = upgradeTip(s);
     expect(tip).toMatch(/^Đủ tiền nâng cấp: /);
     const name = tip!.slice('Đủ tiền nâng cấp: '.length);
-    expect(LATER.map((id) => UPGRADES.find((u) => u.id === id)!.name)).toContain(name);
+    expect(LATER.map((id) => viName('upgrade', id))).toContain(name);
   });
 
   it('in a normal game never suggests an upgrade the shop level has not opened', () => {
@@ -118,6 +119,6 @@ describe('Daily Report upgrade tip in Chơi tự do (same class: src/sim/report.
     for (const u of UPGRADES) s.upgrades[u.id] = maxUpgradeLevel(s, u.id);
     const past = UPGRADES.find((u) => maxUpgradeLevel(s, u.id) > u.maxLevel)!;
     s.upgrades[past.id] = past.maxLevel;
-    expect(upgradeTip(s)).toBe(`Đủ tiền nâng cấp: ${past.name}`);
+    expect(upgradeTip(s)).toBe(`Đủ tiền nâng cấp: ${viName('upgrade', past.id)}`);
   });
 });

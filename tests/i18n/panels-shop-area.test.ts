@@ -8,7 +8,6 @@ import { STAFF_TRAITS } from '../../src/sim/data/staffTraits';
 import { ALL_STYLES } from '../../src/sim/data/styles';
 import { UNIFORMS } from '../../src/sim/data/uniforms';
 import { UPGRADES } from '../../src/sim/data/upgrades';
-import { ROLE_NAMES } from '../../src/sim/staff';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
 import { setLocale } from '../../src/ui/core/i18n';
@@ -18,6 +17,11 @@ import { highPriceEndedText, renderMenuPanel } from '../../src/ui/panels/menu';
 import { highWageEndedText, renderStaffPanel } from '../../src/ui/panels/staff';
 import { renderStylesPanel, SLOT_LABELS, styleBuyReason, styleConfirmText } from '../../src/ui/panels/styles';
 import { renderUpgradesPanel, UPGRADE_GROUPS } from '../../src/ui/panels/upgrades';
+import { viName } from '../../src/sim/messageNames';
+import { viText } from '../../src/sim/messageNames';
+
+/** Every staff role (StaffRole). */
+const ROLES = ['barista', 'server', 'cleaner', 'marketer', 'none'] as const;
 
 // #134, panels area (Menu, Kho, Nhân viên, Phong cách, Nâng cấp): with the
 // locale set to English, these panels show no Vietnamese and no raw catalogue
@@ -45,15 +49,15 @@ function allText(root: Element): string {
 function dataNames(state: GameState): string[] {
   return [
     SHOP,
-    ...MENU.map((m) => m.name),
-    ...INGREDIENTS.flatMap((i) => [i.name, i.unit]),
-    ...UPGRADES.map((u) => u.name),
-    ...Object.values(ROLE_NAMES),
-    ...Object.values(STAFF_TRAITS).flatMap((tr) => [tr.name, tr.description]),
-    ...ALL_STYLES.map((s) => s.name),
-    ...seasonalVariantsFor(state.week?.index ?? 1).map((s) => s.name),
-    ...SEASON_SETS.map((s) => s.name),
-    ...UNIFORMS.map((u) => u.name),
+    ...MENU.map((m) => viName('menu', m.id)),
+    ...INGREDIENTS.flatMap((i) => [viName('ingredient', i.id), viName('unit', i.id)]),
+    ...UPGRADES.map((u) => viName('upgrade', u.id)),
+    ...ROLES.map((r) => viName('role', r)),
+    ...Object.values(STAFF_TRAITS).flatMap((tr) => [viText(`data.trait.${tr.id}.name`)!, viText(`data.trait.${tr.id}.desc`)!]),
+    ...ALL_STYLES.map((s) => viName('style', s.id)),
+    ...seasonalVariantsFor(state.week?.index ?? 1).map((s) => viName('style', s.id)),
+    ...SEASON_SETS.map((s) => viText(`data.season.${s.id}.name`)!),
+    ...UNIFORMS.map((u) => viName('uniform', u.id)),
     ...state.staff.map((m) => m.name),
     ...state.candidates.map((c) => c.name),
   ];

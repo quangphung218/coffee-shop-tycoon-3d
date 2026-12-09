@@ -7,7 +7,7 @@ import { INGREDIENTS } from '../../src/sim/data/ingredients';
 import { LEVELS } from '../../src/sim/data/levels';
 import { MENU } from '../../src/sim/data/menu';
 import { NEW_REGULARS, REGULARS } from '../../src/sim/data/regulars';
-import { ACHIEVEMENTS, ACHIEVEMENT_IDS } from '../../src/sim/data/retention';
+import { ACHIEVEMENT_IDS } from '../../src/sim/data/retention';
 import { STAFF_NAMES } from '../../src/sim/data/staffNames';
 import { ALL_STYLES } from '../../src/sim/data/styles';
 import { UNIFORMS } from '../../src/sim/data/uniforms';
@@ -26,6 +26,7 @@ import { createHud, DAY_EVENT_LABELS, dayEventEffect, debtHints, debtRule, debtW
 import { registerPanel } from '../../src/ui/hud/panels';
 import { createServeHints, SERVE_HINT_STEPS, SERVE_HINT_TEXT } from '../../src/ui/hud/serveHints';
 import { createServeNext, nextServeJob } from '../../src/ui/hud/serveNext';
+import { viName, viText } from '../../src/sim/messageNames';
 
 // #134, hud area: with the locale set to English, the HUD bar, its toasts
 // and the serving hints show no Vietnamese and no raw catalogue key. Text
@@ -47,18 +48,18 @@ const SHOP = 'Quán Thử Nghiệm';
 
 /** Names and texts src/sim and src/ui/core still write in Vietnamese (data and screens areas). */
 const FOREIGN = [
-  ...MENU.map((m) => m.name),
-  ...INGREDIENTS.map((i) => i.name),
+  ...MENU.map((m) => viName('menu', m.id)),
+  ...INGREDIENTS.map((i) => viName('ingredient', i.id)),
   // Units stand between a number and a dot: "3 quả."; a bare "g" would cut words.
-  ...INGREDIENTS.map((i) => ` ${i.unit}.`),
-  ...UPGRADES.map((u) => u.name),
-  ...LEVELS.map((l) => l.name),
-  ...UNIFORMS.map((u) => u.name),
+  ...INGREDIENTS.map((i) => ` ${viName('unit', i.id)}.`),
+  ...UPGRADES.map((u) => viName('upgrade', u.id)),
+  ...LEVELS.map((l) => viText(`data.level.${l.level}.name`)!),
+  ...UNIFORMS.map((u) => viName('uniform', u.id)),
   ...[...REGULARS, ...NEW_REGULARS].map((r) => r.name),
-  ...ACHIEVEMENT_IDS.map((id) => ACHIEVEMENTS[id].name),
-  ...ALL_STYLES.map((s) => s.name),
+  ...ACHIEVEMENT_IDS.map((id) => viText(`data.achievement.${id}.name`)!),
+  ...ALL_STYLES.map((s) => viName('style', s.id)),
   ...STAFF_NAMES,
-  ...Object.values(DAY_EVENTS).flatMap((d) => (d.effect ? [d.effect] : [])),
+  ...Object.values(DAY_EVENTS).flatMap((d) => viText(`data.event.${d.id}.effect`) ?? []),
   ...PHASE_STEPS.map((s) => s.label),
   phaseLabel('report'),
 ];

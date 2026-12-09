@@ -26,8 +26,8 @@ export type PanelRender = (body: HTMLElement, ctx: PanelContext) => PanelHandle 
 
 export interface PanelDef {
   id: string;
-  /** Plain button text, e.g. "Kho". */
-  label: string;
+  /** Plain button text, e.g. "Kho", in the current locale (read each time the dock is built, #134). */
+  readonly label: string;
   /** Dock icon drawn above the label. */
   icon: IconId;
   render: PanelRender;
@@ -45,9 +45,20 @@ const listeners = new Set<() => void>();
 /**
  * Adds a dock button that opens a side panel (Kho, Menu, Nhân viên…).
  * Registering an id again replaces the earlier panel. Returns an unregister function.
+ * A function `label` is read each time, so a dock built after a language change says it in the new one (#134).
  */
-export function registerPanel(id: string, label: string, icon: IconId, render: PanelRender, badge?: PanelDef['badge'], group?: string, isNew?: PanelDef['isNew']): () => void {
-  const def: PanelDef = { id, label, icon, render, badge, group, isNew };
+export function registerPanel(id: string, label: string | (() => string), icon: IconId, render: PanelRender, badge?: PanelDef['badge'], group?: string, isNew?: PanelDef['isNew']): () => void {
+  const def: PanelDef = {
+    id,
+    get label() {
+      return typeof label === 'function' ? label() : label;
+    },
+    icon,
+    render,
+    badge,
+    group,
+    isNew,
+  };
   const i = panels.findIndex((p) => p.id === id);
   if (i >= 0) panels[i] = def;
   else panels.push(def);

@@ -1,5 +1,5 @@
 import { CHALLENGE_FIRST_WEEK } from '../../sim/data/challenges';
-import { SANDBOX_RULES_TEXT, isSandbox } from '../../sim/custom';
+import { isSandbox } from '../../sim/custom';
 import { LEVELS, MAX_SHOP_LEVEL, unlocksBetween, xpToReach } from '../../sim/data/levels';
 import { UPGRADES } from '../../sim/data/upgrades';
 import { goalProfitTarget, upgradeAmortizeWeeks, WEEK_REWARD_MIN_CUPS, weekGoal, weekReward } from '../../sim/data/week';
@@ -16,7 +16,7 @@ import { h, setChildren, uid } from '../core/dom';
 import { formatSavedAt } from '../core/format';
 import { currentLocale, t } from '../core/i18n';
 import { money as formatMoney, rating as formatRating } from '../core/l10n';
-import { levelName, runName, upgradeName } from '../core/names';
+import { levelName, runName, sandboxRulesText, upgradeName } from '../core/names';
 import { DAY_EVENT_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
@@ -27,7 +27,7 @@ import { starsEl } from '../report/reviews';
 import { highEndsNextWeekLines } from '../highExpiry';
 import { seasonWeekEndLine } from '../seasonHints';
 import type { WeekCardData, WeekCardGoal } from '../share/weekCard';
-import { UPGRADE_CHARGE_LABEL, challengeBlock, challengeView, sizeGoalHint, sizeGoalLineText } from '../weekGoal';
+import { challengeBlock, challengeView, sizeGoalHint, sizeGoalLineText } from '../weekGoal';
 
 export interface WeekEndActions {
   /** Game whose finished week is shown; read each time the screen opens. */
@@ -147,7 +147,7 @@ function scoreDetail(state: GameState, r: WeekResult): HTMLElement | null {
     days !== null
       ? h('p', {
           attrs: { 'data-line': 'profit-formula' },
-          text: t('report.wk.profitFormula', { days: signed(days), charge: lowerFirst(UPGRADE_CHARGE_LABEL), amount: formatMoney(days - r.profit!), profit: signed(r.profit!) }),
+          text: t('report.wk.profitFormula', { days: signed(days), charge: lowerFirst(t('screens.weekGoal.charge')), amount: formatMoney(days - r.profit!), profit: signed(r.profit!) }),
         })
       : null,
     h('p', { class: 'rpt-muted', attrs: { 'data-line': 'cup-rule' }, text: cupRuleText(state) }),
@@ -226,7 +226,7 @@ function revenueBlock(r: WeekResult): HTMLElement {
  * week 1 included, spreads each upgrade over upgradeAmortizeWeeks(difficulty).
  */
 export function weekProfitRule(difficulty: Difficulty): string {
-  return t('report.wk.profitRule', { charge: lowerFirst(UPGRADE_CHARGE_LABEL), weeks: upgradeAmortizeWeeks(difficulty) });
+  return t('report.wk.profitRule', { charge: lowerFirst(t('screens.weekGoal.charge')), weeks: upgradeAmortizeWeeks(difficulty) });
 }
 
 /** Week profit the score counts against its target, with the rule; null for weeks scored before profit counted. */
@@ -421,8 +421,10 @@ function nextLevelLine(state: GameState): HTMLElement {
   const def = LEVELS[level]!;
   const names = unlockNames(unlocksBetween(level, level + 1));
   const bonus = Object.keys(def.maxLevelBonus ?? {}).map((id) => upgradeName(id as UpgradeId)).join(', ');
-  // "mở Mở rộng diện tích" reads twice: a name that itself starts with "Mở" takes "có thêm" instead (UX-214).
-  const verb: MessageKey = /(^|, )Mở /.test(names) ? 'report.wk.opensMore' : 'report.wk.opens';
+  // "mở Mở rộng diện tích" reads twice: a name that itself starts with the verb of report.wk.opens takes report.wk.opensMore instead (UX-214).
+  const opensWord = `${t('report.wk.opens', { names: '' }).trim()} `.toLocaleLowerCase();
+  const doubled = `, ${names}`.toLocaleLowerCase().includes(`, ${opensWord}`);
+  const verb: MessageKey = doubled ? 'report.wk.opensMore' : 'report.wk.opens';
   const opens = names ? t(verb, { names }) : bonus ? t('report.wk.bonusLevel', { names: bonus }) : t('report.wk.bigger');
   const xpLeft = Math.max(0, xpToReach(level + 1) - state.xp);
   return h(
@@ -876,7 +878,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
         const compare = weekCompare(state);
         setChildren(
           body,
-          h('p', { class: 'intro intro-icon', attrs: { 'data-week-sandbox': '' } }, icon('i-info', { size: 16 }), h('span', { text: SANDBOX_RULES_TEXT })),
+          h('p', { class: 'intro intro-icon', attrs: { 'data-week-sandbox': '' } }, icon('i-info', { size: 16 }), h('span', { text: sandboxRulesText() })),
           compare && compare.current.index === index ? compareBlock(compare) : null,
           daysBlock(result, bestDay(state)?.weekDay ?? null, start),
         );

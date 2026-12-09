@@ -8,6 +8,7 @@ import type { Command, GameState, UpgradeId } from '../../src/sim/types';
 import { UPGRADE_ICONS } from '../../src/ui/core/iconMap';
 import type { PanelContext, PanelHandle } from '../../src/ui/hud/panels';
 import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
+import { viName } from '../../src/sim/messageNames';
 
 const PREMIUM: readonly [UpgradeId, number][] = [
   ['chandelier', 7],
@@ -56,7 +57,7 @@ describe('E-05 Nâng cấp: premium decor and extra levels', () => {
     const decor = q(body, 'section[aria-label="Trang trí"]');
     for (const [id] of PREMIUM) {
       const row = q(decor, `[data-upgrade="${id}"]`);
-      expect(row.textContent).toContain(getUpgrade(id).name);
+      expect(row.textContent).toContain(viName('upgrade', id));
       expect(row.textContent).not.toContain(getUpgrade(id).icon);
       expect(q(row, '.item-icon [data-icon]').dataset.icon).toBe(UPGRADE_ICONS[id]);
     }

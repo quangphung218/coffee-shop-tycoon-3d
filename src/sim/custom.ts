@@ -1,3 +1,4 @@
+import { formatMessage } from '../i18n/format';
 import { DIFFICULTIES } from './data/difficulty';
 import type { CustomGame, Difficulty, GameState } from './types';
 
@@ -10,9 +11,8 @@ import type { CustomGame, Difficulty, GameState } from './types';
 
 /** The difficulty a sandbox game plays: its prices, rent and debt limit. */
 export const SANDBOX_DIFFICULTY: Difficulty = 'normal';
-/** What Chơi tự do leaves out, said where those would show (Việc, Tổng kết tuần). */
-export const SANDBOX_RULES_TEXT =
-  'Chơi tự do: không có mục tiêu tuần, cúp, thử thách, thành tích, Tem hay quà hằng ngày. Món, nâng cấp, dụng cụ mở hết; nợ không làm phá sản.';
+/** What Chơi tự do leaves out, in Vietnamese (catalogue key custom.sandboxRules); the UI shows t('custom.sandboxRules'). */
+export const SANDBOX_RULES_TEXT = formatMessage('vi', 'custom.sandboxRules');
 /** What "+1 tr đ" in the pause menu adds, đồng. */
 export const SANDBOX_MONEY = 1_000_000;
 
@@ -118,10 +118,19 @@ export function multText(m: number): string {
   return `×${String(m).replace('.', ',')}`;
 }
 
-/** "5 tr đ", "2,5 tr đ", "500 nghìn đ": the start money of a custom game in runLabel. */
+/**
+ * The amount of the start money of a custom game in runSetupLabel:
+ * "500 nghìn đ" under a million, else "5 tr đ", "2,5 tr đ" (to 0.01 million).
+ */
+export function startMoneyMessage(dong: number): { millions: boolean; n: number } {
+  if (dong < 1_000_000) return { millions: false, n: Math.round(dong / 1000) };
+  return { millions: true, n: Math.round(dong / 10_000) / 100 };
+}
+
+/** "5 tr đ", "2,5 tr đ", "500 nghìn đ": startMoneyMessage in Vietnamese. */
 export function startMoneyText(dong: number): string {
-  if (dong < 1_000_000) return `${Math.round(dong / 1000)} nghìn đ`;
-  return `${String(Math.round(dong / 10_000) / 100).replace('.', ',')} tr đ`;
+  const { millions, n } = startMoneyMessage(dong);
+  return formatMessage('vi', millions ? 'custom.moneyMillion' : 'custom.moneyThousand', { n });
 }
 
 /**
@@ -130,8 +139,8 @@ export function startMoneyText(dong: number): string {
  * before the "·", so a wrapped line never starts with it.
  */
 export function runLabel(state: Pick<GameState, 'difficulty' | 'mode' | 'custom'>): string {
-  const parts = [isSandbox(state) ? 'Chơi tự do' : DIFFICULTIES[state.difficulty].name];
-  if (state.custom) parts.push('Ván tuỳ chỉnh');
+  const parts = [formatMessage('vi', isSandbox(state) ? 'data.run.sandbox' : `data.difficulty.${state.difficulty}.name`)];
+  if (state.custom) parts.push(formatMessage('vi', 'data.run.custom'));
   return parts.join(NBSP_DOT);
 }
 
@@ -143,9 +152,9 @@ export function runLabel(state: Pick<GameState, 'difficulty' | 'mode' | 'custom'
 export function runSetupLabel(state: Pick<GameState, 'difficulty' | 'mode' | 'custom'>): string {
   const custom = state.custom;
   if (!custom) return runLabel(state);
-  const parts = [runLabel(state), `Vốn ${startMoneyText(custom.startMoney)}`];
-  if (custom.customerMult !== undefined) parts.push(`Khách ${multText(custom.customerMult)}`);
-  if (custom.patienceMult !== undefined) parts.push(`Kiên nhẫn ${multText(custom.patienceMult)}`);
+  const parts = [runLabel(state), formatMessage('vi', 'custom.startMoney', { money: startMoneyText(custom.startMoney) })];
+  if (custom.customerMult !== undefined) parts.push(formatMessage('vi', 'custom.customers', { mult: multText(custom.customerMult) }));
+  if (custom.patienceMult !== undefined) parts.push(formatMessage('vi', 'custom.patience', { mult: multText(custom.patienceMult) }));
   return parts.join(NBSP_DOT);
 }
 

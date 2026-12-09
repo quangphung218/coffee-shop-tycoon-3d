@@ -1,5 +1,6 @@
-import { formatMessage, type Message, type MessageParams, type ParamsArg } from '../i18n/format';
+import type { Message, MessageParams, ParamsArg } from '../i18n/format';
 import type { MessageKey } from '../i18n/vi';
+import { namedText } from './messageNames';
 import type { GameState, NotifyLevel } from './types';
 
 /**
@@ -16,12 +17,12 @@ export function msg<K extends MessageKey>(key: K, ...[params]: ParamsArg<K>): Me
 }
 
 /**
- * The Vietnamese text of a message: the event's `text`, and the string the
- * older reason functions (canTrain, styleBlockedReason…) still return, until
- * the UI reads keys everywhere.
+ * The Vietnamese text of a message, id params (src/sim/messageNames.ts) filled
+ * with Vietnamese names: the event's `text`, and the string the older reason
+ * functions (canTrain, styleBlockedReason…) still return for old readers.
  */
 export function messageText(m: Message): string {
-  return formatMessage('vi', m.key, m.params);
+  return namedText(m);
 }
 
 /** messageText, keeping null. */

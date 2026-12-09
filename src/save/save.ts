@@ -11,6 +11,7 @@ import { REGULARS, isFirstRegular, regularById } from '../sim/data/regulars';
 import { STYLE_SLOTS, styleById } from '../sim/data/styles';
 import { DAY_EVENTS, WEEK_LENGTH } from '../sim/data/week';
 import { settleActors } from '../sim/index';
+import { isMessageKey, reviewTextIdOf, reviewTextKey } from '../sim/messageNames';
 import { coverLevel, deriveSeed, historyXp, rollMissions } from '../sim/progression';
 import { createDayStats } from '../sim/state';
 import type { DayStats, GameState, MenuEntry, ShopStyles, UpgradeId, WeekSummary } from '../sim/types';
@@ -247,6 +248,7 @@ function migrateSteps(raw: unknown): Result<SaveFile> {
   cleanAssist(file.state);
   keepE18Milestones(file.state);
   cleanRegularChain(file.state);
+  cleanReviewTexts(file.state);
   // Saves from before E-16 get a challenge on a week's first morning; mid-week they wait for the next week.
   ensureWeekChallenge(file.state);
   // Every copy of a run saved before runId existed shares its seed and name.
@@ -544,6 +546,29 @@ function cleanRegularChain(state: GameState): void {
   }
   for (const seen of Object.values(regulars)) {
     if (isObject(seen) && seen.succeededBy !== undefined && !kept.has(seen)) delete seen.succeededBy;
+  }
+}
+
+/**
+ * Gives each review a sentence id (#134) so the UI shows it in the player's
+ * language: a review saved before `textId` (state.reviews and the last
+ * report's) gets the id of the sentence whose Vietnamese text it holds, and
+ * keeps none when no sentence matches (the UI then shows its text in vi and
+ * a neutral sentence in en). A `textId` the catalogue does not know is
+ * dropped. No version bump: the field is optional and `text` stays.
+ */
+function cleanReviewTexts(state: GameState): void {
+  const lists: unknown[] = [state.reviews, isObject(state.lastReport) ? (state.lastReport as unknown as Raw).reviews : undefined];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const review of list) {
+      if (!isObject(review)) continue;
+      if (review.textId !== undefined && !(typeof review.textId === 'string' && isMessageKey(reviewTextKey(review.textId)))) delete review.textId;
+      if (review.textId === undefined && typeof review.text === 'string') {
+        const id = reviewTextIdOf(review.text);
+        if (id !== undefined) review.textId = id;
+      }
+    }
   }
 }
 

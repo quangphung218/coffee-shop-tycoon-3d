@@ -149,7 +149,7 @@ export function itemPriceRefusal(state: GameState, id: MenuItemId, price: number
   if (!canChangePolicy(state)) return msg('price.prepOnly');
   if (!isValidItemPrice(id, price)) {
     const { min, max } = itemPriceBand(id);
-    return msg('price.offBand', { item: getMenuItem(id).name, min, max, step: ITEM_PRICE_STEP });
+    return msg('price.offBand', { item: id, min, max, step: ITEM_PRICE_STEP });
   }
   return null;
 }

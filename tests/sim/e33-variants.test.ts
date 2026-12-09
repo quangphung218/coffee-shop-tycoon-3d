@@ -18,6 +18,7 @@ import { ensureRetention } from '../../src/sim/retention';
 import { createNewGame } from '../../src/sim/state';
 import { buyStyle, ownsStyle, styleBlockedReason, styleOf } from '../../src/sim/styles';
 import type { GameState } from '../../src/sim/types';
+import { viName } from '../../src/sim/messageNames';
 
 function at(week: number, tickets = 10_000): GameState {
   const s = createNewGame('Quán Mây', 'normal', 1);
@@ -83,7 +84,7 @@ describe('E-33 seasonal colour variants', () => {
   it('buy spends Tem only, owns and wears the variant; refused out of season or short of Tem', () => {
     const s = at(48);
     const money = s.money;
-    expect(styleBlockedReason(at(40), 'wall_peach_c1')).toBe(`Mua ${seasonalVariant('wall_peach', 1)!.name} từ tuần 48`);
+    expect(styleBlockedReason(at(40), 'wall_peach_c1')).toBe(`Mua ${viName('style', seasonalVariant('wall_peach', 1)!.id)} từ tuần 48`);
     expect(styleBlockedReason(at(48, 139), 'wall_peach_c1')).toBe('Thiếu 1 Tem');
     expect(buyStyle(s, 'wall_peach_c1')).toBe(true);
     expect(s.money).toBe(money);

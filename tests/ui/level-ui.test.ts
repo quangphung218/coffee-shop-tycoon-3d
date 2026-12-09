@@ -11,9 +11,9 @@ import { renderMenuPanel } from '../../src/ui/panels/menu';
 import { renderTasksPanel } from '../../src/ui/panels/tasks';
 import { UPGRADE_GROUPS, renderUpgradesPanel } from '../../src/ui/panels/upgrades';
 import { registerReviewsPanel } from '../../src/ui/report';
-import { getUpgrade } from '../../src/sim/data/upgrades';
 import { LEVEL_ICON, MENU_ICONS, UPGRADE_ICONS } from '../../src/ui/core/iconMap';
 import { LEVELUP_CHIPS, renderSummary } from '../../src/ui/report/report';
+import { viName } from '../../src/sim/messageNames';
 
 // The project has no Node types: read CSS through a dynamically named node:fs
 // import, from the project root (jsdom's URL is rejected by node:fs).
@@ -422,8 +422,8 @@ describe('daily report: missions, XP and level-up', () => {
     const chips = [...band.querySelectorAll<HTMLElement>('.rpt-unlock')].map((c) => [c.dataset.unlock, q(c, '.ic').dataset.icon, c.textContent]);
     expect(chips).toEqual([
       ['cappuccino', MENU_ICONS.cappuccino, 'Cappuccino'],
-      ['fast_machine', UPGRADE_ICONS.fast_machine, getUpgrade('fast_machine').name],
-      ['grinder', UPGRADE_ICONS.grinder, getUpgrade('grinder').name],
+      ['fast_machine', UPGRADE_ICONS.fast_machine, viName('upgrade', 'fast_machine')],
+      ['grinder', UPGRADE_ICONS.grinder, viName('upgrade', 'grinder')],
     ]);
     // UX-519: the whole name shows ("Góc tranh nghệ thuật" was cut at 84 px); the title keeps it too.
     for (const c of band.querySelectorAll<HTMLElement>('.rpt-unlock')) {

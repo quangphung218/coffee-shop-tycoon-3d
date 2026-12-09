@@ -30,8 +30,9 @@ describe('check-layout text size', () => {
       expect(s).toContain("localStorage.setItem('cst3d:settings'");
       expect(s).toMatch(/settings: (QUIET_SETTINGS|TEXT_SIZE_SETTINGS)\b/);
     }
-    expect(SCRIPT).toMatch(/const QUIET_SETTINGS = \{[^}]*textSize: TEXT_SIZE \}/);
-    expect(SCRIPT).toMatch(/const TEXT_SIZE_SETTINGS = \{ textSize: TEXT_SIZE \}/);
+    // #134: LAYOUT_LOCALE too, so a context never falls back to the browser's language.
+    expect(SCRIPT).toMatch(/const QUIET_SETTINGS = \{[^}]*textSize: TEXT_SIZE, language: LOCALE \}/);
+    expect(SCRIPT).toMatch(/const TEXT_SIZE_SETTINGS = \{ textSize: TEXT_SIZE, language: LOCALE \}/);
     // No settings literal left that would skip the text size.
     expect(SCRIPT).not.toMatch(/settings: \{ musicVolume/);
   });
