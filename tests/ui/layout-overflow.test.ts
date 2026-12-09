@@ -201,7 +201,8 @@ describe('HUD clusters fit in two rows', () => {
     const areas = decl(hud!.body, 'grid-template-areas')!.match(/'[^']+'/g);
     expect(areas).toEqual(["'today controls'", "'progress controls'"]);
     const controls = rules(block).find((r) => r.selector === '.hud-controls');
-    expect(decl(controls!.body, 'grid-template-areas')!.match(/'[^']+'/g)).toEqual(["'main main'", "'pause menu'"]);
+    // Tua (#132) sits between pause and menu; up to 520 px it takes a row of its own (end of ui.css).
+    expect(decl(controls!.body, 'grid-template-areas')!.match(/'[^']+'/g)).toEqual(["'main main main'", "'pause skip menu'"]);
   });
 
   it('opens the camera and settings menu downwards inside the right edge', () => {

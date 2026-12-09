@@ -316,7 +316,7 @@ describe('HUD touch targets and speed control', () => {
     const hiders = UI_RULES.filter((r) => decl(r.body, 'display') === 'none');
     const hidden = (el: Element): string | undefined => hiders.find((r) => rulesFor(el).includes(r))?.selector;
     const options = [...bar.querySelectorAll<HTMLButtonElement>('.speed [data-speed]')];
-    expect(options.map((b) => b.getAttribute('aria-label'))).toEqual(['Tốc độ 1x', 'Tốc độ 2x', 'Tốc độ 4x']);
+    expect(options.map((b) => b.getAttribute('aria-label'))).toEqual(['Tốc độ 1x', 'Tốc độ 2x', 'Tốc độ 4x', 'Tốc độ 8x']);
     for (const b of [...options, q<HTMLButtonElement>(bar, '[data-action="speed-cycle"]')]) {
       const ic = q(b, '.ic');
       const label = q(b, ':scope > span:not(.ic)');
@@ -336,7 +336,7 @@ describe('HUD touch targets and speed control', () => {
     expect(rule('.hud-controls > .speed-cycle', 'grid-area')).toContain('main');
   });
 
-  it('steps the cycling button 1x → 2x → 4x → 1x and names the current speed', () => {
+  it('steps the cycling button 1x → 2x → 4x → 8x → 1x and names the current speed', () => {
     const state = game();
     state.phase = 'peak';
     const sent: number[] = [];
@@ -359,16 +359,17 @@ describe('HUD touch targets and speed control', () => {
     const cycle = q<HTMLButtonElement>(hud.el, '[data-action="speed-cycle"]');
     expect(cycle.hidden).toBe(false);
     const seen: string[] = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       seen.push(`${visibleText(cycle)}|${q(cycle, '.ic').dataset.icon}|${cycle.getAttribute('aria-label')}`);
       cycle.click();
       hud.update(state);
     }
-    expect(sent).toEqual([2, 4, 1]);
+    expect(sent).toEqual([2, 4, 8, 1]);
     expect(seen).toEqual([
       '1x|i-speed-1|Tốc độ 1x, bấm để chuyển sang 2x',
       '2x|i-speed-2|Tốc độ 2x, bấm để chuyển sang 4x',
-      '4x|i-speed-4|Tốc độ 4x, bấm để chuyển sang 1x',
+      '4x|i-speed-4|Tốc độ 4x, bấm để chuyển sang 8x',
+      '8x|i-speed-4|Tốc độ 8x, bấm để chuyển sang 1x',
     ]);
     expect(nextSpeed(3)).toBe(1);
   });
@@ -678,6 +679,6 @@ describe('HUD keeps its clusters on one row (T451)', () => {
     expect(decl(stacked, 'display')).toBe('grid');
     expect(decl(stacked, 'grid-template-columns')).toBe('minmax(0, 1fr) auto');
     expect(decl(stacked, 'grid-template-areas')!.match(/'[^']+'/g)).toEqual(["'today controls'", "'progress controls'"]);
-    expect(decl(rule('.hud.is-stacked .hud-controls')!, 'grid-template-areas')!.match(/'[^']+'/g)).toEqual(["'main main'", "'pause menu'"]);
+    expect(decl(rule('.hud.is-stacked .hud-controls')!, 'grid-template-areas')!.match(/'[^']+'/g)).toEqual(["'main main main'", "'pause skip menu'"]);
   });
 });

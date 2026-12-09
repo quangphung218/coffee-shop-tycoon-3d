@@ -79,7 +79,7 @@ describe('#107 dock in phone landscape at 640 px or less', () => {
 
   it('puts Điều khiển in one row from 481 px, so it does not set the HUD height', () => {
     const [wide = ''] = mediaBlocks(UI_CSS, '(min-width: 481px) and (max-width: 640px) and (max-height: 500px)');
-    expect(valueIn(wide, '.hud-controls', 'grid-template-areas')).toBe("'main pause menu'");
+    expect(valueIn(wide, '.hud-controls', 'grid-template-areas')).toBe("'main skip pause menu'");
     expect(valueIn(wide, '.hud-controls', 'align-self')).toBe('start');
     // Narrower, Hôm nay and Tiến độ need the room: the two-row Điều khiển stays.
     expect(valueIn(block, '.hud-controls', 'grid-template-areas')).toBeUndefined();

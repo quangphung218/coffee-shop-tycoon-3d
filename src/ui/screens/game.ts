@@ -4,10 +4,13 @@ import { isValidState } from '../../save/slots';
 import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
+import { isOpen } from '../../sim/clock';
+import { skipBlockedReason, skipFrame } from '../../sim/skip';
 import { createNewGame as createGameState } from '../../sim/state';
 import type { Command, GameEvent, GameState } from '../../sim/types';
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
-import { isTyping } from '../core/dom';
+import { h, isTyping } from '../core/dom';
+import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
 import { MAX_TOASTS, Toasts } from '../core/toast';
 import { createHighExpiryWatch, highExpiryToast, isExpiryNotify } from '../highExpiry';
@@ -51,9 +54,19 @@ export interface Shell {
   showMenu(): void;
   openPause(): void;
   dispose(): void;
+  /** "Tua đến lúc đóng cửa" is running (#132): the frame loop calls skipFrame in place of step and leaves the 3D world alone. */
+  readonly skipping: boolean;
+  /** Starts a skip; when the day cannot be skipped, toasts why and returns false. */
+  startSkip(): boolean;
+  /** One frame of the skip, about SKIP_FRAME_MS of sim work; ends the skip once the shop has closed. */
+  skipFrame(now?: () => number): void;
 }
 
-const SPEEDS: readonly GameSpeed[] = [1, 2, 4];
+/** Sim work per frame during a skip, ms: leaves room for the HUD and the browser in a 16 ms frame on a slow phone. */
+export const SKIP_FRAME_MS = 8;
+export const SKIP_OVERLAY_TEXT = 'Đang tua…';
+
+const SPEEDS: readonly GameSpeed[] = [1, 2, 4, 8];
 /** Set once the day-2 speed hint was shown. */
 export const SPEED_HINT_KEY = 'cst3d:hint:speed';
 export const SPEED_HINT = 'Bấm 2x để một ngày còn 3,5 phút';
@@ -75,7 +88,7 @@ export const MILESTONE_ACTION = 'Xem chuyện';
 /**
  * The game part of the overlay UI on top of the menu shell: new game, load,
  * pause, week end, HUD, Daily Report and toasts, plus the keyboard shortcuts
- * (Space, 1/2/3, Home, F to serve, Esc to pause). Builds its DOM now; call
+ * (Space, 1/2/3/4, Home, F to serve, Esc to pause). Builds its DOM now; call
  * `base.attachGame(game)` to route the menu's buttons and keys to it.
  */
 export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameMount {
@@ -101,7 +114,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     if (!state || !simDispatch(state, cmd)) return false;
     tracking.onCommand(cmd, state);
     serveHints.onCommand(cmd);
-    // The speed picked on the HUD (buttons or 1/2/3) is the next run's speed too.
+    // The speed picked on the HUD (buttons or 1/2/3/4) is the next run's speed too.
     if (cmd.type === 'set_speed' && SPEEDS.includes(cmd.speed as GameSpeed) && cmd.speed !== base.settings.gameSpeed) {
       base.changeSettings({ gameSpeed: cmd.speed as GameSpeed });
     }
@@ -147,7 +160,36 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     onSettings: () => base.openSettings(),
     onResetCamera: () => options.onResetCamera?.(),
     previewStyle: (slot, id) => options.previewStyle?.(slot, id),
+    onSkip: () => startSkip(),
   });
+  // Skip to closing (#132). The overlay covers the canvas, HUD and toasts so no
+  // click reaches the day while it runs; it sits under the screens, so Pause
+  // (Esc, Space, a hidden tab, Settings) still shows and the skip goes on after Tiếp tục.
+  let skipping = false;
+  const skipClock = h('span', { class: 'skip-clock' });
+  const skipOverlay = h(
+    'div',
+    { class: 'skip-overlay', attrs: { 'data-skip-overlay': '', role: 'status', 'aria-live': 'polite' } },
+    h('div', { class: 'skip-card' }, icon('i-forward', { size: 32 }), h('span', { text: SKIP_OVERLAY_TEXT }), skipClock),
+  );
+  skipOverlay.hidden = true;
+  function startSkip(): boolean {
+    if (!state || skipping) return false;
+    const reason = skipBlockedReason(state);
+    if (reason) {
+      toasts.show({ key: 'skip', replace: true, level: 'info', icon: 'i-forward', title: reason });
+      return false;
+    }
+    hud.closePanel();
+    skipping = true;
+    skipOverlay.hidden = false;
+    skipClock.textContent = formatClock(state.minute);
+    return true;
+  }
+  function endSkip(): void {
+    skipping = false;
+    skipOverlay.hidden = true;
+  }
   // The autosave this line was opened from (Tiếp tục, a Tự lưu entry of Tải
   // game, the bankrupt screen's load) with its bytes then; dropped after the
   // line's first write, which retires it while it still holds those bytes
@@ -247,7 +289,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // landscape view (UX-502) keeps its label over the clusters; the side panel,
   // report and toasts still cover it.
   const firstScreen = screens.get('menu')?.el ?? null;
-  for (const el of [carryHint.el, serveNext.el, hud.el, serveHints.el, serveHints.walkoutEl, hud.panelEl, report.el, toasts.el]) root.insertBefore(el, firstScreen);
+  for (const el of [carryHint.el, serveNext.el, hud.el, serveHints.el, serveHints.walkoutEl, hud.panelEl, report.el, toasts.el, skipOverlay]) root.insertBefore(el, firstScreen);
 
   // UX-406: under an open screen (Settings, Tạm dừng, ...) or the report the
   // dock is inert: no focus, no clicks, out of the accessibility tree. CSS
@@ -284,6 +326,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     const opened = from !== undefined && isAutosaveSlot(from) ? (text ?? slotText(from, storage)) : null;
     parent = from !== undefined && isAutosaveSlot(from) && opened !== null ? { slot: from, text: opened } : undefined;
     manualWrites.clear();
+    endSkip();
     state.speed = base.settings.gameSpeed;
     state.paused = false;
     state.events = [];
@@ -308,6 +351,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
 
   function showMenu(): void {
     logPlay('quit_to_menu', leavePhase());
+    endSkip();
     state = null;
     runId = null;
     serveHints.stop();
@@ -449,7 +493,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       return;
     }
     if (screens.current !== null) return;
-    const speedIndex = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    // The overlay takes the clicks during a skip; the speed, camera and serve keys wait too.
+    if (skipping) return;
+    const speedIndex = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     if (speedIndex >= 0) {
       dispatch({ type: 'set_speed', speed: HUD_SPEEDS[speedIndex]! });
       return;
@@ -528,7 +574,17 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     report,
     toasts,
     dispatch,
+    get skipping() {
+      return skipping;
+    },
+    startSkip,
+    skipFrame(now = () => performance.now()) {
+      if (!state || !skipping) return;
+      if (skipFrame(state, now, SKIP_FRAME_MS) || !isOpen(state)) endSkip();
+      else skipClock.textContent = formatClock(state.minute);
+    },
     update() {
+      if (skipping && (!state || !isOpen(state))) endSkip();
       if (state) hud.update(state);
       syncReport();
       serveHints.update(state, screens.current !== null || report.visible);

@@ -35,7 +35,8 @@ function layoutWith(levels: Levels): ShopLayout {
   for (const [id, n] of Object.entries(levels) as [UpgradeId, number][]) {
     for (let i = 0; i < n; i++) expect(buyUpgrade(s, id).ok).toBe(true);
   }
-  return getShopLayout(s);
+  // getShopLayout is frozen and shared; the validateLayout cases below edit their copy.
+  return structuredClone(getShopLayout(s));
 }
 
 /** Every upgrade at its last level: the most crowded floor. */
@@ -454,7 +455,8 @@ function layoutAt(shopLevel: number, levels: Levels): ShopLayout {
   for (const [id, n] of Object.entries(levels) as [UpgradeId, number][]) {
     for (let i = 0; i < n; i++) expect(buyUpgrade(s, id).ok).toBe(true);
   }
-  return getShopLayout(s);
+  // getShopLayout is frozen and shared; the validateLayout cases below edit their copy.
+  return structuredClone(getShopLayout(s));
 }
 
 /** The floor of a shop at `shopLevel` with every upgrade at its cap. */

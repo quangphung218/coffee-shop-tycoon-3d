@@ -115,7 +115,8 @@ const CAMERA_ROTATE_ALLOWED = [
 /** Statements in main.ts that use `dt`, with why each is safe. */
 const MAIN_DT_ALLOWED = [
   // Game clock: the shop runs at the player's speed; actors under it scale their bounce by reducedMotion.
-  's.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed)',
+  // A skip (#132) steps on a time budget instead and leaves the world unrendered under its overlay.
+  '(skipping ? g.skipFrame() : s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed))',
   // Menu scene clock: same sim as the game.
   'sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);',
   // The menu camera spin: spinMenuCamera checks reducedMotion().

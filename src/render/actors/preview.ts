@@ -35,7 +35,7 @@ export function startActorsPreview(canvas: HTMLCanvasElement, ui: HTMLElement | 
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space') dispatch(state, { type: 'set_paused', paused: !state.paused });
-    else if (e.key === '1' || e.key === '2' || e.key === '4') dispatch(state, { type: 'set_speed', speed: Number(e.key) });
+    else if (e.key === '1' || e.key === '2' || e.key === '4' || e.key === '8') dispatch(state, { type: 'set_speed', speed: Number(e.key) });
     else if (e.key === 'r' || e.key === 'R') world.resetCamera();
   });
 
@@ -48,7 +48,7 @@ export function startActorsPreview(canvas: HTMLCanvasElement, ui: HTMLElement | 
     state.events.length = 0;
     const hh = String(Math.floor(state.minute / 60)).padStart(2, '0');
     const mm = String(Math.floor(state.minute % 60)).padStart(2, '0');
-    hud.textContent = `Xem thử nhân vật · ${hh}:${mm} · ${state.paused ? 'Tạm dừng' : `${state.speed}×`} · ${state.customers.length} khách · Space dừng, 1/2/4 tốc độ, R đặt lại camera`;
+    hud.textContent = `Xem thử nhân vật · ${hh}:${mm} · ${state.paused ? 'Tạm dừng' : `${state.speed}×`} · ${state.customers.length} khách · Space dừng, 1/2/4/8 tốc độ, R đặt lại camera`;
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

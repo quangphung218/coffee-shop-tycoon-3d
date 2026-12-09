@@ -104,7 +104,7 @@ describe('aria-pressed on dock and speed buttons', () => {
       expect(dispatch(state, { type: 'start_day' })).toBe(true);
       hud.update(state);
       const speeds = [...hud.el.querySelectorAll<HTMLButtonElement>('.seg [data-speed]')];
-      expect(speeds.map((b) => b.dataset.speed)).toEqual(['1', '2', '4']);
+      expect(speeds.map((b) => b.dataset.speed)).toEqual(['1', '2', '4', '8']);
       for (const b of speeds) expect(b.getAttribute('type')).toBe('button');
       for (const b of speeds) {
         b.click();

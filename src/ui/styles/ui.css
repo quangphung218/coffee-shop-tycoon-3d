@@ -1691,8 +1691,8 @@ legend {
     height: auto;
     display: grid;
     grid-template-areas:
-      'main main'
-      'pause menu';
+      'main main main'
+      'pause skip menu';
     align-content: center;
     justify-content: center;
     justify-items: center;
@@ -1709,6 +1709,9 @@ legend {
   }
   .hud-controls > .hud-menu-wrap {
     grid-area: menu;
+  }
+  .hud-controls > .hud-skip {
+    grid-area: skip;
   }
 }
 /* From 1024 px up, when the compact clusters still do not fit one row,
@@ -1741,8 +1744,8 @@ legend {
   height: auto;
   display: grid;
   grid-template-areas:
-    'main main'
-    'pause menu';
+    'main main main'
+    'pause skip menu';
   align-content: center;
   justify-content: center;
   justify-items: center;
@@ -1759,6 +1762,9 @@ legend {
 }
 .hud.is-stacked .hud-controls > .hud-menu-wrap {
   grid-area: menu;
+}
+.hud.is-stacked .hud-controls > .hud-skip {
+  grid-area: skip;
 }
 /* 641–1023 px, when Hôm nay or Tiến độ would run under Điều khiển (#106,
    hud.ts fitRow sets .is-tight): the phone's one speed button in place of
@@ -2701,7 +2707,7 @@ legend {
 @media (min-width: 481px) and (max-width: 640px) and (max-height: 500px) {
   .hud-controls {
     align-self: start;
-    grid-template-areas: 'main pause menu';
+    grid-template-areas: 'main skip pause menu';
   }
 }
 /* Landscape wider than 640 px (UX-512): the side panel takes the full height
@@ -2853,4 +2859,43 @@ html.reduce-motion .range::-moz-range-thumb {
   background: var(--surface-sunken);
   border: var(--size-frame-outline) solid var(--border-outline);
   border-radius: var(--radius-md);
+}
+
+/* "Tua đến lúc đóng cửa" (#132): covers the canvas, HUD and toasts while the
+   day runs at once. No z-index: it follows the toasts in the DOM and comes
+   before the screens, so Pause and Settings still show above it. */
+.skip-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-scrim);
+  pointer-events: auto;
+}
+.skip-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  background: var(--surface-panel-solid);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-heavy);
+}
+.skip-clock {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* Up to 520 px (#132; portrait phones, and 481–520 px landscape whose one
+   row of four buttons reaches Hôm nay): three columns would widen Điều khiển,
+   so Tua takes a third row under pause and menu. */
+@media (max-width: 520px) {
+  .hud-controls {
+    grid-template-areas:
+      'main main'
+      'pause menu'
+      'skip skip';
+  }
 }

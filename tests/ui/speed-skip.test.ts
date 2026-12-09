@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, loadSettings, saveSettings } from '../../src/save/settings';
+import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
+import { dispatch as simDispatch, step } from '../../src/sim';
+import { createNewGame } from '../../src/sim/state';
+import type { GameState, StaffRole } from '../../src/sim/types';
+import { createHud, SKIP_LABEL } from '../../src/ui/hud/hud';
+import { SKIP_OVERLAY_TEXT } from '../../src/ui/screens/game';
+import { createSettings } from '../../src/ui/screens/settings';
+import { createShell, type Shell } from '../../src/ui/screens/shell';
+
+let shell: Shell | null = null;
+
+afterEach(() => {
+  shell?.dispose();
+  shell = null;
+  document.body.replaceChildren();
+});
+
+function boot(storage: StorageLike = createMemoryStorage()): { root: HTMLElement; shell: Shell; storage: StorageLike } {
+  const root = document.createElement('div');
+  document.body.append(root);
+  shell = createShell({ root, storage, seed: () => 7 });
+  return { root, shell, storage };
+}
+
+function staffedGame(roles: readonly StaffRole[] = ['barista', 'server', 'cleaner']): GameState {
+  const s = createNewGame('Quán Tua', 'normal', 9);
+  s.money = 1e9;
+  for (const role of roles) expect(simDispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role })).toBe(true);
+  s.events = [];
+  return s;
+}
+
+function q<T extends Element = HTMLElement>(root: ParentNode, sel: string): T {
+  const el = root.querySelector<T>(sel);
+  if (!el) throw new Error(`missing ${sel}`);
+  return el;
+}
+
+const key = (code: string, k = code): void => {
+  window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k }));
+};
+
+/** Frames of the loop in main.ts: skipFrame while skipping, then update and events. */
+function frames(s: Shell, n: number): void {
+  // A clock that moves 1 ms per read: a few chunks per frame, as on a slow phone.
+  let t = 0;
+  const now = (): number => t++;
+  for (let i = 0; i < n; i++) {
+    if (s.skipping) s.skipFrame(now);
+    s.update();
+    s.handleEvents(s.state!.events);
+    s.state!.events = [];
+  }
+}
+
+/** Starts a staffed game and opens the shop. */
+function openDay(roles?: readonly StaffRole[]): { root: HTMLElement; shell: Shell; storage: StorageLike } {
+  const b = boot();
+  b.shell.startGame(staffedGame(roles));
+  expect(b.shell.dispatch({ type: 'start_day' })).toBe(true);
+  frames(b.shell, 1);
+  return b;
+}
+
+describe('#132 HUD skip button', () => {
+  function hudFor(state: GameState, onSkip = vi.fn()) {
+    const hud = createHud({ dispatch: () => true, getState: () => state, onPause() {}, onSettings() {}, onResetCamera() {}, onSkip });
+    document.body.append(hud.el);
+    hud.el.hidden = false;
+    hud.update(state);
+    return { hud, btn: q<HTMLButtonElement>(hud.el, '[data-action="skip"]'), onSkip };
+  }
+
+  it('shows only while the shop is open', () => {
+    const s = staffedGame();
+    const { hud, btn } = hudFor(s);
+    expect(btn.hidden).toBe(true);
+    simDispatch(s, { type: 'start_day' });
+    hud.update(s);
+    expect(btn.hidden).toBe(false);
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    expect(btn.getAttribute('aria-label')).toBe(SKIP_LABEL);
+    hud.dispose();
+  });
+
+  it('stays visible but aria-disabled with the reason as tooltip and name when a role has nobody', () => {
+    const s = staffedGame(['barista', 'server']);
+    simDispatch(s, { type: 'start_day' });
+    const { hud, btn, onSkip } = hudFor(s);
+    expect(btn.hidden).toBe(false);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.title).toBe(`${SKIP_LABEL}: Thiếu Dọn dẹp: cần người cho mọi vai mới tua được`);
+    expect(btn.getAttribute('aria-label')).toBe(btn.title);
+    btn.click();
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    hud.dispose();
+  });
+
+  it('is left out when no onSkip is given', () => {
+    const s = staffedGame();
+    simDispatch(s, { type: 'start_day' });
+    const hud = createHud({ dispatch: () => true, getState: () => s, onPause() {}, onSettings() {}, onResetCamera() {} });
+    hud.update(s);
+    expect(q<HTMLButtonElement>(hud.el, '[data-action="skip"]').hidden).toBe(true);
+    hud.dispose();
+  });
+});
+
+describe('#132 skipping a day in the shell', () => {
+  it('runs to the Daily Report behind the "Đang tua…" overlay, then hides it', () => {
+    const { root, shell: s } = openDay();
+    const overlay = q(root, '[data-skip-overlay]');
+    expect(overlay.hidden).toBe(true);
+    q<HTMLButtonElement>(s.hud.el, '[data-action="skip"]').click();
+    expect(s.skipping).toBe(true);
+    expect(overlay.hidden).toBe(false);
+    expect(overlay.textContent).toContain(SKIP_OVERLAY_TEXT);
+    frames(s, 5000);
+    expect(s.state!.phase).toBe('report');
+    expect(s.skipping).toBe(false);
+    expect(overlay.hidden).toBe(true);
+    expect(s.report.visible).toBe(true);
+  });
+
+  it('refuses with a toast naming the reason when a role has nobody', () => {
+    const { shell: s } = openDay(['barista']);
+    q<HTMLButtonElement>(s.hud.el, '[data-action="skip"]').click();
+    expect(s.skipping).toBe(false);
+    expect(s.toasts.el.textContent).toContain('Thiếu Phục vụ, Dọn dẹp');
+  });
+
+  it('ignores the speed, camera and serve keys while skipping', () => {
+    const { shell: s } = openDay();
+    const sent = vi.spyOn(s, 'dispatch');
+    expect(s.startSkip()).toBe(true);
+    const speed = s.state!.speed;
+    for (const code of ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyF', 'Home']) key(code);
+    expect(s.state!.speed).toBe(speed);
+    expect(s.state!.playerTasks).toEqual([]);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('keeps the skip through Pause: nothing runs while paused, Tiếp tục goes on to the report', () => {
+    const { root, shell: s } = openDay();
+    expect(s.startSkip()).toBe(true);
+    frames(s, 2);
+    key('Escape', 'Escape');
+    expect(s.screen).toBe('pause');
+    const minute = s.state!.minute;
+    frames(s, 20);
+    expect(s.state!.minute).toBe(minute);
+    expect(s.skipping).toBe(true);
+    // The pause screen comes after the overlay in the DOM, so it paints on top and takes the clicks.
+    const overlay = q(root, '[data-skip-overlay]');
+    const pause = q(root, '.ui-screen:not([hidden])');
+    expect(overlay.compareDocumentPosition(pause) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    key('Escape', 'Escape');
+    expect(s.screen).toBeNull();
+    frames(s, 5000);
+    expect(s.state!.phase).toBe('report');
+    expect(s.skipping).toBe(false);
+  });
+
+  it('drops the skip when the run leaves for the menu; the next run does not skip', () => {
+    const { root, shell: s } = openDay();
+    expect(s.startSkip()).toBe(true);
+    s.showMenu();
+    expect(s.skipping).toBe(false);
+    expect(q(root, '[data-skip-overlay]').hidden).toBe(true);
+    s.startGame(staffedGame());
+    expect(s.skipping).toBe(false);
+    expect(s.dispatch({ type: 'start_day' })).toBe(true);
+    const minute = s.state!.minute;
+    s.skipFrame(() => 0);
+    expect(s.state!.minute).toBe(minute);
+  });
+
+  it('a new game started mid-skip clears it too', () => {
+    const { shell: s } = openDay();
+    expect(s.startSkip()).toBe(true);
+    s.startGame(staffedGame());
+    expect(s.skipping).toBe(false);
+  });
+
+  it('ends the skip if the day is over by other means (the shop closed under it)', () => {
+    const { shell: s } = openDay();
+    expect(s.startSkip()).toBe(true);
+    while (s.state!.phase !== 'report') step(s.state!, 1);
+    s.update();
+    expect(s.skipping).toBe(false);
+  });
+});
+
+describe('#132 8x speed', () => {
+  it('Digit4 sets 8x and keeps it as the next run’s speed', () => {
+    const { shell: s, storage } = openDay();
+    key('Digit4', '4');
+    expect(s.state!.speed).toBe(8);
+    expect(loadSettings(storage).gameSpeed).toBe(8);
+  });
+
+  it('settings keep 8x and still repair other speeds', () => {
+    const storage = createMemoryStorage();
+    expect(saveSettings({ ...DEFAULT_SETTINGS, gameSpeed: 8 }, storage)).toBe(true);
+    expect(loadSettings(storage).gameSpeed).toBe(8);
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ gameSpeed: 16 }));
+    expect(loadSettings(storage).gameSpeed).toBe(DEFAULT_SETTINGS.gameSpeed);
+  });
+
+  it('Settings offers 8x and marks it when that is the speed', () => {
+    const screen = createSettings(createMemoryStorage(), { ...DEFAULT_SETTINGS, gameSpeed: 8 }, { onChange: vi.fn(), onBack: vi.fn() });
+    document.body.append(screen.el);
+    screen.onShow?.();
+    const radios = [...screen.el.querySelectorAll<HTMLInputElement>('input[data-setting="speed"]')];
+    expect(radios.map((r) => r.value)).toEqual(['1', '2', '4', '8']);
+    expect(radios.find((r) => r.checked)?.value).toBe('8');
+  });
+});
