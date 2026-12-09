@@ -6,8 +6,8 @@ Code ở [architecture.md](../architecture.md#sự-kiện-ngày-133).
 
 ## Kết quả
 
-- Mỗi sự kiện chọn lời ở 48–56% số ngày qua 4 seed × 4 kiểu quán. Trước đây Nhận quầy lễ hội lời 71% ngày, còn chào hàng chỉ lời về tiền mặt.
-- Lời hay lỗ đổi theo tình trạng quán. Quầy lễ hội lời 71% ở quán 4 nhân viên và 40% ở quán 2 nhân viên. Khách đoàn lời 66% ở quán 2 nhân viên và 31% ở quán 4 nhân viên, vì quán 4 người đã kín chỗ buổi sáng.
+- Mỗi sự kiện chọn lời ở 48–52% số ngày qua 4 seed × 4 kiểu quán. Trước đây Nhận quầy lễ hội lời 71% ngày, còn chào hàng chỉ lời về tiền mặt.
+- Lời hay lỗ đổi theo tình trạng quán. Quầy lễ hội lời 63% ở quán 4 nhân viên và 40% ở quán 2 nhân viên. Khách đoàn lời 66% ở quán 2 nhân viên và 31% ở quán 4 nhân viên, vì quán 4 người đã kín chỗ buổi sáng.
 - Dòng "Sự kiện" ghi một đại lượng cho mọi sự kiện chọn: lợi nhuận chênh ước tính so với Bỏ qua.
 - Câu hỏi chưa trả lời là một mục Việc. Nút Mở cửa hỏi lại trước khi mở.
 - Bot `sim:long` không trả lời sự kiện, nên số `sim:long` không đổi.
@@ -34,7 +34,7 @@ Mỗi ngày chạy 2 cặp, cặp thứ hai bắt đầu từ một RNG khác, r
 | Sự kiện | Nhận lời (trước) | Nhận lời (sau) | Lợi nhuận chênh TB (trước → sau) | Dòng báo cáo TB (trước → sau) | Sai dấu (trước → sau) |
 | --- | --- | --- | --- | --- | --- |
 | Khách đoàn | 121/199 (61%) | 96/199 (48%) | +19.063 → −131.042 | +882.519 → −413.806 | 76 → 49 |
-| Quầy lễ hội | 74/104 (71%) | 58/104 (56%) | +947.821 → +937.705 | −200.000 → +709.955 | 72 → 15 |
+| Quầy lễ hội | 74/104 (71%) | 54/104 (52%) | +947.821 → +189.543 | −200.000 → −38.207 | 72 → 17 |
 | Chào hàng | 10/140 (7%) | 72/140 (51%) | +12.598 → −207.606 | +101.518 → −220.204 | 6 → 1 |
 
 Trước đây chào hàng "lời" 7% vì lợi nhuận ngày không tính phần tiết kiệm; chỉ tiền mặt thấy nó.
@@ -44,7 +44,7 @@ Theo kiểu quán (sau):
 | Sự kiện | `a2` (2 người) | `b_steady2` (2 người) | `d_manage` (4 người) | `c4_set` (4 người) |
 | --- | --- | --- | --- | --- |
 | Khách đoàn | 76% | 56% | 26% | 36% |
-| Quầy lễ hội | 58% | 23% | 73% | 69% |
+| Quầy lễ hội | 58% | 23% | 73% | 54% |
 | Chào hàng | 40% | 60% | 51% | 54% |
 
 Ước tính khách đoàn nghiêng về lỗ: trung bình −413.806 đ so với −131.042 đ thật.
