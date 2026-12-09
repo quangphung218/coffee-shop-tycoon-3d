@@ -324,7 +324,8 @@ function maxedState(): GameState {
 
 /** Layout of a maxed state, with the plants on their P18 spots. */
 function p18Layout(state: GameState): ShopLayout {
-  const layout = getShopLayout(state);
+  // getShopLayout is frozen and shared: move the plants on a copy.
+  const layout = structuredClone(getShopLayout(state));
   let plant = 0;
   for (const d of layout.decor) if (d.kind === 'plant') d.pos = { ...P18_PLAN.plants[plant++]! };
   return layout;

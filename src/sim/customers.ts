@@ -630,8 +630,7 @@ function assignPickupSpots(state: GameState, grid: NavGrid, spots: FloorSpots): 
 }
 
 /** One game minute for every customer: timers, patience, seating, movement. */
-export function updateCustomers(state: GameState): void {
-  const layout = getShopLayout(state);
+export function updateCustomers(state: GameState, layout: ShopLayout = getShopLayout(state)): void {
   const grid = buildNavGrid(layout);
   const spots = floorSpots(layout, grid);
   let lineIndex = 0;

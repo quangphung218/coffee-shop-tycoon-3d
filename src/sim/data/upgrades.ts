@@ -352,8 +352,35 @@ const EFFECT_KEYS = [
   'priceBonus',
 ] as const satisfies readonly (keyof UpgradeEffect)[];
 
-/** Sum of effects over all owned upgrade levels, extra levels with their own effect. */
-export function totalUpgradeEffect(levels: Partial<Record<UpgradeId, number>>): Required<UpgradeEffect> {
+/** Most signatures totalUpgradeEffect keeps; the cache starts over past this. */
+const EFFECT_CACHE_SIZE = 64;
+const effectCache = new Map<string, Readonly<Required<UpgradeEffect>>>();
+
+/** The levels of every upgrade in UPGRADES order: what totalUpgradeEffect reads. */
+export function upgradeLevelsKey(levels: Partial<Record<UpgradeId, number>>): string {
+  let key = '';
+  for (const def of UPGRADES) key += `${levels[def.id] ?? 0},`;
+  return key;
+}
+
+/**
+ * Sum of effects over all owned upgrade levels, extra levels with their own
+ * effect. Read several times a tick while levels change only between days,
+ * so the sum is kept per levels signature; the object is frozen and shared.
+ */
+export function totalUpgradeEffect(levels: Partial<Record<UpgradeId, number>>): Readonly<Required<UpgradeEffect>> {
+  const key = upgradeLevelsKey(levels);
+  let total = effectCache.get(key);
+  if (!total) {
+    if (effectCache.size >= EFFECT_CACHE_SIZE) effectCache.clear();
+    total = Object.freeze(sumUpgradeEffect(levels));
+    effectCache.set(key, total);
+  }
+  return total;
+}
+
+/** totalUpgradeEffect without the cache: a fresh sum each call. */
+export function sumUpgradeEffect(levels: Partial<Record<UpgradeId, number>>): Required<UpgradeEffect> {
   const total = Object.fromEntries(EFFECT_KEYS.map((key) => [key, 0])) as Required<UpgradeEffect>;
   for (const def of UPGRADES) {
     const level = levels[def.id] ?? 0;

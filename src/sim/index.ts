@@ -38,12 +38,14 @@ function tick(state: GameState): void {
     accrueSeatMinutes(state);
   }
   const eventsBefore = state.events.length;
+  // Upgrades and tables change only through commands, never inside a tick: one layout serves the whole tick.
+  const layout = getShopLayout(state);
   updatePlayerTasks(state);
   updateStaff(state);
-  updateCustomers(state);
+  updateCustomers(state, layout);
   tickSpecialOrders(state);
   // Customers who just started waiting got their takeaway spot after staff were placed; keep staff off it.
-  placeStaff(state);
+  placeStaff(state, layout);
   recordExperiencesSince(state, eventsBefore);
   if (state.phase === 'closing' && state.customers.length === 0) {
     closeUp(state);

@@ -2,7 +2,7 @@ import { DOOR_POS, PICKUP_POS, totalSeats } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
 import { maxLevelBonus } from './data/levels';
 import { getMenuItem } from './data/menu';
-import { UPGRADES, getUpgrade, levelEffect, upgradeCost, upgradeTier } from './data/upgrades';
+import { UPGRADES, getUpgrade, levelEffect, upgradeCost, upgradeLevelsKey, upgradeTier } from './data/upgrades';
 import { BOOKSHELF_SIZE, CHAIR_OFFSET, PIANO_SIZE, SOFA_SIZE } from './nav/footprints';
 import { upgradePriceMult } from './policies';
 import { isUnlocked } from './progression';
@@ -466,8 +466,44 @@ function premiumFor(state: GameState): LayoutPremium[] {
   return out;
 }
 
-/** Positions of the shop's areas, counter, machines, tables and decor for the renderer. */
+/** Most layouts getShopLayout keeps; the cache starts over past this. */
+const LAYOUT_CACHE_SIZE = 16;
+const layoutCache = new Map<string, ShopLayout>();
+
+/** Everything buildShopLayout reads from the state: upgrade levels and the tables' ids, spots and seats. */
+function layoutSignature(state: GameState): string {
+  let key = upgradeLevelsKey(state.upgrades);
+  for (const t of state.tables) key += `|${t.id},${t.pos.x},${t.pos.z},${t.seats}`;
+  return key;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const v of Object.values(value)) deepFreeze(v);
+  }
+  return value;
+}
+
+/**
+ * Positions of the shop's areas, counter, machines, tables and decor for the
+ * renderer and the sim. Kept per layout signature (the sim reads it several
+ * times a tick, it changes only with upgrades and tables); the layout is
+ * deep-frozen and shared, so copy it before changing it.
+ */
 export function getShopLayout(state: GameState): ShopLayout {
+  const key = layoutSignature(state);
+  let layout = layoutCache.get(key);
+  if (!layout) {
+    if (layoutCache.size >= LAYOUT_CACHE_SIZE) layoutCache.clear();
+    layout = deepFreeze(buildShopLayout(state));
+    layoutCache.set(key, layout);
+  }
+  return layout;
+}
+
+/** getShopLayout without the cache: a fresh, unfrozen layout each call. */
+export function buildShopLayout(state: GameState): ShopLayout {
   const counterLevel = upgradeLevel(state, 'big_counter');
   const quality = upgradeLevel(state, 'better_machine');
   const tier = (id: UpgradeId): number => upgradeTier(id, upgradeLevel(state, id));

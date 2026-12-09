@@ -32,8 +32,32 @@ function free(grid: NavGrid, c: number, r: number): boolean {
   return c >= 0 && r >= 0 && c < grid.cols && r < grid.rows && grid.blocked[r * grid.cols + c] === 0;
 }
 
-/** Index of the reachable free cell closest to p (ties: lower index), or -1. */
+/** Most points nearestFreeCell remembers per grid; that grid's memo starts over past this. */
+const FREE_CELL_MEMO_SIZE = 512;
+const freeCellMemo = new WeakMap<NavGrid, Map<string, number>>();
+
+/**
+ * nearestFreeCell, remembered per grid and exact point: seated and queued
+ * customers keep the same target for many ticks, and a built grid never
+ * changes, so the ring search runs once per spot.
+ */
 function nearestFreeCell(grid: NavGrid, p: Vec2): number {
+  let memo = freeCellMemo.get(grid);
+  if (!memo) {
+    memo = new Map();
+    freeCellMemo.set(grid, memo);
+  }
+  const key = `${p.x},${p.z}`;
+  const known = memo.get(key);
+  if (known !== undefined) return known;
+  if (memo.size >= FREE_CELL_MEMO_SIZE) memo.clear();
+  const cell = searchFreeCell(grid, p);
+  memo.set(key, cell);
+  return cell;
+}
+
+/** Index of the reachable free cell closest to p (ties: lower index), or -1; the ring search without the memo. */
+export function searchFreeCell(grid: NavGrid, p: Vec2): number {
   const target = grid.mainComponent;
   const pc = Math.round(p.x / NAV_CELL) - grid.col0;
   const pr = Math.round(p.z / NAV_CELL) - grid.row0;

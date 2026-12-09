@@ -284,8 +284,8 @@ export function staffSpots(state: GameState, layout: ShopLayout = getShopLayout(
 }
 
 /** Moves every staff member to their spot from staffSpots. */
-export function placeStaff(state: GameState): void {
-  const spots = staffSpots(state);
+export function placeStaff(state: GameState, layout: ShopLayout = getShopLayout(state)): void {
+  const spots = staffSpots(state, layout);
   for (const member of state.staff) member.pos = spots.get(member.id) ?? member.pos;
 }
 
