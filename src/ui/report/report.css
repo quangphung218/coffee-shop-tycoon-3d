@@ -61,6 +61,13 @@
   color: var(--text-muted);
   font-size: var(--font-size-label);
 }
+/* "Có hỗ trợ" (#137): its own line under the title, still shown where .rpt-sub hides. */
+.rpt-assist {
+  margin-top: var(--space-1);
+}
+.rpt-assist[hidden] {
+  display: none;
+}
 
 /* Tabs: ghost buttons; the selected one turns into a honey sticker. Focus is
    the shared inside ring (border + ring inside it), never an outer outline. */

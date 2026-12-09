@@ -228,6 +228,7 @@ export function migrate(raw: unknown): Result<SaveFile> {
   dropUnknownItems(file.state);
   dropUnknownChallenge(file.state);
   cleanStyles(file.state);
+  cleanAssist(file.state);
   keepE18Milestones(file.state);
   cleanRegularChain(file.state);
   // Saves from before E-16 get a challenge on a week's first morning; mid-week they wait for the next week.
@@ -405,6 +406,24 @@ function cleanStyles(state: GameState): void {
     }
   }
   state.styles = { chosen, owned: ids(raw.owned), unlocked: ids(raw.unlocked) };
+}
+
+/**
+ * Keeps the patience assist (#137) readable: saves from before it have none
+ * (off, no version bump: the field is optional). A malformed `assist` turns
+ * it off, and an `assisted` mark that is not `true` (customers, today, the
+ * kept days, the last report, the week result) is dropped, so no screen shows
+ * "Có hỗ trợ" for a hand-edited value.
+ */
+function cleanAssist(state: GameState): void {
+  const raw = state as unknown as Raw;
+  const assist = raw.assist;
+  if (assist !== undefined && !(isObject(assist) && typeof assist.patience === 'boolean')) delete raw.assist;
+  else if (isObject(assist)) raw.assist = { patience: assist.patience };
+  const marked: unknown[] = [raw.today, raw.lastReport, isObject(raw.week) ? raw.week.result : undefined];
+  if (Array.isArray(raw.customers)) marked.push(...raw.customers);
+  if (Array.isArray(raw.history)) marked.push(...raw.history);
+  for (const m of marked) if (isObject(m) && m.assisted !== undefined && m.assisted !== true) delete m.assisted;
 }
 
 /**

@@ -28,6 +28,8 @@ describe('UX-516 confirm rows', () => {
       overwrite: () => ({ question: 'Ô lưu 1 đang giữ ván Quán Q (ngày 4). Ghi đè?', text: 'x' }),
       onSave: () => null,
       onSettings: () => {},
+      assist: () => false,
+      setAssist: () => {},
       onMenu: () => null,
       subtitle: () => '',
     });

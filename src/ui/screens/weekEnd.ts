@@ -9,6 +9,7 @@ import { bestDay, weekCompare, type StatId, type WeekCompare } from '../../sim/s
 import { nextUpgradeCost, nextUpgradeTicketCost, upgradeBlockedReason } from '../../sim/upgrades';
 import { nextWeekGoal, SCORE_PROFIT, SCORE_REVENUE, SCORE_STARS, weekCups } from '../../sim/week';
 import type { Difficulty, GameState, UpgradeId, WeekResult } from '../../sim/types';
+import { assistMark } from '../core/assist';
 import { h, setChildren, uid } from '../core/dom';
 import { formatMoney, formatRating, formatSavedAt } from '../core/format';
 import { DAY_EVENT_ICONS, WEATHER_ICONS } from '../core/iconMap';
@@ -559,6 +560,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
   const titleId = uid('week-t');
   const title = h('h3', { id: titleId, text: 'Tổng kết tuần' });
   const sub = h('p', { class: 'rpt-sub' });
+  const assisted = assistMark();
   const body = h('div', { class: 'rpt-body', attrs: { tabindex: '0', 'aria-label': 'Nội dung tổng kết tuần' } });
   const save = h('div', { class: 'rpt-save wk-save', attrs: { 'data-save': '' } });
   let saveStatus: SaveStatus | null = null;
@@ -596,7 +598,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
   const dialog = h(
     'div',
     { class: 'rpt-dialog' },
-    h('div', { class: 'rpt-head' }, h('span', { class: 'rpt-head-icon' }, icon('i-trophy', { size: 32 })), h('div', { class: 'rpt-head-text' }, title, sub)),
+    h('div', { class: 'rpt-head' }, h('span', { class: 'rpt-head-icon' }, icon('i-trophy', { size: 32 })), h('div', { class: 'rpt-head-text' }, title, sub, assisted.el)),
     body,
     h('div', { class: 'rpt-foot' }, save, h('div', { class: 'rpt-foot-actions wk-foot-actions' }, menu, replay, next)),
   );
@@ -663,6 +665,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
       sub.textContent = state
         ? `${state.shopName} · ${DIFFICULTIES[state.difficulty].name}${start !== undefined ? ` · Ngày ${start}–${start + state.week!.length - 1}` : ''}`
         : '';
+      assisted.show(result?.assisted === true);
       if (!state || !result) {
         setChildren(body);
       } else {

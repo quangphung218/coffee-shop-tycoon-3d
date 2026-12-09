@@ -278,6 +278,8 @@ export function scoreWeek(state: GameState): WeekResult | null {
     score,
     cups: weekCups(score),
     days,
+    // Shown only ("Có hỗ trợ"): the score above is counted the same with or without it.
+    ...(stats.some((d) => d.assisted) ? { assisted: true as const } : {}),
   };
 }
 

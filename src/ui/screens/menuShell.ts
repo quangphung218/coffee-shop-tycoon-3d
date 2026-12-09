@@ -1,4 +1,4 @@
-import { loadSettings, type Settings } from '../../save/settings';
+import { TEXT_SCALES, loadSettings, type Settings } from '../../save/settings';
 import { migrateLayout } from '../../save/lines';
 import type { SaveSlot } from '../../save/slots';
 import { defaultStorage, type StorageLike } from '../../save/storage';
@@ -51,6 +51,10 @@ export interface GameMount {
   onSettingsChange(settings: Settings): void;
   /** The player chose in Settings whether to send anonymous counts (E-23); applies and saves it. */
   setConsent(consent: 'yes' | 'no'): void;
+  /** "Khách kiên nhẫn hơn" of the running game (#137), or null when no game is running. */
+  assist(): boolean | null;
+  /** Turns the patience assist of the running game on or off (a `set_assist` command). */
+  setAssist(on: boolean): void;
   /** Keys the menu shell did not handle (every key except an Esc a screen took). */
   onKeyDown(e: KeyboardEvent): void;
   onKeyUp(e: KeyboardEvent): void;
@@ -102,6 +106,13 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     root.ownerDocument.documentElement.classList.toggle('reduce-motion', s.reducedMotion === 'reduce');
   }
   applyReducedMotion(settings);
+  // "Cỡ chữ" (#137): set here, before the menu is first shown below, so it never paints at another size.
+  function applyTextSize(s: Settings): void {
+    const style = root.ownerDocument.documentElement.style;
+    if (s.textSize === 'small') style.removeProperty('--font-scale');
+    else style.setProperty('--font-scale', String(TEXT_SCALES[s.textSize]));
+  }
+  applyTextSize(settings);
 
   function openGameScreen(name: 'newGame' | 'load'): void {
     if (game) screens.show(name);
@@ -129,9 +140,15 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       settings = next;
       game?.onSettingsChange(next);
       applyReducedMotion(next);
+      applyTextSize(next);
       options.onSettingsChange?.(next);
     },
     onBack: () => screens.show(settingsReturn),
+    // The patience assist belongs to the running game: no row while there is none.
+    assist: {
+      get: () => game?.assist() ?? null,
+      set: (on) => game?.setAssist(on),
+    },
     // Before the game part is in, the choice applies to this session and is saved with the next save.
     consent: {
       get: () => (options.analytics ?? sharedAnalytics).consent(),

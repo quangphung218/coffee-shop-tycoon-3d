@@ -7,11 +7,13 @@ import {
   type Quality,
   type ReducedMotion,
   type Settings,
+  type TextSize,
 } from '../../save/settings';
 import { clearPlayLog, exportPlayLog, readPlayLogStatus, type PlayLogPhase } from '../../save/playlog';
 import type { AnalyticsConsent } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
+import { assistRow } from '../core/assist';
 import { h, setChildren, uid } from '../core/dom';
 import { dateStamp, downloadText } from '../core/download';
 import { formatClock, formatSavedAt } from '../core/format';
@@ -27,6 +29,15 @@ export interface SettingsActions {
   consent?: {
     get(): AnalyticsConsent;
     set(consent: 'yes' | 'no'): void;
+  };
+  /**
+   * "Khách kiên nhẫn hơn" of the running game (#137): `get` is null when no game
+   * is running, and the row hides. Not a setting: it is saved with the game,
+   * and "Về mặc định" leaves it alone.
+   */
+  assist?: {
+    get(): boolean | null;
+    set(on: boolean): void;
   };
 }
 
@@ -57,6 +68,11 @@ const MOTION_OPTIONS: readonly { value: ReducedMotion; label: string }[] = [
   { value: 'system', label: 'Theo máy' },
   { value: 'reduce', label: 'Luôn giảm' },
 ];
+const TEXT_SIZE_OPTIONS: readonly { value: TextSize; label: string }[] = [
+  { value: 'small', label: 'Nhỏ' },
+  { value: 'medium', label: 'Vừa' },
+  { value: 'large', label: 'Lớn' },
+];
 const CONSENT_OPTIONS: readonly { value: 'yes' | 'no'; label: string }[] = [
   { value: 'yes', label: 'Gửi' },
   { value: 'no', label: 'Không gửi' },
@@ -84,7 +100,7 @@ function playLogPhaseLabel(phase: PlayLogPhase): string {
 }
 
 /**
- * Settings grouped into Âm thanh, Hiển thị, Điều khiển and Trò chơi, each item
+ * Settings grouped into Âm thanh, Hiển thị, Trợ năng, Điều khiển and Trò chơi, each item
  * with a one-line purpose, then Số liệu chơi (play log view, export, clear).
  * Every change applies at once and is saved; there is no Save button.
  * "Về mặc định" and "Xoá" confirm in place (no modal).
@@ -179,6 +195,30 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     () => value.reducedMotion,
     (m) => commit({ reducedMotion: m }),
   );
+  const textSize = seg(
+    'i-expand',
+    'Cỡ chữ',
+    'Chữ trong menu, HUD và các bảng: Nhỏ 100 %, Vừa 115 %, Lớn 130 %.',
+    'textSize',
+    TEXT_SIZE_OPTIONS,
+    () => value.textSize,
+    (t) => commit({ textSize: t }),
+  );
+  const assistActions = actions.assist;
+  const assist = assistActions
+    ? assistRow((on) => {
+        assistActions.set(on);
+        status.classList.remove('is-error');
+        setChildren(status, icon('i-ok', { size: 16 }), on ? 'Đã bật khách kiên nhẫn hơn' : 'Đã tắt khách kiên nhẫn hơn');
+      })
+    : null;
+  /** Shows the assist row only while a game runs, with that game's value. */
+  function syncAssist(): void {
+    if (!assist || !assistActions) return;
+    const on = assistActions.get();
+    assist.row.hidden = on === null;
+    if (on !== null) assist.sync(on);
+  }
   const cameraKeys = seg(
     'i-camera',
     'Kiểu phím camera',
@@ -249,6 +289,8 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     sfx.sync();
     quality.sync();
     motion.sync();
+    textSize.sync();
+    syncAssist();
     cameraKeys.sync();
     rotate.sync();
     speed.sync();
@@ -394,6 +436,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       { class: 'settings-body' },
       group('Âm thanh', music.row, sfx.row),
       group('Hiển thị', quality.row, motion.row),
+      group('Trợ năng', textSize.row, ...(assist ? [assist.row] : [])),
       controls,
       group('Trò chơi', speed.row, ...(consent ? [consent.row] : [])),
       playLogGroup,

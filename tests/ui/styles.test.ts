@@ -165,7 +165,9 @@ describe('tokens.css', () => {
     expect(token('--font-size-label')).toBe('var(--font-size-sm)');
     expect(token('--font-size-value')).toBe('var(--font-size-md)');
     expect(token('--font-size-panel-title')).toBe('var(--font-size-lg)');
-    expect(['xs', 'sm', 'md', 'lg'].map((s) => token(`--font-size-${s}`))).toEqual(['12px', '14px', '16px', '20px']);
+    expect(['xs', 'sm', 'md', 'lg'].map((s) => token(`--font-size-${s}`))).toEqual(
+      ['12px', '14px', '16px', '20px'].map((px) => `calc(${px} * var(--font-scale, 1))`),
+    );
     expect(token('--size-control-sm')).toBe('32px');
     expect(token('--size-control-md')).toBe('44px');
     expect(token('--size-control-lg')).toBe('56px');

@@ -20,7 +20,9 @@ for (const m of tokensCss.slice(0, tokensCss.indexOf('}')).matchAll(/(--[\w-]+):
 function cssValue(name: string): string {
   const raw = cssVars.get(name);
   if (raw === undefined) throw new Error(`tokens.css has no ${name}`);
-  return raw.replace(/var\((--[\w-]+)\)/g, (_, ref: string) => cssValue(ref));
+  // The "Cỡ chữ" scale (#137) wraps each font size; tokens.json holds the 100 % value.
+  const unscaled = raw.replace(/^calc\((.+) \* var\(--font-scale, 1\)\)$/, '$1');
+  return unscaled.replace(/var\((--[\w-]+)\)/g, (_, ref: string) => cssValue(ref));
 }
 
 interface Dim {

@@ -401,6 +401,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       overwrite,
       onSave: saveToSlot,
       onSettings: () => base.openSettings(),
+      assist: () => state?.assist?.patience === true,
+      setAssist,
       onMenu: quitToMenu,
       subtitle: () => (state ? `${state.shopName} · Ngày ${state.day} · ${formatClock(state.minute)} · ${phaseLabel(state.phase)}` : ''),
     }),
@@ -412,6 +414,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
    * that cannot be read too). A state saveGame refuses asks nothing: the save
    * fails and says why (#86).
    */
+  /** "Khách kiên nhẫn hơn" (#137), from the pause screen or Settings: a command like any other. */
+  function setAssist(on: boolean): void {
+    dispatch({ type: 'set_assist', patience: on });
+  }
   function overwrite(slot: ManualSlot): Overwrite | null {
     if (!state || !isValidState(state)) return null;
     const asked = slotOverwrite(slot, storage);
@@ -514,8 +520,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   function onKeyUp(e: KeyboardEvent): void {
     if (e.code === 'Space' && state && !isTyping(e.target) && spaceTogglesPause(e.target)) e.preventDefault();
   }
-  // Space keeps its usual meaning (press the focused control) on Settings and other screens.
+  // Space keeps its usual meaning (press the focused control) on Settings and other screens,
+  // and on a radio or checkbox anywhere (the pause screen's "Khách kiên nhẫn hơn", #137).
   function spaceTogglesPause(target: EventTarget | null): boolean {
+    if (target instanceof HTMLInputElement) return false;
     if (target instanceof Node && (hud.panelEl.contains(target) || report.el.contains(target))) return false;
     return screens.current === null || screens.current === 'pause';
   }
@@ -664,6 +672,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       return 'pause';
     },
     setConsent: chooseConsent,
+    assist: () => (state ? state.assist?.patience === true : null),
+    setAssist,
     onSettingsChange(next) {
       if (state) state.speed = next.gameSpeed;
     },

@@ -1,5 +1,12 @@
 import type { Difficulty, DifficultyDef } from '../types';
 
+/**
+ * "Khách kiên nhẫn hơn" (#137): customers who come in while the assist is on
+ * wait this many times longer. Unlike the difficulty it can change mid-run and
+ * leaves the stars a wait earns as they were (reviews.ts experienceOf).
+ */
+export const ASSIST_PATIENCE_MULT = 1.5;
+
 export const DIFFICULTIES: Readonly<Record<Difficulty, DifficultyDef>> = {
   easy: {
     id: 'easy',

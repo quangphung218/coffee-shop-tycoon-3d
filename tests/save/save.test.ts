@@ -340,7 +340,7 @@ describe('settings', () => {
 
   it('round-trips under its own key', () => {
     const storage = createMemoryStorage();
-    const s = { musicVolume: 0.2, sfxVolume: 1, quality: 'high', gameSpeed: 4, cameraKeys: 'qa-arrows', cameraRotateSpeed: 'fast', reducedMotion: 'reduce' } as const;
+    const s = { musicVolume: 0.2, sfxVolume: 1, quality: 'high', gameSpeed: 4, cameraKeys: 'qa-arrows', cameraRotateSpeed: 'fast', reducedMotion: 'reduce', textSize: 'large' } as const;
     expect(saveSettings(s, storage)).toBe(true);
     expect(storage.getItem(SETTINGS_KEY)).not.toBeNull();
     expect(loadSettings(storage)).toEqual(s);
@@ -360,7 +360,17 @@ describe('settings', () => {
     const storage = createMemoryStorage();
     const old = { musicVolume: 0.3, sfxVolume: 0.6, quality: 'low', gameSpeed: 2, cameraKeys: 'qa-arrows' };
     storage.setItem(SETTINGS_KEY, JSON.stringify(old));
-    expect(loadSettings(storage)).toEqual({ ...old, cameraRotateSpeed: 'normal', reducedMotion: 'system' });
+    expect(loadSettings(storage)).toEqual({ ...old, cameraRotateSpeed: 'normal', reducedMotion: 'system', textSize: 'small' });
+  });
+
+  it('gives settings saved before Cỡ chữ existed, or with an unknown size, the 100 % size (#137)', () => {
+    const storage = createMemoryStorage();
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ musicVolume: 0.3, quality: 'high', reducedMotion: 'reduce' }));
+    expect(loadSettings(storage).textSize).toBe('small');
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ textSize: 'huge' }));
+    expect(loadSettings(storage).textSize).toBe('small');
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ textSize: 'medium' }));
+    expect(loadSettings(storage).textSize).toBe('medium');
   });
 
   it('gives settings saved before reduced motion existed the system default', () => {

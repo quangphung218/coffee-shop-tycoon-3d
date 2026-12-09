@@ -294,6 +294,8 @@ export interface Customer {
   /** Remaining patience in game minutes. */
   patience: number;
   maxPatience: number;
+  /** Came in while "Khách kiên nhẫn hơn" was on: maxPatience is ASSIST_PATIENCE_MULT × the usual. Absent otherwise. */
+  assisted?: true;
   order: MenuItemId | null;
   tableId: number | null;
   /** Minutes left in the current state (drinking, paying…). */
@@ -465,6 +467,8 @@ export interface DayStats {
   soldRevenue?: Partial<Record<MenuItemId, number>>;
   /** Named regulars served today (the regular_visits challenge). Absent until the first one. */
   regularsServed?: number;
+  /** A customer came in today with the patience assist on (#137). Absent otherwise. */
+  assisted?: true;
 }
 
 export type SuggestionKind = 'restock' | 'hire_barista' | 'hire_server' | 'hire_cleaner' | 'marketing' | 'upgrade';
@@ -583,6 +587,8 @@ export interface DailyReport {
   specialOrder?: SpecialOrder;
   /** Achievement tiers reached at the end of today; absent when none. */
   achievements?: { id: AchievementId; tier: number }[];
+  /** Some of today's customers came in with the patience assist on (DayStats.assisted). Absent otherwise. */
+  assisted?: true;
 }
 
 export type AchievementId = 'served' | 'revenue' | 'five_star' | 'perfect_day' | 'three_cups' | 'staff_master';
@@ -766,6 +772,8 @@ export interface WeekResult {
   reward?: number;
   /** One row per week day, day 1 first (`day` is the week day). */
   days: { day: number; revenue: number; customersServed: number; weather: Weather; event: DayEventId }[];
+  /** Some day of the week had customers with the patience assist on; shown only, scored the same. Absent otherwise. */
+  assisted?: true;
 }
 
 /** Trade-off decisions the player sets (effects in src/sim/policies.ts). */
@@ -867,6 +875,12 @@ export interface GameState {
   uniform?: UniformId;
   /** Shop styles (wall, floor, sign, awning); absent in older saves = every slot on its default. Looks only. */
   styles?: ShopStyles;
+  /**
+   * Assist options (#137). `patience`: customers who come in from now on wait
+   * ASSIST_PATIENCE_MULT times longer. Score, cups and rewards are counted the
+   * same; reports mark the day and week "Có hỗ trợ". Absent (older saves) = off.
+   */
+  assist?: { patience: boolean };
   events: GameEvent[];
   /** Next id handed out to customers, staff, tables and orders. */
   nextId: number;
@@ -897,6 +911,7 @@ export type Command =
   | { type: 'train_staff'; staffId: number }
   /** Any phase; refused with a notify when the uniform is locked at this shop level or unknown. */
   | { type: 'set_uniform'; uniformId: UniformId }
+  | { type: 'set_assist'; patience: boolean }
   /** Any phase; pays the style's money and Tem once and wears it. Refused when locked, owned or unaffordable. */
   | { type: 'buy_style'; styleId: string }
   /** Any phase; wears a style already owned (or a default). */

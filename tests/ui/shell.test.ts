@@ -345,6 +345,7 @@ describe('Settings', () => {
       cameraKeys: 'qa-arrows',
       cameraRotateSpeed: 'slow',
       reducedMotion: 'system',
+      textSize: 'small',
     });
     expect(q(screen.el, '[role="status"]').textContent).toContain('Đã lưu');
 

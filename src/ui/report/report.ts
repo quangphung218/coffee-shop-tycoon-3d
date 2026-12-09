@@ -8,6 +8,7 @@ import { WEEK_LENGTH } from '../../sim/data/week';
 import { debtLimit } from '../../sim/economy';
 import { dayCompare, weekToDate, type StatDelta, type WeekToDate } from '../../sim/stats';
 import type { Command, DailyReport, GameState, InsightPanel, Mission, SuggestionKind } from '../../sim/types';
+import { assistMark } from '../core/assist';
 import { h, setChildren, trapFocus, Watcher, type Child } from '../core/dom';
 import { formatMoney, formatRating, formatSavedAt } from '../core/format';
 import { LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } from '../core/iconMap';
@@ -654,6 +655,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
 
   const title = h('h3', { id: 'rpt-title' });
   const sub = h('p', { class: 'rpt-sub' });
+  const assisted = assistMark();
   const summaryTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-summary', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-summary', 'data-tab': 'summary' } }, ...labelled('i-chart', 'Tổng kết'));
   const insightsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-insights', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-insights', 'data-tab': 'insights' } }, ...labelled('i-trend-up', 'Chỉ số'));
   const reviewsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-reviews', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-reviews', 'data-tab': 'reviews' } });
@@ -717,7 +719,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   const dialog = h(
     'div',
     { class: 'rpt-dialog', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rpt-title' } },
-    h('div', { class: 'rpt-head' }, h('span', { class: 'rpt-head-icon' }, icon('i-phase-close', { size: 32 })), h('div', { class: 'rpt-head-text' }, title, sub), tabs),
+    h('div', { class: 'rpt-head' }, h('span', { class: 'rpt-head-icon' }, icon('i-phase-close', { size: 32 })), h('div', { class: 'rpt-head-text' }, title, sub, assisted.el), tabs),
     summary,
     insights,
     reviews,
@@ -834,6 +836,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       title.textContent = `Hết ngày ${day} · ${s.shopName}`;
       // Opening hours never change, so the line names only the difficulty.
       sub.textContent = DIFFICULTIES[s.difficulty].name;
+      assisted.show(r?.assisted === true);
       renderBodies(s);
       showTab('summary');
       renderSave();

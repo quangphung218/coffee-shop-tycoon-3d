@@ -144,6 +144,19 @@ const OFFLINE = process.env.LAYOUT_OFFLINE === '1';
 /** LAYOUT_SHOTS=<dir>: the landscape checks also save a screenshot of each screen they measure there. */
 const SHOTS = process.env.LAYOUT_SHOTS;
 
+/**
+ * LAYOUT_TEXT_SIZE=medium|large (#137): every page opens at that "Cỡ chữ"
+ * (115 % / 130 %), the contexts that write no other setting included.
+ * Unset = small (100 %), the default.
+ */
+const TEXT_SIZE = process.env.LAYOUT_TEXT_SIZE ?? 'small';
+if (!['small', 'medium', 'large'].includes(TEXT_SIZE)) throw new Error(`LAYOUT_TEXT_SIZE must be small, medium or large, not ${TEXT_SIZE}`);
+const TEXT_SIZE_LABEL = { small: 'Nhỏ 100 %', medium: 'Vừa 115 %', large: 'Lớn 130 %' }[TEXT_SIZE];
+/** Settings for the measured runs: no sound, low quality, LAYOUT_TEXT_SIZE. */
+const QUIET_SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd', textSize: TEXT_SIZE };
+/** Settings written by the contexts that otherwise keep the defaults: only the text size. */
+const TEXT_SIZE_SETTINGS = { textSize: TEXT_SIZE };
+
 /** Saves `page` as <SHOTS>/<name>.png when LAYOUT_SHOTS is set. */
 async function shot(page, name) {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) });
@@ -464,7 +477,7 @@ async function runHudOnly(browser, viewport, results) {
       Date.now = () => now;
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
     },
-    { now: FIXED_NOW, settings: { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' } },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS },
   );
   const page = await context.newPage();
   try {
@@ -556,7 +569,7 @@ async function runEventDay(browser, viewport, results, eventSave) {
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, settings: { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' }, save: eventSave },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS, save: eventSave },
   );
   const page = await context.newPage();
   try {
@@ -726,7 +739,7 @@ async function runViewport(browser, viewport, overflow, shift, report) {
       Date.now = () => now;
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
     },
-    { now: FIXED_NOW, settings: { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' } },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS },
   );
   const page = await context.newPage();
   try {
@@ -965,7 +978,7 @@ async function resumeSave(browser, viewport, save, ready) {
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, settings: { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' }, save },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS, save },
   );
   const page = await context.newPage();
   await page.goto(URL_BASE);
@@ -1524,11 +1537,12 @@ async function checkContinuePreparing(browser, viewport, save, results) {
   let release = () => {};
   const held = new Promise((r) => (release = r));
   await context.addInitScript(
-    ({ now, save }) => {
+    ({ now, save, settings }) => {
       Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, save },
+    { now: FIXED_NOW, save, settings: TEXT_SIZE_SETTINGS },
   );
   try {
     const page = await context.newPage();
@@ -1574,11 +1588,12 @@ async function checkMainMenu(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addInitScript(
-    ({ now, save }) => {
+    ({ now, save, settings }) => {
       Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, save },
+    { now: FIXED_NOW, save, settings: TEXT_SIZE_SETTINGS },
   );
   try {
     const page = await context.newPage();
@@ -1670,12 +1685,13 @@ async function checkLoadScreen(browser, viewport, save, results) {
   const manual = { key: save.key.replace(/auto$/, '1'), text: save.text };
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addInitScript(
-    ({ now, save, manual }) => {
+    ({ now, save, manual, settings }) => {
       Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
       localStorage.setItem(manual.key, manual.text);
     },
-    { now: FIXED_NOW, save, manual },
+    { now: FIXED_NOW, save, manual, settings: TEXT_SIZE_SETTINGS },
   );
   try {
     const page = await context.newPage();
@@ -1785,8 +1801,6 @@ async function checkResetButtons(browser, viewport, save, results) {
   }
 }
 
-/** Settings for the small-screen runs: no sound, low quality. */
-const QUIET_SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' };
 
 /** A phone context (touch, mobile viewport) at `viewport` with a frozen clock and QUIET_SETTINGS. */
 async function phoneContext(browser, viewport) {
@@ -2223,7 +2237,7 @@ async function checkLandscapeReport(browser, viewport, save, results) {
 }
 
 function printTable(title, rows) {
-  console.log(`\n### ${title}\n\n| Khổ | Màn | Kết quả | Chi tiết |\n| --- | --- | --- | --- |`);
+  console.log(`\n### ${title} (Cỡ chữ ${TEXT_SIZE_LABEL})\n\n| Khổ | Màn | Kết quả | Chi tiết |\n| --- | --- | --- | --- |`);
   for (const r of rows) console.log(`| ${r.viewport} | ${r.screen} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.detail} |`);
   for (const r of rows.filter((x) => !x.pass || x.notes?.length)) {
     console.log(`\n${r.pass ? '' : 'FAIL '}${r.viewport} ${r.screen}:`);
@@ -2237,6 +2251,7 @@ async function main() {
   // One Chrome on the GPU at a time: wait for a running measurement, and keep one from starting while this runs.
   const only = process.env.LAYOUT_ONLY?.split(',');
   const lock = await acquirePerfLock(ROOT, { label: `check-layout${only ? ` LAYOUT_ONLY=${only.join(',')}` : ''}` });
+  console.log(`Cỡ chữ: ${TEXT_SIZE_LABEL} (LAYOUT_TEXT_SIZE)`);
   const server = await startPreview();
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
   const overflow = [];
@@ -2455,7 +2470,7 @@ async function main() {
   printTable('Tràn ngang', overflow);
   printTable('CLS bảng Kho', shift);
   const failed = [...overflow, ...shift].filter((r) => !r.pass).length;
-  console.log(`\n${failed === 0 ? 'PASS' : `FAIL: ${failed}`} / ${overflow.length + shift.length} checks`);
+  console.log(`\n${failed === 0 ? 'PASS' : `FAIL: ${failed}`} / ${overflow.length + shift.length} checks · Cỡ chữ ${TEXT_SIZE_LABEL}`);
   if (failed > 0) process.exitCode = 1;
 }
 

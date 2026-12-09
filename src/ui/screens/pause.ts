@@ -1,4 +1,5 @@
 import { MANUAL_SLOTS, type ManualSlot } from '../../save/slots';
+import { assistRow } from '../core/assist';
 import { h, setChildren, uid } from '../core/dom';
 import { icon } from '../core/icons';
 import { overwriteBox, overwriteChanged, type Overwrite } from '../core/overwrite';
@@ -14,6 +15,9 @@ export interface PauseActions {
   /** Saves into a manual slot; returns an error message or null on success. */
   onSave(slot: ManualSlot): string | null;
   onSettings(): void;
+  /** "Khách kiên nhẫn hơn" of this game (#137). */
+  assist(): boolean;
+  setAssist(on: boolean): void;
   /**
    * Saves the run and goes back to the main menu (#84); returns null when it
    * left, or why the save failed (the run stays, the screen asks first).
@@ -24,7 +28,7 @@ export interface PauseActions {
   subtitle(): string;
 }
 
-/** Pause overlay: resume, save into slot 1–3 in place, settings, back to the main menu. */
+/** Pause overlay: resume, save into slot 1–3 in place, settings, the patience assist, back to the main menu. */
 export function createPause(actions: PauseActions): Screen {
   const titleId = uid('pause-t');
   const sub = h('p', { class: 'card-sub' });
@@ -90,6 +94,12 @@ export function createPause(actions: PauseActions): Screen {
     setChildren(saveArea, box);
     cancel.focus();
   }
+  const assist = assistRow((on) => {
+    actions.setAssist(on);
+    status.classList.remove('is-error');
+    setChildren(status, icon('i-ok', { size: 16 }), on ? 'Đã bật khách kiên nhẫn hơn' : 'Đã tắt khách kiên nhẫn hơn');
+  });
+  assist.row.classList.add('pause-assist');
   const menuBtn = h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => leave() } }, icon('i-home'), 'Về màn hình chính');
   const menuRow = h('div', {}, menuBtn);
   function leave(): void {
@@ -127,6 +137,7 @@ export function createPause(actions: PauseActions): Screen {
       resume,
       saveArea,
       h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } }, icon('i-settings'), 'Cài đặt'),
+      assist.row,
       // Leaving the game sits on its own below a rule, away from the rest.
       h('hr', { class: 'stack-rule' }),
       menuRow,
@@ -143,6 +154,7 @@ export function createPause(actions: PauseActions): Screen {
       status.textContent = '';
       setChildren(saveArea, saveRow);
       setChildren(menuRow, menuBtn);
+      assist.sync(actions.assist());
     },
     initialFocus: () => resume,
     onEscape: () => {
