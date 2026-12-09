@@ -408,7 +408,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     storageBlocked: () => !isPersistentStorage(storage),
     randomSeed,
   }, scene);
-  const newGame = buildNewGame();
+  let newGame = buildNewGame();
   screens.add('newGame', newGame);
   root.insertBefore(newGame.el, settingsEl);
   const buildLoad = (): ReturnType<typeof createLoadGame> => createLoadGame(storage, {
@@ -543,7 +543,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     carryHint.relabel();
     serveNext.relabel();
     serveHints.relabel();
-    screens.replace('newGame', buildNewGame());
+    // The form keeps what the player typed between visits (name, seed, Tuỳ chỉnh): carry it into the rebuilt one.
+    const typed = newGame.carry();
+    newGame = buildNewGame();
+    newGame.restore(typed);
+    screens.replace('newGame', newGame);
     screens.replace('load', buildLoad());
     screens.replace('pause', buildPause());
     weekEnd = buildWeekEnd();

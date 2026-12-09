@@ -135,6 +135,62 @@ describe('#134 language setting: Settings screen', () => {
     expect(root.querySelectorAll('.w-menu')).toHaveLength(1);
   });
 
+  /** Menu → Chơi mới, types into the form (#134 review 🔴1: a language change rebuilt it empty), then back to the menu. */
+  function typeNewGame(root: HTMLElement, typed: { name?: string; seed?: string }): HTMLElement {
+    clickText(visible(root), vt('screens.menu.newGame'));
+    const form = visible(root);
+    const set = (sel: string, value: string): void => {
+      const el = form.querySelector<HTMLInputElement | HTMLSelectElement>(sel)!;
+      el.value = value;
+      el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    };
+    if (typed.name !== undefined) set('input[name="shop-name"]', typed.name);
+    if (typed.seed !== undefined) set('input[name="seed"]', typed.seed);
+    const hard = form.querySelector<HTMLInputElement>('input[name="difficulty"][value="hard"]')!;
+    hard.checked = true;
+    hard.dispatchEvent(new Event('change', { bubbles: true }));
+    set('select[name="start-money"]', form.querySelector<HTMLSelectElement>('select[name="start-money"]')!.options[2]!.value);
+    set('select[name="customerMult"]', '1.5');
+    set('select[name="patienceMult"]', '0.5');
+    form.querySelector<HTMLDetailsElement>('details.ng-custom')!.open = true;
+    form.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return form;
+  }
+
+  it('a language change keeps what the player typed in Chơi mới: name, seed, difficulty and Tuỳ chỉnh', () => {
+    const { root } = open();
+    const old = typeNewGame(root, { name: 'Quán Mây Của Tôi', seed: '424242' });
+    const money = old.querySelector<HTMLSelectElement>('select[name="start-money"]')!.value;
+    clickText(visible(root), vt('screens.menu.settings'));
+    pick(root, 'en');
+    clickText(visible(root), en('screens.settings.done'));
+    clickText(visible(root), en('screens.menu.newGame'));
+    const form = visible(root);
+    expect(form).not.toBe(old);
+    expect(form.querySelector('h2')!.textContent).toContain(en('screens.menu.newGame'));
+    expect(form.querySelector<HTMLInputElement>('input[name="shop-name"]')!.value).toBe('Quán Mây Của Tôi');
+    expect(form.querySelector<HTMLInputElement>('input[name="seed"]')!.value).toBe('424242');
+    expect(form.querySelector<HTMLInputElement>('input[name="difficulty"]:checked')!.value).toBe('hard');
+    expect(form.querySelector<HTMLSelectElement>('select[name="start-money"]')!.value).toBe(money);
+    expect(form.querySelector<HTMLSelectElement>('select[name="customerMult"]')!.value).toBe('1.5');
+    expect(form.querySelector<HTMLSelectElement>('select[name="patienceMult"]')!.value).toBe('0.5');
+    expect(form.querySelector<HTMLDetailsElement>('details.ng-custom')!.open).toBe(true);
+    expect(root.querySelectorAll('input[name="shop-name"]')).toHaveLength(1);
+  });
+
+  it('an untouched Chơi mới follows the language: the default name and a fresh random seed', () => {
+    const { root } = open();
+    clickText(visible(root), vt('screens.menu.newGame'));
+    expect(visible(root).querySelector<HTMLInputElement>('input[name="shop-name"]')!.value).toBe(vt('screens.newGame.defaultName'));
+    visible(root).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    clickText(visible(root), vt('screens.menu.settings'));
+    pick(root, 'en');
+    clickText(visible(root), en('screens.settings.done'));
+    clickText(visible(root), en('screens.menu.newGame'));
+    expect(visible(root).querySelector<HTMLInputElement>('input[name="shop-name"]')!.value).toBe(en('screens.newGame.defaultName'));
+    expect(visible(root).querySelector<HTMLInputElement>('input[name="seed"]')!.value).toBe('7');
+  });
+
   it('keeps the screens in their order under the root after a rebuild', () => {
     const { root } = open();
     const order = (): string[] => [...root.children].filter((el) => el.classList.contains('ui-screen')).map((el) => el.getAttribute('aria-label') ?? '');
