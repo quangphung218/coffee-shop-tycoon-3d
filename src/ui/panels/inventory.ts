@@ -3,7 +3,9 @@ import { getMenuItem } from '../../sim/data/menu';
 import { canBuyOnCredit, ingredientPrice, restockPlan, stockOutlook, type StockLevel } from '../../sim/inventory';
 import type { GameState, IngredientDef, IngredientId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
-import { formatMoney } from '../core/format';
+import { formatMessage } from '../../i18n/format';
+import { t } from '../core/i18n';
+import { money } from '../core/l10n';
 import { INGREDIENT_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
@@ -12,14 +14,11 @@ import { setIconText, stepper, withIcon, type Stepper } from './widgets';
 /** Most packs of one ingredient a single purchase can hold. */
 export const MAX_PACKS = 99;
 
-/** Shown in the foot hint while no pack is picked. */
-export const PICK_HINT = 'Chọn số gói cần nhập, hoặc bấm gợi ý nhập tự động.';
+/** Shown in the foot hint while no pack is picked (Vietnamese, for tests; the panel calls t()). */
+export const PICK_HINT = formatMessage('vi', 'panels.inventory.pickHint');
 
-/** Shown in the foot hint when "Gợi ý" finds nothing to buy. */
-export const NOTHING_TO_BUY = 'Kho đã đủ cho ngày tới, không cần nhập thêm.';
-
-/** The one line under "Gợi ý nhập tự động"; it never changes. */
-const INTRO = 'Gợi ý theo lượng bán gần nhất, cộng 20% dự phòng.';
+/** Shown in the foot hint when "Gợi ý" finds nothing to buy (Vietnamese, for tests). */
+export const NOTHING_TO_BUY = formatMessage('vi', 'panels.inventory.nothingToBuy');
 
 /** Ingredients some dish on sale uses; the rest read "Chưa dùng" and stay out of the dock count (UX-506). */
 export function ingredientsInUse(state: GameState): Set<IngredientId> {
@@ -29,14 +28,14 @@ export function ingredientsInUse(state: GameState): Set<IngredientId> {
 }
 
 /** An ingredient no dish on sale uses: grey, whatever the stock (UX-506). */
-const UNUSED_BADGE = { cls: 'badge badge-neutral', icon: 'i-dot-empty' as IconId, text: 'Chưa dùng' };
+const UNUSED_BADGE = { cls: 'badge badge-neutral', icon: 'i-dot-empty' as IconId, text: 'panels.inventory.unused' } as const;
 
 /** Icon + word, so the level never rests on colour alone. */
-const BADGES: Record<StockLevel, { cls: string; icon: IconId; text: string }> = {
-  ok: { cls: 'badge badge-ok', icon: 'i-ok', text: 'Đủ' },
-  low: { cls: 'badge badge-warn', icon: 'i-warning', text: 'Sắp hết' },
-  out: { cls: 'badge badge-danger', icon: 'i-error', text: 'Hết' },
-};
+const BADGES = {
+  ok: { cls: 'badge badge-ok', icon: 'i-ok', text: 'panels.inventory.ok' },
+  low: { cls: 'badge badge-warn', icon: 'i-warning', text: 'panels.inventory.low' },
+  out: { cls: 'badge badge-danger', icon: 'i-error', text: 'panels.inventory.out' },
+} as const satisfies Record<StockLevel, { cls: string; icon: IconId; text: string }>;
 
 interface Row {
   def: IngredientDef;
@@ -58,7 +57,8 @@ interface Row {
 export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): PanelHandle {
   const w = new Watcher<GameState>();
 
-  const intro = h('p', { class: 'intro kho-note', text: INTRO });
+  // The one line under "Gợi ý nhập tự động"; it never changes.
+  const intro = h('p', { class: 'intro kho-note', text: t('panels.inventory.intro') });
   // Set when Gợi ý found nothing to buy, until the player picks packs or buys.
   let nothingToBuy = false;
   // When Gợi ý bought on credit: the lines neither money nor credit covers,
@@ -68,7 +68,7 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     'button',
     { class: 'btn btn-secondary btn-block', attrs: { type: 'button', 'data-action': 'suggest' } },
     icon('i-sparkle'),
-    'Gợi ý nhập tự động (Auto-restock)',
+    t('panels.inventory.suggest'),
   );
   const total = h('b');
   const after = h('span');
@@ -85,9 +85,9 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     const badge = h('span');
     const meta = h('p', { class: 'item-meta' });
     // Off by class, not `hidden`: the tag keeps its room so the row never reflows.
-    const sug = h('span', { class: 'sug is-off' }, ...withIcon('i-sparkle', 'gợi ý'));
+    const sug = h('span', { class: 'sug is-off' }, ...withIcon('i-sparkle', t('panels.inventory.suggested')));
     const step = stepper(
-      `Số gói ${def.name}`,
+      t('panels.inventory.packs', { name: def.name }),
       0,
       MAX_PACKS,
       () => {
@@ -116,15 +116,16 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
         const level = ingredientsInUse(s).has(def.id) ? o.level : 'unused';
         const b = level === 'unused' ? UNUSED_BADGE : BADGES[level];
         badge.className = b.cls;
-        setIconText(badge, b.icon, b.text);
+        setIconText(badge, b.icon, t(b.text));
         if (shown !== null && shown !== level) {
           // Restart the pulse when levels change in quick succession.
           void badge.offsetWidth;
           badge.classList.add('is-level-changed');
         }
         shown = level;
-        const cups = o.cups === null ? '' : ` · đủ khoảng ${o.cups} ly hôm nay`;
-        meta.textContent = `Còn ${o.qty} ${def.unit}${cups} · ${formatMoney(ingredientPrice(s, def.id, def.packSize))}/gói ${def.packSize} ${def.unit}`;
+        // qty as String(), as before #134: never regrouped or re-rounded.
+        const params = { qty: String(o.qty), unit: def.unit, price: ingredientPrice(s, def.id, def.packSize), pack: String(def.packSize) };
+        meta.textContent = o.cups === null ? t('panels.inventory.meta', params) : t('panels.inventory.metaCups', { ...params, cups: o.cups });
       },
     );
     badge.addEventListener('animationend', () => badge.classList.remove('is-level-changed'));
@@ -162,25 +163,25 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     const key = `${s.money}|${nothingToBuy}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
     if (key === footKey) return;
     footKey = key;
-    total.textContent = formatMoney(sum);
-    after.textContent = formatMoney(s.money - sum);
+    total.textContent = money(sum);
+    after.textContent = money(s.money - sum);
     // The sum in its own span: a larger "Cỡ chữ" (#137) hides it (panels.css), "Tổng nhập" above shows it.
-    buyText.replaceChildren('Nhập hàng', ...(sum > 0 ? [h('span', { class: 'buy-sum', text: ` · ${formatMoney(sum)}` })] : []));
+    buyText.replaceChildren(t('panels.inventory.buy'), ...(sum > 0 ? [h('span', { class: 'buy-sum', text: ` · ${money(sum)}` })] : []));
     setAriaDisabled(buyBtn, sum === 0 || short);
     // One slot for every message, at most two lines, so the foot keeps its height.
     hint.classList.toggle('reason-danger', short);
-    if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', nothingToBuy ? NOTHING_TO_BUY : PICK_HINT);
+    if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(nothingToBuy ? 'panels.inventory.nothingToBuy' : 'panels.inventory.pickHint'));
     else if (short && leftOut.length > 0) {
       const names = leftOut.map((id) => getIngredient(id).name).join(', ');
-      setIconText(hint, 'i-lock', `Không đủ tiền, cũng không nhập chịu được ${names}. Bớt ${names} để nhập phần còn lại.`);
+      setIconText(hint, 'i-lock', t('panels.inventory.leftOut', { names }));
     }
     else if (short) {
       // Name the costliest line: trimming it frees the most money.
       const top = lines.reduce((a, l) => (l.cost > a.cost ? l : a));
-      setIconText(hint, 'i-lock', `Thiếu ${formatMoney(sum - s.money)}. Bớt ${getIngredient(top.id).name} để vừa tiền.`);
+      setIconText(hint, 'i-lock', t('panels.inventory.short', { short: sum - s.money, name: getIngredient(top.id).name }));
     }
-    else if (credit) setIconText(hint, 'i-warning', `Nhập chịu 1 gói mỗi món sắp hết; tiền còn ${formatMoney(s.money - sum)}.`);
-    else setIconText(hint, 'i-info', 'Kiểm tra số gói rồi bấm Nhập hàng.');
+    else if (credit) setIconText(hint, 'i-warning', t('panels.inventory.credit', { left: s.money - sum }));
+    else setIconText(hint, 'i-info', t('panels.inventory.check'));
   }
 
   suggestBtn.addEventListener('click', () => {
@@ -228,8 +229,8 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
       h(
         'div',
         { class: 'panel-foot' },
-        h('div', { class: 'foot-sum' }, h('span', { text: 'Tổng nhập' }), total),
-        h('div', { class: 'foot-sum' }, h('span', { text: 'Còn lại sau khi nhập' }), after),
+        h('div', { class: 'foot-sum' }, h('span', { text: t('panels.inventory.total') }), total),
+        h('div', { class: 'foot-sum' }, h('span', { text: t('panels.inventory.after') }), after),
         buyBtn,
         hint,
       ),

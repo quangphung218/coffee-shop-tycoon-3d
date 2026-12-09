@@ -1,5 +1,6 @@
 import type { Command, GameState, Order } from '../../sim/types';
 import { h } from '../core/dom';
+import { t } from '../core/i18n';
 
 /**
  * E-30 (T-111): a brewed drink left on the counter with nobody carrying it
@@ -10,7 +11,8 @@ import { h } from '../core/dom';
  * Plain HTML over the canvas: no modal, read-only on the state.
  */
 
-export const CARRY_HINT_TEXT = 'Ly đã pha xong, chạm để mang ra hoặc thuê người phục vụ';
+/** The pill's text in the locale of the page load (Vietnamese); createCarryHint reads the catalogue when it builds the pill. */
+export const CARRY_HINT_TEXT = t('hud.carryHint');
 
 /**
  * Game minutes a ready drink waits before the pill: a working server picks a
@@ -62,7 +64,7 @@ export function createCarryHint(dispatch: (cmd: Command) => boolean): CarryHint 
         },
       },
     },
-    h('span', { text: CARRY_HINT_TEXT }),
+    h('span', { text: t('hud.carryHint') }),
   );
 
   function hide(): void {

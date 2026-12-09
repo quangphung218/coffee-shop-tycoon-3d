@@ -14,7 +14,9 @@ import { bookRegulars, movedInRegulars, regularBook, type RegularBookPage } from
 import type { DayEventDecision, DayEventId, GameState, MenuItemId, Mission, MissionId, SpecialOrder, SuggestionKind } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
-import { formatClock, formatMoney, formatMoneyShort, formatRating } from '../core/format';
+import { currentLocale, t } from '../core/i18n';
+import type { MessageKey } from '../../i18n/vi';
+import { money, moneyShort, rating } from '../core/l10n';
 import { DAY_EVENT_ICONS, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { localDateKey } from '../core/today';
@@ -24,8 +26,8 @@ import type { PanelContext, PanelHandle } from '../hud/panels';
 import { challengeBlock, challengeView, weekGoalBlock, weekGoalView, type ChallengeView } from '../weekGoal';
 import { focusEventDecision, guardStartDay, unansweredEvent } from '../openGuard';
 import { HIGH_PRICE_TASK_TITLE, HIGH_WAGE_TASK_TITLE, highEndedNow } from '../highExpiry';
-import { HIGH_PRICE_ENDED_TEXT } from './menu';
-import { HIGH_WAGE_ENDED_TEXT } from './staff';
+import { highPriceEndedText } from './menu';
+import { highWageEndedText } from './staff';
 import { dotJoin, linkBtn, reasonLine, sender, setReason, withIcon } from './widgets';
 
 export interface DayTask {
@@ -60,88 +62,119 @@ export function dayTasks(state: GameState): DayTask[] {
   const event = unansweredEvent(state);
   return [
     ...(event
-      ? [{ id: 'event' as const, title: `Trả lời ${event}`, done: false, warn: false, detail: 'Nhận hay Bỏ qua trước khi mở cửa; không trả lời là Bỏ qua.', panel: 'tasks', link: 'Trả lời' }]
+      ? [{ id: 'event' as const, title: t('panels.tasks.eventTitle', { event }), done: false, warn: false, detail: t('panels.tasks.eventDetail'), panel: 'tasks', link: t('panels.tasks.eventLink') }]
       : []),
     {
       id: 'menu',
-      title: 'Chọn menu hôm nay',
+      title: t('panels.tasks.menuTitle'),
       done: enabled.length > 0 && locked.length === 0,
       warn: enabled.length === 0 || locked.length > 0,
       detail:
         enabled.length === 0
-          ? 'Chưa bật món nào.'
+          ? t('panels.tasks.menuNone')
           : locked.length > 0
-            ? `${names(locked.map((m) => getMenuItem(m.id).name))} đang bán nhưng thiếu nguyên liệu.`
-            : `Xong · ${enabled.length} món đang bán.`,
+            ? t('panels.tasks.menuLocked', { names: names(locked.map((m) => getMenuItem(m.id).name)) })
+            : t('panels.tasks.menuDone', { n: enabled.length }),
       panel: 'menu',
-      link: 'Mở Menu',
+      link: t('panels.tasks.openMenu'),
     },
     {
       id: 'restock',
-      title: 'Nhập nguyên liệu',
+      title: t('panels.tasks.restockTitle'),
       done: restock.length === 0,
       warn: locked.length > 0,
-      detail: restock.length === 0 ? 'Xong · kho đủ cho lượng khách dự kiến.' : sentence(`Nên nhập thêm: ${names(restock.map((l) => getIngredient(l.id).name))}`),
+      detail: restock.length === 0 ? t('panels.tasks.restockDone') : sentence(t('panels.tasks.restockNeed', { names: names(restock.map((l) => getIngredient(l.id).name)) })),
       panel: 'inventory',
-      link: 'Mở Kho',
+      link: t('panels.tasks.openInventory'),
     },
     {
       id: 'staff',
-      title: 'Phân vai nhân viên',
+      title: t('panels.tasks.staffTitle'),
       done: selfServe || (state.staff.length > 0 && unassigned.length === 0),
       warn: false,
       detail: selfServe
-        ? 'Hôm nay tự phục vụ để học cách làm; tuyển Pha chế từ ngày 2.'
+        ? t('panels.tasks.staffSelfServe')
         : state.staff.length === 0
-          ? 'Chưa có nhân viên; bạn tự làm mọi việc. Tuyển ít nhất một Pha chế.'
+          ? t('panels.tasks.staffNone')
           : unassigned.length > 0
-            ? `${names(unassigned.map((m) => m.name))} chưa có vai.`
+            ? t('panels.tasks.staffUnassigned', { names: names(unassigned.map((m) => m.name)) })
             : state.autoAssign
-              ? `Xong · Tự phân vai đang bật cho ${state.staff.length} người.`
-              : `Xong · ${state.staff.length} người đã có vai.`,
+              ? t('panels.tasks.staffAuto', { n: state.staff.length })
+              : t('panels.tasks.staffDone', { n: state.staff.length }),
       panel: 'staff',
-      link: 'Mở Nhân viên',
+      link: t('panels.tasks.openStaff'),
     },
     {
       id: 'marketing',
-      title: 'Chạy marketing (tuỳ chọn)',
+      title: t('panels.tasks.marketingTitle'),
       optional: true,
       done: campaigns.length > 0,
       warn: false,
       detail:
         campaigns.length > 0
-          ? `Đang chạy: ${campaigns.map((c) => `${getCampaign(c.id).name} (còn ${c.daysLeft} ngày)`).join(', ')}.`
-          : 'Kéo thêm khách từ hôm nay.',
+          ? t('panels.tasks.marketingRunning', { list: campaigns.map((c) => t('panels.tasks.marketingItem', { name: getCampaign(c.id).name, days: c.daysLeft })).join(', ') })
+          : t('panels.tasks.marketingIdle'),
       panel: 'marketing',
-      link: 'Mở Marketing',
+      link: t('panels.tasks.openMarketing'),
     },
     // E-30: the day High ran out, while it can still be set again (preparation).
     ...(highEndedNow(state, 'price')
-      ? [{ id: 'price-ended' as const, title: HIGH_PRICE_TASK_TITLE, done: false, warn: false, detail: HIGH_PRICE_ENDED_TEXT, panel: 'menu', link: 'Mở Menu' }]
+      ? [{ id: 'price-ended' as const, title: HIGH_PRICE_TASK_TITLE, done: false, warn: false, detail: highPriceEndedText(), panel: 'menu', link: t('panels.tasks.openMenu') }]
       : []),
     ...(highEndedNow(state, 'wage')
-      ? [{ id: 'wage-ended' as const, title: HIGH_WAGE_TASK_TITLE, done: false, warn: false, detail: HIGH_WAGE_ENDED_TEXT, panel: 'staff', link: 'Mở Nhân viên' }]
+      ? [{ id: 'wage-ended' as const, title: HIGH_WAGE_TASK_TITLE, done: false, warn: false, detail: highWageEndedText(), panel: 'staff', link: t('panels.tasks.openStaff') }]
       : []),
   ];
 }
 
-const SUGGESTION_PANEL: Record<SuggestionKind, { panel: string; link: string }> = {
-  restock: { panel: 'inventory', link: 'Mở Kho' },
-  hire_barista: { panel: 'staff', link: 'Mở Nhân viên' },
-  hire_server: { panel: 'staff', link: 'Mở Nhân viên' },
-  hire_cleaner: { panel: 'staff', link: 'Mở Nhân viên' },
-  marketing: { panel: 'marketing', link: 'Mở Marketing' },
-  upgrade: { panel: 'upgrades', link: 'Mở Nâng cấp' },
+const SUGGESTION_PANEL: Record<SuggestionKind, { panel: string; link: MessageKey }> = {
+  restock: { panel: 'inventory', link: 'panels.tasks.openInventory' },
+  hire_barista: { panel: 'staff', link: 'panels.tasks.openStaff' },
+  hire_server: { panel: 'staff', link: 'panels.tasks.openStaff' },
+  hire_cleaner: { panel: 'staff', link: 'panels.tasks.openStaff' },
+  marketing: { panel: 'marketing', link: 'panels.tasks.openMarketing' },
+  upgrade: { panel: 'upgrades', link: 'panels.tasks.openUpgrades' },
 };
 
 /** Display name and goal phrasing for each daily mission (design/p20 §5). */
-export const MISSION_META: Record<MissionId, { title: string; dir: 'gte' | 'lte'; goal: (t: number) => string; measure: (v: number) => string }> = {
-  serve_customers: { title: 'Phục vụ khách', dir: 'gte', goal: (t) => `Mục tiêu ≥ ${t} khách`, measure: (v) => `${v} khách` },
-  no_stockout_loss: { title: 'Không để hết hàng', dir: 'lte', goal: () => 'Mục tiêu 0 đơn lỡ vì hết hàng', measure: (v) => `${v} đơn lỡ` },
-  food_cost: { title: 'Giữ giá vốn thấp', dir: 'lte', goal: (t) => `Mục tiêu ≤ ${t}% giá vốn`, measure: (v) => `${v}%` },
-  sell_food: { title: 'Bán món ăn kèm', dir: 'gte', goal: (t) => `Mục tiêu ≥ ${t} phần ăn`, measure: (v) => `${v} phần` },
-  end_rating: { title: 'Giữ đánh giá cao', dir: 'gte', goal: (t) => `Mục tiêu ≥ ${formatRating(t)} sao`, measure: (v) => `${formatRating(v)} sao` },
-  low_abandon: { title: 'Ít khách bỏ về', dir: 'lte', goal: (t) => `Mục tiêu ≤ ${t}% bỏ về`, measure: (v) => `${v}%` },
+// The title is a getter so it follows the locale (#134).
+export const MISSION_META: Record<MissionId, { readonly title: string; dir: 'gte' | 'lte'; goal: (t: number) => string; measure: (v: number) => string }> = {
+  serve_customers: {
+    get title() { return t('panels.tasks.mission.serve_customers'); },
+    dir: 'gte',
+    goal: (n) => t('panels.tasks.mission.serve_customers.goal', { t: n }),
+    measure: (v) => t('panels.tasks.mission.serve_customers.measure', { v }),
+  },
+  no_stockout_loss: {
+    get title() { return t('panels.tasks.mission.no_stockout_loss'); },
+    dir: 'lte',
+    goal: () => t('panels.tasks.mission.no_stockout_loss.goal'),
+    measure: (v) => t('panels.tasks.mission.no_stockout_loss.measure', { v }),
+  },
+  food_cost: {
+    get title() { return t('panels.tasks.mission.food_cost'); },
+    dir: 'lte',
+    goal: (n) => t('panels.tasks.mission.food_cost.goal', { t: n }),
+    measure: (v) => `${v}%`,
+  },
+  sell_food: {
+    get title() { return t('panels.tasks.mission.sell_food'); },
+    dir: 'gte',
+    goal: (n) => t('panels.tasks.mission.sell_food.goal', { t: n }),
+    measure: (v) => t('panels.tasks.mission.sell_food.measure', { v }),
+  },
+  end_rating: {
+    get title() { return t('panels.tasks.mission.end_rating'); },
+    dir: 'gte',
+    goal: (n) => t('panels.tasks.mission.end_rating.goal', { t: rating(n) }),
+    measure: (v) => t('panels.tasks.mission.end_rating.measure', { v: rating(v) }),
+  },
+  low_abandon: {
+    get title() { return t('panels.tasks.mission.low_abandon'); },
+    dir: 'lte',
+    goal: (n) => t('panels.tasks.mission.low_abandon.goal', { t: n }),
+    measure: (v) => `${v}%`,
+  },
 };
 
 /** A mission's measured value as shown; "—" while there is none (food cost on a day without revenue), never 0. */
@@ -149,10 +182,10 @@ export function missionValueText(id: MissionId, value: number | null): string {
   return value === null ? '—' : MISSION_META[id].measure(value);
 }
 
-const MISSION_STATE: Record<Mission['status'], { label: string; badge: string; icon: IconId }> = {
-  active: { label: 'Đang theo dõi', badge: 'badge-neutral', icon: 'i-clock' },
-  completed: { label: 'Xong', badge: 'badge-ok', icon: 'i-ok' },
-  failed: { label: 'Hụt', badge: 'badge-warn', icon: 'i-warning' },
+const MISSION_STATE: Record<Mission['status'], { label: MessageKey; badge: string; icon: IconId }> = {
+  active: { label: 'panels.tasks.stateTracking', badge: 'badge-neutral', icon: 'i-clock' },
+  completed: { label: 'panels.tasks.stateDone', badge: 'badge-ok', icon: 'i-ok' },
+  failed: { label: 'panels.tasks.stateMissed', badge: 'badge-warn', icon: 'i-warning' },
 };
 
 /**
@@ -184,7 +217,7 @@ function missionCard(state: GameState, m: Mission): HTMLElement {
     { class: 'item item-row', attrs: { 'data-mission': m.id, 'data-status': m.status } },
     h('span', { class: 'item-icon' }, icon(MISSION_ICON, { size: 32 })),
     h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: meta.title }), h('p', { class: 'item-meta', text: valueText })),
-    h('span', { class: 'item-status' }, h('span', { class: `badge ${st.badge}` }, ...withIcon(st.icon, st.label))),
+    h('span', { class: 'item-status' }, h('span', { class: `badge ${st.badge}` }, ...withIcon(st.icon, t(st.label)))),
     h(
       'div',
       { class: 'item-actions' },
@@ -193,7 +226,7 @@ function missionCard(state: GameState, m: Mission): HTMLElement {
         { class: 'progress', attrs: { role: 'progressbar', 'aria-label': meta.title, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(now), 'aria-valuetext': valueText } },
         h('span', { attrs: { style: `width:${now}%` } }),
       ),
-      h('p', { class: 'item-meta mission-reward' }, ...withIcon('i-sparkle', `+${m.rewardXp} KN`), ' · ', ...withIcon('i-coin', `+${formatMoney(m.rewardMoney)}`)),
+      h('p', { class: 'item-meta mission-reward' }, ...withIcon('i-sparkle', t('panels.tasks.missionXp', { xp: m.rewardXp })), ' · ', ...withIcon('i-coin', `+${money(m.rewardMoney)}`)),
     ),
   );
 }
@@ -220,7 +253,7 @@ export interface GiftView {
 export function giftView(state: GameState, dateKey: string): GiftView {
   const preview = giftPreview(state, dateKey);
   const login = state.retention?.login ?? { lastDate: null, streak: 0 };
-  const reward = `+${formatMoney(preview.reward.money)} · +${preview.reward.tickets} Tem`;
+  const reward = t('panels.tasks.reward', { money: preview.reward.money, tickets: preview.reward.tickets });
   const today = parseDateKey(dateKey);
   const last = login.lastDate === null ? null : parseDateKey(login.lastDate);
   if (!preview.canClaim) {
@@ -230,7 +263,7 @@ export function giftView(state: GameState, dateKey: string): GiftView {
       claimed: login.streak,
       next: null,
       reward,
-      note: claimedToday ? 'Quay lại ngày mai' : preview.reason!,
+      note: claimedToday ? t('panels.tasks.giftTomorrow') : preview.reason!,
     };
   }
   const broken = last !== null && login.streak > 0 && today !== last + 1;
@@ -239,7 +272,7 @@ export function giftView(state: GameState, dateKey: string): GiftView {
     claimed: preview.nextStreak - 1,
     next: preview.nextStreak,
     reward,
-    note: broken ? 'Chuỗi bắt đầu lại từ ngày 1' : null,
+    note: broken ? t('panels.tasks.giftReset') : null,
   };
 }
 
@@ -258,41 +291,40 @@ export function specialOrderLines(state: GameState): SpecialOrderLineId[] {
   return lines;
 }
 
-const ORDER_STATE: Record<SpecialOrder['status'], { label: string; badge: string; icon: IconId }> = {
-  active: { label: 'Đang làm', badge: 'badge-neutral', icon: 'i-clock' },
-  completed: { label: 'Xong', badge: 'badge-ok', icon: 'i-ok' },
-  failed: { label: 'Hụt', badge: 'badge-warn', icon: 'i-warning' },
+const ORDER_STATE: Record<SpecialOrder['status'], { label: MessageKey; badge: string; icon: IconId }> = {
+  active: { label: 'panels.tasks.stateDoing', badge: 'badge-neutral', icon: 'i-clock' },
+  completed: { label: 'panels.tasks.stateDone', badge: 'badge-ok', icon: 'i-ok' },
+  failed: { label: 'panels.tasks.stateMissed', badge: 'badge-warn', icon: 'i-warning' },
 };
 
 /** Special order row: item icon | "3 Latte trước 13:00 · 1/3" + result | status, then the bar and the reward. */
 function specialOrderCard(order: SpecialOrder): HTMLElement {
   const name = getMenuItem(order.itemId).name;
-  const by = formatClock(order.byMinute);
   const st = ORDER_STATE[order.status];
   const now = order.target > 0 ? Math.round(Math.min(1, order.progress / order.target) * 100) : 0;
-  const title = `${order.target} ${name} trước ${by} · ${order.progress}/${order.target}`;
-  const reward = `+${formatMoney(order.rewardMoney)} · +${order.rewardTickets} Tem`;
+  const title = t('panels.tasks.orderTitle', { target: order.target, name, by: order.byMinute, progress: order.progress });
+  const reward = t('panels.tasks.reward', { money: order.rewardMoney, tickets: order.rewardTickets });
   const result =
     order.status === 'completed'
-      ? `Đã giao đủ, nhận ${reward}.`
+      ? t('panels.tasks.orderDone', { reward })
       : order.status === 'failed'
-        ? `Hết giờ, giao được ${order.progress}/${order.target} ${name}.`
+        ? t('panels.tasks.orderFailed', { progress: order.progress, target: order.target, name })
         : null;
   return h(
     'li',
     { class: 'item item-row', attrs: { 'data-special-order': order.itemId, 'data-status': order.status } },
     h('span', { class: 'item-icon' }, icon(MENU_ICONS[order.itemId], { size: 32 })),
     h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: title }), result ? h('p', { class: 'item-meta', text: result }) : null),
-    h('span', { class: 'item-status' }, h('span', { class: `badge ${st.badge}` }, ...withIcon(st.icon, st.label))),
+    h('span', { class: 'item-status' }, h('span', { class: `badge ${st.badge}` }, ...withIcon(st.icon, t(st.label)))),
     h(
       'div',
       { class: 'item-actions' },
       h(
         'div',
-        { class: 'progress', attrs: { role: 'progressbar', 'aria-label': 'Đơn đặc biệt', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(now), 'aria-valuetext': `${order.progress}/${order.target} ${name}` } },
+        { class: 'progress', attrs: { role: 'progressbar', 'aria-label': t('panels.tasks.specialOrder'), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(now), 'aria-valuetext': t('panels.tasks.orderValue', { progress: order.progress, target: order.target, name }) } },
         h('span', { attrs: { style: `width:${now}%` } }),
       ),
-      order.status === 'active' ? h('p', { class: 'item-meta mission-reward' }, ...withIcon('i-coin', `Thưởng ${reward}`)) : null,
+      order.status === 'active' ? h('p', { class: 'item-meta mission-reward' }, ...withIcon('i-coin', t('panels.tasks.orderReward', { reward }))) : null,
     ),
   );
 }
@@ -397,15 +429,19 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
   const detailId = uid('book');
   const openIndex = open?.regularId === page.regular.id ? open.index : -1;
   const total = page.milestones.length;
-  const meta = page.visits === 0 ? ['Chưa ghé quán'] : [`Ghé ${page.visits} lần`, `Hay gọi ${getMenuItem(page.regular.favorite).name}`];
+  const meta = page.visits === 0 ? [t('panels.tasks.regularNotYet')] : [t('panels.tasks.regularVisits', { n: page.visits }), t('panels.tasks.regularFavorite', { item: getMenuItem(page.regular.favorite).name })];
   const progress =
-    page.visits === 0 ? `Mốc 1 mở khi ghé đủ ${page.milestones[0]?.visits ?? 0} lần` : page.nextVisits === null ? `Đã mở cả ${total} mốc` : `Ghé ${page.visits}/${page.nextVisits} lần tới mốc ${page.reached + 1}`;
+    page.visits === 0
+      ? t('panels.tasks.regularFirstAt', { n: page.milestones[0]?.visits ?? 0 })
+      : page.nextVisits === null
+        ? t('panels.tasks.regularAllOpen', { n: total })
+        : t('panels.tasks.regularToNext', { visits: page.visits, next: page.nextVisits, m: page.reached + 1 });
   // The name is the disclosure; its ::after stretches over the row so the whole row is the tap target.
   const head = h(
     'button',
     { class: 'regular-head', attrs: { type: 'button', 'data-action': 'regular-page', 'aria-expanded': String(pageOpen), 'aria-controls': pageId } },
     name,
-    h('span', { class: 'sr-only', text: `, sổ ${page.reached}/${total} mốc` }),
+    h('span', { class: 'sr-only', text: t('panels.tasks.regularBookSr', { reached: page.reached, total }) }),
     // Turns up with aria-expanded (UX-304), like the Thành tựu toggle.
     icon('i-chevron-down', { size: 16, class: 'regular-chevron' }),
   );
@@ -421,11 +457,11 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
           'data-reached': String(m.reached),
           'aria-expanded': String(i === openIndex),
           'aria-controls': detailId,
-          'aria-label': `${name}, mốc ${i + 1}, ${m.visits} lần ghé, ${m.reached ? 'đã mở, xem chuyện' : 'chưa mở'}`,
+          'aria-label': t(m.reached ? 'panels.tasks.cellOpen' : 'panels.tasks.cellLocked', { name, i: i + 1, visits: m.visits }),
         },
       },
       icon(m.reached ? 'i-star' : 'i-lock', { size: 16 }),
-      h('span', { attrs: { 'aria-hidden': 'true' }, text: `${m.visits} lần` }),
+      h('span', { attrs: { 'aria-hidden': 'true' }, text: t('panels.tasks.cellVisits', { n: m.visits }) }),
     ),
   );
   cells.forEach((c, i) => c.addEventListener('click', () => toggle(i)));
@@ -434,10 +470,10 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
     'div',
     { id: detailId, class: 'book-detail', hidden: !m, attrs: { 'data-book-detail': '' } },
     m?.reached ? h('p', { class: 'item-meta', text: m.story }) : null,
-    m?.reached ? h('p', { class: 'item-meta book-line book-dish' }, ...withIcon('i-cup-hot', `Món ruột ngoài quán: ${page.favoriteDish}`)) : null,
-    m && !m.reached ? h('p', { class: 'item-meta book-line' }, ...withIcon('i-lock', `Mở khi ${name} ghé đủ ${m.visits} lần (đang ${page.visits}).`)) : null,
+    m?.reached ? h('p', { class: 'item-meta book-line book-dish' }, ...withIcon('i-cup-hot', t('panels.tasks.bookDish', { dish: page.favoriteDish }))) : null,
+    m && !m.reached ? h('p', { class: 'item-meta book-line' }, ...withIcon('i-lock', t('panels.tasks.bookLocked', { name, n: m.visits, visits: page.visits }))) : null,
     // Tem uses the HUD's Tem icon (i-sparkle), not the money coin.
-    m?.reached ? h('p', { class: 'item-meta book-line' }, ...withIcon('i-sparkle', `Đã nhận +${m.tickets} Tem`)) : null,
+    m?.reached ? h('p', { class: 'item-meta book-line' }, ...withIcon('i-sparkle', t('panels.tasks.bookTickets', { n: m.tickets }))) : null,
   );
   return h(
     'li',
@@ -447,7 +483,7 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
       'div',
       { class: 'item-text' },
       // UX-408: "Mới" for a regular who just moved in (same label as a row opened this session).
-      h('p', { class: 'item-title' }, head, fresh ? h('span', { class: 'badge badge-new regular-new', attrs: { 'data-new-regular': '' } }, 'Mới') : null),
+      h('p', { class: 'item-title' }, head, fresh ? h('span', { class: 'badge badge-new regular-new', attrs: { 'data-new-regular': '' } }, t('panels.tasks.regularNew')) : null),
       h('p', { class: 'item-meta' }, ...dotJoin(meta)),
     ),
     h(
@@ -459,7 +495,7 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
       'div',
       { id: pageId, class: 'item-actions book-page', hidden: !pageOpen, attrs: { 'data-book-page': '' } },
       h('p', { class: 'item-meta book-progress', text: progress }),
-      h('div', { class: 'book-cells', attrs: { role: 'group', 'aria-label': `Mốc của ${name}` } }, ...cells),
+      h('div', { class: 'book-cells', attrs: { role: 'group', 'aria-label': t('panels.tasks.regularCells', { name }) } }, ...cells),
       detail,
     ),
   );
@@ -467,14 +503,17 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
 
 /** "1.200.000đ" / "121 tr" (formatMoneyShort from 10 triệu, UX-513) for the revenue achievement, plain counts for the others. */
 function achievementAmount(a: AchievementProgress, n: number): string {
-  return a.id === 'revenue' ? formatMoneyShort(n) : String(n);
+  return a.id === 'revenue' ? moneyShort(n) : String(n);
 }
 
 /** Achievement row: trophy | name + "Mốc 1/3 · 120/500" | bar toward the next tier. */
 function achievementCard(a: AchievementProgress): HTMLElement {
   const tiers = ACHIEVEMENTS[a.id].tiers.length;
   const now = a.next === null ? 100 : a.next > 0 ? Math.round(Math.min(1, a.value / a.next) * 100) : 0;
-  const meta = a.next === null ? `Mốc ${a.tier}/${tiers} · Đã đạt mọi mốc` : `Mốc ${a.tier}/${tiers} · ${achievementAmount(a, a.value)}/${achievementAmount(a, a.next)}`;
+  const meta =
+    a.next === null
+      ? t('panels.tasks.achAll', { tier: a.tier, tiers })
+      : t('panels.tasks.achNext', { tier: a.tier, tiers, value: achievementAmount(a, a.value), next: achievementAmount(a, a.next) });
   return h(
     'li',
     { class: 'item item-row', attrs: { 'data-achievement': a.id, 'data-tier': String(a.tier) } },
@@ -515,12 +554,12 @@ export function weekTodayLines(state: GameState): WeekTodayLine[] {
   }
   const entry = weekUnlockDay(plan.day);
   const names = entry ? unlockNames(entry.unlocks) : '';
-  if (names) lines.push({ id: 'unlocks', icon: 'i-sparkle', text: plan.day === 1 ? `Khởi đầu với: ${names}.` : `Mới mở khoá hôm nay: ${names}.` });
-  if (entry?.expandShop) lines.push({ id: 'expand', icon: UPGRADE_ICONS.expand_area, text: 'Quán đã mở rộng.' });
+  if (names) lines.push({ id: 'unlocks', icon: 'i-sparkle', text: t(plan.day === 1 ? 'panels.tasks.weekStart' : 'panels.tasks.weekUnlocked', { names }) });
+  if (entry?.expandShop) lines.push({ id: 'expand', icon: UPGRADE_ICONS.expand_area, text: t('panels.tasks.weekExpanded') });
   const next = state.week?.plan.find((p) => p.day === plan.day + 1);
   if (next) {
-    const event = next.event === 'none' ? 'không sự kiện' : DAY_EVENT_LABELS[next.event];
-    lines.push({ id: 'tomorrow', icon: 'i-next-day', text: `Ngày mai: ${WEATHER_LABELS[next.weather]} · ${event}.` });
+    const event = next.event === 'none' ? t('panels.tasks.noEvent') : DAY_EVENT_LABELS[next.event];
+    lines.push({ id: 'tomorrow', icon: 'i-next-day', text: t('panels.tasks.tomorrow', { weather: WEATHER_LABELS[next.weather], event }) });
   }
   return lines;
 }
@@ -538,25 +577,36 @@ export interface EventDecisionView {
 function eventOffer(state: GameState, id: DayEventId): string {
   if (id === 'group_booking') {
     const item = groupOfferItem(state);
-    if (!item) return 'Bật ít nhất một đồ uống để nhận đoàn.';
+    if (!item) return t('panels.tasks.groupNoDrink');
     const unit = groupUnitPrice(state, item);
-    return `Đoàn gọi ${GROUP_SIZE} ly ${getMenuItem(item).name}, thu trước ${formatMoney(GROUP_SIZE * unit)}, giữ kho ${GROUP_SIZE} ly. Đoàn tới ${formatClock(GROUP_FROM_MINUTE)}–${formatClock(GROUP_UNTIL_MINUTE)}; khách đoàn bỏ về hay không vào được thì hoàn ${formatMoney(groupRefund(unit))} mỗi người.`;
+    return t('panels.tasks.groupOffer', { size: GROUP_SIZE, item: getMenuItem(item).name, prepaid: GROUP_SIZE * unit, from: GROUP_FROM_MINUTE, until: GROUP_UNTIL_MINUTE, refund: groupRefund(unit) });
   }
   if (id === 'street_festival_stall') {
     const item = stallOfferItem(state);
     const worker = stallWorker(state);
-    if (!item) return 'Bật ít nhất một đồ uống để bán ở quầy.';
-    if (!worker) return 'Cần một nhân viên đứng quầy cả ngày.';
+    if (!item) return t('panels.tasks.stallNoDrink');
+    if (!worker) return t('panels.tasks.stallNoWorker');
     // Without auto-assign nobody takes over the worker's role: say so when they hold it alone.
     const alone = !state.autoAssign && worker.role !== 'none' && !state.staff.some((m) => m.id !== worker.id && m.role === worker.role);
-    const gap = alone ? ` Quán không còn ai làm ${ROLE_NAMES[worker.role]}.` : '';
-    return `Quầy bán khoảng ${stallCups(state)} ly ${getMenuItem(item).name} từ kho của quán. ${worker.name} (${ROLE_NAMES[worker.role]}) đứng quầy cả ngày, không làm trong quán.${gap} Phí ${formatMoney(stallFee(state))} (${Math.round(STALL_FEE_SHARE * 100)}% doanh thu trung bình ${RECENT_DAYS} ngày).`;
+    const gap = alone ? t('panels.tasks.stallGap', { role: ROLE_NAMES[worker.role] }) : '';
+    return t('panels.tasks.stallOffer', {
+      cups: stallCups(state),
+      item: getMenuItem(item).name,
+      name: worker.name,
+      role: ROLE_NAMES[worker.role],
+      gap,
+      fee: stallFee(state),
+      share: Math.round(STALL_FEE_SHARE * 100),
+      days: RECENT_DAYS,
+    });
   }
   const ingredient = bulkOfferIngredient(state);
-  if (!ingredient) return 'Thực đơn chưa có món nào dùng nguyên liệu.';
+  if (!ingredient) return t('event.bulkNoItem');
   const def = getIngredient(ingredient);
   const { qty, full, price } = bulkOfferPrice(state, ingredient);
-  return `${qty.toLocaleString('vi-VN')} ${def.unit} ${def.name} (đủ ${bulkOfferServings(state)} ly): ${formatMoney(price)} thay vì ${formatMoney(full)}. Lô dùng trước hàng trong kho; cuối ngày phần dư bỏ đi.`;
+  // Grouped like the locale writes it ("1.200" in vi), as before #134.
+  const amount = qty.toLocaleString(currentLocale() === 'vi' ? 'vi-VN' : 'en-US');
+  return t('panels.tasks.bulkOffer', { qty: amount, unit: def.unit, name: def.name, servings: bulkOfferServings(state), price, full });
 }
 
 /**
@@ -571,7 +621,7 @@ export function eventDecisionView(state: GameState): EventDecisionView | null {
   return { id: plan.event, title: DAY_EVENTS[plan.event].description, offer: eventOffer(state, plan.event), status };
 }
 
-const DECISION_LABEL: Record<DayEventDecision, string> = { accepted: 'Đã nhận', declined: 'Bỏ qua' };
+const DECISION_LABEL: Record<DayEventDecision, MessageKey> = { accepted: 'panels.tasks.accepted', declined: 'panels.tasks.declined' };
 
 /** The event task's link: the decision is in this panel, so it goes to the Nhận button instead of opening a panel. */
 function eventLink(text: string): HTMLButtonElement {
@@ -590,8 +640,8 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   const w = new Watcher<GameState>();
   const send = sender(ctx, (s) => w.run(s));
 
-  const giftTitle = h('h3', { class: 'section-title' }, ...withIcon('i-sparkle', 'Quà hằng ngày', 24));
-  const giftDays = h('div', { class: 'gift-days', attrs: { role: 'list', 'aria-label': 'Chuỗi quà 7 ngày' } });
+  const giftTitle = h('h3', { class: 'section-title' }, ...withIcon('i-sparkle', t('panels.tasks.giftTitle'), 24));
+  const giftDays = h('div', { class: 'gift-days', attrs: { role: 'list', 'aria-label': t('panels.tasks.giftStreak') } });
   const giftReward = h('p', { class: 'item-meta' });
   const giftBtn = h('button', { class: 'btn btn-primary btn-block', attrs: { type: 'button', 'data-action': 'claim-gift' } });
   const giftWhy = reasonLine(false);
@@ -614,28 +664,28 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
             'div',
             {
               class: `gift-day${done ? ' is-claimed' : ''}${next ? ' is-next' : ''}`,
-              attrs: { role: 'listitem', 'data-day': String(day), 'aria-label': `Ngày ${day}${done ? ', đã nhận' : next ? ', quà kế tiếp' : ''}` },
+              attrs: { role: 'listitem', 'data-day': String(day), 'aria-label': t(done ? 'panels.tasks.giftDayClaimed' : next ? 'panels.tasks.giftDayNext' : 'panels.tasks.giftDay', { day }) },
             },
             icon(done ? 'i-check' : day === 7 ? 'i-trophy' : 'i-coin', { size: 16 }),
             h('span', { attrs: { 'aria-hidden': 'true' }, text: String(day) }),
           );
         }),
       );
-      giftReward.textContent = v.next === null ? `Đã nhận ${v.claimed}/7 ngày liền` : `Quà ngày ${v.next}: ${v.reward}`;
-      setChildren(giftBtn, icon('i-sparkle'), v.next === null ? 'Đã nhận quà hôm nay' : `Nhận quà ngày ${v.next}`);
+      giftReward.textContent = v.next === null ? t('panels.tasks.giftClaimedRun', { n: v.claimed }) : t('panels.tasks.giftNext', { day: v.next, reward: v.reward });
+      setChildren(giftBtn, icon('i-sparkle'), v.next === null ? t('panels.tasks.giftClaimedToday') : t('panels.tasks.giftClaim', { day: v.next }));
       setAriaDisabled(giftBtn, v.next === null);
       setReason(giftWhy, giftBtn, v.note, v.status === 'claimed' ? 'i-ok' : v.status === 'reset' ? 'i-info' : 'i-lock');
     },
   );
 
   const weekTitle = h('h3', { class: 'section-title' });
-  const weekList = h('ul', { class: 'stack week-today', attrs: { 'aria-label': 'Hôm nay' } });
+  const weekList = h('ul', { class: 'stack week-today', attrs: { 'aria-label': t('panels.tasks.today') } });
   w.watch(
     (s) => `${weekDayLabel(s) ?? ''}|${JSON.stringify(weekTodayLines(s))}`,
     (_, s) => {
       const lines = weekTodayLines(s);
       weekTitle.hidden = weekList.hidden = lines.length === 0;
-      setChildren(weekTitle, ...withIcon('i-clock', `Hôm nay · Ngày ${weekDayLabel(s) ?? s.day}`, 24));
+      setChildren(weekTitle, ...withIcon('i-clock', t('panels.tasks.todayTitle', { day: weekDayLabel(s) ?? s.day }), 24));
       setChildren(
         weekList,
         // Plain lines, not framed rows: they only inform and have no action. A " · " keeps to the word before it (UX-409).
@@ -655,11 +705,11 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       const head = h('p', { class: 'intro intro-icon' }, icon(DAY_EVENT_ICONS[v.id], { size: 16 }), h('span', {}, h('b', { text: `${DAY_EVENT_LABELS[v.id]}: ` }), v.title));
       const offer = h('p', { class: 'item-meta', text: v.offer });
       if (v.status !== 'ask') {
-        setChildren(decisionBox, head, offer, h('p', { class: 'item-meta', attrs: { 'data-decision': v.status } }, h('b', { text: DECISION_LABEL[v.status] })));
+        setChildren(decisionBox, head, offer, h('p', { class: 'item-meta', attrs: { 'data-decision': v.status } }, h('b', { text: t(DECISION_LABEL[v.status]) })));
         return;
       }
-      const accept = h('button', { class: 'btn btn-primary', attrs: { type: 'button', 'data-action': 'event-accept' }, text: 'Nhận' });
-      const decline = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'event-decline' }, text: 'Bỏ qua' });
+      const accept = h('button', { class: 'btn btn-primary', attrs: { type: 'button', 'data-action': 'event-accept' }, text: t('panels.tasks.accept') });
+      const decline = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'event-decline' }, text: t('panels.tasks.decline') });
       accept.addEventListener('click', () => send({ type: 'answer_event', accept: true }));
       decline.addEventListener('click', () => send({ type: 'answer_event', accept: false }));
       setChildren(decisionBox, head, offer, h('div', { class: 'event-decision-actions' }, accept, decline));
@@ -674,7 +724,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     (_, s) => {
       const v = weekGoalView(s);
       goalTitle.hidden = goalBox.hidden = v === null;
-      setChildren(goalTitle, ...withIcon('i-trophy', `Mục tiêu tuần ${s.week?.index ?? ''}`, 24));
+      setChildren(goalTitle, ...withIcon('i-trophy', t('panels.tasks.weekGoal', { n: s.week?.index ?? '' }), 24));
       setChildren(goalBox, v ? weekGoalBlock(v, linkBtn) : null);
     },
   );
@@ -691,13 +741,13 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
 
   const summary = h('span');
   const bar = h('span');
-  const list = h('ul', { class: 'stack', attrs: { 'aria-label': 'Việc trong ngày' } });
-  const missionTitle = h('h3', { class: 'section-title' }, ...withIcon(MISSION_ICON, 'Nhiệm vụ hôm nay', 24));
-  const missionList = h('ul', { class: 'stack', attrs: { 'aria-label': 'Nhiệm vụ hôm nay' } });
-  const missionEmpty = h('p', { class: 'item-meta mission-empty', text: 'Ván này chưa có nhiệm vụ ngày (lưu từ bản cũ).', hidden: true });
-  const sugTitle = h('h3', { class: 'section-title' }, ...withIcon('i-tip', 'Gợi ý từ báo cáo hôm qua', 24));
+  const list = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.dayList') } });
+  const missionTitle = h('h3', { class: 'section-title' }, ...withIcon(MISSION_ICON, t('panels.tasks.missions'), 24));
+  const missionList = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.missions') } });
+  const missionEmpty = h('p', { class: 'item-meta mission-empty', text: t('panels.tasks.missionsNone'), hidden: true });
+  const sugTitle = h('h3', { class: 'section-title' }, ...withIcon('i-tip', t('panels.tasks.suggestions'), 24));
   const sugList = h('ul', { class: 'stack' });
-  const openBtn = h('button', { class: 'btn btn-accent btn-lg btn-block', attrs: { type: 'button', 'data-action': 'open' } }, icon('i-open'), 'Mở cửa');
+  const openBtn = h('button', { class: 'btn btn-accent btn-lg btn-block', attrs: { type: 'button', 'data-action': 'open' } }, icon('i-open'), t('panels.tasks.open'));
   const why = reasonLine(false);
   // Empty stock or no staff only asks first (UX-004); it never blocks opening.
   const foot = h('div', { class: 'panel-foot' }, openBtn, why);
@@ -712,32 +762,32 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       const tasks = dayTasks(s);
       const required = tasks.filter((t) => !t.optional);
       const done = required.filter((t) => t.done).length;
-      summary.textContent = `Đã xong ${done}/${required.length} việc`;
+      summary.textContent = t('panels.tasks.doneCount', { done, total: required.length });
       bar.setAttribute('style', `width:${Math.round((done / Math.max(1, required.length)) * 100)}%`);
       setChildren(
         list,
-        ...tasks.map((t) =>
+        ...tasks.map((task) =>
           h(
             'li',
-            { class: `item item-row${t.done ? ' is-done' : ''}`, attrs: { 'data-task': t.id, 'data-done': String(t.done) } },
-            h('span', { class: 'item-icon' }, icon(t.done ? 'i-ok' : t.warn ? 'i-warning' : 'i-todo', { size: 32 })),
+            { class: `item item-row${task.done ? ' is-done' : ''}`, attrs: { 'data-task': task.id, 'data-done': String(task.done) } },
+            h('span', { class: 'item-icon' }, icon(task.done ? 'i-ok' : task.warn ? 'i-warning' : 'i-todo', { size: 32 })),
             h(
               'div',
               { class: 'item-text' },
-              h('p', { class: 'item-title' }, h('span', { class: 'sr-only', text: t.done ? 'Đã xong: ' : 'Chưa xong: ' }), t.title),
-              h('p', { class: 'item-meta', text: t.detail }),
+              h('p', { class: 'item-title' }, h('span', { class: 'sr-only', text: t(task.done ? 'panels.tasks.srDone' : 'panels.tasks.srNotDone') }), task.title),
+              h('p', { class: 'item-meta', text: task.detail }),
             ),
-            h('span', { class: 'item-status' }, !t.done && t.warn ? h('span', { class: 'badge badge-warn' }, ...withIcon('i-warning', 'Cần chú ý')) : null),
-            t.done ? null : t.id === 'event' ? eventLink(t.link) : linkBtn(t.link, t.panel),
+            h('span', { class: 'item-status' }, !task.done && task.warn ? h('span', { class: 'badge badge-warn' }, ...withIcon('i-warning', t('panels.tasks.attention'))) : null),
+            task.done ? null : task.id === 'event' ? eventLink(task.link) : linkBtn(task.link, task.panel),
           ),
         ),
       );
       const open = s.phase === 'preparation';
       const left = required.length - done;
       setAriaDisabled(openBtn, !open);
-      if (!open) setReason(why, openBtn, 'Quán đã mở cửa hôm nay.');
-      else if (left > 0) setReason(why, openBtn, `Còn ${left} việc nên làm. Vẫn mở cửa được.`, 'i-info');
-      else setReason(why, openBtn, 'Mọi việc đã xong. Sẵn sàng đón khách!', 'i-ok');
+      if (!open) setReason(why, openBtn, t('panels.tasks.alreadyOpen'));
+      else if (left > 0) setReason(why, openBtn, t('panels.tasks.left', { n: left }), 'i-info');
+      else setReason(why, openBtn, t('panels.tasks.allDone'), 'i-ok');
     },
   );
   w.watch(
@@ -748,10 +798,10 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     },
   );
 
-  const orderTitle = h('h3', { class: 'section-title' }, ...withIcon('i-cup-hot', 'Đơn đặc biệt', 24));
-  const orderList = h('ul', { class: 'stack', attrs: { 'aria-label': 'Đơn đặc biệt' } });
-  const orderHint = h('p', { class: 'intro intro-icon', attrs: { 'data-order-line': 'hint' } }, icon('i-info', { size: 16 }), h('span', { text: `Từ ngày ${SPECIAL_ORDER_FROM_DAY} có đơn đặc biệt` }));
-  const vipLine = h('p', { class: 'intro intro-icon', attrs: { 'data-order-line': 'vip' } }, icon('i-star', { size: 16 }), h('span', { text: 'Khách VIP ghé hôm nay' }));
+  const orderTitle = h('h3', { class: 'section-title' }, ...withIcon('i-cup-hot', t('panels.tasks.specialOrder'), 24));
+  const orderList = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.specialOrder') } });
+  const orderHint = h('p', { class: 'intro intro-icon', attrs: { 'data-order-line': 'hint' } }, icon('i-info', { size: 16 }), h('span', { text: t('panels.tasks.orderFrom', { day: SPECIAL_ORDER_FROM_DAY }) }));
+  const vipLine = h('p', { class: 'intro intro-icon', attrs: { 'data-order-line': 'vip' } }, icon('i-star', { size: 16 }), h('span', { text: t('panels.tasks.vip') }));
   w.watch(
     (s) => `${specialOrderLines(s).join(',')}|${JSON.stringify(s.specialOrder ?? null)}`,
     (_, s) => {
@@ -764,11 +814,11 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     },
   );
 
-  const regularTitle = h('h3', { class: 'section-title' }, ...withIcon('i-face-happy', 'Khách quen', 24));
+  const regularTitle = h('h3', { class: 'section-title' }, ...withIcon('i-face-happy', t('panels.tasks.regulars'), 24));
   // Khách quen and Sổ khách quen in one list (UX-207): each row opens its book page in place, no modal.
   const regularSum = h('span');
   const regularIntro = h('p', { class: 'intro intro-icon', attrs: { 'data-book-sum': '' } }, icon('i-info', { size: 16 }), regularSum);
-  const regularList = h('ul', { class: 'stack', attrs: { 'aria-label': 'Khách quen' } });
+  const regularList = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.regulars') } });
   // A milestone toast's "Xem chuyện" (UX-310) opens the panel with that regular's page open.
   let pageOpen: string | null = pendingRegular;
   const revealed = pendingRegular;
@@ -787,7 +837,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     olderLabel,
     icon('i-chevron-down', { size: 16, class: 'ach-chevron' }),
   );
-  const olderList = h('ul', { id: olderId, class: 'stack', hidden: true, attrs: { 'aria-label': 'Khách quen đã xong sổ' } });
+  const olderList = h('ul', { id: olderId, class: 'stack', hidden: true, attrs: { 'aria-label': t('panels.tasks.regularsOlder') } });
   olderBtn.addEventListener('click', () => {
     const open = olderBtn.getAttribute('aria-expanded') !== 'true';
     olderBtn.setAttribute('aria-expanded', String(open));
@@ -797,7 +847,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     const reached = pages.reduce((n, p) => n + p.reached, 0);
     const total = pages.reduce((n, p) => n + p.milestones.length, 0);
     const met = pages.filter((p) => p.visits > 0).length;
-    setChildren(regularSum, ...dotJoin([met === 0 ? 'Chưa có khách quen nào ghé' : `Đã gặp ${met}/${pages.length} khách quen`, `Sổ ${reached}/${total} mốc`]));
+    setChildren(regularSum, ...dotJoin([met === 0 ? t('panels.tasks.regularsNone') : t('panels.tasks.regularsMet', { met, total: pages.length }), t('panels.tasks.bookCount', { reached, total })]));
     // A toast's regular stays in the main list; a page opened by tap stays where it was.
     const keep = new Set(fresh);
     if (revealed) keep.add(revealed);
@@ -805,7 +855,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     olderBtn.hidden = older.length === 0;
     if (older.length === 0) olderList.hidden = true;
     else olderList.hidden = olderBtn.getAttribute('aria-expanded') !== 'true';
-    olderLabel.textContent = `Đã xong sổ · ${older.length} khách quen`;
+    olderLabel.textContent = t('panels.tasks.olderCount', { n: older.length });
     const rows = (list: RegularBookPage[]): HTMLElement[] =>
       list.map((p) =>
         regularRow(
@@ -846,7 +896,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     achLabel,
     icon('i-chevron-down', { size: 16, class: 'ach-chevron' }),
   );
-  const achList = h('ul', { id: achListId, class: 'stack', hidden: true, attrs: { 'aria-label': 'Thành tựu' } });
+  const achList = h('ul', { id: achListId, class: 'stack', hidden: true, attrs: { 'aria-label': t('panels.tasks.achievements') } });
   achBtn.addEventListener('click', () => {
     const open = achBtn.getAttribute('aria-expanded') !== 'true';
     achBtn.setAttribute('aria-expanded', String(open));
@@ -858,7 +908,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       const all = JSON.parse(key) as AchievementProgress[];
       const reached = all.reduce((n, a) => n + a.tier, 0);
       const total = all.reduce((n, a) => n + ACHIEVEMENTS[a.id].tiers.length, 0);
-      achLabel.textContent = `Thành tựu · ${reached}/${total} mốc`;
+      achLabel.textContent = t('panels.tasks.achCount', { reached, total });
       setChildren(achList, ...all.map(achievementCard));
     },
   );
@@ -876,7 +926,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
             { class: 'item item-row' },
             h('span', { class: 'item-icon' }, icon('i-tip', { size: 32 })),
             h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: sug.text })),
-            linkBtn(SUGGESTION_PANEL[sug.kind].link, SUGGESTION_PANEL[sug.kind].panel),
+            linkBtn(t(SUGGESTION_PANEL[sug.kind].link), SUGGESTION_PANEL[sug.kind].panel),
           ),
         ),
       );

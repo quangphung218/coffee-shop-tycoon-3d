@@ -9,13 +9,16 @@ import { weekDay, weekIndex } from '../../sim/progression';
 import type { Command, DayEventId, GameState, Phase, StyleSlot, Weather } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
 import { h, setChildren, uid, Watcher, type Child } from '../core/dom';
-import { formatClock, formatMoney, formatMoneyShort, formatRating } from '../core/format';
+import { formatClock } from '../core/format';
+import { t } from '../core/i18n';
+import { money as moneyText, moneyShort, rating as ratingText } from '../core/l10n';
 import { fresh } from '../core/fresh';
 import { PHASE_STEPS, phaseLabel } from '../core/phase';
 import { DAY_EVENT_ICONS, LEVEL_ICON, PHASE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { guardStartDay } from '../openGuard';
 import { listPanels, onPanelsChanged, type PanelHandle } from './panels';
+import type { MessageKey } from '../../i18n/vi';
 
 export interface HudActions {
   dispatch(cmd: Command): boolean;
@@ -29,7 +32,8 @@ export interface HudActions {
   onSkip?(): void;
 }
 
-export const SKIP_LABEL = 'Tua đến lúc đóng cửa';
+/** The skip button's name in the locale of the page load (Vietnamese); createHud reads the catalogue when it builds the button. */
+export const SKIP_LABEL = t('hud.skip.title');
 
 export interface Hud {
   /** The HUD layer: status bar on top and the panel dock at the bottom. */
@@ -92,7 +96,7 @@ const range = ([start, end]: readonly [number, number]): string => `${formatCloc
 export function phaseHours(phase: Phase): string {
   switch (phase) {
     case 'preparation':
-      return `Đồng hồ dừng ở ${formatClock(DAY_START_MINUTE)} tới khi mở cửa`;
+      return t('hud.phase.preparationHours', { at: DAY_START_MINUTE });
     case 'opening': {
       const open: [number, number][] = [];
       let from = DAY_START_MINUTE;
@@ -106,7 +110,7 @@ export function phaseHours(phase: Phase): string {
     case 'peak':
       return PEAK_WINDOWS.map(range).join(', ');
     case 'closing':
-      return `Từ ${formatClock(CLOSING_MINUTE)} tới khi khách cuối rời đi`;
+      return t('hud.phase.closingHours', { at: CLOSING_MINUTE });
     default:
       return '';
   }
@@ -114,21 +118,28 @@ export function phaseHours(phase: Phase): string {
 
 export { phaseLabel };
 
-export const WEATHER_LABELS: Readonly<Record<Weather, string>> = { sunny: 'Nắng', rainy: 'Mưa', hot: 'Nóng' };
+/** An object whose properties read catalogue `keys` in the current locale (#134). */
+function labels<K extends string>(keys: Readonly<Record<K, MessageKey>>): Readonly<Record<K, string>> {
+  const out = {} as Record<K, string>;
+  for (const k of Object.keys(keys) as K[]) Object.defineProperty(out, k, { enumerable: true, get: () => t(keys[k]) });
+  return out;
+}
+
+export const WEATHER_LABELS: Readonly<Record<Weather, string>> = labels({ sunny: 'hud.weather.sunny', rainy: 'hud.weather.rainy', hot: 'hud.weather.hot' });
 
 /** Short event names for the HUD chip and the Task Board; DAY_EVENTS holds the long ones. */
-export const DAY_EVENT_LABELS: Readonly<Record<DayEventId, string>> = {
-  none: 'Ngày thường',
-  grand_opening: 'Khai trương',
-  fair: 'Hội chợ',
-  supplier_hike: 'Tăng giá nhập',
-  power_cut: 'Cúp điện',
-  influencer: 'KOL ghé quán',
-  health_inspection: 'Kiểm tra vệ sinh',
-  group_booking: 'Khách đoàn',
-  street_festival_stall: 'Quầy lễ hội',
-  bulk_offer: 'Chào hàng',
-};
+export const DAY_EVENT_LABELS: Readonly<Record<DayEventId, string>> = labels({
+  none: 'hud.event.none',
+  grand_opening: 'hud.event.grand_opening',
+  fair: 'hud.event.fair',
+  supplier_hike: 'hud.event.supplier_hike',
+  power_cut: 'hud.event.power_cut',
+  influencer: 'hud.event.influencer',
+  health_inspection: 'hud.event.health_inspection',
+  group_booking: 'hud.event.group_booking',
+  street_festival_stall: 'hud.event.street_festival_stall',
+  bulk_offer: 'hud.event.bulk_offer',
+});
 
 /** A multiplier as a signed percent: 1.4 → "+40%", 0.75 → "-25%". */
 function percent(mult: number): string {
@@ -139,9 +150,9 @@ function percent(mult: number): string {
 /** What the weather does to the day: "khách -25%, đồ nóng bán chạy". */
 export function weatherEffect(weather: Weather): string {
   const mult = WEATHER_ARRIVALS[weather];
-  const arrivals = mult === 1 ? 'khách như thường' : `khách ${percent(mult)}`;
-  if (weather === 'rainy') return `${arrivals}, đồ nóng bán chạy`;
-  if (weather === 'hot') return `${arrivals}, đồ lạnh bán chạy`;
+  const arrivals = mult === 1 ? t('hud.effect.usual') : t('hud.effect.customers', { pct: percent(mult) });
+  if (weather === 'rainy') return t('hud.effect.hotSells', { arrivals });
+  if (weather === 'hot') return t('hud.effect.coldSells', { arrivals });
   return arrivals;
 }
 
@@ -154,9 +165,9 @@ export function dayEventEffect(event: DayEventId): string {
   const def = DAY_EVENTS[event];
   if (def.effect) return def.effect;
   const parts: string[] = [];
-  if (def.arrivalMult > 1) parts.push(`lượt ghé tăng tới ${percent(def.arrivalMult)}`);
-  else if (def.arrivalMult < 1) parts.push(`khách ${percent(def.arrivalMult)}`);
-  if (def.ingredientPriceMult !== 1) parts.push(`giá nhập và giá vốn ${percent(def.ingredientPriceMult)}`);
+  if (def.arrivalMult > 1) parts.push(t('hud.effect.walkIns', { pct: percent(def.arrivalMult) }));
+  else if (def.arrivalMult < 1) parts.push(t('hud.effect.customers', { pct: percent(def.arrivalMult) }));
+  if (def.ingredientPriceMult !== 1) parts.push(t('hud.effect.costs', { pct: percent(def.ingredientPriceMult) }));
   return parts.join(', ');
 }
 
@@ -170,11 +181,9 @@ export function weekDayLabel(state: GameState): string | null {
 /** "Tuần 2 · 5/7" under the day number; null for older saves without a week. */
 export function weekLineLabel(state: GameState): string | null {
   const day = weekDayLabel(state);
-  return day ? `Tuần ${weekIndex(state)} · ${day}` : null;
+  return day ? t('hud.weekLine', { week: weekIndex(state), day }) : null;
 }
 
-/** The "Mở cửa" button's title: why the clock stands still before it. */
-const OPEN_HINT = 'Đồng hồ dừng ở 07:00 cho tới khi bấm "Mở cửa".';
 
 interface Note {
   icon: IconId;
@@ -185,12 +194,12 @@ function noteFor(state: GameState): Note | null {
   // Preparation has no note: the clock at 07:00 and "Mở cửa" (its title says why) tell it.
   switch (state.phase) {
     case 'closing':
-      return { icon: 'i-error', text: `Không nhận khách mới. Còn ${state.customers.length} khách trong quán; ngày kết thúc khi khách cuối rời đi.` };
+      return { icon: 'i-error', text: t('hud.note.closing', { n: state.customers.length }) };
     case 'report': {
       const r = state.lastReport;
-      if (!r) return { icon: 'i-chart', text: `Hết ngày ${state.day}.` };
-      const result = r.profit >= 0 ? `Lãi +${formatMoney(r.profit)}` : `Lỗ ${formatMoney(r.profit)}`;
-      return { icon: r.profit >= 0 ? 'i-trend-up' : 'i-trend-down', text: `Hết ngày ${r.day}: ${result} · phục vụ ${r.customersServed}/${r.customersArrived} khách.` };
+      if (!r) return { icon: 'i-chart', text: t('hud.note.dayOver', { day: state.day }) };
+      const result = t(r.profit >= 0 ? 'hud.note.profit' : 'hud.note.loss', { amount: r.profit });
+      return { icon: r.profit >= 0 ? 'i-trend-up' : 'i-trend-down', text: t('hud.note.report', { day: r.day, result, served: r.customersServed, arrived: r.customersArrived }) };
     }
     default:
       return null;
@@ -205,7 +214,7 @@ function noteFor(state: GameState): Note | null {
 export function debtWarning(state: GameState): { daysLeft: number; text: string } | null {
   if (state.bankrupt || (!isOverDebtLimit(state) && !(state.debtDays > 0))) return null;
   const daysLeft = debtDaysLeft(state);
-  return { daysLeft, text: `Tiền dưới ${formatMoney(-debtLimit(state))}: còn ${daysLeft} ngày trước khi phá sản` };
+  return { daysLeft, text: t('hud.debt.warning', { limit: -debtLimit(state), days: daysLeft }) };
 }
 
 /**
@@ -216,18 +225,18 @@ export function debtWarning(state: GameState): { daysLeft: number; text: string 
 export function debtHints(state: GameState): string[] {
   const hints: string[] = [];
   const wages = state.staff.reduce((s, m) => s + m.wagePerDay, 0);
-  if (state.staff.length > 0) hints.push(`Cho nghỉ bớt nhân viên: ${state.staff.length} người, lương ${formatMoney(wages)}/ngày`);
-  if (state.policies?.wage === 'high') hints.push('Đưa chính sách lương về mức chuẩn');
-  if (state.policies?.price === 'low') hints.push('Đưa chính sách giá về mức chuẩn');
+  if (state.staff.length > 0) hints.push(t('hud.debt.hintStaff', { n: state.staff.length, wages }));
+  if (state.policies?.wage === 'high') hints.push(t('hud.debt.hintWage'));
+  if (state.policies?.price === 'low') hints.push(t('hud.debt.hintPrice'));
   const marketing = state.lastReport?.marketingCost ?? 0;
-  if (marketing > 0) hints.push(`Chưa mở chiến dịch marketing mới (hôm nay tốn ${formatMoney(marketing)})`);
-  if (state.inventory.some((i) => i.qty > 0)) hints.push('Dùng hết nguyên liệu trong kho trước khi nhập thêm');
+  if (marketing > 0) hints.push(t('hud.debt.hintMarketing', { cost: marketing }));
+  if (state.inventory.some((i) => i.qty > 0)) hints.push(t('hud.debt.hintStock'));
   return hints.slice(0, 3);
 }
 
 /** The bankruptcy rule for a debt limit, in the money title while money is below zero. */
 export function debtRule(limit: number): string {
-  return `Đóng cửa với tiền dưới ${formatMoney(-limit)} ${BANKRUPT_DAYS} ngày liền là phá sản`;
+  return t('hud.debt.rule', { limit: -limit, days: BANKRUPT_DAYS });
 }
 
 function prefersReducedMotion(): boolean {
@@ -288,7 +297,7 @@ export function createHud(actions: HudActions): Hud {
   const day = h('b', { attrs: { 'data-stat': 'day' } });
   const weekLine = h('small', { attrs: { 'data-stat': 'week' } });
   const clock = h('b', { attrs: { 'data-stat': 'clock' } });
-  w.text(day, (s) => `Ngày ${s.day}`).text(clock, (s) => formatClock(s.minute));
+  w.text(day, (s) => t('hud.day', { day: s.day })).text(clock, (s) => formatClock(s.minute));
   w.watch(
     (s) => weekLineLabel(s) ?? '',
     (line) => {
@@ -335,7 +344,7 @@ export function createHud(actions: HudActions): Hud {
   const xpFill = h('span', { class: 'xp-fill' });
   const xpBar = h(
     'div',
-    { class: 'xp', attrs: { role: 'progressbar', 'aria-label': 'Kinh nghiệm cấp quán', 'aria-valuemin': '0' } },
+    { class: 'xp', attrs: { role: 'progressbar', 'aria-label': t('hud.level.xpBar'), 'aria-valuemin': '0' } },
     xpFill,
   );
   // "320/500": XP into this level over the XP the level spans; the bar already says it to a screen reader.
@@ -363,8 +372,8 @@ export function createHud(actions: HudActions): Hud {
     (_, s) => {
       const level = s.shopLevel;
       const def = levelDef(level);
-      setChildren(levelName, h('span', { class: 'level-word', text: 'Cấp ' }), String(level));
-      const fullName = `Cấp ${level} · ${def.name}`;
+      setChildren(levelName, h('span', { class: 'level-word', text: t('hud.level.word') }), String(level));
+      const fullName = t('hud.level.full', { level, name: def.name });
       levelChip.title = fullName;
       levelChip.setAttribute('aria-label', fullName);
       const atMax = level >= MAX_SHOP_LEVEL;
@@ -375,10 +384,10 @@ export function createHud(actions: HudActions): Hud {
       xpFill.style.width = `${Math.round(frac * 100)}%`;
       xpBar.setAttribute('aria-valuemax', String(atMax ? 1 : span));
       xpBar.setAttribute('aria-valuenow', String(atMax ? 1 : into));
-      const xpText = atMax ? 'Cấp tối đa' : `${into}/${span} KN tới Cấp ${level + 1}`;
+      const xpText = atMax ? t('hud.level.maxFull') : t('hud.level.xpTo', { into, span, next: level + 1 });
       xpBar.setAttribute('aria-valuetext', xpText);
       xpBar.title = xpText;
-      xpNum.textContent = atMax ? 'Tối đa' : `${into}/${span}`;
+      xpNum.textContent = atMax ? t('hud.level.max') : `${into}/${span}`;
       if (shownLevel !== null && level > shownLevel) flashLevel();
       shownLevel = level;
     },
@@ -391,7 +400,7 @@ export function createHud(actions: HudActions): Hud {
   const PHASES_ID = uid('hud-phases');
   const phaseItems = PHASE_STEPS.map((step) => ({
     step,
-    now: h('span', { class: 'ph-now', text: ' · bây giờ', hidden: true, attrs: { 'aria-hidden': 'true' } }),
+    now: h('span', { class: 'ph-now', text: t('hud.phase.now'), hidden: true, attrs: { 'aria-hidden': 'true' } }),
     li: h('li', { attrs: { 'data-phase': step.phase } }),
   }));
   for (const { step, now, li } of phaseItems) {
@@ -404,7 +413,7 @@ export function createHud(actions: HudActions): Hud {
   }
   const phaseList = h(
     'ol',
-    { class: 'phases', id: PHASES_ID, hidden: true, attrs: { 'aria-label': 'Pha trong ngày' } },
+    { class: 'phases', id: PHASES_ID, hidden: true, attrs: { 'aria-label': t('hud.phase.list') } },
     ...phaseItems.map((p) => p.li),
   );
   const phasePill = h('button', {
@@ -426,11 +435,11 @@ export function createHud(actions: HudActions): Hud {
       phasePill.dataset.phase = phase;
       setChildren(phasePill, icon(PHASE_ICONS[phase]), h('span', { class: 'ph-label', text: phaseLabel(phase) }));
       const next = nextPhaseMinute(phase, s.minute);
-      const nextText = next === null ? '' : `tới ${formatClock(next)}`;
+      const nextText = next === null ? '' : t('hud.phase.until', { at: next });
       phaseNext.textContent = nextText;
       phaseNext.hidden = !nextText;
       const label = nextText ? `${phaseLabel(phase)}, ${nextText}` : phaseLabel(phase);
-      phasePill.setAttribute('aria-label', `${label}. Xem các pha trong ngày`);
+      phasePill.setAttribute('aria-label', t('hud.phase.pill', { label }));
     },
   );
 
@@ -480,22 +489,21 @@ export function createHud(actions: HudActions): Hud {
   // Below zero the sum is red and the title states the bankruptcy rule.
   const money = h('b', { attrs: { 'data-stat': 'money' } });
   let moneyLimit = 0;
-  const moneyText = formatMoneyShort;
   let shownMoney: number | null = null;
   let countFrame = 0;
   function labelMoney(value: number): void {
     const debt = value < 0;
     money.classList.toggle('hud-money-danger', debt);
-    const compact = moneyText(value) !== formatMoney(value);
+    const compact = moneyShort(value) !== moneyText(value);
     if (compact) {
       money.setAttribute('role', 'img');
-      money.setAttribute('aria-label', formatMoney(value));
+      money.setAttribute('aria-label', moneyText(value));
     } else {
       money.removeAttribute('role');
       money.removeAttribute('aria-label');
     }
-    if (debt) money.setAttribute('title', `Tiền: ${formatMoney(value)}. ${debtRule(moneyLimit)}`);
-    else if (compact) money.setAttribute('title', `Tiền: ${formatMoney(value)}`);
+    if (debt) money.setAttribute('title', t('hud.money.debtTitle', { money: value, rule: debtRule(moneyLimit) }));
+    else if (compact) money.setAttribute('title', t('hud.money.title', { money: value }));
     else money.removeAttribute('title');
   }
   // A rise also bounces the sum (scale only), at most once per
@@ -518,16 +526,16 @@ export function createHud(actions: HudActions): Hud {
     if (from !== null && value > from) bounceMoney();
     const duration = from === null || value <= from ? 0 : countDuration(money);
     if (duration <= 0 || from === null) {
-      money.textContent = moneyText(value);
+      money.textContent = moneyShort(value);
       return;
     }
     let start: number | null = null;
     const tick = (now: number): void => {
       start ??= now;
-      const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - (1 - t) ** 3;
-      money.textContent = moneyText(Math.round(from + (value - from) * eased));
-      countFrame = t < 1 ? requestAnimationFrame(tick) : 0;
+      const done = Math.min(1, (now - start) / duration);
+      const eased = 1 - (1 - done) ** 3;
+      money.textContent = moneyShort(Math.round(from + (value - from) * eased));
+      countFrame = done < 1 ? requestAnimationFrame(tick) : 0;
     };
     countFrame = requestAnimationFrame(tick);
   }
@@ -543,10 +551,10 @@ export function createHud(actions: HudActions): Hud {
 
   const ratingValue = h('b', { attrs: { role: 'img' } });
   w.watch(
-    (s) => formatRating(s.rating),
+    (s) => ratingText(s.rating),
     (r) => {
       ratingValue.textContent = r;
-      ratingValue.setAttribute('aria-label', `${r} trên 5 sao`);
+      ratingValue.setAttribute('aria-label', t('hud.rating.aria', { rating: r }));
     },
   );
 
@@ -554,14 +562,14 @@ export function createHud(actions: HudActions): Hud {
     h(
       'button',
       {
-        attrs: { type: 'button', 'aria-pressed': 'false', 'aria-label': `Tốc độ ${speed}x`, 'data-speed': speed },
+        attrs: { type: 'button', 'aria-pressed': 'false', 'aria-label': t('hud.speed.button', { speed }), 'data-speed': speed },
         on: { click: () => actions.dispatch({ type: 'set_speed', speed }) },
       },
       icon(SPEED_ICONS[speed]),
       h('span', { text: `${speed}x` }),
     ),
   );
-  const speedGroup = h('div', { class: 'seg speed', attrs: { role: 'group', 'aria-label': 'Tốc độ game' } }, ...speedButtons);
+  const speedGroup = h('div', { class: 'seg speed', attrs: { role: 'group', 'aria-label': t('hud.speed.group') } }, ...speedButtons);
   // Phones (ui.css, 640 px down) show one button in place of the group: the
   // current speed's icon and "2x"; a press steps 1x → 2x → 4x → 8x → 1x.
   let shownSpeed: number = HUD_SPEEDS[0];
@@ -577,34 +585,35 @@ export function createHud(actions: HudActions): Hud {
       speedButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(HUD_SPEEDS[i] === speed)));
       const known = HUD_SPEEDS.find((v) => v === speed) ?? HUD_SPEEDS[0];
       speedCycle.dataset.current = String(speed);
-      speedCycle.setAttribute('aria-label', `Tốc độ ${speed}x, bấm để chuyển sang ${nextSpeed(speed)}x`);
+      speedCycle.setAttribute('aria-label', t('hud.speed.cycle', { speed, next: nextSpeed(speed) }));
       setChildren(speedCycle, icon(SPEED_ICONS[known]), h('span', { text: `${speed}x` }));
     },
   );
   const pauseBtn = h(
     'button',
-    { class: 'hud-btn', attrs: { type: 'button', 'aria-label': 'Tạm dừng (Space)', 'data-action': 'pause' }, on: { click: () => actions.onPause() } },
+    { class: 'hud-btn', attrs: { type: 'button', 'aria-label': t('hud.pause.aria'), 'data-action': 'pause' }, on: { click: () => actions.onPause() } },
     icon('i-pause'),
-    h('span', { class: 'lbl-long', text: 'Dừng' }),
+    h('span', { class: 'lbl-long', text: t('hud.pause.label') }),
   );
   // Skip to closing (#132): shown while the shop is open; when the day cannot
   // be skipped it stays visible but aria-disabled, with the reason as its
   // tooltip and name (a press then shows that reason, see game.ts startSkip).
+  const skipLabel = t('hud.skip.title');
   const skipBtn = h(
     'button',
     {
       class: 'hud-btn hud-skip',
-      attrs: { type: 'button', 'data-action': 'skip', 'aria-label': SKIP_LABEL, title: SKIP_LABEL },
+      attrs: { type: 'button', 'data-action': 'skip', 'aria-label': skipLabel, title: skipLabel },
       on: { click: () => actions.onSkip?.() },
     },
     icon('i-forward'),
-    h('span', { class: 'lbl-long', text: 'Tua' }),
+    h('span', { class: 'lbl-long', text: t('hud.skip.label') }),
   );
   skipBtn.hidden = true;
   w.watch(
     (s) => (actions.onSkip ? skipBlockedReason(s) : null),
     (reason) => {
-      const text = reason ? `${SKIP_LABEL}: ${reason}` : SKIP_LABEL;
+      const text = reason ? `${skipLabel}: ${reason}` : skipLabel;
       skipBtn.title = text;
       skipBtn.setAttribute('aria-label', text);
       if (reason) skipBtn.setAttribute('aria-disabled', 'true');
@@ -615,21 +624,21 @@ export function createHud(actions: HudActions): Hud {
     'button',
     {
       class: 'hud-btn hud-btn-cta is-mint',
-      attrs: { type: 'button', 'data-action': 'open', title: OPEN_HINT },
+      attrs: { type: 'button', 'data-action': 'open', title: t('hud.open.hint') },
       on: {
         click: () =>
           guardStartDay({ host: bar, before: note, className: 'hud-note hud-confirm', getState: actions.getState, start: () => actions.dispatch({ type: 'start_day' }), back: openBtn }),
       },
     },
     icon('i-open'),
-    'Mở cửa',
+    t('hud.open.label'),
   );
   const nextDayBtn = h(
     'button',
     { class: 'hud-btn hud-btn-cta is-honey', attrs: { type: 'button', 'data-action': 'next-day' }, on: { click: () => actions.dispatch({ type: 'next_day' }) } },
     icon('i-next-day'),
-    h('span', { text: 'Sang ngày' }),
-    h('span', { class: 'lbl-long', text: ' mới' }),
+    h('span', { text: t('hud.nextDay.short') }),
+    h('span', { class: 'lbl-long', text: t('hud.nextDay.long') }),
   );
   w.watch(
     (s) => s.phase,
@@ -653,7 +662,7 @@ export function createHud(actions: HudActions): Hud {
       class: 'hud-btn hud-menu-btn',
       attrs: {
         type: 'button',
-        'aria-label': 'Camera và cài đặt',
+        'aria-label': t('hud.menu.aria'),
         'aria-haspopup': 'menu',
         'aria-expanded': 'false',
         'aria-controls': MENU_ID,
@@ -678,22 +687,22 @@ export function createHud(actions: HudActions): Hud {
   // words; both go back afterwards.
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
   const resetLive = h('span', { class: 'sr-only', attrs: { 'aria-live': 'polite', 'data-live': 'camera' } });
-  const resetBtn = menuItem('Đặt lại camera', 'Đặt lại camera (Home)', 'i-camera', () => {
+  const resetBtn = menuItem(t('hud.menu.resetCamera'), t('hud.menu.resetCameraAria'), 'i-camera', () => {
     actions.onResetCamera();
-    setChildren(resetBtn, icon('i-check'), h('span', { text: 'Đã đặt lại', attrs: { 'aria-hidden': 'true' } }));
-    resetLive.textContent = 'Đã đặt lại camera.';
+    setChildren(resetBtn, icon('i-check'), h('span', { text: t('hud.menu.resetDone'), attrs: { 'aria-hidden': 'true' } }));
+    resetLive.textContent = t('hud.menu.resetLive');
     if (resetTimer) clearTimeout(resetTimer);
     resetTimer = setTimeout(() => {
-      setChildren(resetBtn, icon('i-camera'), h('span', { text: 'Đặt lại camera' }));
+      setChildren(resetBtn, icon('i-camera'), h('span', { text: t('hud.menu.resetCamera') }));
       resetLive.textContent = '';
     }, 1500);
   });
-  const settingsBtn = menuItem('Cài đặt', 'Cài đặt', 'i-settings', () => {
+  const settingsBtn = menuItem(t('hud.menu.settings'), t('hud.menu.settings'), 'i-settings', () => {
     closeMenu(false);
     actions.onSettings();
   });
   const menuItems = [resetBtn, settingsBtn];
-  const menu = h('div', { class: 'hud-menu', id: MENU_ID, hidden: true, attrs: { role: 'menu', 'aria-label': 'Camera và cài đặt' } }, ...menuItems);
+  const menu = h('div', { class: 'hud-menu', id: MENU_ID, hidden: true, attrs: { role: 'menu', 'aria-label': t('hud.menu.aria') } }, ...menuItems);
   const menuWrap = h('div', { class: 'hud-menu-wrap' }, menuBtn, menu);
 
   function onOutside(e: PointerEvent): void {
@@ -779,13 +788,13 @@ export function createHud(actions: HudActions): Hud {
       const [text, ...hints] = key.split('\n');
       if (!key) debt.replaceChildren();
       else if (hints.length === 0) setChildren(debt, icon('i-warning'), h('b', { text }));
-      else setChildren(debt, icon('i-warning'), h('b', { text }), h('span', { class: 'hud-debt-hints', text: `Gợi ý: ${hints.join(' · ')}` }));
+      else setChildren(debt, icon('i-warning'), h('b', { text }), h('span', { class: 'hud-debt-hints', text: t('hud.debt.hints', { hints: hints.join(' · ') }) }));
       debt.hidden = !key;
     },
   );
 
   // Panels registered by other modules, as dock buttons.
-  const dock = h('nav', { class: 'dock', attrs: { 'aria-label': 'Bảng quản lý' } });
+  const dock = h('nav', { class: 'dock', attrs: { 'aria-label': t('hud.dock') } });
   const panelIcon = h('span', { class: 'panel-head-icon' });
   const panelTitle = h('h2');
   const panelBody = h('div', { class: 'panel-body' });
@@ -794,16 +803,16 @@ export function createHud(actions: HudActions): Hud {
     { class: 'panel-head' },
     panelIcon,
     panelTitle,
-    h('button', { class: 'icon-btn', attrs: { type: 'button', 'aria-label': 'Đóng bảng (Esc)' }, on: { click: () => closePanel() } }, icon('i-close'), 'Đóng'),
+    h('button', { class: 'icon-btn', attrs: { type: 'button', 'aria-label': t('hud.panel.closeAria') }, on: { click: () => closePanel() } }, icon('i-close'), t('hud.panel.close')),
   );
-  const panelEl = h('aside', { class: 'panel', hidden: true, attrs: { 'aria-label': 'Bảng quản lý' } }, panelHead, panelBody);
+  const panelEl = h('aside', { class: 'panel', hidden: true, attrs: { 'aria-label': t('hud.dock') } }, panelHead, panelBody);
   // #141: a panel of plain text (Đánh giá) holds nothing Tab can reach, and
   // Safari never focuses a scroller by itself, so its body takes focus
   // instead, named after the panel; arrows and Page Down then scroll it.
   // Re-checked whenever the body's content changes.
   function syncBodyFocus(): void {
     const reachable = [...panelBody.querySelectorAll<HTMLElement>(FOCUSABLE)].some((el) => !el.closest('[hidden]'));
-    const label = reachable || panelEl.hidden ? null : `Nội dung bảng ${panelTitle.textContent ?? ''}`.trim();
+    const label = reachable || panelEl.hidden ? null : t('hud.panel.body', { title: panelTitle.textContent ?? '' }).trim();
     // The body keeps focus it already has until the panel closes.
     if (label === null && document.activeElement === panelBody && !panelEl.hidden) return;
     // A name on a plain div is not allowed (ARIA 1.2, axe aria-prohibited-attr): role, name and tabindex go on and off together.
@@ -864,7 +873,7 @@ export function createHud(actions: HudActions): Hud {
         dockWatch.watch(count, (n) => {
           badge.textContent = n > 0 ? String(n) : '';
           badge.hidden = n <= 0;
-          spoken.textContent = n > 0 ? `, ${n} mục cần chú ý` : '';
+          spoken.textContent = n > 0 ? t('hud.dock.badge', { n }) : '';
         });
       }
       // "Mới": a small dot while the panel holds items opened this session (or its isNew says so) and is not open.
@@ -876,7 +885,7 @@ export function createHud(actions: HudActions): Hud {
         (s) => (fresh.count(id) > 0 || (p.isNew?.(s) ?? false)) && openId !== id,
         (on) => {
           newDot.hidden = !on;
-          newSpoken.textContent = on ? ', có mục mới' : '';
+          newSpoken.textContent = on ? t('hud.dock.new') : '';
         },
       );
       items.push(btn);
@@ -956,21 +965,28 @@ export function createHud(actions: HudActions): Hud {
     h('div', { class: `hud-cluster hud-${name}`, attrs: { role: 'group', 'aria-label': label, 'data-cluster': name } }, ...children);
   const bar = h(
     'header',
-    { class: 'hud', attrs: { 'aria-label': 'Thanh trạng thái' } },
+    { class: 'hud', attrs: { 'aria-label': t('hud.bar') } },
     cluster(
       'today',
-      'Hôm nay',
+      t('hud.cluster.today'),
       h('span', { class: 'hud-day' }, day, weekLine),
       weekChips,
       h(
         'span',
         { class: 'hud-time' },
-        value('i-clock', 'Giờ', clock),
+        value('i-clock', t('hud.value.clock'), clock),
         phaseBox,
       ),
     ),
-    cluster('progress', 'Tiến độ', value('i-coin', 'Tiền', money), value('i-sparkle', 'Tem', tickets), value('i-star', 'Đánh giá', ratingValue), levelChip),
-    cluster('controls', 'Điều khiển', openBtn, nextDayBtn, speedGroup, speedCycle, skipBtn, pauseBtn, menuWrap),
+    cluster(
+      'progress',
+      t('hud.cluster.progress'),
+      value('i-coin', t('hud.value.money'), money),
+      value('i-sparkle', t('hud.value.tickets'), tickets),
+      value('i-star', t('hud.value.rating'), ratingValue),
+      levelChip,
+    ),
+    cluster('controls', t('hud.cluster.controls'), openBtn, nextDayBtn, speedGroup, speedCycle, skipBtn, pauseBtn, menuWrap),
     note,
     debt,
     resetLive,
