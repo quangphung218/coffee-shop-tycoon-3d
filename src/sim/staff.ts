@@ -1,6 +1,6 @@
 import { DOOR_POS, claimSpot } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
-import { isPowerOut } from './dayEvents';
+import { isAtStall, isPowerOut } from './dayEvents';
 import { buildNavGrid, cellAt, nearestFree } from './nav';
 import { BARISTA_CARRY_WAIT, BARISTA_SERVE_MINUTES, TASK_MINUTES, cleanMinutes, finishTask, isClaimed, workMinute } from './orders';
 import { staffSpeedMult, wageMult } from './policies';
@@ -200,6 +200,8 @@ function baristaMayCarry(state: GameState, order: Order): boolean {
 
 /** Next job for this staff member from the shared pool, or null when there is nothing for their role. */
 export function findJob(state: GameState, member: Staff): StaffTask | null {
+  // At today's festival stall (#133): away from the shop all day.
+  if (isAtStall(state, member)) return null;
   const free = (kind: StaffTaskKind, id: number) => !isClaimed(state, kind, id, member.id);
   for (const kind of ROLE_JOBS[member.role]) {
     switch (kind) {

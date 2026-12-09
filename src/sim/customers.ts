@@ -28,7 +28,7 @@ import { VIP_PATIENCE_MULT, isNextArrivalVip, onServed } from './specialOrders';
 import type { Customer, GameState, MenuItemId, Table, Vec2, Weather } from './types';
 import { getShopLayout, type ShopLayout } from './upgrades';
 import { dayArrivalMult } from './week';
-import { eventArrivalMult, eventPatienceMult, groupMemberDue, groupPayAtServe, isNextArrivalInfluencer, onEventLost, onEventServed, onGroupMemberIn, onGroupPaid } from './dayEvents';
+import { eventArrivalMult, eventPatienceMult, groupMemberDue, isNextArrivalInfluencer, onEventLost, onEventServed, onGroupMemberIn, onWalkInArrived, onWalkInsTurnedAway } from './dayEvents';
 
 /** Customers per game minute at 3 stars, normal difficulty, outside peak hours. */
 export const BASE_ARRIVALS_PER_MINUTE = 0.09;
@@ -393,7 +393,7 @@ export function spawnCustomer(state: GameState, groupItem?: MenuItemId): Custome
   if (groupItem) {
     customer.group = true;
     onGroupMemberIn(state);
-  }
+  } else onWalkInArrived(state);
   if (assisted) {
     customer.assisted = true;
     state.today.assisted = true;
@@ -486,6 +486,8 @@ export function spawnArrivals(state: GameState): void {
   state.spawnAccumulator += arrivalRate(state) * randRange(state, 0.6, 1.4);
   while (state.spawnAccumulator >= 1) {
     if (!canAdmit(state)) {
+      // What is cut here never comes in; while a booked group (#133) is around, it counts toward what the group cost.
+      onWalkInsTurnedAway(state, state.spawnAccumulator - 1);
       state.spawnAccumulator = Math.min(state.spawnAccumulator, 1);
       return;
     }
@@ -559,12 +561,9 @@ export function sellPrice(state: GameState, itemId: MenuItemId): number {
   return Math.round(itemPrice(state, itemId) * sellPriceMult(state));
 }
 
-/** What the customer pays for the drink: its price, or the rest of it for a prepaid group member (#133). */
+/** What the customer pays for the drink: its price, or nothing for a member of a booked group (#133), who prepaid. */
 function drinkPay(state: GameState, customer: Customer, itemId: MenuItemId): number {
-  if (!customer.group) return sellPrice(state, itemId);
-  const pay = groupPayAtServe(state, itemId);
-  onGroupPaid(state, pay);
-  return pay;
+  return customer.group ? 0 : sellPrice(state, itemId);
 }
 
 /** Price of the food the customer ordered alongside the drink, or 0 when there is none. */
@@ -609,7 +608,8 @@ export function serveCustomer(state: GameState, customer: Customer, itemId: Menu
   recordRevenue(state, drinkPrice + extra);
   recordSale(state, itemId, drinkPrice);
   if (customer.extraItem) recordSale(state, customer.extraItem, extra);
-  state.events.push({ type: 'cash', amount: drinkPrice + extra, pos: { ...customer.pos } });
+  // A prepaid group member (#133) with nothing else pays nothing at the counter.
+  if (drinkPrice + extra > 0) state.events.push({ type: 'cash', amount: drinkPrice + extra, pos: { ...customer.pos } });
   startLeaving(state, customer, 'leaving');
 }
 

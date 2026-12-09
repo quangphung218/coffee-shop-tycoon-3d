@@ -60,16 +60,16 @@ Mỗi ngày trong tuần có một thời tiết và một sự kiện, lập s�
 | Nhà cung cấp tăng giá | ×1 | ×1,25 |
 | Ngày thường (không sự kiện) | ×1 | ×1 |
 
-Từ tuần 3 có thêm 6 sự kiện (#133). Ba sự kiện chạy tự động. Ba sự kiện hỏi người chơi Nhận hay Bỏ qua trong giờ chuẩn bị (lệnh `answer_event`). Không trả lời thì tính là Bỏ qua.
+Từ tuần 3 có thêm 6 sự kiện (#133). Ba sự kiện chạy tự động. Ba sự kiện hỏi người chơi Nhận hay Bỏ qua trong giờ chuẩn bị (lệnh `answer_event`). Không trả lời thì tính là Bỏ qua. Mỗi lựa chọn lời hay lỗ tuỳ tình trạng quán hôm đó. Báo cáo ngày ghi lợi nhuận chênh ước tính so với Bỏ qua.
 
 | Sự kiện | Loại | Tác dụng |
 | --- | --- | --- |
 | Cúp điện | Tự động | Máy pha dừng 60 phút, bắt đầu trong 13:00–15:00. Game báo trước 30 phút. Việc khác vẫn chạy. |
 | KOL ghé quán | Tự động | Khách đầu tiên từ một giờ trong 12–15 giờ là KOL. Phục vụ trong 15 phút: điểm ngày +0,3 sao. Chậm hay KOL bỏ về: −0,3 sao. |
 | Kiểm tra vệ sinh | Tự động | Kiểm một lần, đầu một giờ trong 10–17 giờ. Mỗi bàn bẩn: điểm ngày −0,1 sao, tối đa −0,5. Không bàn bẩn: +2 Tem. |
-| Khách đoàn | Chọn | Nhận: giữ kho 12 ly một đồ uống trên menu, thu trước 80%. Đoàn vào từ 09:00 tới 10:30, mỗi khách trả 20% khi được phục vụ. Khách chưa vào lúc 10:30 hay bỏ về trước khi gọi thì nguyên liệu trở về kho; tiền trả trước giữ nguyên. |
-| Quầy lễ hội | Chọn | Nhận: trả phí 200.000 đ (× hệ số giá độ khó), tính vào Marketing. Cả ngày lượt ghé +25%, kiên nhẫn −15%. |
-| Nhà cung cấp chào hàng | Chọn | Nhận: mua ngay 5 gói một nguyên liệu menu đang dùng, giảm 30%. |
+| Khách đoàn | Chọn | Nhận: giữ kho 12 ly một đồ uống trên menu, thu trước cả 12 ly theo giá đoàn (giá bán −20%). Đoàn vào từ 09:00 tới 09:45, mỗi phút một khách khi hàng còn chỗ. Khách đoàn bỏ về hay chưa vào khi hết 09:45: quán hoàn 150% giá đoàn của người đó. Ly chưa làm thì nguyên liệu trở về kho. Lời khi quán đủ người và còn chỗ buổi sáng; quán kín khách thì đoàn chiếm chỗ của khách trả đủ giá. |
+| Quầy lễ hội | Chọn | Nhận: một nhân viên (người vào làm sau cùng) đứng quầy trước cửa cả ngày, không làm trong quán. Quầy bán khoảng 30% số ly quán bán mỗi ngày gần đây (ít nhất 20 ly) của một đồ uống trên menu, lấy từ kho của quán. Phí: 6% doanh thu trung bình 7 ngày gần nhất, ít nhất 200.000 đ (× hệ số giá độ khó), tính vào Marketing. Lời khi quán dư người và đủ kho cho cả quầy; quán cần mọi người hay thiếu kho thì lỗ. |
+| Nhà cung cấp chào hàng | Chọn | Nhận: mua ngay một lô cận hạn của một nguyên liệu menu đang dùng, giảm 40%. Lô đủ cho 35% số ly bán trung bình mỗi ngày gần đây (ít nhất 30 ly), làm tròn lên gói. Quán dùng lô trước hàng trong kho; cuối ngày phần dư bỏ đi. Lời khi quán dùng hết hơn 60% lô trong ngày, tức là khi nhiều món dùng nguyên liệu đó. |
 
 "Điểm ngày" là điểm sao của riêng hôm nay (`dayScore`). Sao của quán đi nửa đường tới điểm này lúc đóng cửa, nên +0,3 điểm ngày thành khoảng +0,15 sao.
 

@@ -1,5 +1,6 @@
 import { isSandbox } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
+import { walkInArrivalsInHour } from './dayEvents';
 import { canMake } from './inventory';
 import { ensureRetention } from './retention';
 import type { DailyReport, GameState, MenuItemId } from './types';
@@ -72,13 +73,15 @@ export function isVipDay(seed: number, day: number): boolean {
 
 /**
  * Whether the customer about to come through the door is today's VIP: the
- * first arrival from 10:00 on a VIP day. Call before the arrival is counted
- * in `today.arrivalsByHour`, which tells whether anyone came in since 10:00.
+ * first walk-in from 10:00 on a VIP day. Call before the arrival is counted
+ * in `today.arrivalsByHour`, which tells whether anyone came in since 10:00
+ * (members of a booked group, #133, do not count: walkInArrivalsInHour).
  */
 export function isNextArrivalVip(state: GameState): boolean {
   const byHour = state.today.arrivalsByHour;
   if (!byHour || state.minute < VIP_FROM_MINUTE || !isVipDay(state.seed, state.day)) return false;
-  for (let h = Math.floor(VIP_FROM_MINUTE / 60); h < byHour.length; h++) if ((byHour[h] ?? 0) > 0) return false;
+  // A booked group (#133) does not count: the VIP is the first walk-in.
+  for (let h = Math.floor(VIP_FROM_MINUTE / 60); h < byHour.length; h++) if (walkInArrivalsInHour(state, h) > 0) return false;
   return true;
 }
 

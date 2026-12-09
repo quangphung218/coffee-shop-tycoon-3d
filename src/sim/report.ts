@@ -11,7 +11,7 @@ import { updateRating } from './rating';
 import { endOfDayChallenge } from './challenges';
 import { endOfDayRetention } from './retention';
 import { endOfDaySpecialOrder } from './specialOrders';
-import { reportEvent } from './dayEvents';
+import { closeDayEvent, reportEvent } from './dayEvents';
 import { endOfDayStaffGrowth } from './staffGrowth';
 import type { DailyReport, GameState, Insights, MenuItemId, Suggestion } from './types';
 import { isLastWeekDay, scoreWeek, summarizeWeek } from './week';
@@ -150,6 +150,8 @@ export function buildDailyReport(state: GameState, prog?: ProgressionResult): Da
  * `state.week.result` and adds its row to `state.week.archive` (endOfDay announces it).
  */
 export function closeDay(state: GameState): DailyReport {
+  // Before the costs settle: a bulk lot's cost changes today's ingredient cost (#133).
+  closeDayEvent(state);
   settleDay(state);
   updateRating(state);
   const prog = scoreProgression(state);

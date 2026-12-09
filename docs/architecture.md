@@ -424,7 +424,7 @@ Code ở `src/sim/specialOrders.ts`. Món, giờ hạn và ngày có VIP chọn 
 | Tạo đơn | `dispatch` `start_day` gọi `startDaySpecialOrder` sau `openShop`, từ ngày `SPECIAL_ORDER_FROM_DAY` (2): một món đang bật và làm được (`canMake`) lúc mở cửa, hạn 13:00 hoặc 19:00 (`SPECIAL_ORDER_DEADLINES`), cần `3 + floor(shopLevel / 2)` phần. Không món nào đủ điều kiện thì `state.specialOrder` là `null`; ngày 1 không đụng tới trường này. |
 | Tiến độ | `onServed` (gọi từ `serveCustomer`) cộng 1 cho đồ uống trùng món và 1 cho món kèm (`extraItem`) trùng món, khi chưa quá hạn. Đủ thì `completed`, cộng tiền và Tem, phát `special_order`. |
 | Hụt | `tickSpecialOrders` mỗi tick, và `endOfDaySpecialOrder` lúc `closeDay`, đổi đơn `active` quá hạn thành `failed` và phát `special_order`. |
-| VIP | `isVipDay(seed, day)`: từ ngày `VIP_FROM_DAY` (3), khoảng `VIP_DAY_CHANCE` (35%) số ngày. Ngày có VIP, khách đầu tiên vào cửa từ 10:00 (`isNextArrivalVip`, đọc `today.arrivalsByHour`) có `vip: true`, kiên nhẫn × `VIP_PATIENCE_MULT`; `spawnCustomer` phát `vip_arrived`. Phục vụ khách VIP cộng `VIP_TICKETS` Tem. Cảnh 3D vẽ ngôi sao `VIP_ICON` trên đầu khách. |
+| VIP | `isVipDay(seed, day)`: từ ngày `VIP_FROM_DAY` (3), khoảng `VIP_DAY_CHANCE` (35%) số ngày. Ngày có VIP, khách lẻ đầu tiên vào cửa từ 10:00 (`isNextArrivalVip`, đọc `walkInArrivalsInHour`: `today.arrivalsByHour` trừ khách đoàn) có `vip: true`, kiên nhẫn × `VIP_PATIENCE_MULT`; `spawnCustomer` phát `vip_arrived`. Phục vụ khách VIP cộng `VIP_TICKETS` Tem. Cảnh 3D vẽ ngôi sao `VIP_ICON` trên đầu khách. |
 
 ### Sự kiện ngày (#133)
 
@@ -432,15 +432,15 @@ Code ở `src/sim/dayEvents.ts`; mục dữ liệu ở `DAY_EVENTS` (`src/sim/da
 
 | Phần | Chi tiết |
 | --- | --- |
-| Trạng thái | Câu trả lời nằm ở `DayPlan.decision` trong `state.week.plan`. Kết quả trong ngày nằm ở `today.dayEvent` (`DayEventRun`): `money` (đồng sự kiện làm đổi), `stars` (cộng vào `dayScore`), `tickets`, các trường của khách đoàn và cờ chạy một lần (`influencerDone`, `inspected`). Hai trường đều tuỳ chọn; thiếu thì đọc là 0. |
+| Trạng thái | Câu trả lời nằm ở `DayPlan.decision` trong `state.week.plan`. Kết quả trong ngày nằm ở `today.dayEvent` (`DayEventRun`): `money` (lợi nhuận chênh ước tính so với Bỏ qua, ghi lúc đóng cửa), `stars` (cộng vào `dayScore`), `tickets`, các trường của khách đoàn, quầy, lô hàng và cờ chạy một lần (`influencerDone`, `inspected`, `settled`). Mọi trường đều tuỳ chọn; thiếu thì đọc là 0. `cleanDayEvents` (`src/save/save.ts`) bỏ trường hỏng khi nạp. |
 | Cúp điện | `isPowerOut` đúng trong `POWER_CUT_MINUTES` (60) phút từ `powerCutStart` (13:00–15:00). Trong khoảng đó `findJob` không giao việc pha, nhân viên đang pha thì trả đơn về `pending` (`releaseTask`). Hàng việc của người chơi để việc pha đứng chờ và làm việc kế tiếp (`updatePlayerTasks`). `tickDayEvent` báo trước 30 phút, lúc cúp và lúc có điện lại. |
-| KOL | Khách đầu tiên vào cửa từ `influencerHour` (12–15 giờ), không phải VIP hay khách đoàn, có `influencer: true`. Phục vụ trong `INFLUENCER_SERVE_MINUTES` (15) phút từ lúc vào: `stars` +0,3. Chậm hơn hay khách bỏ về: −0,3. Chỉ tính một lần. |
+| KOL | Khách lẻ đầu tiên vào cửa từ `influencerHour` (12–15 giờ, `walkInArrivalsInHour`), không phải VIP hay khách đoàn, có `influencer: true`. Phục vụ trong `INFLUENCER_SERVE_MINUTES` (15) phút từ lúc vào: `stars` +0,3. Chậm hơn hay khách bỏ về: −0,3. Chỉ tính một lần. |
 | Kiểm tra vệ sinh | Ở `inspectionMinute` (đầu giờ, 10–17 giờ): mỗi bàn có `trash > 0` trừ 0,1 vào `stars`, tối đa 0,5. Không bàn bẩn thì cộng `INSPECTION_TICKETS` (2) Tem, `reason: 'inspection'`. |
-| Khách đoàn | Nhận: kiểm đủ nguyên liệu cho `GROUP_SIZE` (12) ly món `groupOfferItem`, trừ kho ngay (giữ kho), thu trước 80% vào doanh thu. Từ 09:00 tới 10:30, mỗi phút một khách đoàn vào cửa khi hàng còn chỗ (`spawnArrivals`). Khách đoàn gọi đúng món đó, không trừ kho lần nữa, không bỏ về vì giá, trả 20% khi phục vụ. Khách đoàn bỏ về trước khi gọi, hay chưa vào lúc 10:30, thì phần nguyên liệu trở về kho. |
-| Quầy lễ hội | Nhận: trả `stallFee` (200.000 đ × hệ số giá độ khó), cộng vào `marketingCost`. Cả ngày lượt ghé × 1,25 (`eventArrivalMult`), kiên nhẫn × 0,85 (`eventPatienceMult`, nên `maxPatience` và sao tốc độ cũng tính trên số đã giảm). |
-| Chào hàng | Nhận: mua ngay `BULK_PACKS` (5) gói nguyên liệu `bulkOfferIngredient`, giảm 30%. Tiền tiết kiệm ghi vào `money`. |
-| Báo cáo | `buildDailyReport` thêm `event` (`reportEvent`) cho 6 sự kiện mới. Báo cáo ngày hiện "Sự kiện: <tên> (Đã nhận/Bỏ qua) → +X đ / −Y★". |
-| UI | Bảng Việc có khối `[data-block="event-decision"]` với nút Nhận/Bỏ qua trong giờ chuẩn bị, sau đó hiện "Đã nhận" hay "Bỏ qua" (`eventDecisionView`). Chip sự kiện ở HUD và dòng "Hôm nay" dùng `DAY_EVENT_LABELS`, `DAY_EVENT_ICONS` và `effect`. |
+| Khách đoàn | Nhận: kiểm đủ nguyên liệu cho `GROUP_SIZE` (12) ly món `groupOfferItem`, trừ kho ngay (giữ kho), thu trước cả đoàn theo giá đoàn (`groupUnitPrice`: giá bán × `GROUP_PRICE_MULT` 0,8) vào doanh thu. Từ 09:00 tới 09:45, mỗi phút một khách đoàn vào cửa khi hàng còn chỗ (`spawnArrivals`). Khách đoàn gọi đúng món đó, không trừ kho lần nữa, không trả thêm khi được phục vụ. Quán làm lỡ khách đoàn thì hoàn `groupRefund` (giá đoàn × `GROUP_REFUND_MULT` 1,5) mỗi người, trừ vào doanh thu. Bốn kết cục: phục vụ xong (không hoàn); bỏ về trước khi gọi (hoàn, nguyên liệu về kho); bỏ về sau khi gọi (hoàn, ly đã làm tính là đã dùng); chưa vào khi hết giờ đoàn tới (hoàn, nguyên liệu về kho). |
+| Quầy lễ hội | Nhận: cần một đồ uống trên menu và ít nhất một nhân viên. Trả `stallFee`, cộng vào `marketingCost`: `STALL_FEE_SHARE` (6%) doanh thu trung bình `RECENT_DAYS` (7) ngày gần nhất, ít nhất 200.000 đ × hệ số giá độ khó. Người vào làm sau cùng (`stallWorker`) đứng quầy cả ngày: `findJob` không giao việc cho người đó (`isAtStall`). Từ 07:00 tới 20:00 quầy bán đều `stallCups` ly món `stallOfferItem` (`STALL_SHARE` 30% số ly bán trung bình mỗi ngày gần đây, ít nhất `STALL_MIN_CUPS` 20) từ kho của quán, theo giá bán (`tickStall`). Hết kho món đó thì quầy ngừng bán; người đứng quầy bị cho nghỉ thì quầy đóng. Lượt ghé, kiên nhẫn và giá trong quán không đổi. |
+| Chào hàng | Nhận: mua ngay một lô nguyên liệu `bulkOfferIngredient`, giảm `BULK_DISCOUNT` (40%). Lô đủ cho `bulkOfferServings` ly: `BULK_SHARE` (35%) số ly bán trung bình mỗi ngày gần đây, ít nhất `BULK_MIN_SERVINGS` (30), làm tròn lên gói. `consume` (`inventory.ts`) trừ lô trước (`today.dayEvent.bulkLeft`). Lúc đóng cửa `closeDayEvent` bỏ phần lô còn dư khỏi kho và đổi giá vốn phần lô đã dùng từ giá thị trường sang giá đã trả cả lô, nên lợi nhuận ngày tính cả phần bỏ đi. |
+| Báo cáo | `closeDay` gọi `closeDayEvent` trước `settleDay`. Sự kiện đã nhận ghi vào `money` lợi nhuận chênh ước tính so với Bỏ qua: quầy = tiền quầy bán − giá vốn ly của quầy − phí + (lãi gộp của quán hôm nay − lãi gộp mỗi khách tới của 7 ngày gần đây × khách tới hôm nay); đoàn = tiền đoàn trả − tiền hoàn − giá vốn phần đoàn − lãi của khách lẻ bỏ về thêm hay không vào được lúc đoàn ở quán; lô = giá thị trường phần lô đã dùng − giá đã trả. `buildDailyReport` thêm `event` (`reportEvent`). Báo cáo ngày hiện "Sự kiện: <tên> (Đã nhận) → khoảng +X đ lợi nhuận so với Bỏ qua"; sự kiện tự động hiện "−Y★ / +Z Tem". |
+| UI | Bảng Việc có khối `[data-block="event-decision"]` với nút Nhận/Bỏ qua trong giờ chuẩn bị, sau đó hiện "Đã nhận" hay "Bỏ qua" (`eventDecisionView`). Câu hỏi chưa trả lời là một mục Việc `event` (huy hiệu Việc +1) và một cảnh báo của `openWarnings` (`src/ui/openGuard.ts`): nút Mở cửa ở bảng Việc và ở HUD hỏi lại trước khi mở. Link "Trả lời" đưa focus tới nút Nhận (`focusEventDecision`). `answerEvent` và `startDayEvent` phát `event_answered` (`accepted`, `declined`, `missed`); shell ghi dòng `event_answer` vào số liệu chơi. Chip sự kiện ở HUD và dòng "Hôm nay" dùng `DAY_EVENT_LABELS`, `DAY_EVENT_ICONS` và `effect`. |
 
 ### Trạng thái kho
 
@@ -663,6 +663,7 @@ Shell ghi một dòng vào `cst3d:playlog` qua `appendPlayLog` khi có một tro
 - Hết ngày (`day_end`) hay hết tuần (`week_end`).
 - Tab ẩn hay hiện lại (`hidden`, `visible`, cả `pagehide`).
 - Về Main Menu (`quit_to_menu`) hay bấm Chơi lại (`replay`).
+- Trả lời sự kiện chọn, hay mở cửa khi chưa trả lời (`event_answer`, #133).
 
 Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
@@ -675,6 +676,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 | `phase` | Pha (`preparation` … `report`), `menu` hoặc `week_end` (dòng `hidden`, `visible`, `quit_to_menu` khi màn kết tuần đang mở). |
 | `minute` | Phút game tính từ nửa đêm. |
 | `at` | Giờ thật, epoch ms. |
+| `answer` | Chỉ ở dòng `event_answer`: `accepted`, `declined` hay `missed` (mở cửa khi chưa trả lời). Dòng `event_answer` thiếu field này thì bị bỏ. |
 
 `sanitizePlayLogEntry` bỏ mọi field khác và dòng sai kiểu, cả khi đọc lại dữ liệu đã lưu. Cài đặt › Số liệu chơi có các mục sau:
 

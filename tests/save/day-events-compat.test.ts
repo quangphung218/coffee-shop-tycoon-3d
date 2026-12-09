@@ -43,8 +43,9 @@ describe('#133 save compatibility', () => {
 
   it('keeps an answer and the day tally through a save and a load', () => {
     const storage = createMemoryStorage();
-    const s = gameOn('street_festival_stall');
+    const s = gameOn('bulk_offer');
     expect(dispatch(s, { type: 'answer_event', accept: true })).toBe(true);
+    expect(s.today.dayEvent?.bulkItem).toBeDefined();
     expect(saveGame(s, '1', storage, 1).ok).toBe(true);
     const r = loadGame('1', storage);
     if (!r.ok) throw new Error(r.error.message);
@@ -88,6 +89,64 @@ describe('#133 save compatibility', () => {
     const raw = structuredClone(base);
     raw.today.dayEvent = { money: 'lots', stars: Infinity, tickets: 'x', groupItem: 'unicorn_latte', groupLeft: 4 };
     expect(loaded(raw).today.dayEvent).toEqual({ money: 0, stars: 0 });
+  });
+
+  it('keeps the group and bulk fields a save holds, and drops damaged ones', () => {
+    const base = JSON.parse(JSON.stringify(gameOn('group_booking'))) as { today: Raw };
+    const good = {
+      money: 0,
+      stars: 0,
+      groupItem: 'espresso',
+      groupLeft: 3,
+      groupHeld: 9,
+      groupUnit: 20000,
+      groupFailed: 1,
+      groupInHours: [9, 9],
+      walkInArrived: 4,
+      walkInLost: 1,
+      walkInTurnedAway: 0.5,
+      stallFee: 300000,
+      stallItem: 'latte',
+      stallStaffId: 3,
+      stallCups: 40,
+      stallTried: 12,
+      stallSold: 11,
+      stallRevenue: 400000,
+      stallOut: true,
+      bulkItem: 'milk',
+      bulkQty: 6000,
+      bulkLeft: 2500,
+      bulkPaid: 144000,
+      settled: true,
+    };
+    const raw = structuredClone(base);
+    raw.today.dayEvent = good;
+    expect(loaded(raw).today.dayEvent).toEqual(good);
+    const bad = structuredClone(base);
+    bad.today.dayEvent = {
+      money: 0,
+      stars: 0,
+      groupItem: 'unicorn_latte',
+      groupLeft: 3,
+      groupHeld: 9,
+      groupUnit: 'x',
+      groupFailed: null,
+      groupInHours: [9, 25],
+      walkInArrived: NaN,
+      walkInLost: '1',
+      walkInTurnedAway: {},
+      stallFee: [],
+      stallItem: 'unicorn_latte',
+      stallStaffId: 'x',
+      stallCups: 40,
+      stallOut: 1,
+      bulkItem: 'gold',
+      bulkQty: 6000,
+      bulkLeft: 2500,
+      bulkPaid: Infinity,
+      settled: 'yes',
+    };
+    expect(loaded(bad).today.dayEvent).toEqual({ money: 0, stars: 0, stallCups: 40, bulkQty: 6000 });
   });
 
   it('plays on from a mid-day save of an event day written before #133, with a finite rating', () => {

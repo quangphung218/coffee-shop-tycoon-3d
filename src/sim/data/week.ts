@@ -479,11 +479,11 @@ export const DAY_EVENTS: Readonly<Record<DayEventId, DayEventDef>> = {
   group_booking: {
     id: 'group_booking',
     name: 'Khách đoàn',
-    description: 'Một đoàn 12 khách đặt trước 10:00, trả trước 80%',
+    description: 'Một đoàn 12 khách đặt trước, trả trước giá đoàn',
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'decision',
-    effect: 'nhận: giữ kho 12 ly, thu trước 80%, đoàn tới 09:00–10:30',
+    effect: 'nhận: thu trước 12 ly giá -20%, khách đoàn lỡ hẹn thì hoàn 150%',
   },
   street_festival_stall: {
     id: 'street_festival_stall',
@@ -492,16 +492,16 @@ export const DAY_EVENTS: Readonly<Record<DayEventId, DayEventDef>> = {
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'decision',
-    effect: 'nhận: trả phí, lượt ghé +25%, khách kém kiên nhẫn 15%',
+    effect: 'nhận: một nhân viên bán ở quầy cả ngày, trả phí theo doanh thu',
   },
   bulk_offer: {
     id: 'bulk_offer',
     name: 'Nhà cung cấp chào hàng',
-    description: 'Mua 5 gói một nguyên liệu, giảm 30%',
+    description: 'Lô nguyên liệu cận hạn giá rẻ, dùng trong ngày',
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'decision',
-    effect: 'nhận: mua ngay 5 gói giá -30%',
+    effect: 'nhận: lô nguyên liệu giá -40%, cuối ngày phần dư bỏ đi',
   },
 };
 

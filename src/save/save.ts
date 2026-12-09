@@ -3,6 +3,7 @@ import { normalizeCustom } from '../sim/custom';
 import { HISTORY_DAYS } from '../sim/clock';
 import { WEEK_CHALLENGE_IDS } from '../sim/data/challenges';
 import { levelForXp, xpToReach } from '../sim/data/levels';
+import { INGREDIENTS } from '../sim/data/ingredients';
 import { MENU } from '../sim/data/menu';
 import { clampItemPrice, isValidItemPrice } from '../sim/menuPrice';
 import { e18MilestonesReached } from '../sim/data/regularMilestones';
@@ -419,10 +420,19 @@ function cleanDayEvents(state: GameState): void {
     return;
   }
   for (const key of ['money', 'stars']) if (!isFiniteNumber(run[key])) run[key] = 0;
-  for (const key of ['tickets', 'groupLeft', 'groupServed']) if (run[key] !== undefined && !isFiniteNumber(run[key])) delete run[key];
+  const counts = ['tickets', 'groupLeft', 'groupServed', 'groupUnit', 'groupHeld', 'groupFailed', 'walkInArrived', 'walkInLost', 'walkInTurnedAway', 'stallFee', 'stallCups', 'stallTried', 'stallSold', 'stallRevenue', 'stallStaffId', 'bulkQty', 'bulkLeft', 'bulkPaid'];
+  for (const key of counts) if (run[key] !== undefined && !isFiniteNumber(run[key])) delete run[key];
+  if (run.groupInHours !== undefined && !(Array.isArray(run.groupInHours) && run.groupInHours.every((h) => Number.isInteger(h) && h >= 0 && h < 24))) delete run.groupInHours;
+  for (const key of ['settled', 'stallOut']) if (run[key] !== undefined && run[key] !== true) delete run[key];
+  if (run.stallItem !== undefined && !MENU.some((m) => m.id === run.stallItem)) delete run.stallItem;
   if (run.groupItem !== undefined && !MENU.some((m) => m.id === run.groupItem)) {
     delete run.groupItem;
     delete run.groupLeft;
+    delete run.groupHeld;
+  }
+  if (run.bulkItem !== undefined && !INGREDIENTS.some((i) => i.id === run.bulkItem)) {
+    delete run.bulkItem;
+    delete run.bulkLeft;
   }
 }
 

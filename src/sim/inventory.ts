@@ -54,9 +54,12 @@ export function canMake(state: GameState, itemId: MenuItemId): boolean {
 export function consume(state: GameState, itemId: MenuItemId): void {
   const def = getMenuItem(itemId);
   state.today.ingredientsUsed = (state.today.ingredientsUsed ?? 0) + servingCost(state, itemId);
+  // An accepted bulk lot (#133) is used before the rest of the stock; read from the state, so no import of dayEvents.
+  const lot = state.today.dayEvent;
   for (const need of def.ingredients) {
     const item = state.inventory.find((i) => i.id === need.id);
     if (!item) continue;
+    if (lot?.bulkItem === need.id && (lot.bulkLeft ?? 0) > 0) lot.bulkLeft = Math.max(0, (lot.bulkLeft ?? 0) - need.qty);
     const before = item.qty;
     item.qty = Math.max(0, before - need.qty);
     const threshold = getIngredient(need.id).lowStock;
