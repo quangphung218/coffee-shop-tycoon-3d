@@ -152,7 +152,7 @@ function hoursChart(ins: Insights): HTMLElement {
   return section('i-chart', 'Khách theo giờ (07–20)', bars, table, peakTag);
 }
 
-/** Gross profit per item sold, highest first; price, cost, margin and quantity. */
+/** Gross profit per item sold, highest first; average price, cost, margin, quantity and revenue. */
 function marginTable(ins: Insights): HTMLElement {
   const rows = ins.itemProfits ?? [];
   if (rows.length === 0) return section('i-coin', 'Biên lợi nhuận từng món', muted('Chưa bán được món nào hôm nay.'));
@@ -164,6 +164,7 @@ function marginTable(ins: Insights): HTMLElement {
     h('th', { class: 'is-num', attrs: { scope: 'col' }, text: 'Vốn' }),
     h('th', { class: 'is-num', attrs: { scope: 'col' }, text: 'Biên' }),
     h('th', { class: 'is-num', attrs: { scope: 'col' }, text: 'Bán' }),
+    h('th', { class: 'is-num', attrs: { scope: 'col' }, text: 'Doanh thu' }),
     h('th', { class: 'is-num', attrs: { scope: 'col' }, text: 'Lãi gộp' }),
   );
   const body = rows.map((p) =>
@@ -175,6 +176,8 @@ function marginTable(ins: Insights): HTMLElement {
       h('td', { class: 'is-num', text: formatMoney(p.cost) }),
       h('td', { class: 'is-num', text: `${Math.round(p.marginPct)}%` }),
       h('td', { class: 'is-num', text: String(p.qty) }),
+      // Reports saved before #131 have no revenue: price × qty is what they showed the profit from.
+      h('td', { class: 'is-num', attrs: { 'data-col': 'revenue' }, text: formatMoney(p.revenue ?? p.price * p.qty) }),
       h('td', { class: 'is-num', text: formatMoney(p.grossProfit) }),
     ),
   );

@@ -4,6 +4,7 @@ import { regularById } from './data/regulars';
 import { STAFF_NAMES } from './data/staffNames';
 import { UPGRADES, totalUpgradeEffect } from './data/upgrades';
 import { RATING_BONUS_SATURATION, priceStarBonus } from './policies';
+import { menuPriceStars } from './menuPrice';
 import { chance, pick } from './rng';
 import type { Customer, GameState, PersonaId, Review, ReviewReason } from './types';
 
@@ -44,8 +45,8 @@ export function rateExperience(state: GameState, exp: Experience): { stars: numb
   if (exp.kind === 'angry') return exp.reason === 'long_wait' ? { stars: 1, reason: 'long_wait' } : { stars: 2, reason: 'out_of_stock' };
   let stars = exp.waitShare < FAST_WAIT ? 5 : exp.waitShare < SLOW_WAIT ? 4 : 3;
   if (exp.dirtyTable) stars -= 1;
-  // Upgrades and decor plus the price policy: a positive total may add a star, a negative one may take one off.
-  const bonus = totalUpgradeEffect(state.upgrades).ratingBonus + priceStarBonus(state);
+  // Upgrades and decor plus the price policy and the menu's own prices (#131): a positive total may add a star, a negative one may take one off.
+  const bonus = totalUpgradeEffect(state.upgrades).ratingBonus + priceStarBonus(state) + menuPriceStars(state);
   if (stars < 5 && bonus > 0 && chance(state, Math.min(RATING_BONUS_SATURATION, bonus))) stars += 1;
   else if (stars > 1 && bonus < 0 && chance(state, Math.min(RATING_BONUS_SATURATION, -bonus))) stars -= 1;
   const persona = exp.persona ? PERSONAS[exp.persona] : null;

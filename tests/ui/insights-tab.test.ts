@@ -157,6 +157,19 @@ describe('Daily Report — Chỉ số tab', () => {
     expect(latte.textContent).toContain('500.000đ');
   });
 
+  it('#131 shows each item\'s revenue for the day; a report saved before it falls back to price × quantity', () => {
+    const withRevenue = insights({
+      itemProfits: [{ id: 'latte', qty: 20, price: 52_000, cost: 15_000, marginPct: 71, revenue: 1_040_000, grossProfit: 740_000, status: 'good' }],
+    });
+    const { el } = mount(report({ insights: withRevenue }));
+    const head = [...el.querySelectorAll('[data-block="margins"] thead th')].map((th) => th.textContent);
+    expect(head).toEqual(['Món', 'Giá', 'Vốn', 'Biên', 'Bán', 'Doanh thu', 'Lãi gộp']);
+    expect(text(q(el, '[data-block="margins"] [data-item="latte"]'), '[data-col="revenue"]')).toBe('1.040.000đ');
+    document.body.replaceChildren();
+    const { el: old } = mount(report());
+    expect(text(q(old, '[data-block="margins"] [data-item="latte"]'), '[data-col="revenue"]')).toBe('800.000đ');
+  });
+
   it('lists only the flagged metrics as actions, with a panel link where there is one', () => {
     const { el, opened } = mount(report());
     const tips = [...el.querySelectorAll('[data-block="insight-tips"] .rpt-sugg')].map((t) => t.getAttribute('data-metric'));

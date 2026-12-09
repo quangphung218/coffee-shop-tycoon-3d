@@ -338,6 +338,20 @@ html[data-text-size] .prep .panel-foot > .foot-sum {
 .menu-row .item-meta .meta-part {
   white-space: nowrap;
 }
+/* Giá từng món (#131): the default prep row (icon | name + meta | "Đắt"
+   label, then the − price + stepper right-aligned on the second line). The
+   price sits in an output drawn like the stepper's field, wide enough for
+   "60.000đ"; "Vốn …", "lãi …/ly" and "hôm qua …" each stay whole. */
+.price-row .item-meta .meta-part {
+  white-space: nowrap;
+}
+.price-step .step-value {
+  display: grid;
+  place-items: center;
+  width: auto;
+  min-width: 8ch;
+  padding-inline: var(--space-2);
+}
 /* "Thiếu Cam" opens Kho, so it is drawn as a button (design/p20 §4): ink
    frame and bottom shadow instead of the label's pill, danger tint kept,
    arrow after the text; the button itself is at least 44 px tall.
