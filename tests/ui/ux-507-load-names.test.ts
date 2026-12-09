@@ -41,7 +41,8 @@ describe('UX-507 Tải game names', () => {
   it('splits the list under "Tự lưu" and "Ô lưu" headings', () => {
     const { screen } = open();
     const heads = [...screen.el.querySelectorAll('h3')].map((x) => x.textContent!.trim());
-    expect(heads).toEqual(['Tự lưu', 'Ô lưu']);
+    // #130 adds Nhập từ file below the two save groups.
+    expect(heads).toEqual(['Tự lưu', 'Ô lưu', 'Nhập từ file']);
     const auto = screen.el.querySelector('[data-group="autosave"]')!;
     const manual = screen.el.querySelector('[data-group="manual"]')!;
     expect([...auto.querySelectorAll('[data-slot]')].map((x) => x.getAttribute('data-slot'))).toEqual(['line:a', 'line:b']);

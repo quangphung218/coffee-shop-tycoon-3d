@@ -1,0 +1,47 @@
+import { migrate, saveGame, type Result, type SaveFile } from './save';
+import { isObject, type ManualSlot } from './slots';
+import { defaultStorage, type StorageLike } from './storage';
+
+/*
+ * A save as a file (#130): Xuất file writes a slot's exact bytes, Nhập file
+ * reads one back into Ô lưu 1–3 through saveGame, the same write as Tạm dừng
+ * › Lưu vào Ô N, so the multi-tab and line rules (#83, #112, #120) still hold.
+ */
+
+/** A file larger than this is not a save (one is 20–60 kB at week 40). */
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Why a file was not taken: not JSON, JSON that is not a save, a newer game's save, or a save missing what a game needs. */
+export type ImportErrorKind = 'not_json' | 'not_save' | 'newer' | 'broken';
+
+export type ImportResult = { ok: true; value: SaveFile } | { ok: false; kind: ImportErrorKind };
+
+/**
+ * Reads a file's text as a save and brings it to SAVE_VERSION (migrate, the
+ * same gate as loading a slot). A save is an object with a `state` object, or
+ * a bare version-0 state, which has a shop name; anything else is not_save.
+ */
+export function readImport(text: string): ImportResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, kind: 'not_json' };
+  }
+  if (!isObject(raw) || !(isObject(raw.state) || typeof raw.shopName === 'string')) return { ok: false, kind: 'not_save' };
+  const r = migrate(raw);
+  if (r.ok) return r;
+  return { ok: false, kind: r.error.kind === 'version_unsupported' ? 'newer' : 'broken' };
+}
+
+/**
+ * Writes an imported save into a manual slot through saveGame. What the
+ * wrapper held beyond the game belongs to the other browser: its analytics
+ * consent is not taken ('unasked', so loading the slot keeps this browser's
+ * choice), a `rescue` flag is dropped, and a save time ahead of this clock
+ * becomes now, so the slot is never "Mới nhất" over a game played since.
+ */
+export function importSave(file: SaveFile, slot: ManualSlot, storage: StorageLike = defaultStorage(), now: number = Date.now()): Result<SaveFile> {
+  const savedAt = Math.min(file.savedAt || now, now);
+  return saveGame(file.state, slot, storage, savedAt, 'unasked');
+}

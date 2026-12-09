@@ -142,6 +142,8 @@ export function storageClears(sources: readonly Source[]): string[] {
 
 const ALLOWED_SAVE_CALLS: Record<string, [count: number, why: string]> = {
   'src/save/save.ts#writeLine#saveGame': [1, "a line's own autosave key (line:<branchId>), never another game's"],
+  'src/save/transfer.ts#<top>#saveGame': [1, 'the import'],
+  'src/save/transfer.ts#importSave#saveGame': [1, 'Nhập file (#130) into Ô lưu N, after Tải game asked over any game there, checked again at the click'],
   'src/ui/screens/game.ts#<top>#saveGame': [1, 'the import'],
   'src/ui/screens/game.ts#saveToSlot#saveGame': [1, 'Lưu vào Ô lưu N, after Tạm dừng asked over a game this line did not write there (ca 22)'],
   'src/ui/screens/loadGame.ts#<top>#deleteSave': [1, 'the import'],
