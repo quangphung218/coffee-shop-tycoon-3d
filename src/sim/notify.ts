@@ -1,4 +1,4 @@
-import { formatMessage, type Message, type MessageParams } from '../i18n/format';
+import { formatMessage, type Message, type MessageParams, type ParamsArg } from '../i18n/format';
 import type { MessageKey } from '../i18n/vi';
 import type { GameState, NotifyLevel } from './types';
 
@@ -10,7 +10,8 @@ import type { GameState, NotifyLevel } from './types';
 
 export type { Message, MessageParams };
 
-export function msg(key: MessageKey, params?: MessageParams): Message {
+/** A catalogue message; `params` must name exactly the placeholders of the key's string (a type error otherwise). */
+export function msg<K extends MessageKey>(key: K, ...[params]: ParamsArg<K>): Message {
   return params ? { key, params } : { key };
 }
 

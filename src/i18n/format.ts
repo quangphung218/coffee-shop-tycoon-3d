@@ -13,6 +13,29 @@ export const LOCALES: readonly Locale[] = ['vi', 'en'];
 
 export type MessageParams = Readonly<Record<string, number | string>>;
 
+type Trim<S extends string> = S extends ` ${infer T}` ? Trim<T> : S extends `${infer T} ` ? Trim<T> : S;
+/** `name`, `name:money`, `name, plural, …` → 'name'. */
+type NameOf<Inner extends string> = Inner extends `${infer N},${string}` ? Trim<N> : Inner extends `${infer N}:${string}` ? Trim<N> : Trim<Inner>;
+/** A plural branch's text (`# days`) is not a name. */
+type ValidName<N extends string> = N extends '' | `${string}${' ' | '#' | '{'}${string}` ? never : N;
+
+/**
+ * Placeholder names of a catalogue string, as a type:
+ * 'Giá {item} từ {min:money}' → 'item' | 'min'. Like placeholders(), at the
+ * type level. A placeholder nested in a plural branch is not seen: the
+ * Vietnamese strings (the source of the names) use no plural today.
+ */
+export type PlaceholderNames<S extends string> = S extends `${string}{${infer Inner}}${infer Rest}` ? ValidName<NameOf<Inner>> | PlaceholderNames<Rest> : never;
+
+/**
+ * The params `key` takes: exactly the placeholders of its Vietnamese string
+ * (#152 review 🟠1). A misspelt or missing name is a type error at msg().
+ */
+export type ParamsOf<K extends MessageKey> = { readonly [P in PlaceholderNames<(typeof vi)[K]>]: number | string };
+
+/** msg()'s rest argument: none for a string with no placeholder, else its ParamsOf. */
+export type ParamsArg<K extends MessageKey> = [PlaceholderNames<(typeof vi)[K]>] extends [never] ? [] : [params: ParamsOf<K>];
+
 /** A catalogue key and its values; what the sim sends instead of prose. */
 export interface Message {
   key: MessageKey;
