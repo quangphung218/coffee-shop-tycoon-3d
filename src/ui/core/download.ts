@@ -8,7 +8,7 @@ export function dateStamp(ms: number): string {
 }
 
 /** `"Cà Phê Đêm!"` → `"ca-phe-dem"`: no accents, nothing a file name may not hold. */
-function slug(name: string): string {
+export function slug(name: string): string {
   const plain = name
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
@@ -25,15 +25,15 @@ export function saveFileName(info: Pick<SlotInfo, 'shopName' | 'day' | 'savedAt'
 }
 
 /**
- * Downloads `text` as the JSON file `name` through a blob URL and a hidden
+ * Downloads `blob` as the file `name` through a blob URL and a hidden
  * `<a download>` appended to `host`. False where blob URLs are missing or
  * refuse the Blob (jsdom, locked-down browsers): the caller says so.
  */
-export function downloadText(text: string, name: string, host: HTMLElement): boolean {
+export function downloadBlob(blob: Blob, name: string, host: HTMLElement): boolean {
   if (typeof URL.createObjectURL !== 'function') return false;
   let href: string;
   try {
-    href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    href = URL.createObjectURL(blob);
   } catch {
     return false;
   }
@@ -44,4 +44,15 @@ export function downloadText(text: string, name: string, host: HTMLElement): boo
   link.remove();
   setTimeout(() => URL.revokeObjectURL(href), 0);
   return true;
+}
+
+/** downloadBlob for the JSON text `text` (save files, play log). */
+export function downloadText(text: string, name: string, host: HTMLElement): boolean {
+  let blob: Blob;
+  try {
+    blob = new Blob([text], { type: 'application/json' });
+  } catch {
+    return false;
+  }
+  return downloadBlob(blob, name, host);
 }
