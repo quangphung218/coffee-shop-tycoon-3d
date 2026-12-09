@@ -2,14 +2,15 @@ import { SANDBOX_RULES_TEXT, isSandbox } from '../../sim/custom';
 import { getIngredient } from '../../sim/data/ingredients';
 import { getCampaign } from '../../sim/data/marketing';
 import { getMenuItem } from '../../sim/data/menu';
-import { DAY_EVENTS, weekUnlockDay } from '../../sim/data/week';
+import { DAY_EVENTS, isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
+import { BULK_PACKS, GROUP_SIZE, bulkOfferIngredient, bulkOfferPrice, groupOfferItem, groupPrepaid, stallFee } from '../../sim/dayEvents';
 import { autoRestockSuggestion, canMake } from '../../sim/inventory';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
 import { achievementProgress, giftPreview, parseDateKey, type AchievementProgress } from '../../sim/retention';
 import { isVipDay, SPECIAL_ORDER_FROM_DAY } from '../../sim/specialOrders';
 import { bookRegulars, movedInRegulars, regularBook, type RegularBookPage } from '../../sim/data/regularMilestones';
-import type { GameState, MenuItemId, Mission, MissionId, SpecialOrder, SuggestionKind } from '../../sim/types';
+import type { DayEventDecision, DayEventId, GameState, MenuItemId, Mission, MissionId, SpecialOrder, SuggestionKind } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
 import { formatClock, formatMoney, formatMoneyShort, formatRating } from '../core/format';
@@ -518,6 +519,43 @@ export function weekTodayLines(state: GameState): WeekTodayLine[] {
   return lines;
 }
 
+/** A decision event of today (#133): what accepting costs or brings, and the answer so far. */
+export interface EventDecisionView {
+  id: DayEventId;
+  title: string;
+  offer: string;
+  /** 'ask' while the player can still answer (preparation, no answer yet). */
+  status: 'ask' | DayEventDecision;
+}
+
+/** What the group, the stall or the bulk offer is today, in numbers. */
+function eventOffer(state: GameState, id: DayEventId): string {
+  if (id === 'group_booking') {
+    const item = groupOfferItem(state);
+    if (!item) return 'Bật ít nhất một đồ uống để nhận đoàn.';
+    return `Đoàn gọi ${GROUP_SIZE} ly ${getMenuItem(item).name}, thu trước ${formatMoney(groupPrepaid(state, item))}, giữ kho ${GROUP_SIZE} ly, đoàn tới 09:00–10:30.`;
+  }
+  if (id === 'street_festival_stall') return `Phí ${formatMoney(stallFee(state))}: lượt ghé +25%, khách kém kiên nhẫn 15% cả ngày.`;
+  const ingredient = bulkOfferIngredient(state);
+  if (!ingredient) return 'Thực đơn chưa có món nào dùng nguyên liệu.';
+  const { full, price } = bulkOfferPrice(state, ingredient);
+  return `${BULK_PACKS} gói ${getIngredient(ingredient).name}: ${formatMoney(price)} thay vì ${formatMoney(full)}.`;
+}
+
+/**
+ * The decision of today's #133 event, or null on other days: the offer, and
+ * whether the player can still answer. An answer is final; past preparation
+ * without one it reads as declined (start_day records that).
+ */
+export function eventDecisionView(state: GameState): EventDecisionView | null {
+  const plan = todayPlan(state);
+  if (!plan || !weekDayLabel(state) || !isDecisionEvent(plan.event)) return null;
+  const status = plan.decision ?? (state.phase === 'preparation' ? 'ask' : 'declined');
+  return { id: plan.event, title: DAY_EVENTS[plan.event].description, offer: eventOffer(state, plan.event), status };
+}
+
+const DECISION_LABEL: Record<DayEventDecision, string> = { accepted: 'Đã nhận', declined: 'Bỏ qua' };
+
 /**
  * Task Board: the daily gift card, today's week lines, the checklist with
  * done/not-done state, today's daily missions, the special order and VIP,
@@ -578,9 +616,31 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       setChildren(weekTitle, ...withIcon('i-clock', `Hôm nay · Ngày ${weekDayLabel(s) ?? s.day}`, 24));
       setChildren(
         weekList,
-        // Plain lines, not framed rows: they only inform and have no action.
-        ...lines.map((l) => h('li', { class: 'intro intro-icon', attrs: { 'data-week': l.id } }, icon(l.icon, { size: 16 }), h('span', { text: l.text }))),
+        // Plain lines, not framed rows: they only inform and have no action. A " · " keeps to the word before it (UX-409).
+        ...lines.map((l) => h('li', { class: 'intro intro-icon', attrs: { 'data-week': l.id } }, icon(l.icon, { size: 16 }), h('span', {}, ...dotJoin(l.text.split(' · '))))),
       );
+    },
+  );
+
+  // Today's decision event (#133): Nhận / Bỏ qua in preparation, the answer after.
+  const decisionBox = h('div', { class: 'event-decision', hidden: true, attrs: { 'data-block': 'event-decision' } });
+  w.watch(
+    (s) => JSON.stringify(eventDecisionView(s)),
+    (_, s) => {
+      const v = eventDecisionView(s);
+      decisionBox.hidden = v === null;
+      if (!v) return setChildren(decisionBox);
+      const head = h('p', { class: 'intro intro-icon' }, icon(DAY_EVENT_ICONS[v.id], { size: 16 }), h('span', {}, h('b', { text: `${DAY_EVENT_LABELS[v.id]}: ` }), v.title));
+      const offer = h('p', { class: 'item-meta', text: v.offer });
+      if (v.status !== 'ask') {
+        setChildren(decisionBox, head, offer, h('p', { class: 'item-meta', attrs: { 'data-decision': v.status } }, h('b', { text: DECISION_LABEL[v.status] })));
+        return;
+      }
+      const accept = h('button', { class: 'btn btn-primary', attrs: { type: 'button', 'data-action': 'event-accept' }, text: 'Nhận' });
+      const decline = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'event-decline' }, text: 'Bỏ qua' });
+      accept.addEventListener('click', () => send({ type: 'answer_event', accept: true }));
+      decline.addEventListener('click', () => send({ type: 'answer_event', accept: false }));
+      setChildren(decisionBox, head, offer, h('div', { class: 'event-decision-actions' }, accept, decline));
     },
   );
 
@@ -822,6 +882,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     sandboxNote,
     weekTitle,
     weekList,
+    decisionBox,
     goalTitle,
     goalBox,
     challengeBox,

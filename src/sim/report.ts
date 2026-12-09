@@ -9,6 +9,7 @@ import { updateRating } from './rating';
 import { endOfDayChallenge } from './challenges';
 import { endOfDayRetention } from './retention';
 import { endOfDaySpecialOrder } from './specialOrders';
+import { reportEvent } from './dayEvents';
 import { endOfDayStaffGrowth } from './staffGrowth';
 import type { DailyReport, GameState, Insights, MenuItemId, Suggestion } from './types';
 import { nextUpgradeCost, nextUpgradeTicketCost } from './upgrades';
@@ -114,6 +115,7 @@ export function buildDailyReport(state: GameState, prog?: ProgressionResult): Da
   const ranOut = (Object.keys(t.outOfStock) as MenuItemId[]).filter((id) => (t.outOfStock[id] ?? 0) > 0);
   const outOfStock = [...new Set([...ranOut, ...blockedMenuItems(state)])];
   const insights = buildInsights(state, t);
+  const event = reportEvent(state);
   return {
     day: t.day,
     revenue: t.revenue,
@@ -138,6 +140,7 @@ export function buildDailyReport(state: GameState, prog?: ProgressionResult): Da
     missions: state.missions,
     xpGained: prog?.xpGained ?? 0,
     levelUp: prog?.levelUp,
+    ...(event ? { event } : {}),
     ...(t.assisted ? { assisted: true as const } : {}),
   };
 }

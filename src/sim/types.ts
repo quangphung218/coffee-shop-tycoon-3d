@@ -327,6 +327,10 @@ export interface Customer {
   vip?: boolean;
   /** Named regular (`REGULARS` id) this customer is; absent for anonymous customers and old saves. */
   regularId?: string;
+  /** #133: today's KOL (influencer day); served within INFLUENCER_SERVE_MINUTES lifts the day score, else lowers it. */
+  influencer?: true;
+  /** #133: one of the booked group (group_booking accepted): orders from the stock held for the group, pays GROUP_PAY_AT_SERVE of the price. */
+  group?: true;
 }
 
 /** How often a named regular has come in. */
@@ -476,6 +480,8 @@ export interface DayStats {
   waitCount?: number;
   /** Seat-minutes used in opening hours: occupied seats summed once per open minute. Absent in old saves. */
   seatMinutesUsed?: number;
+  /** #133: what today's day event did so far (src/sim/dayEvents.ts); absent on days without one and in old saves. */
+  dayEvent?: DayEventRun;
   /** Base-price ingredient cost of servings made for customers who then left; a subset of ingredientsUsed. Absent in old saves. */
   wasteCost?: number;
   /** Revenue per menu item sold, in đồng. Absent in old saves. */
@@ -604,6 +610,8 @@ export interface DailyReport {
   specialOrder?: SpecialOrder;
   /** Achievement tiers reached at the end of today; absent when none. */
   achievements?: { id: AchievementId; tier: number }[];
+  /** #133: today's new day event and what it did; absent on other days and in old reports. */
+  event?: { id: DayEventId; decision?: DayEventDecision; money: number; stars: number; tickets?: number };
   /** Some of today's customers came in with the patience assist on (DayStats.assisted). Absent otherwise. */
   assisted?: true;
 }
@@ -639,8 +647,26 @@ export interface SpecialOrder {
   status: 'active' | 'completed' | 'failed';
 }
 
-/** Event of a week day; shifts arrivals or ingredient prices (DAY_EVENTS in src/sim/data/week.ts). */
-export type DayEventId = 'none' | 'grand_opening' | 'fair' | 'supplier_hike';
+/**
+ * Event of a week day (DAY_EVENTS in src/sim/data/week.ts). The first four
+ * shift arrivals or ingredient prices; the #133 events from week
+ * NEW_EVENTS_FIRST_WEEK have a hook in src/sim/dayEvents.ts, and three of
+ * them ask the player to accept or decline in preparation (answer_event).
+ */
+export type DayEventId =
+  | 'none'
+  | 'grand_opening'
+  | 'fair'
+  | 'supplier_hike'
+  | 'power_cut'
+  | 'influencer'
+  | 'health_inspection'
+  | 'group_booking'
+  | 'street_festival_stall'
+  | 'bulk_offer';
+
+/** The player's answer to a decision event (answer_event); no answer by start_day is 'declined'. */
+export type DayEventDecision = 'accepted' | 'declined';
 
 /** Weather and event planned for one day of the week. */
 export interface DayPlan {
@@ -648,6 +674,31 @@ export interface DayPlan {
   day: number;
   weather: Weather;
   event: DayEventId;
+  /** #133: answer to a decision event; absent before it is answered, on other days and in old saves. */
+  decision?: DayEventDecision;
+}
+
+/**
+ * #133: running tally of today's day event, in DayStats.dayEvent. `money` is
+ * the đồng it moved (prepaid group share, stall fee as a negative, bulk
+ * saving), `stars` the change to today's day score (dayScore). The group
+ * fields are set while a booked group comes in.
+ */
+export interface DayEventRun {
+  money: number;
+  stars: number;
+  /** Tem it gave (a clean inspection). */
+  tickets?: number;
+  /** Item the booked group orders, held in stock for them. */
+  groupItem?: MenuItemId;
+  /** Group members not through the door yet; their servings are still held. */
+  groupLeft?: number;
+  /** Group members served. */
+  groupServed?: number;
+  /** Set once the KOL was served or lost, so the result counts once. */
+  influencerDone?: true;
+  /** Set once the inspection ran. */
+  inspected?: true;
 }
 
 /**
@@ -945,7 +996,9 @@ export type Command =
   /** `dateKey` is the player's local date 'YYYY-MM-DD'; the sim only compares keys. */
   | { type: 'claim_daily_gift'; dateKey: string }
   /** Chơi tự do only (#136): adds SANDBOX_MONEY. Refused in a normal game. */
-  | { type: 'sandbox_money' };
+  | { type: 'sandbox_money' }
+  /** #133: preparation only, on a day with a decision event not answered yet; once per day. */
+  | { type: 'answer_event'; accept: boolean };
 
 export type NotifyLevel = 'info' | 'success' | 'warning' | 'error';
 
@@ -974,7 +1027,7 @@ export type GameEvent =
   | { type: 'staff_promoted'; staffId: number; level: number }
   | { type: 'gift_claimed'; streak: number; money: number; tickets: number }
   /** Tickets were added; `total` is the balance after it. */
-  | { type: 'tickets_earned'; amount: number; total: number; reason: 'gift' | 'achievement' | 'special_order' | 'vip' | 'challenge' | 'regular_milestone' }
+  | { type: 'tickets_earned'; amount: number; total: number; reason: 'gift' | 'achievement' | 'special_order' | 'vip' | 'challenge' | 'regular_milestone' | 'inspection' }
   | { type: 'achievement_unlocked'; id: AchievementId; tier: number }
   /** The week's side challenge reached its target at the close of a day; its Tem come in the 'tickets_earned' after it. */
   | { type: 'challenge_completed'; challenge: WeekChallenge }

@@ -3,6 +3,7 @@ import { angryLeave, maybeAddOn, seatCustomer, serveCustomer } from './customers
 import { recordRevenue } from './economy';
 import { getMenuItem, isCoffeeDrink } from './data/menu';
 import { totalUpgradeEffect } from './data/upgrades';
+import { isPowerOut } from './dayEvents';
 import { canMake, consume } from './inventory';
 import { priceWalkoutChance } from './policies';
 import { combinedWalkout, itemWalkoutChance } from './menuPrice';
@@ -182,18 +183,21 @@ export function finishTask(state: GameState, task: StaffTask): void {
     case 'take_order': {
       const customer = state.customers.find((c) => c.id === task.targetId);
       if (!customer?.order) return;
-      if (!canMake(state, customer.order)) {
-        angryLeave(state, customer, 'out_of_stock');
-        return;
+      // A booked group member (#133) has prepaid and orders from the stock held for the group.
+      if (!customer.group) {
+        if (!canMake(state, customer.order)) {
+          angryLeave(state, customer, 'out_of_stock');
+          return;
+        }
+        // The price policy and the item's own price (#131); a base-priced item rolls exactly as before.
+        const walkout = combinedWalkout(priceWalkoutChance(state), itemWalkoutChance(state, customer.order));
+        if (walkout > 0 && chance(state, walkout)) {
+          angryLeave(state, customer, 'price');
+          return;
+        }
+        consume(state, customer.order);
+        maybeAddOn(state, customer);
       }
-      // The price policy and the item's own price (#131); a base-priced item rolls exactly as before.
-      const walkout = combinedWalkout(priceWalkoutChance(state), itemWalkoutChance(state, customer.order));
-      if (walkout > 0 && chance(state, walkout)) {
-        angryLeave(state, customer, 'price');
-        return;
-      }
-      consume(state, customer.order);
-      maybeAddOn(state, customer);
       state.orders.push({
         id: state.nextId++,
         customerId: customer.id,
@@ -292,19 +296,28 @@ export function workMinute(
   }
 }
 
-/** One game minute of player work on the head of the task queue. Invalid tasks are skipped. */
+/**
+ * One game minute of player work on the head of the task queue. Invalid tasks
+ * are skipped. During a power cut (#133) brewing waits in the queue and the
+ * player works on the first task that is not a brew.
+ */
 export function updatePlayerTasks(state: GameState): void {
+  let at = 0;
   workMinute(
     state,
     null,
     1,
-    () => state.playerTasks[0] ?? null,
     () => {
-      state.playerTasks.shift();
+      at = isPowerOut(state) ? state.playerTasks.findIndex((t) => t.kind !== 'brew') : 0;
+      return at < 0 ? null : (state.playerTasks[at] ?? null);
+    },
+    () => {
+      state.playerTasks.splice(at, 1);
       return true;
     },
     (task) => {
-      state.playerTasks.shift();
+      const i = state.playerTasks.indexOf(task);
+      if (i >= 0) state.playerTasks.splice(i, 1);
       finishTask(state, task);
     },
   );

@@ -545,8 +545,17 @@ const EVENT_DAY = [
   // The event's name shows again from 1440 px (ui.css).
   { width: 1440, height: 900, late: true },
 ];
-/** The event with the longest name (DAY_EVENT_LABELS "Tăng giá nhập"). */
-const EVENT = 'supplier_hike';
+/** The event with the longest name (DAY_EVENT_LABELS "Kiểm tra vệ sinh", #133). */
+const EVENT = 'health_inspection';
+/** #133: the decision event with the longest offer line (drink name and prepaid sum) on the Task Board. */
+const DECISION_EVENT = 'group_booking';
+/** #133: viewports of the Task Board with Nhận / Bỏ qua: the phone, the short landscape phone and the narrowest panel. */
+const DECISION_DAY = [
+  { width: 390, height: 844 },
+  { width: 568, height: 320 },
+  { width: 768, height: 1024 },
+  { width: 1280, height: 800 },
+];
 /**
  * Late-game HUD values (T451 report: a nine-digit sum, Tem, Cấp 5 at
  * 2929/7000): at 1440 px they pushed Điều khiển to a second row.
@@ -568,11 +577,11 @@ const loadTree = () =>
  * an EVENT day (day 1 is always the grand opening), with LATE_GAME values
  * when `late`, written by the sim and save code of this tree (`mods` of loadTree).
  */
-function eventDaySave(mods, late) {
+function eventDaySave(mods, late, event = EVENT) {
   const state = mods.stateMod.createNewGame('Quán Thử', 'easy', FIXED_NOW >>> 0);
   const today = state.week?.plan.find((p) => p.day === 1);
   if (!today) throw new Error('the new game has no week plan');
-  today.event = EVENT;
+  today.event = event;
   if (late) {
     state.money = LATE_GAME.money;
     state.shopLevel = LATE_GAME.shopLevel;
@@ -626,6 +635,28 @@ async function runEventDay(browser, viewport, results, eventSave) {
     await setSpeed4(page);
     await checkHud(page, results, size, 'HUD: mở cửa', hudRows(viewport));
     for (const r of results.slice(before)) r.screen += viewport.late ? ' (ngày sự kiện, cuối game)' : ' (ngày sự kiện)';
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * #133: the Task Board on the morning of a DECISION_EVENT day: the offer with
+ * Nhận / Bỏ qua fits the panel and both buttons show; after Nhận, the
+ * "Đã nhận" line fits too.
+ */
+async function runDecisionDay(browser, viewport, results, save) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, 'nav.dock');
+  try {
+    await openPanel(page, 'tasks');
+    const block = '#ui > .panel:not([hidden]) [data-block="event-decision"]';
+    await page.locator(`${block} [data-action="event-accept"]`).waitFor();
+    await page.locator(block).scrollIntoViewIfNeeded();
+    await checkScreen(page, results, size, 'Việc: sự kiện chọn (Nhận / Bỏ qua)', PANEL_FRAME);
+    await page.locator(`${block} [data-action="event-accept"]`).click();
+    await page.locator(`${block} [data-decision="accepted"]`).waitFor();
+    await checkScreen(page, results, size, 'Việc: sự kiện chọn (Đã nhận)', PANEL_FRAME);
   } finally {
     await context.close();
   }
@@ -2534,6 +2565,16 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'HUD (ngày sự kiện)', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    const decisionSave = part('event') ? eventDaySave(mods, false, DECISION_EVENT) : null;
+    for (const viewport of part('event') ? DECISION_DAY : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await runDecisionDay(browser, viewport, overflow, decisionSave);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Việc (sự kiện chọn)', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     const p25 = part('p25') ? await p25Saves() : null;

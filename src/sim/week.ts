@@ -1,6 +1,7 @@
 import { rollWeather } from './customers';
 import {
   DAY_EVENTS,
+  NEW_EVENTS_FIRST_WEEK,
   SCALED_GOAL_MIN_LEVEL,
   SIZE_GOAL_FIRST_WEEK,
   WEEK_GOALS,
@@ -19,12 +20,42 @@ import { weekDay, weekIndex } from './progression';
 import { weightedIndex, type RngHolder } from './rng';
 import type { DayEventId, DayPlan, DayStats, GameState, WeekGoal, WeekResult, WeekSummary } from './types';
 
-/** Draw weights of the events on the rolled days; the grand opening is day 1 of week 1 only. */
-const EVENT_WEIGHTS: Readonly<Record<Exclude<DayEventId, 'grand_opening'>, number>> = {
+type RolledEvent = Exclude<DayEventId, 'grand_opening'>;
+
+/**
+ * Draw weights of the events on the rolled days of weeks 1 and 2; the grand
+ * opening is day 1 of week 1 only. Key order is part of the draw: keep it.
+ */
+const EVENT_WEIGHTS: Readonly<Partial<Record<RolledEvent, number>>> = {
   none: 0.4,
   fair: 0.3,
   supplier_hike: 0.3,
 };
+
+/**
+ * #133: draw weights from week NEW_EVENTS_FIRST_WEEK, with the six new
+ * events. Fair and supplier hike keep most of their days (2.7 a week each
+ * under the week 1–2 rules, about 2.4 here over weeks 3–40 of seeds 1, 42,
+ * 7, 2026), so the week's takings and costs, which the goals and the
+ * sim:long bands were tuned on, move little; the new events take the plain
+ * days, about two a week.
+ */
+export const LATE_EVENT_WEIGHTS: Readonly<Record<RolledEvent, number>> = {
+  none: 0.04,
+  fair: 0.37,
+  supplier_hike: 0.37,
+  power_cut: 0.05,
+  influencer: 0.05,
+  health_inspection: 0.05,
+  group_booking: 0.03,
+  street_festival_stall: 0.02,
+  bulk_offer: 0.02,
+};
+
+/** The events of the #133 deck, the ones a late week must hold at least one of. */
+const NEW_EVENTS: ReadonlySet<DayEventId> = new Set(
+  (Object.keys(LATE_EVENT_WEIGHTS) as RolledEvent[]).filter((e) => e !== 'none' && e !== 'fair' && e !== 'supplier_hike'),
+);
 
 /** Whole-week draws tried before falling back to FALLBACK_PLAN. */
 const MAX_ATTEMPTS = 64;
@@ -42,6 +73,32 @@ const FALLBACK_PLAN: readonly DayPlan[] = [
 
 /** Day 1 of FALLBACK_PLAN from week 2 on, when there is no grand opening. */
 const FALLBACK_LATER_DAY1: DayPlan = { day: 1, weather: 'hot', event: 'none' };
+
+/**
+ * #133: two valid late weeks with different event sets, used by week parity
+ * when no draw passes the rules; the other one when the previous week has the
+ * same set.
+ */
+const LATE_FALLBACKS: readonly (readonly DayPlan[])[] = [
+  [
+    { day: 1, weather: 'hot', event: 'none' },
+    { day: 2, weather: 'rainy', event: 'power_cut' },
+    { day: 3, weather: 'sunny', event: 'fair' },
+    { day: 4, weather: 'hot', event: 'supplier_hike' },
+    { day: 5, weather: 'hot', event: 'none' },
+    { day: 6, weather: 'rainy', event: 'fair' },
+    { day: 7, weather: 'sunny', event: 'influencer' },
+  ],
+  [
+    { day: 1, weather: 'hot', event: 'none' },
+    { day: 2, weather: 'rainy', event: 'health_inspection' },
+    { day: 3, weather: 'sunny', event: 'fair' },
+    { day: 4, weather: 'hot', event: 'supplier_hike' },
+    { day: 5, weather: 'hot', event: 'none' },
+    { day: 6, weather: 'rainy', event: 'fair' },
+    { day: 7, weather: 'sunny', event: 'group_booking' },
+  ],
+];
 
 /** Keeps week draws apart from the daily missions, which hash the same seed and day. */
 const WEEK_SALT = 0x5bd1e995;
@@ -63,23 +120,31 @@ function weekSeed(seed: number, weekIndex: number): number {
 }
 
 /** One day of a draw: weather and event, redrawn until something differs from a plain sunny day. */
-function rollDay(seed: number, day: number, attempt: number): DayPlan {
+function rollDay(seed: number, day: number, attempt: number, weights: Readonly<Partial<Record<RolledEvent, number>>>): DayPlan {
   const rng: RngHolder = { rngState: planHash(seed, attempt * WEEK_LENGTH + day) };
-  const events = Object.keys(EVENT_WEIGHTS) as (keyof typeof EVENT_WEIGHTS)[];
+  const events = Object.keys(weights) as RolledEvent[];
   for (;;) {
     const weather = rollWeather(rng);
-    const event = events[weightedIndex(rng, events.map((e) => EVENT_WEIGHTS[e]))] ?? 'none';
+    const event = events[weightedIndex(rng, events.map((e) => weights[e] ?? 0))] ?? 'none';
     if (weather !== 'sunny' || event !== 'none') return { day, weather, event };
   }
+}
+
+/** The events of a week other than 'none', sorted and joined: two weeks with the same key have the same event set. */
+export function weekEventSet(plan: readonly DayPlan[]): string {
+  return [...new Set(plan.map((p) => p.event).filter((e) => e !== 'none'))].sort().join(',');
 }
 
 /**
  * The rules every week plan keeps: day 1 of week 1 is sunny with the grand
  * opening and later weeks have no grand opening, every day has rain, heat or
  * an event, no two days in a row are the same, and the week has at least one
- * rainy day, one fair and one supplier hike.
+ * rainy day. Weeks 1 and 2 also have at least one fair and one supplier hike.
+ * From NEW_EVENTS_FIRST_WEEK (#133) a week has at least one new event instead,
+ * and, when the previous week `prev` is given, not the same event set
+ * (weekEventSet) as it.
  */
-export function isValidWeekPlan(plan: readonly DayPlan[], weekIndex = 1): boolean {
+export function isValidWeekPlan(plan: readonly DayPlan[], weekIndex = 1, prev?: readonly DayPlan[]): boolean {
   if (plan.length !== WEEK_LENGTH) return false;
   const first = plan[0];
   if (weekIndex <= 1) {
@@ -94,11 +159,41 @@ export function isValidWeekPlan(plan: readonly DayPlan[], weekIndex = 1): boolea
     const prev = plan[i - 1];
     if (prev && prev.weather === p.weather && prev.event === p.event) return false;
   }
-  return (
-    plan.some((p) => p.weather === 'rainy') &&
-    plan.some((p) => p.event === 'fair') &&
-    plan.some((p) => p.event === 'supplier_hike')
-  );
+  if (!plan.some((p) => p.weather === 'rainy')) return false;
+  if (weekIndex < NEW_EVENTS_FIRST_WEEK) return plan.some((p) => p.event === 'fair') && plan.some((p) => p.event === 'supplier_hike');
+  if (plan.some((p) => !(p.event in LATE_EVENT_WEIGHTS))) return false;
+  if (!plan.some((p) => NEW_EVENTS.has(p.event))) return false;
+  return !prev || weekEventSet(prev) !== weekEventSet(plan);
+}
+
+/** Plan of week 1 or 2: the draw from before #133, unchanged for every seed. */
+function rollEarlyWeek(seed: number, weekIndex: number): DayPlan[] {
+  const first = weekIndex <= 1;
+  const drawSeed = weekSeed(seed, weekIndex);
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const plan: DayPlan[] = first ? [{ day: 1, weather: 'sunny', event: 'grand_opening' }] : [];
+    for (let day = plan.length + 1; day <= WEEK_LENGTH; day++) plan.push(rollDay(drawSeed, day, attempt, EVENT_WEIGHTS));
+    if (isValidWeekPlan(plan, weekIndex)) return plan;
+  }
+  return FALLBACK_PLAN.map((p) => (first || p.day !== 1 ? { ...p } : { ...FALLBACK_LATER_DAY1 }));
+}
+
+/** Plan of a week from NEW_EVENTS_FIRST_WEEK, drawn against the previous week's plan `prev`. */
+function rollLateWeek(seed: number, weekIndex: number, prev: readonly DayPlan[]): DayPlan[] {
+  const drawSeed = weekSeed(seed, weekIndex);
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const plan: DayPlan[] = [];
+    for (let day = 1; day <= WEEK_LENGTH; day++) plan.push(rollDay(drawSeed, day, attempt, LATE_EVENT_WEIGHTS));
+    if (isValidWeekPlan(plan, weekIndex, prev)) return plan;
+  }
+  return lateFallback(weekIndex, prev);
+}
+
+/** LATE_FALLBACKS by week parity, or the other one when `prev` has the same event set. */
+export function lateFallback(weekIndex: number, prev: readonly DayPlan[]): DayPlan[] {
+  let pick = LATE_FALLBACKS[weekIndex % 2]!;
+  if (weekEventSet(pick) === weekEventSet(prev)) pick = LATE_FALLBACKS[(weekIndex + 1) % 2]!;
+  return pick.map((p) => ({ ...p }));
 }
 
 /**
@@ -106,16 +201,15 @@ export function isValidWeekPlan(plan: readonly DayPlan[], weekIndex = 1): boolea
  * from a hash of the seed, the week and the day, never from `state.rngState`;
  * a week that breaks the rules (isValidWeekPlan) is drawn again with the next
  * attempt's hashes. Week 1 opens with the grand opening; later weeks roll day 1 too.
+ * From NEW_EVENTS_FIRST_WEEK the rules compare with the previous week, so the
+ * weeks from week 2 up to this one are drawn in turn: the plan still depends
+ * on the seed and the index only.
  */
 export function rollWeekPlan(seed: number, weekIndex = 1): DayPlan[] {
-  const first = weekIndex <= 1;
-  const drawSeed = weekSeed(seed, weekIndex);
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const plan: DayPlan[] = first ? [{ day: 1, weather: 'sunny', event: 'grand_opening' }] : [];
-    for (let day = plan.length + 1; day <= WEEK_LENGTH; day++) plan.push(rollDay(drawSeed, day, attempt));
-    if (isValidWeekPlan(plan, weekIndex)) return plan;
-  }
-  return FALLBACK_PLAN.map((p) => (first || p.day !== 1 ? { ...p } : { ...FALLBACK_LATER_DAY1 }));
+  if (weekIndex < NEW_EVENTS_FIRST_WEEK) return rollEarlyWeek(seed, weekIndex);
+  let plan = rollEarlyWeek(seed, NEW_EVENTS_FIRST_WEEK - 1);
+  for (let w = NEW_EVENTS_FIRST_WEEK; w <= weekIndex; w++) plan = rollLateWeek(seed, w, plan);
+  return plan;
 }
 
 /** Plan of today, or null when the game has no week plan or today is outside the week. */
