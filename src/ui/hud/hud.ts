@@ -998,10 +998,10 @@ export function createHud(actions: HudActions): Hud {
   const controls = clusters.find((c) => c.dataset.cluster === 'controls');
   const stackedMq = typeof matchMedia === 'function' ? matchMedia('(max-width: 1023px)') : null;
   // A larger "Cỡ chữ" (#137) needs more: the short words of .is-compact, then
-  // the short forms below 390 and 360 px (.is-narrow, .is-narrower in ui.css),
-  // then tighter cluster padding (.is-narrowest), taken one by one while Hôm
-  // nay or Tiến độ still runs under Điều khiển.
-  const STACKED_STEPS = ['is-tight', 'is-compact', 'is-narrow', 'is-narrower', 'is-narrowest'] as const;
+  // tighter clusters (.is-narrow), then tighter padding, no coin and the phase
+  // as its icon (.is-narrowest), taken one by one while Hôm nay or Tiến độ
+  // still runs under Điều khiển. No step hides a chip (ui.css).
+  const STACKED_STEPS = ['is-tight', 'is-compact', 'is-narrow', 'is-narrowest'] as const;
   function fitRow(): void {
     bar.classList.remove('is-stacked', ...STACKED_STEPS);
     if (el.hidden || !stackedMq) return;

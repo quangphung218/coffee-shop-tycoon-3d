@@ -2677,23 +2677,17 @@ legend {
     font-size: 11px;
   }
 }
-/* The same short forms when hud.ts fitRow finds Hôm nay or Tiến độ running
-   under Điều khiển at a wider screen (a larger "Cỡ chữ", #137). */
-.hud.is-narrow .hud-cluster,
-.hud.is-narrower .hud-cluster {
+/* When hud.ts fitRow finds Hôm nay or Tiến độ running under Điều khiển at a
+   larger "Cỡ chữ" (#137), the HUD packs tighter in steps but never hides a
+   chip: weather, event, Tem and the level stay, as they do at Nhỏ on the same
+   screen (the < 390 / < 360 px media rules above are the only ones that hide
+   them). .is-narrow packs the clusters; .is-narrowest their padding, the coin
+   and the phase word. */
+.hud.is-narrow .hud-cluster {
   gap: var(--space-1);
 }
-.hud.is-narrow .hud-progress .hud-level,
-.hud.is-narrower .hud-progress .hud-level {
-  display: none;
-}
-.hud.is-narrow .hud-controls .hud-btn-cta,
-.hud.is-narrower .hud-controls .hud-btn-cta {
+.hud.is-narrow .hud-controls .hud-btn-cta {
   padding: 0 var(--space-2);
-}
-.hud.is-narrower .hud-today .hud-week,
-.hud.is-narrower .hud-progress .hud-val:has(> [data-stat='tickets']) {
-  display: none;
 }
 .hud.is-narrowest .hud-cluster:not(.hud-controls) {
   gap: 0;

@@ -113,9 +113,19 @@ describe('#137 Phong cách quán tabs at Vừa and Lớn', () => {
 describe('#137 HUD steps past is-compact', () => {
   const css = topLevel(UI_CSS);
 
-  it('is-narrow and is-narrower repeat the < 360 px short forms', () => {
-    expect(valueIn(css, '.hud.is-narrow .hud-progress .hud-level', 'display')).toBe('none');
-    expect(valueIn(css, '.hud.is-narrower .hud-today .hud-week', 'display')).toBe('none');
+  // #137 review: at 390 px Lớn the steps hid the event, weather, Tem and level
+  // chips the player reads before Nhập hàng. No step class may hide one.
+  it('never hides a chip: weather and event, Tem, the level', () => {
+    const chips = ['.hud-week', '.week-chip', "[data-stat='tickets']", '.hud-level'];
+    const offenders = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => /display:\s*none/.test(m[2]!))
+      .flatMap((m) => m[1]!.split(',').map((s) => s.trim()))
+      .filter((sel) => /\.hud\.is-(tight|compact|narrow|narrowest)\b/.test(sel) && chips.some((c) => sel.endsWith(c) || sel.includes(`${c})`)));
+    expect(offenders).toEqual([]);
+  });
+
+  it('is-narrow packs the clusters tighter', () => {
+    expect(valueIn(css, '.hud.is-narrow .hud-cluster', 'gap')).toBe('var(--space-1)');
   });
 
   it('is-narrowest hides the coin and clips the phase word, which stays its name', () => {

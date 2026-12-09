@@ -651,8 +651,8 @@ describe('HUD keeps its clusters on one row (T451)', () => {
   });
 
   // #137: at a larger "Cỡ chữ" the phone's short forms come in one by one, only as far as needed.
-  it('takes the short words, then the < 390 px and < 360 px forms, then tighter padding, stopping once it fits', () => {
-    const steps = ['is-tight', 'is-compact', 'is-narrow', 'is-narrower', 'is-narrowest'];
+  it('takes the short words, then tighter clusters, then tighter padding, stopping once it fits', () => {
+    const steps = ['is-tight', 'is-compact', 'is-narrow', 'is-narrowest'];
     for (let n = 1; n <= steps.length; n++) {
       // Each step takes 20 px off; Tiến độ runs 20 × n − 1 px past Điều khiển.
       const save = Object.fromEntries(steps.map((s) => [s, 20]));

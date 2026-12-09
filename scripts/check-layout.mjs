@@ -304,10 +304,49 @@ async function checkScreen(page, results, viewport, screen, opts) {
  * hold their content inside their frame and take at most `maxRows` rows;
  * an open camera menu must stay inside the viewport.
  */
+/**
+ * Waits until the HUD has its final shape: webfonts loaded, then two frames
+ * for the ResizeObserver behind hud.ts fitRow to add its step classes. Read
+ * before that, a larger "Cỡ chữ" showed the full HUD that fitRow shortens a
+ * moment later (#137 review: the result changed from run to run).
+ */
+async function hudSettled(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+}
+
+/**
+ * Runs in the page (checkHud): the HUD chips main shows at this width must
+ * still show at any "Cỡ chữ" (#137 review): weather and event (when today has
+ * them) and Tem from 360 px, the level from 390 px. Only the < 360 / < 390 px
+ * short forms of ui.css may hide them.
+ */
+function hudChipsHidden() {
+  const out = [];
+  const shown = (el) => el.checkVisibility() && el.getBoundingClientRect().width > 1;
+  const want = [];
+  if (innerWidth >= 360) {
+    const week = document.querySelector('.hud .hud-week');
+    if (week && !week.hidden) for (const c of week.querySelectorAll('.week-chip:not([hidden])')) want.push([`chip ${c.dataset.chip}`, c]);
+    const tem = document.querySelector(".hud .hud-val:has(> [data-stat='tickets'])");
+    if (tem && !tem.hidden) want.push(['Tem', tem]);
+  }
+  if (innerWidth >= 390) {
+    const level = document.querySelector('.hud .hud-level');
+    if (level && !level.hidden) want.push(['cấp quán', level]);
+  }
+  for (const [name, el] of want) if (!shown(el)) out.push(`${name} hidden (.hud ${[...document.querySelector('.hud').classList].join('.')})`);
+  return out;
+}
+
 async function checkHud(page, results, viewport, screen, maxRows) {
   await settle(page);
+  await hudSettled(page);
   const m = await page.evaluate(hudProbe, { eps: EPS });
-  const fails = [...m.fails, ...hudRowFails(m, maxRows)];
+  const fails = [...m.fails, ...hudRowFails(m, maxRows), ...(await page.evaluate(hudChipsHidden))];
+  await shot(page, `hud-${viewport}-${screen.replace(/[^\p{L}\d]+/gu, '-')}`);
   const event = m.event ? `; sự kiện ${m.event}` : '';
   results.push({ viewport, screen, pass: fails.length === 0, detail: `${m.rows} hàng, cao ${m.height} px; ${m.widths}; ${m.buttons} nút ≥ 44 px${event}`, fails });
 }
