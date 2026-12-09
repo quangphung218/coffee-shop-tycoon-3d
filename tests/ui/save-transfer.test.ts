@@ -213,6 +213,8 @@ describe('#130 Nhập file', () => {
     ['JSON that is no save', JSON.stringify({ musicVolume: 1 }), 'không phải bản lưu của game'],
     ['a newer game', JSON.stringify({ version: SAVE_VERSION + 1, savedAt: 1, state: game('Q', 1) }), 'phiên bản game mới hơn'],
     ['a broken save', JSON.stringify({ version: SAVE_VERSION, savedAt: 1, state: { ...game('Q', 1), phase: 'night' } }), 'bị hỏng hoặc thiếu thông tin'],
+    // #130 review: migration threw on this one, and the screen said nothing.
+    ['a v1 save with a menu of [null]', JSON.stringify({ version: 1, state: { shopName: 'x', menu: [null] } }), 'bị hỏng hoặc thiếu thông tin'],
   ];
   for (const [what, text, says] of refused) {
     it(`refuses ${what} in Vietnamese and changes no slot`, async () => {

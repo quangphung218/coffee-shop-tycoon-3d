@@ -16,7 +16,7 @@ import { fresh } from './ui/core/fresh';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
-import { guardFrame, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from './ui/core/startup';
+import { gameFrame, guardFrame, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
 
 /** Game minutes per real second at 1x: a 07:00–21:00 day in about 7 minutes. */
@@ -143,18 +143,15 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
     last = now;
     const state = game?.state;
     if (sim && game && state) {
-      const [s, g] = [sim, game];
-      // The step too: if it throws mid-day, the events it already queued still go out once.
-      // A skip (#132) runs the sim for a time budget in place of the frame's minutes; the overlay hides the world, which catches up afterwards.
-      const skipping = g.skipping;
-      runEvents(state.events, [
-        () => (skipping ? g.skipFrame() : s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed)),
-        () => (skipping ? undefined : world?.update(state, state.tickAccumulator)),
-        () => g.update(),
-        () => audio?.handleEvents(state.events),
-        () => fresh.handleEvents(state.events),
-        () => g.handleEvents(state.events),
-      ]);
+      const s = sim;
+      // The step too: if it throws mid-day, the events it already queued still go out once. A skip (#132): gameFrame.
+      gameFrame({
+        state,
+        game,
+        step: () => s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed),
+        drawWorld: () => world?.update(state, state.tickAccumulator),
+        handlers: [(events) => audio?.handleEvents(events), (events) => fresh.handleEvents(events)],
+      });
     } else if (sim && menuScene) {
       sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);
       if (menuScene.phase === 'report') menuScene = sim.createMenuScene();

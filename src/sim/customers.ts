@@ -1,4 +1,5 @@
 import { ASSIST_PATIENCE_MULT, DIFFICULTIES } from './data/difficulty';
+import { customMult } from './custom';
 import { getMenuItem } from './data/menu';
 import { PERSONAS, addOnPick, addOnRoll, pickPersona, type Persona } from './data/personas';
 import { MILESTONE_COUNT, milestoneAt, milestonesReached, regularBookEntry } from './data/regularMilestones';
@@ -230,7 +231,7 @@ function seatPos(state: GameState, table: Table): Vec2 {
 
 /**
  * base × rating × marketing × weather × day event (× an accepted festival
- * stall, #133) × hour × difficulty × price
+ * stall, #133) × hour × difficulty (× the custom game's customerMult) × price
  * policy × menu prices (menuPriceArrivalMult) (× decor appeal plus the +sao past saturation, ratingBonusAppeal)
  * (× day-1 solo), in customers per minute.
  */
@@ -240,7 +241,7 @@ export function arrivalRate(state: GameState): number {
   const weather = WEATHER_ARRIVALS[state.weather];
   const event = dayArrivalMult(state) * eventArrivalMult(state);
   const hour = state.phase === 'peak' ? PEAK_MULT : 1;
-  const difficulty = DIFFICULTIES[state.difficulty].customerMult;
+  const difficulty = DIFFICULTIES[state.difficulty].customerMult * customMult(state, 'customerMult');
   const price = priceArrivalMult(state) * menuPriceArrivalMult(state);
   const effect = totalUpgradeEffect(state.upgrades);
   const appeal = 1 + effect.appeal + ratingBonusAppeal(effect.ratingBonus);
@@ -369,6 +370,7 @@ export function spawnCustomer(state: GameState, groupItem?: MenuItemId): Custome
     Math.round(
       BASE_PATIENCE *
         DIFFICULTIES[state.difficulty].patienceMult *
+        customMult(state, 'patienceMult') *
         persona.patienceMult *
         randRange(state, 0.8, 1.2) *
         (vip ? VIP_PATIENCE_MULT : 1) *

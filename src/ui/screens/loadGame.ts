@@ -166,7 +166,11 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       () => {
         if (pick === picks) importFailed('read');
       },
-    );
+    )
+      // A throw inside the first callback skips the second one: say the file is broken, never nothing.
+      .catch(() => {
+        if (pick === picks) importFailed('broken');
+      });
   });
   const slotPick = (slot: ManualSlot): HTMLElement | null => importBody.querySelector<HTMLElement>(`[data-import-slot="${slot}"]`);
   /** The file reads as a save: which of Ô lưu 1–3 it goes into, or Huỷ. */

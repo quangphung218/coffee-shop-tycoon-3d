@@ -122,6 +122,10 @@ describe('#130 readImport refuses', () => {
     ['a save with money that is not a number', 'broken', JSON.stringify({ ...good, state: { ...good.state, money: 'nhiều' } })],
     ['a save in a phase the game has no way out of', 'broken', JSON.stringify({ ...good, state: { ...good.state, phase: 'night' } })],
     ['a bare state missing its fields', 'broken', JSON.stringify({ shopName: 'Q' })],
+    // #130 review: migration step 1 read `.enabled` of each menu entry and threw on null.
+    ['a v1 save with a menu of [null]', 'broken', JSON.stringify({ version: 1, state: { shopName: 'x', menu: [null] } })],
+    ['a bare v0 state with a menu of [null]', 'broken', JSON.stringify({ shopName: 'x', menu: [null] })],
+    ['a v1 save with a menu entry that is a number', 'broken', JSON.stringify({ version: 1, state: { shopName: 'x', menu: [3] } })],
   ];
   for (const [what, kind, text] of cases) {
     it(`${what} (${kind})`, () => {
@@ -187,5 +191,25 @@ describe('#130 importSave writes only the slot, as this browser', () => {
     const r = importSave(file({}), '1', full, 9_000);
     expect(r.ok ? 'ok' : r.error.kind).toBe('quota');
     expect(storage.getItem(saveKey('1'))).toBe('old');
+  });
+});
+
+describe('#130 review: a stored slot of an old save that migration cannot read', () => {
+  const broken = JSON.stringify({ version: 1, state: { shopName: 'x', menu: [null] } });
+
+  it('loads as an error, never a throw, and Tải game still lists every slot', async () => {
+    const { listSlots } = await import('../../src/save/save');
+    const storage = createMemoryStorage();
+    storage.setItem(saveKey('2'), broken);
+    expect(saveGame(createNewGame('Quán Tốt', 'normal', 3), '1', storage, 1).ok).toBe(true);
+    const r = loadGame('2', storage);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error.kind).toBe('invalid');
+    expect(() => listSlots(storage)).not.toThrow();
+    const slots = listSlots(storage);
+    expect(slots.find((s) => s.slot === '2')?.error).toBeTruthy();
+    expect(slots.find((s) => s.slot === '1')?.shopName).toBe('Quán Tốt');
+    // Nothing is written or removed.
+    expect(storage.getItem(saveKey('2'))).toBe(broken);
   });
 });

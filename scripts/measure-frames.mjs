@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures how smooth the first seconds after loading are, in headless Chromium.
 //
-//   node scripts/measure-frames.mjs [--base <git-ref>] [--runs <n>] [--headed] [--fx | --scene <id>]
+//   node scripts/measure-frames.mjs [--base <git-ref>] [--runs <n>] [--headed] [--fx | --scene <id> | --skip]
 //
 // Headless Chrome hands out frames on whole vsync intervals (about 83 ms
 // each here even with no main-thread work), so frame times there only show
@@ -41,12 +41,21 @@
 // save each build's sim writes (scripts/lib/saves.mjs SCENES, sceneSaves). After cst:world it
 // presses Tiếp tục, waits SCENE_SETTLE_MS for the camera and the weather to
 // set in and records SCENE_WINDOW_MS of the running day.
+//
+// --skip measures "Tua đến lúc đóng cửa" (#132) instead, from the save of
+// scripts/lib/saves.mjs skipState (noon, peak hour, every role staffed).
+// After cst:world it presses Tiếp tục, waits SCENE_SETTLE_MS, presses Tua
+// and records from the click until SKIP_AFTER_MS after the "Đang tua…"
+// overlay hides (the world catching up), at most SKIP_MAX_MS. Besides the
+// frame times it prints the longest long task: headless Chrome hands out
+// frames on vsync steps, so there the longest task is the frame cost. The
+// #132 bar is no frame over 50 ms at CPU 4x.
 import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildRef, startPreview, urlFor } from './capture-media.mjs';
-import { SCENES, SCENE_IDS, sceneSaves } from './lib/saves.mjs';
+import { SCENES, SCENE_IDS, sceneSaves, skipSave } from './lib/saves.mjs';
 import { launchBrowser } from './lib/browser.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 
@@ -61,6 +70,9 @@ const FX_ROW = '.panel:not([hidden]) li[data-upgrade="better_machine"]';
 /** --scene: wait after Tiếp tục, then the recorded window, ms. */
 const SCENE_SETTLE_MS = 1500;
 const SCENE_WINDOW_MS = 5000;
+/** --skip: recorded after the overlay hides, and the longest a skip may take, ms. */
+const SKIP_AFTER_MS = 1500;
+const SKIP_MAX_MS = 60_000;
 const PROFILES = [
   { name: 'Desktop, no throttling' },
   // Lighthouse's mobile preset: slow 4G and a 4x slower CPU.
@@ -101,16 +113,58 @@ const PROBE = `(() => {
   const overlap = (t0, end) => {
     let total = 0;
     let count = 0;
+    let max = 0;
     for (const [s, d] of tasks) {
       const a = Math.max(s, t0);
       const b = Math.min(s + d, end);
       if (b > a) {
         total += b - a;
         count += 1;
+        max = Math.max(max, d);
       }
     }
-    return { count, total };
+    return { count, total, max };
   };
+  // --skip: clicks Tua, then frames until afterMs past the overlay hiding (or maxMs).
+  window.__recordSkip = (afterMs, maxMs) =>
+    new Promise((resolve, reject) => {
+      const btn = document.querySelector('.hud [data-action="skip"]');
+      const overlay = document.querySelector('[data-skip-overlay]');
+      if (!btn || !overlay) return reject(new Error('no Tua button or overlay'));
+      if (btn.getAttribute('aria-disabled') === 'true') return reject(new Error('Tua is disabled: ' + btn.title));
+      const t0 = performance.now();
+      const ts = [t0];
+      btn.click();
+      if (overlay.hidden) return reject(new Error('Tua did not start: ' + btn.title));
+      let ended = null;
+      const frame = (t) => {
+        ts.push(t);
+        if (ended === null && overlay.hidden) ended = t;
+        const stop = ended !== null ? t >= ended + afterMs : t - t0 >= maxMs;
+        if (!stop) return requestAnimationFrame(frame);
+        setTimeout(() => {
+          const lt = overlap(t0, t);
+          // During the skip (click to the first frame with the overlay gone) and after it (the world catching up).
+          const during = ended === null ? lt : overlap(t0, ended);
+          const after = ended === null ? { max: 0 } : overlap(ended, t);
+          const gaps = (from, to) => ts.slice(1).map((x, i) => [ts[i], x]).filter(([a, b]) => a >= from && b <= to).reduce((m, [a, b]) => Math.max(m, b - a), 0);
+          const clock = document.querySelector('.hud [data-stat="clock"]')?.textContent?.trim() ?? '';
+          resolve({
+            ts,
+            longTasks: lt.count,
+            longTaskMs: lt.total,
+            maxTask: lt.max,
+            duringTask: during.max,
+            afterTask: after.max,
+            duringFrame: gaps(t0, ended ?? t),
+            afterFrame: ended === null ? 0 : gaps(ended, t),
+            skipMs: ended === null ? null : ended - t0,
+            clock,
+          });
+        }, 200);
+      };
+      requestAnimationFrame(frame);
+    });
   // --fx: frames and long tasks for ms from now.
   window.__record = (ms) =>
     new Promise((resolve) => {
@@ -150,11 +204,12 @@ const PROBE = `(() => {
 })();`;
 
 export function parseArgs(argv) {
-  const args = { base: null, runs: 3, headed: false, fx: false, scene: null };
+  const args = { base: null, runs: 3, headed: false, fx: false, scene: null, skip: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--base') args.base = argv[++i];
     else if (argv[i] === '--headed') args.headed = true;
     else if (argv[i] === '--fx') args.fx = true;
+    else if (argv[i] === '--skip') args.skip = true;
     else if (argv[i] === '--runs') args.runs = Math.max(1, Number(argv[++i]) || 1);
     else if (argv[i] === '--scene') {
       const id = argv[++i];
@@ -162,7 +217,7 @@ export function parseArgs(argv) {
       args.scene = id;
     } else throw new Error(`Unknown argument: ${argv[i]}`);
   }
-  if (args.fx && args.scene) throw new Error('--fx and --scene measure different windows; pick one');
+  if ([args.fx, args.scene !== null, args.skip].filter(Boolean).length > 1) throw new Error('--fx, --scene and --skip measure different windows; pick one');
   return args;
 }
 
@@ -295,6 +350,62 @@ async function measureScene(browser, url, profile, save) {
   }
 }
 
+/** --skip, one cold load of `url` with `save`: after cst:world, Tiếp tục, SCENE_SETTLE_MS, then Tua recorded to its end. */
+async function measureSkip(browser, url, profile, save) {
+  const { context, page } = await openPage(browser, profile, save);
+  try {
+    await page.goto(url, { waitUntil: 'commit' });
+    await page.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, { timeout: TIMEOUT_MS, polling: 100 });
+    const resume = page.getByRole('button', { name: /^Tiếp tục/ });
+    await resume.waitFor({ timeout: TIMEOUT_MS });
+    await resume.click();
+    await page.locator('nav.dock').waitFor({ timeout: TIMEOUT_MS });
+    await sleep(SCENE_SETTLE_MS);
+    const from = await page.evaluate(() => document.querySelector('.hud [data-stat="clock"]')?.textContent?.trim() ?? '');
+    const r = await page.evaluate(([after, max]) => window.__recordSkip(after, max), [SKIP_AFTER_MS, SKIP_MAX_MS]);
+    if (r.skipMs === null) throw new Error(`the skip did not end within ${SKIP_MAX_MS / 1000} s`);
+    return { ...stats(r), maxTask: r.maxTask, duringTask: r.duringTask, afterTask: r.afterTask, duringFrame: r.duringFrame, afterFrame: r.afterFrame, skipMs: r.skipMs, from, to: r.clock };
+  } finally {
+    await context.close();
+  }
+}
+
+/** --skip table: per build and profile, the median over `runs` of measureSkip, and the worst max frame and task. Throws after the table when a run failed. */
+async function runSkip(browser, builds, runs) {
+  const failures = [];
+  console.log(
+    `| Build | Profile | Skip time | Frames | p50 | Max frame during skip (worst) | Max frame after (worst) | Frames > ${JANK_MS} ms | Long tasks | Longest task during skip (worst) | Longest task after (worst) |`,
+  );
+  console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const profile of PROFILES) {
+    const cells = builds.map((build) => ({ build, runs: [] }));
+    for (let i = 0; i < runs; i++) {
+      for (const c of cells) {
+        const who = `${c.build.label} · ${profile.name} · skip · run ${i + 1}`;
+        try {
+          const r = await measureSkip(browser, c.build.url, profile, c.build.skip);
+          console.error(
+            `  ${who}: ${r.from} → ${r.to} in ${ms(r.skipMs)}, max frame ${ms(r.duringFrame)} during / ${ms(r.afterFrame)} after, longest task ${ms(r.duringTask)} during / ${ms(r.afterTask)} after, ${r.janky}/${r.frames} frames > ${JANK_MS} ms, ${r.longTasks} long tasks`,
+          );
+          c.runs.push(r);
+        } catch (err) {
+          const msg = `${who}: ${String(err.message ?? err).split('\n')[0]}`;
+          console.error(`  ${msg}`);
+          failures.push(msg);
+        }
+      }
+    }
+    for (const c of cells) {
+      const pick = (k) => median(c.runs.map((r) => r[k]));
+      const worst = (k) => (c.runs.length ? Math.max(...c.runs.map((r) => r[k] ?? 0)) : null);
+      console.log(
+        `| ${c.build.label} | ${profile.name} | ${ms(pick('skipMs'))} | ${pick('frames') ?? 'n/a'} | ${ms(pick('p50'))} | ${ms(pick('duringFrame'))} (${ms(worst('duringFrame'))}) | ${ms(pick('afterFrame'))} (${ms(worst('afterFrame'))}) | ${pick('janky') ?? 'n/a'} (${c.runs.map((r) => r.janky).join('/')}) | ${pick('longTasks') ?? 'n/a'} | ${ms(pick('duringTask'))} (${ms(worst('duringTask'))}) | ${ms(pick('afterTask'))} (${ms(worst('afterTask'))}) |`,
+      );
+    }
+  }
+  if (failures.length) throw new Error(`FAIL: ${failures.length} --skip run(s) not counted:\n  ${failures.join('\n  ')}`);
+}
+
 /** --scene table: per build and profile, the median over `runs` of measureScene. Throws after the table when a run failed. */
 async function runScene(browser, builds, runs, id) {
   const failures = [];
@@ -404,6 +515,13 @@ async function main() {
         b.fx = { upgrade: s.tiers[1], 'level-up': s.saves.levelUp };
       }
     }
+    if (args.skip) {
+      for (const b of builds) {
+        console.error(`Playing the skip save of ${b.label}…`);
+        b.skip = await skipSave(b.root);
+        console.error(`  ${b.skip.info}`);
+      }
+    }
     if (args.scene) {
       for (const b of builds) {
         console.error(`Playing the ${args.scene} save of ${b.label}…`);
@@ -420,7 +538,9 @@ async function main() {
     const gpu = browser.gpu;
     const windowText = args.fx
       ? `${FX_WINDOW_MS / 1000} s around each effect`
-      : args.scene
+      : args.skip
+        ? `Tua at noon to its end + ${SKIP_AFTER_MS / 1000} s, ${SCENE_SETTLE_MS / 1000} s after Tiếp tục`
+        : args.scene
         ? `${SCENE_WINDOW_MS / 1000} s of ${args.scene}, ${SCENE_SETTLE_MS / 1000} s after Tiếp tục`
         : `${WINDOW_MS / 1000} s after cst:world`;
     console.log(`Chrome ${browser.version()}${args.headed ? ' (headed)' : ' (headless)'}, WebGL: ${gpu}, ${VIEW.width}×${VIEW.height}, ${windowText}, ${args.runs} runs per cell (median)\n`);
@@ -431,6 +551,10 @@ async function main() {
     }
     if (args.scene) {
       await runScene(browser, builds, args.runs, args.scene);
+      return;
+    }
+    if (args.skip) {
+      await runSkip(browser, builds, args.runs);
       return;
     }
     console.log(`| Build | Profile | 3D scene | Frames | p50 | p95 | Max | Frames > ${JANK_MS} ms | Long tasks | Long task time | Confetti, tiers loaded |`);

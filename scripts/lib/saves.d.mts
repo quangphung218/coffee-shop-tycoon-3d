@@ -52,6 +52,11 @@ export function newGame(mods: SimModules, seed?: number): GameState;
 export function playToScene(mods: SimModules, scene: SceneSpec, seed?: number): GameState;
 export function sceneState(mods: SimModules, scene: SceneSpec, seed?: number): GameState;
 export function playToLevelUp(mods: SimModules, seed?: number): GameState;
+/** measure-frames --skip (#132): weather and minute of the Tua save. */
+export const SKIP_SCENE: SceneSpec;
+export const SKIP_HIRES: readonly string[];
+export function skipState(mods: SimModules, seed?: number): GameState;
+export function skipSave(root: string, seed?: number): Promise<SaveText & { info: string }>;
 export function playFirstDay(
   mods: SimModules & { staff: { rolePlan(stats: null, count: number): string[] } },
   setup: { shopName: string; difficulty: string; seed: number; hires: number },

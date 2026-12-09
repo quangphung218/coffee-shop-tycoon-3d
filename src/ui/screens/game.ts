@@ -6,7 +6,7 @@ import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
 import { isOpen } from '../../sim/clock';
 import { skipBlockedReason, skipFrame } from '../../sim/skip';
-import { isSandbox, runLabel } from '../../sim/custom';
+import { isSandbox, runSetupLabel } from '../../sim/custom';
 import { createNewGame as createGameState } from '../../sim/state';
 import type { Command, GameEvent, GameState } from '../../sim/types';
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
@@ -411,7 +411,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       onMenu: quitToMenu,
       // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
       subtitle: () => (state ? [state.shopName, `Ngày ${state.day}`, formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
-      run: () => (state ? { seed: state.seed, label: runLabel(state), sandbox: isSandbox(state) } : null),
+      run: () => (state ? { seed: state.seed, label: runSetupLabel(state), sandbox: isSandbox(state) } : null),
       onAddMoney: () => {
         if (!state || !dispatch({ type: 'sandbox_money' })) return false;
         hud.update(state);

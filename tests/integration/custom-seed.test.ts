@@ -39,6 +39,19 @@ describe('custom games repeat from their seed (#136)', () => {
     expect(JSON.stringify(b)).toBe(JSON.stringify(a));
   });
 
+  it('gives identical states after 7 played days with the customer and patience multipliers too', () => {
+    const custom = customFromChoice('normal', { startMoney: null, customerMult: 1.5, patienceMult: 0.75 });
+    expect(custom).toEqual({ startMoney: 2_000_000, customerMult: 1.5, patienceMult: 0.75 });
+    const a = run(31, 'normal', { custom });
+    const b = run(31, 'normal', { custom });
+    expect(a.day).toBe(DAYS);
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+    // The multipliers change the run: more customers come than in the plain game.
+    const plain = run(31, 'normal');
+    const arrived = (s: GameState): number => s.history.reduce((n, d) => n + d.customersArrived, 0);
+    expect(arrived(a)).toBeGreaterThan(arrived(plain));
+  });
+
   it('gives identical sandbox runs for the same seed', () => {
     const a = run(77, 'easy', { sandbox: true });
     const b = run(77, 'easy', { sandbox: true });
