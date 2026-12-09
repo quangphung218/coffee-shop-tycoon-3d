@@ -1014,9 +1014,9 @@ export type GameEvent =
   /**
    * #134: a catalogue key and its values; the UI shows t(key, params). `text`
    * is the same message in Vietnamese, kept for older readers while the UI
-   * moves to keys. `key` is optional until src/sim/dayEvents.ts sends keys too.
+   * moves to keys.
    */
-  | { type: 'notify'; level: NotifyLevel; key?: MessageKey; params?: MessageParams; text: string }
+  | { type: 'notify'; level: NotifyLevel; key: MessageKey; params?: MessageParams; text: string }
   /** Money left the till for a purchase; `moneyLeft` is the balance after it. */
   | { type: 'spend'; kind: SpendKind; label: string; amount: number; moneyLeft: number }
   | { type: 'angry'; customerId: number }

@@ -163,7 +163,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
       if (state.phase === 'report' && event.key === 'day.ended') return null;
       // No toast `key` from the message key: two refusals with one key and other
       // names ("Không đủ tiền mua Sữa", "… Cà phê") stay two toasts.
-      return { level: event.level, title: event.key ? t(event.key, event.params) : event.text };
+      return { level: event.level, title: t(event.key, event.params) };
     case 'angry':
       return { level: 'error', icon: 'i-face-angry', title: 'Khách bỏ đi', text: 'Chờ quá lâu hoặc món đã hết. Đánh giá sẽ giảm.', key: 'angry' };
     case 'level_up': {

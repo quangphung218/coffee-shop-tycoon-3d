@@ -3,7 +3,7 @@ import { en } from '../../src/i18n/en';
 import { formatLocaleMoney, formatMessage, placeholders, type MessageParams } from '../../src/i18n/format';
 import { vi, type MessageKey } from '../../src/i18n/vi';
 import { currentLocale, setLocale, t } from '../../src/ui/core/i18n';
-import { formatMoney } from '../../src/ui/core/format';
+import { formatClock, formatMoney } from '../../src/ui/core/format';
 
 const KEYS = Object.keys(vi) as MessageKey[];
 const VIETNAMESE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
@@ -72,6 +72,21 @@ const OLD: [MessageKey, MessageParams, string][] = [
   ['gift.clockBack', {}, 'Ngày trên máy lùi lại, không nhận được quà'],
   ['week.reward', { cups: 3, amount: 250000 }, `Thưởng tuần ${3} cúp: +${grouped(250000)}đ`],
   ['week.reward', { cups: 2, amount: 1500000 }, `Thưởng tuần ${2} cúp: +${grouped(1500000)}đ`],
+  ['event.kolHappy', { stars: 0.3 }, 'KOL hài lòng: điểm ngày +0,3 sao'],
+  ['event.kolWaited', { stars: 0.3 }, 'KOL phải chờ lâu: điểm ngày -0,3 sao'],
+  ['event.inspectionClean', { tickets: 2 }, `Kiểm tra vệ sinh: quán sạch, +${2} Tem`],
+  ['event.inspectionDirty', { dirty: 3, stars: 0.3 }, `Kiểm tra vệ sinh: ${3} bàn bẩn, điểm ngày -${String(0.3).replace('.', ',')} sao`],
+  ['event.inspectionDirty', { dirty: 5, stars: 0.5 }, `Kiểm tra vệ sinh: ${5} bàn bẩn, điểm ngày -${String(0.5).replace('.', ',')} sao`],
+  ['event.inspectionDirty', { dirty: 10, stars: 1 }, `Kiểm tra vệ sinh: ${10} bàn bẩn, điểm ngày -${String(1).replace('.', ',')} sao`],
+  ['event.groupNoDrink', {}, 'Chưa bật đồ uống nào để nhận khách đoàn'],
+  ['event.groupNoStock', { cups: 6, item: 'Latte' }, `Không đủ nguyên liệu cho ${6} ly ${'Latte'}`],
+  ['event.groupAccepted', { prepaid: 180000 }, `Đã nhận khách đoàn: thu trước ${formatMoney(180000)}`],
+  ['event.groupLeft', { left: 4 }, `${4} khách đoàn không vào được quán, nguyên liệu trả về kho`],
+  ['event.stallNoMoney', { fee: 1200000 }, `Không đủ ${formatMoney(1200000)} để đặt quầy lễ hội`],
+  ['event.bulkNoItem', {}, 'Thực đơn chưa có món nào dùng nguyên liệu'],
+  ['event.powerCutSoon', { at: 690, minutes: 30 }, `Sắp cúp điện lúc ${formatClock(690)}, máy pha dừng ${30} phút`],
+  ['event.powerCut', { until: 720 }, `Cúp điện: máy pha dừng tới ${formatClock(720)}`],
+  ['event.powerBack', {}, 'Có điện lại, máy pha chạy tiếp'],
 ];
 
 describe('#134 catalogue', () => {
@@ -107,6 +122,8 @@ describe('#134 catalogue', () => {
     expect(formatMessage('en', 'policy.highPriceEnded', { days: 1 })).toBe('High price ended after 1 day; prices are back to normal');
     expect(formatMessage('en', 'policy.highPriceEnded', { days: 7 })).toBe('High price ended after 7 days; prices are back to normal');
     expect(formatMessage('en', 'week.reward', { cups: 3, amount: 1250000 })).toBe('Week reward, 3 cups: +1,250,000 ₫');
+    expect(formatMessage('en', 'event.kolHappy', { stars: 0.3 })).toBe('The influencer is happy: day score +0.3 stars');
+    expect(formatMessage('en', 'event.powerCut', { until: 720 })).toBe('Power cut: the machines stop until 12:00');
     expect(formatLocaleMoney('en', -25000)).toBe('−25,000 ₫');
     expect(formatLocaleMoney('vi', -25000)).toBe('−25.000đ');
   });

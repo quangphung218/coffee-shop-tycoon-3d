@@ -22,7 +22,6 @@ const VIETNAMESE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽ
 const NOTIFY_LITERAL_ALLOWED: Record<string, string> = {
   'src/sim/notify.ts': 'the one helper that pushes notify events',
   'src/sim/types.ts': 'declares the GameEvent union',
-  'src/sim/dayEvents.ts': 'moves to keys in its own commit, after the other #134 builder lands',
 };
 
 /** Source without comments; strings keep their place so "//" in a string stays. */

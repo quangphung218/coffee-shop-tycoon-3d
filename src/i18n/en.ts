@@ -60,4 +60,18 @@ export const en: Record<MessageKey, string> = {
   'gift.clockBack': 'The device date went back; no gift',
 
   'week.reward': 'Week reward, {cups, plural, one {# cup} other {# cups}}: +{amount:money}',
+
+  'event.kolHappy': 'The influencer is happy: day score +{stars} stars',
+  'event.kolWaited': 'The influencer waited too long: day score -{stars} stars',
+  'event.inspectionClean': 'Hygiene check: the shop is clean, +{tickets, plural, one {# Stamp} other {# Stamps}}',
+  'event.inspectionDirty': 'Hygiene check: {dirty, plural, one {# dirty table} other {# dirty tables}}, day score -{stars} stars',
+  'event.groupNoDrink': 'Turn on a drink first to take the group',
+  'event.groupNoStock': 'Not enough ingredients for {cups} cups of {item}',
+  'event.groupAccepted': 'Group booked: {prepaid:money} paid in advance',
+  'event.groupLeft': '{left, plural, one {# group guest} other {# group guests}} could not get in; ingredients went back to stock',
+  'event.stallNoMoney': 'Not enough money for the fair stall ({fee:money})',
+  'event.bulkNoItem': 'No menu item uses an ingredient yet',
+  'event.powerCutSoon': 'Power cut at {at:clock}; the machines stop for {minutes} minutes',
+  'event.powerCut': 'Power cut: the machines stop until {until:clock}',
+  'event.powerBack': 'Power is back; the machines run again',
 };

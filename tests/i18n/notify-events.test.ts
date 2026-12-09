@@ -53,10 +53,9 @@ describe('#134 sim notify events', () => {
       expect(keys, k).toContain(k);
     }
     s.phase = 'preparation';
-    // dayEvents.ts sends keys in the next commit.
-    for (const e of seen.filter((n) => n.key !== undefined)) {
+    for (const e of seen) {
       expect(Object.keys(vi), e.text).toContain(e.key);
-      expect(formatMessage('vi', e.key!, e.params), e.key).toBe(e.text);
+      expect(formatMessage('vi', e.key, e.params), e.key).toBe(e.text);
       expect(toastForEvent(e, s, 0)?.title, e.key).toBe(e.text);
     }
   });

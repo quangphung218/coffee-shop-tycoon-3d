@@ -82,6 +82,21 @@ export const vi = {
 
   // progression.ts
   'week.reward': 'Thưởng tuần {cups} cúp: +{amount:money}',
+
+  // dayEvents.ts
+  'event.kolHappy': 'KOL hài lòng: điểm ngày +{stars} sao',
+  'event.kolWaited': 'KOL phải chờ lâu: điểm ngày -{stars} sao',
+  'event.inspectionClean': 'Kiểm tra vệ sinh: quán sạch, +{tickets} Tem',
+  'event.inspectionDirty': 'Kiểm tra vệ sinh: {dirty} bàn bẩn, điểm ngày -{stars} sao',
+  'event.groupNoDrink': 'Chưa bật đồ uống nào để nhận khách đoàn',
+  'event.groupNoStock': 'Không đủ nguyên liệu cho {cups} ly {item}',
+  'event.groupAccepted': 'Đã nhận khách đoàn: thu trước {prepaid:money}',
+  'event.groupLeft': '{left} khách đoàn không vào được quán, nguyên liệu trả về kho',
+  'event.stallNoMoney': 'Không đủ {fee:money} để đặt quầy lễ hội',
+  'event.bulkNoItem': 'Thực đơn chưa có món nào dùng nguyên liệu',
+  'event.powerCutSoon': 'Sắp cúp điện lúc {at:clock}, máy pha dừng {minutes} phút',
+  'event.powerCut': 'Cúp điện: máy pha dừng tới {until:clock}',
+  'event.powerBack': 'Có điện lại, máy pha chạy tiếp',
 } as const;
 
 export type MessageKey = keyof typeof vi;
