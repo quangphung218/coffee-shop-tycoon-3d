@@ -679,6 +679,6 @@ describe('HUD keeps its clusters on one row (T451)', () => {
     expect(decl(stacked, 'display')).toBe('grid');
     expect(decl(stacked, 'grid-template-columns')).toBe('minmax(0, 1fr) auto');
     expect(decl(stacked, 'grid-template-areas')!.match(/'[^']+'/g)).toEqual(["'today controls'", "'progress controls'"]);
-    expect(decl(rule('.hud.is-stacked .hud-controls')!, 'grid-template-areas')!.match(/'[^']+'/g)).toEqual(["'main main'", "'pause menu'"]);
+    expect(decl(rule('.hud.is-stacked .hud-controls')!, 'grid-template-areas')!.match(/'[^']+'/g)).toEqual(["'main main main'", "'pause skip menu'"]);
   });
 });

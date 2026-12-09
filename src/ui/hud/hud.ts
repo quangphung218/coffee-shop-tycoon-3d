@@ -958,8 +958,8 @@ export function createHud(actions: HudActions): Hud {
   // From 1024 px up the three clusters must share one row (ui.css). Their
   // widths follow the data (a nine-digit sum, Tem, an event's name), so no
   // breakpoint can promise that: lay them out in full, and while a cluster
-  // starts below Hôm nay try .is-compact (the short words), then .is-stacked
-  // (the tablet's two rows). Classes switch before paint, so nothing jumps.
+  // starts below Hôm nay try .is-compact (the short words), then .is-tight
+  // (one speed button, #132), then .is-stacked (the tablet's two rows). Classes switch before paint, so nothing jumps.
   // Below 1024 px the grid of ui.css stacks Hôm nay over Tiến độ left of
   // Điều khiển; from 641 px the full speed group leaves that column too
   // narrow for some widths and sums (#106: 641–689 px), so while either runs
@@ -979,6 +979,10 @@ export function createHud(actions: HudActions): Hud {
     if (oneRow()) return;
     bar.classList.add('is-compact');
     if (oneRow()) return;
+    // With 8x and Tua (#132) the full speed group can be what overflows: try the one cycling button first.
+    bar.classList.add('is-tight');
+    if (oneRow()) return;
+    bar.classList.remove('is-tight');
     bar.classList.add('is-stacked');
   }
   const edges =
