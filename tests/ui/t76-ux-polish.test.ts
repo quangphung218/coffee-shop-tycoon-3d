@@ -43,16 +43,25 @@ describe('UX-215 Tiếp tục names the moment of a mid-day save', () => {
     menu.onShow?.();
     const btn = [...menu.el.querySelectorAll('button')].find((b) => b.textContent?.includes('Tiếp tục'))!;
     expect(btn.hidden).toBe(false);
-    expect(btn.textContent).toContain('Quán Trưa · Ngày 3 · 12:30 · đang mở cửa');
+    expect(btn.textContent).toContain('Quán Trưa\u00a0· Ngày 3\u00a0· 12:30\u00a0· đang mở cửa');
     expect(btn.textContent).not.toMatch(EMOJI);
   });
 
   it('keeps "Quán · Ngày N" for a save in preparation or the report', () => {
     const slot = { shopName: 'Quán', day: 4 };
-    expect(continueDetailText(slot, { phase: 'preparation', minute: 420 })).toBe('Quán · Ngày 4');
-    expect(continueDetailText(slot, { phase: 'report', minute: 1320 })).toBe('Quán · Ngày 4');
-    expect(continueDetailText(slot)).toBe('Quán · Ngày 4');
-    expect(continueDetailText(slot, { phase: 'opening', minute: 7 * 60 + 5 })).toBe('Quán · Ngày 4 · 07:05 · đang mở cửa');
+    // A no-break space before each "·": a wrapped line never starts with it (lỗi lặp #4, #142 review).
+    expect(continueDetailText(slot, { phase: 'preparation', minute: 420 })).toBe('Quán\u00a0· Ngày 4');
+    expect(continueDetailText(slot, { phase: 'report', minute: 1320 })).toBe('Quán\u00a0· Ngày 4');
+    expect(continueDetailText(slot)).toBe('Quán\u00a0· Ngày 4');
+    expect(continueDetailText(slot, { phase: 'opening', minute: 7 * 60 + 5 })).toBe('Quán\u00a0· Ngày 4\u00a0· 07:05\u00a0· đang mở cửa');
+  });
+
+  it('never has a plain space before a "·", whatever the shop name', () => {
+    for (const shopName of ['Cà Phê Gió Mùa Sài Gòn 1', 'A', '']) {
+      const text = continueDetailText({ shopName, day: 12 }, { phase: 'peak', minute: 750 });
+      expect(text).not.toMatch(/ ·/);
+      expect(text.split('·')).toHaveLength(4);
+    }
   });
 });
 

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { createNewGame } from '../../src/sim/state';
+import { HUD_STEP_SETS, STACKED_STEPS, createHud, type Hud } from '../../src/ui/hud/hud';
 
 // #137: the rules a larger "Cỡ chữ" (html[data-text-size], Vừa or Lớn) rests
 // on, read from the CSS. jsdom has no layout: the measured checks run in
@@ -6,8 +9,9 @@ import { describe, expect, it } from 'vitest';
 // GPU) fails when one is dropped.
 
 const FS_MODULE = 'node:fs';
-const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as {
+const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ FS_MODULE)) as {
   readFileSync(path: string, encoding: 'utf8'): string;
+  readdirSync(path: string, options: { recursive: true }): string[];
 };
 const read = (rel: string): string => readFileSync(rel, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const UI_CSS = read('src/ui/styles/ui.css');
@@ -114,16 +118,8 @@ describe('#137 HUD steps past is-compact', () => {
   const css = topLevel(UI_CSS);
 
   // #137 review: at 390 px Lớn the steps hid the event, weather, Tem and level
-  // chips the player reads before Nhập hàng. No step class may hide one.
-  it('never hides a chip: weather and event, Tem, the level', () => {
-    const chips = ['.hud-week', '.week-chip', "[data-stat='tickets']", '.hud-level'];
-    const offenders = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .filter((m) => /display:\s*none/.test(m[2]!))
-      .flatMap((m) => m[1]!.split(',').map((s) => s.trim()))
-      .filter((sel) => /\.hud\.is-(tight|compact|narrow|narrowest)\b/.test(sel) && chips.some((c) => sel.endsWith(c) || sel.includes(`${c})`)));
-    expect(offenders).toEqual([]);
-  });
-
+  // chips the player reads before Nhập hàng. No step may hide one: see
+  // "no HUD step hides a chip" below, which mounts the real HUD.
   it('is-narrow packs the clusters tighter', () => {
     expect(valueIn(css, '.hud.is-narrow .hud-cluster', 'gap')).toBe('var(--space-1)');
   });
@@ -142,4 +138,114 @@ describe('#137 a "·" never starts a wrapped line', () => {
     const settings = SRC('src/ui/screens/settings.ts');
     for (const label of ['WASD di chuyển', 'Mũi tên di chuyển', 'Kéo chuột trái: xoay', 'Lần dừng gần nhất: Ngày ${last.day}']) expect(settings).toContain(`${label}\\u00a0· `);
   });
+});
+
+// #137 review, round 2: the guard above read only CSS outside @media, only the
+// step names is-(tight|compact|narrow|narrowest) and only selectors ending in
+// a chip class, so a rule inside @media, a new step or `[data-chip=…]` passed.
+// This one mounts the HUD, puts every class set fitRow can leave on the bar
+// (and every .hud.is-* the CSS names, all at once) and asks the DOM which
+// elements each `display: none` rule of every src/ui CSS file then matches.
+describe('#137 no HUD step hides a chip', () => {
+  /** Event, weather, week line, Tem, level: what the player reads before Nhập hàng. */
+  const CHIPS = ['.hud-week', '.week-chip', '[data-chip]', '[data-stat="tickets"]', '.hud-level'];
+  /** Words a selector names a chip with, for a selector jsdom cannot read. */
+  const CHIP_WORDS = ['hud-week', 'week-chip', 'data-chip', 'tickets', 'hud-level', 'hud-today', 'hud-progress'];
+  const CSS_FILES = readdirSync('src/ui', { recursive: true })
+    .filter((f) => f.endsWith('.css'))
+    .map((f) => `src/ui/${f}`);
+  const ALL_CSS = CSS_FILES.map((f) => ({ file: f, css: read(f) }));
+
+  /** Every `selector { body }` that hides, @media blocks included, selector lists split at top-level commas. */
+  const HIDING = ALL_CSS.flatMap(({ file, css }) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => /(?:^|;)\s*(display:\s*none|visibility:\s*hidden)/.test(m[2]!))
+      .flatMap((m) => splitSelectors(m[1]!).map((selector) => ({ file, selector })))
+      .filter((r) => !r.selector.startsWith('@') && !/^(from|to|\d+%)$/.test(r.selector)),
+  );
+
+  /** `a, b:is(c, d)` → ['a', 'b:is(c, d)']. */
+  function splitSelectors(list: string): string[] {
+    const out: string[] = [];
+    let depth = 0;
+    let cur = '';
+    for (const ch of list) {
+      if (ch === '(' || ch === '[') depth++;
+      else if (ch === ')' || ch === ']') depth--;
+      if (ch === ',' && depth === 0) {
+        out.push(cur.trim());
+        cur = '';
+      } else cur += ch;
+    }
+    out.push(cur.trim());
+    return out.filter(Boolean);
+  }
+
+  /** Every is-* class the CSS puts on .hud, so a step added to fitRow but missing from HUD_STEP_SETS is still tried. */
+  const CSS_STEPS = [...new Set(ALL_CSS.flatMap(({ css }) => [...css.matchAll(/\.hud((?:\.[\w-]+)+)/g)].flatMap((m) => m[1]!.split('.').filter((c) => c.startsWith('is-')))))];
+  const SETS: string[][] = [...HUD_STEP_SETS.map((set) => [...set]), [...new Set([...STACKED_STEPS, 'is-stacked', ...CSS_STEPS])]];
+
+  let hud: Hud | null = null;
+  afterEach(() => {
+    hud?.dispose();
+    hud = null;
+    document.body.replaceChildren();
+    delete document.documentElement.dataset.textSize;
+  });
+
+  function mount(): { bar: HTMLElement; chips: HTMLElement[] } {
+    const state = createNewGame('Quán Thử', 'normal', 42);
+    hud = createHud({ dispatch: () => true, getState: () => state, onPause() {}, onSettings() {}, onResetCamera() {} });
+    document.body.append(hud.el, hud.panelEl);
+    hud.el.hidden = false;
+    hud.update(state);
+    const bar = hud.el.querySelector<HTMLElement>('header.hud')!;
+    const chips: HTMLElement[] = [];
+    for (const sel of CHIPS) {
+      const found = [...bar.querySelectorAll<HTMLElement>(sel)];
+      // A chip missing from the DOM would let any rule pass.
+      expect(found.length, sel).toBeGreaterThan(0);
+      chips.push(...found);
+    }
+    // Shown, as on a day with an event: `:not([hidden])` must still match them.
+    for (const chip of chips) for (let el: HTMLElement | null = chip; el && el !== bar; el = el.parentElement) el.hidden = false;
+    return { bar, chips };
+  }
+
+  /** Selectors that hide a chip (or a box holding one) with `steps` on the bar and not without. */
+  function offenders(bar: HTMLElement, chips: HTMLElement[], steps: readonly string[]): string[] {
+    const out: string[] = [];
+    for (const { file, selector } of HIDING) {
+      let before: Set<Element>;
+      let after: Element[];
+      try {
+        bar.className = 'hud';
+        before = new Set(document.querySelectorAll(selector));
+        bar.className = ['hud', ...steps].join(' ');
+        after = [...document.querySelectorAll(selector)];
+      } catch {
+        // jsdom cannot read it: refuse it when it names a step and a chip.
+        if (/is-/.test(selector) && CHIP_WORDS.some((w) => selector.includes(w))) out.push(`${file}: ${selector} (unreadable)`);
+        continue;
+      }
+      if (after.some((el) => !before.has(el) && chips.some((c) => el === c || el.contains(c)))) out.push(`${file}: ${selector} [${steps.join(' ')}]`);
+    }
+    bar.className = 'hud';
+    return out;
+  }
+
+  it('reads hiding rules from every CSS file of src/ui, @media included', () => {
+    expect(CSS_FILES).toContain('src/ui/styles/ui.css');
+    expect(HIDING.length).toBeGreaterThan(20);
+    expect(HIDING.some((r) => r.selector.includes('.hud.is-'))).toBe(true);
+    expect(CSS_STEPS).toEqual(expect.arrayContaining([...STACKED_STEPS]));
+  });
+
+  for (const size of [null, 'medium', 'large'] as const) {
+    it(`at Cỡ chữ ${size ?? 'Nhỏ'}: no class set fitRow leaves hides the week line, weather, event, Tem or level`, () => {
+      if (size) document.documentElement.dataset.textSize = size;
+      const { bar, chips } = mount();
+      expect(SETS.flatMap((set) => offenders(bar, chips, set))).toEqual([]);
+    });
+  }
 });

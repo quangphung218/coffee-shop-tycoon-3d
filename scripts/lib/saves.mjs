@@ -179,6 +179,51 @@ export function sceneState(mods, scene, seed = SEED) {
   return s;
 }
 
+/**
+ * measure-frames.mjs --skip (#132): sunny day SCENE_DAY at noon, peak hour,
+ * with a barista, a server and a cleaner hired on day 1 (every role Tua
+ * needs, src/sim/skip.ts SKIP_ROLES) and the player's own tasks done, so
+ * "Tua đến lúc đóng cửa" is enabled the moment the game opens.
+ */
+export const SKIP_SCENE = { weather: 'sunny', minute: 12 * 60 };
+/** Roles the skip needs (src/sim/skip.ts SKIP_ROLES). */
+export const SKIP_HIRES = ['barista', 'server', 'cleaner'];
+/** Game minutes the player may take to finish the tasks in hand before the save is written. */
+const SKIP_IDLE_GUARD = 120;
+
+/** The GameState of SKIP_SCENE; throws when Tua would still be refused. */
+export function skipState(mods, seed = SEED) {
+  const { stateMod, sim } = mods;
+  const s = stateMod.createNewGame(SHOP_NAME, DIFFICULTY, seed);
+  for (const role of SKIP_HIRES) {
+    const c = s.candidates[0];
+    if (!c || !sim.dispatch(s, { type: 'hire_staff', candidateId: c.id, role })) throw new Error(`skip scene: cannot hire a ${role}`);
+  }
+  for (let day = 1; day < SCENE_DAY; day++) {
+    playDay(mods, s, {});
+    if (s.phase !== 'report') throw new Error(`skip scene: day ${day} did not reach the report`);
+  }
+  playDay(mods, s, { weather: SKIP_SCENE.weather, until: (st) => st.minute >= SKIP_SCENE.minute });
+  // The player finishes what they hold; staff keep serving.
+  for (let guard = 0; s.playerTasks.length > 0 && guard < SKIP_IDLE_GUARD; guard++) {
+    sim.step(s, 1);
+    s.events = [];
+  }
+  const missing = SKIP_HIRES.filter((role) => !s.staff.some((m) => m.role === role));
+  if (missing.length || s.playerTasks.length || !['opening', 'peak', 'closing'].includes(s.phase)) {
+    throw new Error(`skip scene: Tua refused at ${clockOf(s.minute)} (${s.phase}): missing ${missing.join(', ') || 'none'}, ${s.playerTasks.length} player task(s)`);
+  }
+  s.events = [];
+  return s;
+}
+
+/** `{ key, text, info }` of skipState, from `root`'s sim. */
+export async function skipSave(root, seed = SEED) {
+  const mods = await loadSim(root);
+  const s = skipState(mods, seed);
+  return { ...saveText(mods.save, s), info: `${sceneInfo(s)}, staff ${s.staff.map((m) => m.role).join('/')}` };
+}
+
 /** The GameState at the report of the first day with a level-up. */
 export function playToLevelUp(mods, seed = SEED) {
   const s = newGame(mods, seed);

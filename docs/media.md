@@ -504,6 +504,7 @@ npm run perf:frames -- --fx
 npm run perf:frames -- --scene dusk-rain
 npm run perf:frames -- --scene noon-sunny
 npm run perf:frames -- --scene tools-p31
+npm run perf:frames -- --skip
 ```
 
 `npm run perf:frames` đo 5 s sau mốc `cst:world` trên Main Menu. Lệnh liệt kê chunk confetti hay atlas `tiers` đã tải trong lúc đó, ở cột cuối. Cột này phải là `none`.
@@ -515,6 +516,8 @@ npm run perf:frames -- --scene tools-p31
 - `tools-p31`: 12:00 trời nắng ở cấp quán 8 với Tháp cold brew và Lò nướng cấp 2. Bản không có hai công cụ này nhận cùng save và không mua gì.
 
 Sau `cst:world`, lệnh bấm **Tiếp tục**, chờ 1,5 s rồi đo 5 s ngày đang chạy. Không dùng `--scene` chung với `--fx`.
+
+`--skip` đo nút **Tua** (#132). Save là `skipState()` của `scripts/lib/saves.mjs`: ngày 2, 12:00 trời nắng, cao điểm, có pha chế, phục vụ và dọn dẹp, người chơi không còn việc. Sau `cst:world`, lệnh bấm **Tiếp tục**, chờ 1,5 s rồi bấm **Tua**. Lệnh đo từ cú bấm tới 1,5 s sau khi lớp phủ "Đang tua…" ẩn, tối đa 60 s. Bảng có thêm cột thời gian tua và task dài nhất. Headless Chrome chia khung theo bước vsync, nên ở đó task dài nhất là thời gian của khung chậm nhất. Mức của #132: ở hồ sơ CPU 4x không khung nào quá 50 ms. Không dùng `--skip` chung với `--fx` hay `--scene`.
 
 `--fx` dựng save bằng sim của mỗi bản (như `media:p25`). Sau đó lệnh đo 3 s quanh từng hiệu ứng ở hồ sơ máy bàn và di động:
 

@@ -304,7 +304,7 @@ function compareBlock(c: WeekCompare): HTMLElement {
     `So với tuần ${c.previous.index}`,
     h(
       'div',
-      { class: 'rpt-table-wrap wk-compare-wrap', attrs: { tabindex: '0', 'aria-label': `Bảng so với tuần ${c.previous.index}` } },
+      { class: 'rpt-table-wrap wk-compare-wrap', attrs: { role: 'region', tabindex: '0', 'aria-label': `Bảng so với tuần ${c.previous.index}` } },
       h(
         'table',
         { class: 'rpt-margins wk-compare', attrs: { 'data-block': 'compare' } },
@@ -328,7 +328,7 @@ function compareBlock(c: WeekCompare): HTMLElement {
                 'td',
                 { class: 'is-num' },
                 d
-                  ? h('span', { class: `rpt-fig-delta wk-delta is-${d.tone}`, attrs: { 'data-delta': d.dir, 'data-tone': d.tone, 'aria-label': deltaLabel(d) } }, icon(DELTA_ICON[d.dir], { size: 16 }), h('b', { text: d.text }))
+                  ? h('span', { class: `rpt-fig-delta wk-delta is-${d.tone}`, attrs: { role: 'img', 'data-delta': d.dir, 'data-tone': d.tone, 'aria-label': deltaLabel(d) } }, icon(DELTA_ICON[d.dir], { size: 16 }), h('b', { text: d.text }))
                   : h('span', { class: 'rpt-muted', text: '—' }),
               ),
             );
@@ -628,7 +628,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
   const title = h('h3', { id: titleId, text: 'Tổng kết tuần' });
   const sub = h('p', { class: 'rpt-sub' });
   const assisted = assistMark();
-  const body = h('div', { class: 'rpt-body', attrs: { tabindex: '0', 'aria-label': 'Nội dung tổng kết tuần' } });
+  const body = h('div', { class: 'rpt-body', attrs: { role: 'region', tabindex: '0', 'aria-label': 'Nội dung tổng kết tuần' } });
   const save = h('div', { class: 'rpt-save wk-save', attrs: { 'data-save': '' } });
   let saveStatus: SaveStatus | null = null;
   // The ok line only answers a "Thử lại"; the Daily Report already said it was saved.

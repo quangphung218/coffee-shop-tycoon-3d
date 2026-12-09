@@ -2,7 +2,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { initialComponents } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
-import { guardFrame, MENU_SPIN, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from '../../src/ui/core/startup';
+import { gameFrame, guardFrame, MENU_SPIN, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from '../../src/ui/core/startup';
+
+// Vitest stubs .css imports; read src/main.ts through a dynamically named node:fs import (repo root is vitest's cwd).
+const FS_MODULE = 'node:fs';
+const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readFileSync(path: string, encoding: 'utf8'): string };
 
 describe('watchAudioUnlock', () => {
   const tap = (target: EventTarget): void => void target.dispatchEvent(new Event('pointerdown'));
@@ -248,5 +252,79 @@ describe('runEvents', () => {
     ).toThrow(first);
     expect(seen).toEqual([[1, 2], [1, 2]]);
     expect(queue).toEqual([]);
+  });
+});
+
+describe('gameFrame (#132): one in-game frame of main.ts', () => {
+  /** A frame's parts with a call log; `skipping` and what skipFrame does are set per test. */
+  function parts(opts: { skipping?: boolean; skipEnds?: boolean; stepThrows?: boolean } = {}) {
+    const calls: string[] = [];
+    const state = { events: [] as string[] };
+    let skipping = opts.skipping ?? false;
+    const game = {
+      get skipping() {
+        calls.push('read skipping');
+        return skipping;
+      },
+      skipFrame: vi.fn(() => {
+        calls.push('skipFrame');
+        state.events.push('served');
+        if (opts.skipEnds) skipping = false;
+      }),
+      update: vi.fn(() => void calls.push('update')),
+      handleEvents: vi.fn((e: readonly string[]) => void calls.push(`game:${e.join(',')}`)),
+    };
+    const step = vi.fn(() => {
+      calls.push('step');
+      state.events.push('doorbell');
+      if (opts.stepThrows) throw new Error('step');
+    });
+    const drawWorld = vi.fn(() => void calls.push('world'));
+    const audio = vi.fn((e: readonly string[]) => void calls.push(`audio:${e.join(',')}`));
+    const fresh = vi.fn((e: readonly string[]) => void calls.push(`fresh:${e.join(',')}`));
+    return { calls, state, game, step, drawWorld, audio, fresh, run: () => gameFrame({ state, game, step, drawWorld, handlers: [audio, fresh] }) };
+  }
+
+  it('plays the frame: step, world, game UI, then audio, "Mới" marks and the game get the events once', () => {
+    const f = parts();
+    f.run();
+    expect(f.calls).toEqual(['read skipping', 'step', 'world', 'update', 'audio:doorbell', 'fresh:doorbell', 'game:doorbell']);
+    expect(f.game.skipFrame).not.toHaveBeenCalled();
+    expect(f.state.events).toEqual([]);
+  });
+
+  it('while skipping: skipFrame in place of step, no world, the rest as usual', () => {
+    const f = parts({ skipping: true });
+    f.run();
+    expect(f.game.skipFrame).toHaveBeenCalledTimes(1);
+    expect(f.step).not.toHaveBeenCalled();
+    expect(f.drawWorld).not.toHaveBeenCalled();
+    expect(f.calls).toEqual(['read skipping', 'skipFrame', 'update', 'audio:served', 'fresh:served', 'game:served']);
+    expect(f.state.events).toEqual([]);
+  });
+
+  it('reads skipping once: the frame whose skipFrame ends the skip still draws no world', () => {
+    const f = parts({ skipping: true, skipEnds: true });
+    f.run();
+    expect(f.calls.filter((c) => c === 'read skipping')).toHaveLength(1);
+    expect(f.drawWorld).not.toHaveBeenCalled();
+    expect(f.step).not.toHaveBeenCalled();
+    // The next frame plays normally.
+    f.run();
+    expect(f.step).toHaveBeenCalledTimes(1);
+    expect(f.drawWorld).toHaveBeenCalledTimes(1);
+  });
+
+  it('a step that throws mid-day: the rest still runs, its events go out once, then the error is thrown', () => {
+    const f = parts({ stepThrows: true });
+    expect(() => f.run()).toThrow('step');
+    expect(f.calls).toEqual(['read skipping', 'step', 'world', 'update', 'audio:doorbell', 'fresh:doorbell', 'game:doorbell']);
+    expect(f.state.events).toEqual([]);
+  });
+
+  it('main.ts runs its game frame through gameFrame', () => {
+    const src = readFileSync('src/main.ts', 'utf8');
+    expect(src).toMatch(/gameFrame\(\{\s*state,\s*game,/);
+    expect(src).not.toMatch(/skipFrame/);
   });
 });

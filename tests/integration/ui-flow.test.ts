@@ -74,7 +74,7 @@ describe('Main Menu "Tiếp tục"', () => {
     const menu = q(root, '.ui-screen:not([hidden])');
     const cont = button(menu, 'Tiếp tục');
     expect(cont.hidden).toBe(false);
-    expect(cont.textContent).toContain(`Quán Luồng · Ngày ${savedDay}`);
+    expect(cont.textContent).toContain(`Quán Luồng\u00a0· Ngày ${savedDay}`);
     // textContent still counts hidden nodes; the reason line itself must be hidden.
     expect(q(menu, '.reason').hidden).toBe(true);
     expect(document.activeElement).toBe(cont);

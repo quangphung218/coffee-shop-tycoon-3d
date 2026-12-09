@@ -11,7 +11,10 @@ import { registerReviewsPanel } from '../../src/ui/report';
 // Vitest stubs .css imports; read the files through a dynamically named node:fs
 // import, by path from the repo root (see focus-states.test.ts).
 const FS_MODULE = 'node:fs';
-const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readFileSync(path: string, encoding: 'utf8'): string };
+const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ FS_MODULE)) as {
+  readFileSync(path: string, encoding: 'utf8'): string;
+  readdirSync(path: string, options: { recursive: true }): string[];
+};
 
 const CSS_FILES = ['src/ui/styles/ui.css', 'src/ui/panels/panels.css', 'src/ui/report/report.css'] as const;
 
@@ -171,18 +174,24 @@ describe('#141 the Đánh giá panel can be scrolled from the keyboard', () => {
       expect(body.querySelectorAll('.rpt-review')).toHaveLength(30);
       expect(body.getAttribute('tabindex')).toBe('0');
       expect(body.getAttribute('aria-label')).toBe('Nội dung bảng Đánh giá');
+      // A name needs a role on a div (ARIA 1.2: generic takes no name; axe aria-prohibited-attr).
+      expect(body.getAttribute('role')).toBe('region');
       expect(document.activeElement).toBe(body);
 
       // Switching to a panel with buttons: focus goes to its first control, the body is no tab stop.
       hud.openPanel('menu');
       expect(body.hasAttribute('tabindex')).toBe(false);
       expect(body.hasAttribute('aria-label')).toBe(false);
+      expect(body.hasAttribute('role')).toBe(false);
       expect(body.contains(document.activeElement)).toBe(true);
 
       hud.openPanel('reviews');
       expect(body.getAttribute('tabindex')).toBe('0');
+      expect(body.getAttribute('role')).toBe('region');
       hud.closePanel();
       expect(body.hasAttribute('tabindex')).toBe(false);
+      expect(body.hasAttribute('role')).toBe(false);
+      expect(body.hasAttribute('aria-label')).toBe(false);
     } finally {
       done();
     }
@@ -219,5 +228,84 @@ describe('#141 the Đánh giá panel can be scrolled from the keyboard', () => {
     } finally {
       done();
     }
+  });
+});
+
+// #141 review, same class: an aria-label on an element whose role is generic
+// (div, span, b…) is not read. Every named element of the HUD and of each
+// panel, open in turn, carries a role or is an element with one of its own.
+describe('#141 every aria-label in the HUD and its panels sits on an element with a role', () => {
+  /** Elements whose implicit ARIA role is generic or one that takes no name (ARIA 1.2). */
+  const NAMELESS = new Set(['DIV', 'SPAN', 'B', 'I', 'P', 'STRONG', 'EM', 'SMALL', 'CODE', 'LABEL']);
+
+  function unnamed(root: ParentNode): string[] {
+    return [...root.querySelectorAll<HTMLElement>('[aria-label]')]
+      .filter((el) => NAMELESS.has(el.tagName) && !el.hasAttribute('role'))
+      .map((el) => `${el.tagName.toLowerCase()}.${el.className} "${el.getAttribute('aria-label')}"`);
+  }
+
+  it('in the HUD and in every panel', () => {
+    const state = createNewGame('Quán Thử', 'normal', 42);
+    state.reviews = Array.from({ length: 3 }, (_, i) => review(i));
+    const offs = [registerPrepPanels(), registerReviewsPanel()];
+    const hud = createHud({ dispatch: (cmd) => dispatch(state, cmd), getState: () => state, onPause() {}, onSettings() {}, onResetCamera() {} });
+    document.body.append(hud.el, hud.panelEl);
+    hud.el.hidden = false;
+    try {
+      hud.update(state);
+      const found = unnamed(hud.el);
+      const panels = listPanels().map((p) => p.id);
+      expect(panels.length).toBeGreaterThan(5);
+      for (const id of panels) {
+        hud.openPanel(id);
+        expect(hud.openPanelId).toBe(id);
+        found.push(...unnamed(hud.panelEl).map((x) => `${id}: ${x}`));
+      }
+      expect(found).toEqual([]);
+    } finally {
+      hud.dispose();
+      offs.forEach((off) => off());
+    }
+  });
+});
+
+// The same, over the source of every screen: an h('div' | 'span' | …, { … })
+// whose attributes name it ('aria-label') must give it a role in the same object.
+describe('#141 no h() call names a generic element without a role', () => {
+  const GENERIC = /\bh\(\s*'(div|span|p|b|i|strong|em|small|label|code)'\s*,\s*\{/g;
+
+  /** The `{ … }` starting at `open`, braces balanced. */
+  function objectAt(src: string, open: number): string {
+    let depth = 0;
+    for (let i = open; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1);
+    }
+    return src.slice(open);
+  }
+
+  function offenders(file: string, src: string): string[] {
+    const out: string[] = [];
+    for (const m of src.matchAll(GENERIC)) {
+      const obj = objectAt(src, m.index! + m[0].length - 1);
+      if (obj.includes("'aria-label'") && !/\brole:/.test(obj)) out.push(`${file}:${src.slice(0, m.index).split('\n').length} ${m[1]}`);
+    }
+    return out;
+  }
+
+  it('in src/ui', () => {
+    const files = readdirSync('src/ui', { recursive: true }).filter((f) => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(30);
+    expect(files.flatMap((f) => offenders(f, readFileSync(`src/ui/${f}`, 'utf8')))).toEqual([]);
+  });
+
+  it('catches a name on a div, a span over two lines, and a template label', () => {
+    const bad = [
+      "h('div', { class: 'x', attrs: { tabindex: '0', 'aria-label': 'Nội dung' } })",
+      "h(\n  'span',\n  { class: 'y', attrs: { 'aria-label': `Tăng ${n}` } },\n  icon('i-up'),\n)",
+    ];
+    for (const src of bad) expect(offenders('t.ts', src), src).toHaveLength(1);
+    expect(offenders('t.ts', "h('div', { attrs: { role: 'region', 'aria-label': 'Nội dung' } })")).toEqual([]);
+    expect(offenders('t.ts', "h('button', { attrs: { 'aria-label': 'Đóng' } })")).toEqual([]);
   });
 });

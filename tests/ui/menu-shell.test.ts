@@ -97,7 +97,7 @@ describe('createMenuShell', () => {
     const { menu } = setup(storage);
     const cont = button(menu.root, 'Tiếp tục');
     expect(cont.hidden).toBe(false);
-    expect(cont.textContent).toContain('Quán Mây · Ngày 4');
+    expect(cont.textContent).toContain('Quán Mây\u00a0· Ngày 4');
   });
 
   it('hides Tiếp tục when the only slot is broken', () => {

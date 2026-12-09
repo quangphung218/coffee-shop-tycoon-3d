@@ -255,6 +255,24 @@ function bounceTiming(el: Element): { duration: number; easing: string } {
 }
 
 /**
+ * Steps fitRow adds one by one (and keeps) while the stacked HUD still runs
+ * under Điều khiển. Exported for the guard that no step hides a chip
+ * (tests/ui/text-size-layout.test.ts).
+ */
+export const STACKED_STEPS = ['is-tight', 'is-compact', 'is-narrow', 'is-narrowest'] as const;
+
+/**
+ * Class sets fitRow can leave on the HUD bar: each prefix of STACKED_STEPS
+ * (stacked), and is-compact, is-compact is-tight, is-compact is-stacked (one row).
+ */
+export const HUD_STEP_SETS: readonly (readonly string[])[] = [
+  ...STACKED_STEPS.map((_, i) => STACKED_STEPS.slice(0, i + 1)),
+  ['is-compact'],
+  ['is-compact', 'is-tight'],
+  ['is-compact', 'is-stacked'],
+];
+
+/**
  * HUD in three clusters over the scene (P23), each one cream frame:
  * Hôm nay (day, week line, weather and event, clock, phase pill), Tiến độ
  * (money, Tem, rating, level with its XP bar) and Điều khiển (the phase action
@@ -788,12 +806,15 @@ export function createHud(actions: HudActions): Hud {
     const label = reachable || panelEl.hidden ? null : `Nội dung bảng ${panelTitle.textContent ?? ''}`.trim();
     // The body keeps focus it already has until the panel closes.
     if (label === null && document.activeElement === panelBody && !panelEl.hidden) return;
+    // A name on a plain div is not allowed (ARIA 1.2, axe aria-prohibited-attr): role, name and tabindex go on and off together.
     if (label === null) {
       panelBody.removeAttribute('tabindex');
       panelBody.removeAttribute('aria-label');
+      panelBody.removeAttribute('role');
       return;
     }
     if (panelBody.getAttribute('tabindex') !== '0') panelBody.setAttribute('tabindex', '0');
+    if (panelBody.getAttribute('role') !== 'region') panelBody.setAttribute('role', 'region');
     if (panelBody.getAttribute('aria-label') !== label) panelBody.setAttribute('aria-label', label);
   }
   const bodyWatch = typeof MutationObserver === 'function' ? new MutationObserver(() => syncBodyFocus()) : null;
@@ -1008,7 +1029,6 @@ export function createHud(actions: HudActions): Hud {
   // tighter clusters (.is-narrow), then tighter padding, no coin and the phase
   // as its icon (.is-narrowest), taken one by one while Hôm nay or Tiến độ
   // still runs under Điều khiển. No step hides a chip (ui.css).
-  const STACKED_STEPS = ['is-tight', 'is-compact', 'is-narrow', 'is-narrowest'] as const;
   function fitRow(): void {
     bar.classList.remove('is-stacked', ...STACKED_STEPS);
     if (el.hidden || !stackedMq) return;
