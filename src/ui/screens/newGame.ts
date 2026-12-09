@@ -1,5 +1,5 @@
 import { DIFFICULTIES } from '../../sim/data/difficulty';
-import { SANDBOX_DIFFICULTY, SEED_MAX, START_MONEY_CHOICES, customFromChoice, parseSeed } from '../../sim/custom';
+import { MULT_CHOICES, SANDBOX_DIFFICULTY, SEED_MAX, START_MONEY_CHOICES, customFromChoice, multText, parseSeed, type CustomMult } from '../../sim/custom';
 import type { CustomGame, Difficulty } from '../../sim/types';
 import { copyText, seedCopyText } from '../core/clipboard';
 import { h, isAriaDisabled, setChildren, uid, type Child } from '../core/dom';
@@ -51,7 +51,8 @@ export interface NewGameActions {
 
 /**
  * New Game form: shop name with inline validation, Easy/Normal/Hard/Chơi tự do
- * with starting money, and a collapsed Tuỳ chỉnh with the seed and start money.
+ * with starting money, and a collapsed Tuỳ chỉnh with the seed, start money and
+ * the customer and patience multipliers.
  */
 export function createNewGame(actions: NewGameActions, scene: SceneGate = new SceneGate()): Screen {
   const inputId = uid('shop-name');
@@ -152,7 +153,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     'div',
     { class: 'field' },
     h('label', { class: 'label', attrs: { for: seedId }, text: 'Seed' }),
-    h('span', { class: 'hint', id: seedHintId, text: 'Cùng seed, độ khó và vốn đầu thì ván chơi giống hệt. Chép để gửi bạn bè.' }),
+    h('span', { class: 'hint', id: seedHintId, text: 'Cùng seed, độ khó, vốn đầu và hệ số thì ván chơi giống hệt. Chép để gửi bạn bè.' }),
     seedErr,
     h('div', { class: 'seed-row' }, seedInput, copyBtn),
     copyStatus,
@@ -165,11 +166,28 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   };
   for (const r of radios) r.addEventListener('change', syncMoneyDefault);
   const moneyField = h('div', { class: 'field' }, h('label', { class: 'label', attrs: { for: moneyId }, text: 'Vốn đầu' }), moneySelect);
+  /** "Lượng khách", "Kiên nhẫn": ×0,5…×2 on top of the difficulty's own, ×1 first (kept). */
+  const multSelect = (key: CustomMult): HTMLSelectElement => {
+    const select = h('select', { class: 'input', id: uid(`ng-${key}`), attrs: { name: key } });
+    select.append(...MULT_CHOICES.map((m) => h('option', { attrs: { value: String(m) }, text: m === 1 ? `${multText(m)} (theo độ khó)` : multText(m) })));
+    select.value = '1';
+    return select;
+  };
+  const multSelects: Record<CustomMult, HTMLSelectElement> = { customerMult: multSelect('customerMult'), patienceMult: multSelect('patienceMult') };
+  const multField = (key: CustomMult, label: string): HTMLElement =>
+    h('div', { class: 'field' }, h('label', { class: 'label', attrs: { for: multSelects[key].id }, text: label }), multSelects[key]);
   const custom = h(
     'details',
     { class: 'keys-details ng-custom' },
     h('summary', {}, icon('i-chevron-down', { size: 16 }), 'Tuỳ chỉnh'),
-    h('div', { class: 'stack', attrs: { style: 'margin-top:var(--space-3);gap:var(--space-4)' } }, seedField, moneyField),
+    h(
+      'div',
+      { class: 'stack', attrs: { style: 'margin-top:var(--space-3);gap:var(--space-4)' } },
+      seedField,
+      moneyField,
+      multField('customerMult', 'Lượng khách'),
+      multField('patienceMult', 'Kiên nhẫn của khách'),
+    ),
   );
 
   /** True once the player typed in the seed: the field then keeps it across visits until a game starts. */
@@ -267,7 +285,12 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     const { difficulty, sandbox } = chosen();
     const money = moneySelect.value === '' ? null : Number(moneySelect.value);
     seedEdited = false;
-    actions.onStart(input.value.trim(), difficulty, { seed, sandbox, custom: customFromChoice(difficulty, { startMoney: money }) });
+    const picked = customFromChoice(difficulty, {
+      startMoney: money,
+      customerMult: Number(multSelects.customerMult.value),
+      patienceMult: Number(multSelects.patienceMult.value),
+    });
+    actions.onStart(input.value.trim(), difficulty, { seed, sandbox, custom: picked });
   });
 
   const el = screenLayer(form, { label: 'Ván mới' });

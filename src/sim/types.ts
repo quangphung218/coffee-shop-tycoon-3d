@@ -23,11 +23,17 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 
 /**
  * Values a custom game (#136, Tuỳ chỉnh on the new-game screen) changed from
- * its difficulty: `startMoney` replaces the difficulty's. Kept within
+ * its difficulty: `startMoney` replaces the difficulty's (always written, so a
+ * build from before the multipliers still reads it); `customerMult` and
+ * `patienceMult`, when present, multiply the difficulty's own. Kept within
  * CUSTOM_LIMITS (src/sim/custom.ts).
  */
 export interface CustomGame {
   startMoney: number;
+  /** Times the difficulty's customerMult: how many customers come (arrivalRate). */
+  customerMult?: number;
+  /** Times the difficulty's patienceMult: how long a new customer waits (spawnCustomer). */
+  patienceMult?: number;
 }
 
 export type Phase = 'preparation' | 'opening' | 'peak' | 'closing' | 'report';

@@ -1803,7 +1803,7 @@ function lineStarts({ sel }) {
 
 /**
  * #136: Ván mới with Tuỳ chỉnh open and Chơi tự do chosen: four choices, the
- * seed row and the start money inside the card, no overflow, every button ≥
+ * seed row, the start money and the two multipliers inside the card, no overflow, every button ≥
  * --size-target.
  */
 async function checkNewGameCustom(browser, viewport, results) {
@@ -1838,15 +1838,16 @@ async function checkNewGameCustom(browser, viewport, results) {
   }
 }
 
-/** A Chơi tự do game with custom start money and the longest shop name, for the pause line. */
+/** A Chơi tự do game with custom start money, both multipliers and the longest shop name, for the longest pause line. */
 function sandboxSave(mods) {
-  const state = mods.stateMod.createNewGame('Cà Phê Gió Mùa Sài Gòn 1', 'normal', 4294967295, { sandbox: true, custom: { startMoney: 50_000_000 } });
+  const custom = { startMoney: 50_000_000, customerMult: 1.25, patienceMult: 0.75 };
+  const state = mods.stateMod.createNewGame('Cà Phê Gió Mùa Sài Gòn 1', 'normal', 4294967295, { sandbox: true, custom });
   return saveText(mods.save, state, FIXED_NOW);
 }
 
 /**
  * #136: Tạm dừng in Chơi tự do: the seed line ("Seed … · Chơi tự do · Ván
- * tuỳ chỉnh") and its Chép button, and "+1 tr đ", inside the card; no line
+ * tuỳ chỉnh · Vốn 50 tr đ · Khách ×1,25 · Kiên nhẫn ×0,75") and its Chép button, and "+1 tr đ", inside the card; no line
  * of the seed text starts with "·".
  */
 async function checkSandboxPause(browser, viewport, save, results) {

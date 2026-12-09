@@ -103,6 +103,20 @@ describe('new-game screen: Chơi tự do and Tuỳ chỉnh', () => {
     expect(f.onStart.mock.lastCall![2].custom).toBeNull();
   });
 
+  it('offers Lượng khách and Kiên nhẫn ×0,5–×2, at ×1 until picked, and passes what was picked', () => {
+    const f = form();
+    for (const name of ['customerMult', 'patienceMult']) {
+      const select = q<HTMLSelectElement>(f.el, `select[name="${name}"]`);
+      expect(select.value).toBe('1');
+      expect([...select.options].map((o) => o.textContent)).toEqual(['×0,5', '×0,75', '×1 (theo độ khó)', '×1,25', '×1,5', '×2']);
+      // Each select has its label.
+      expect(f.el.querySelector(`label[for="${select.id}"]`)).not.toBeNull();
+    }
+    q<HTMLSelectElement>(f.el, 'select[name="patienceMult"]').value = '1.25';
+    f.go();
+    expect(f.onStart).toHaveBeenLastCalledWith('Cà Phê Gió Mùa', 'normal', { seed: 1000, sandbox: false, custom: { startMoney: 2_000_000, patienceMult: 1.25 } });
+  });
+
   it('refuses a seed that is not a whole number in range: opens Tuỳ chỉnh, names the field, starts nothing', () => {
     for (const bad of ['', 'abc', '-3', '4294967296']) {
       const f = form();
@@ -228,7 +242,7 @@ describe('shell: seed, Chơi tự do and Chơi lại', () => {
   const menuButton = (root: HTMLElement, text: string): HTMLButtonElement =>
     [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(text) && !b.closest('[hidden]'))!;
 
-  function newRun(root: HTMLElement, opts: { seed?: string; sandbox?: boolean; money?: string } = {}): void {
+  function newRun(root: HTMLElement, opts: { seed?: string; sandbox?: boolean; money?: string; customers?: string; patience?: string } = {}): void {
     menuButton(root, 'Ván mới').click();
     const screen = visible(root);
     if (opts.seed !== undefined) {
@@ -238,6 +252,8 @@ describe('shell: seed, Chơi tự do and Chơi lại', () => {
     }
     if (opts.sandbox) q<HTMLInputElement>(screen, `input[value="${SANDBOX_CHOICE}"]`).checked = true;
     if (opts.money) q<HTMLSelectElement>(screen, 'select[name="start-money"]').value = opts.money;
+    if (opts.customers) q<HTMLSelectElement>(screen, 'select[name="customerMult"]').value = opts.customers;
+    if (opts.patience) q<HTMLSelectElement>(screen, 'select[name="patienceMult"]').value = opts.patience;
     submit(q<HTMLFormElement>(screen, 'form'));
   }
 
@@ -268,13 +284,21 @@ describe('shell: seed, Chơi tự do and Chơi lại', () => {
     expect(s.state!.money).toBe(5_000_000);
     s.openPause();
     const pause = visible(root);
-    expect(q(pause, '[data-run]').textContent).toMatch(/^Seed \d+\u00a0· Chơi tự do\u00a0· Ván tuỳ chỉnh$/);
+    expect(q(pause, '[data-run]').textContent).toMatch(/^Seed \d+\u00a0· Chơi tự do\u00a0· Ván tuỳ chỉnh\u00a0· Vốn 5 tr đ$/);
     const add = q<HTMLButtonElement>(pause, '[data-action="sandbox-money"]');
     expect(add.hidden).toBe(false);
     expect(add.textContent).toBe(SANDBOX_MONEY_LABEL);
     add.click();
     expect(s.state!.money).toBe(5_000_000 + SANDBOX_MONEY);
     expect(q(pause, '[role="status"]').textContent).toContain('Đã thêm 1.000.000đ');
+  });
+
+  it('shows the money and both multipliers of a custom game beside the seed in the pause menu', () => {
+    const { root, s } = boot();
+    newRun(root, { seed: '2026', customers: '1.5', patience: '0.75' });
+    expect(s.state!.custom).toEqual({ startMoney: 2_000_000, customerMult: 1.5, patienceMult: 0.75 });
+    s.openPause();
+    expect(q(visible(root), '[data-run]').textContent).toBe('Seed 2026\u00a0· Thường\u00a0· Ván tuỳ chỉnh\u00a0· Vốn 2 tr đ\u00a0· Khách ×1,5\u00a0· Kiên nhẫn ×0,75');
   });
 
   it('copies the seed from the pause menu', async () => {
@@ -318,6 +342,18 @@ describe('shell: seed, Chơi tự do and Chơi lại', () => {
     expect(s.state!.mode).toBe('sandbox');
     expect(s.state!.custom).toEqual({ startMoney: 10_000_000 });
     expect(s.state!.money).toBe(10_000_000);
+    expect(s.state!.seed).not.toBe(9);
+  });
+
+  it('Chơi lại keeps the customer and patience multipliers', () => {
+    const { root, s } = boot();
+    newRun(root, { customers: '2', patience: '0.5', seed: '9' });
+    toWeekEnd(s);
+    const replay = q<HTMLButtonElement>(document.body, '[data-screen="weekEnd"] [data-action="replay"]');
+    replay.click();
+    replay.click();
+    expect(s.state!.day).toBe(1);
+    expect(s.state!.custom).toEqual({ startMoney: 2_000_000, customerMult: 2, patienceMult: 0.5 });
     expect(s.state!.seed).not.toBe(9);
   });
 
