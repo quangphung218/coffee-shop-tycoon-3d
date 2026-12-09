@@ -11,6 +11,7 @@ Lõi mô phỏng (`src/sim`) tất định và tách khỏi phần vẽ; chữ t
 | `npm test` | Chỉ chạy test (`vitest run`, gom `tests/**/*.test.ts`). |
 | `npx vitest run tests/sim/day.test.ts` | Chạy một file test. |
 | `npm run layout` | Build rồi kiểm tràn ngang, HUD, các bảng ở 390–1440 px (khoảng 1 phút). Chạy khi sửa `src/ui`. Giữ chung lockfile đo hiệu năng với `perf:frames`, `measure-startup`: chờ lượt đo đang chạy xong. |
+| `npm run layout -- --locale en` | Như trên, mọi trang mở bằng tiếng Anh (`LAYOUT_LOCALE=en`). Chạy khi đổi chữ trong danh mục `en`. |
 | `npm run perf:frames` | Build rồi đo frame time; `-- --base <commit>` để so bản cũ, `-- --scene dusk-rain` hoặc `noon-sunny` để đo cảnh P29. Giữ lockfile chung cả máy: hai lượt đo (kể cả ở hai worktree) không chạy song song. |
 | `npm run media -- --scenario <id>` | Build rồi chụp theo kịch bản `scripts/scenarios/<id>.mjs` (`p29`, `p30`…); `media:p29`, `media:p30` là tên tắt. Xem `docs/media.md` mục Kịch bản chụp. |
 | `npm run dev` | Dev server; `/?preview=actors` xem nhân vật riêng. |
