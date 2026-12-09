@@ -85,9 +85,10 @@ export const CONSENT_SAVED: Record<'yes' | 'no', string> = {
   yes: 'Đã bật gửi số liệu ẩn danh',
   no: 'Đã tắt gửi số liệu ẩn danh',
 };
+// A no-break space before "·" keeps the dot off the start of a wrapped line.
 const CAMERA_KEY_OPTIONS: readonly { value: CameraKeys; label: string }[] = [
-  { value: 'qe-wasd', label: 'WASD di chuyển · Q/E xoay' },
-  { value: 'qa-arrows', label: 'Mũi tên di chuyển · Q/A xoay' },
+  { value: 'qe-wasd', label: 'WASD di chuyển\u00a0· Q/E xoay' },
+  { value: 'qa-arrows', label: 'Mũi tên di chuyển\u00a0· Q/A xoay' },
 ];
 
 /** How long "Về mặc định" and "Xoá" stay armed waiting for a second click, ms. */
@@ -277,7 +278,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     keysList.replaceChildren(
       h('span', { text: wasd ? 'W A S D / mũi tên: di chuyển camera' : 'Mũi tên: di chuyển camera' }),
       h('span', { text: wasd ? 'Q E: xoay camera' : 'Q A (hoặc E): xoay camera' }),
-      h('span', { text: 'Kéo chuột trái: xoay · Cuộn: thu phóng' }),
+      h('span', { text: 'Kéo chuột trái: xoay\u00a0· Cuộn: thu phóng' }),
       h('span', { text: 'Space: tạm dừng · 1 2 3: tốc độ 1x 2x 4x' }),
       h('span', { text: 'Home: đặt lại camera' }),
       h('span', { text: 'Esc: đóng panel / mở Tạm dừng' }),
@@ -350,7 +351,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       playLogSummary.removeAttribute('role');
       const last = read.entries.at(-1);
       playLogSummary.textContent = last
-        ? `Lần dừng gần nhất: Ngày ${last.day} · ${playLogPhaseLabel(last.phase)} · ${formatClock(last.minute)} (giờ game) · ${formatSavedAt(last.at)}`
+        ? `Lần dừng gần nhất: Ngày ${last.day}\u00a0· ${playLogPhaseLabel(last.phase)}\u00a0· ${formatClock(last.minute)} (giờ game)\u00a0· ${formatSavedAt(last.at)}`
         : 'Chưa có dữ liệu';
     }
     playLogPre.textContent = exportPlayLog(storage);

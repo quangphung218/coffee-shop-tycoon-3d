@@ -636,7 +636,7 @@ describe('HUD keeps its clusters on one row (T451)', () => {
   // #106: 641–689 px, the full speed group left Tiến độ running under Điều khiển.
   it('adds .is-tight below 1024 px while Tiến độ runs past Điều khiển, and drops it once it fits', () => {
     const widths = { today: 200, progress: 400 };
-    const { bar, resize } = mountNarrow(widths);
+    const { bar, resize } = mountNarrow(widths, { 'is-tight': 100 });
     resize();
     expect(bar.className).toBe('hud is-tight');
     widths.progress = 300;
@@ -645,20 +645,53 @@ describe('HUD keeps its clusters on one row (T451)', () => {
   });
 
   it('adds .is-tight when Hôm nay alone runs past Điều khiển', () => {
-    const { bar, resize } = mountNarrow({ today: 361, progress: 300 });
+    const { bar, resize } = mountNarrow({ today: 361, progress: 300 }, { 'is-tight': 10 });
     resize();
     expect(bar.className).toBe('hud is-tight');
   });
 
-  /** ≤ 1023 px with stubbed boxes: Điều khiển starts at x 360, Hôm nay and Tiến độ at 0 with `widths`. */
-  function mountNarrow(widths: { today: number; progress: number }): { bar: HTMLElement; resize(): void } {
+  // #137: at a larger "Cỡ chữ" the phone's short forms come in one by one, only as far as needed.
+  it('takes the short words, then the < 390 px and < 360 px forms, then tighter padding, stopping once it fits', () => {
+    const steps = ['is-tight', 'is-compact', 'is-narrow', 'is-narrower', 'is-narrowest'];
+    for (let n = 1; n <= steps.length; n++) {
+      // Each step takes 20 px off; Tiến độ runs 20 × n − 1 px past Điều khiển.
+      const save = Object.fromEntries(steps.map((s) => [s, 20]));
+      const { bar, resize } = mountNarrow({ today: 200, progress: 360 + 20 * n - 1 }, save);
+      resize();
+      expect(bar.className, `${n} steps`).toBe(['hud', ...steps.slice(0, n)].join(' '));
+      vi.restoreAllMocks();
+      document.body.replaceChildren();
+    }
+  });
+
+  it('counts values running out of a narrow grid cell (scrollWidth), not only the cell', () => {
+    const { bar, resize } = mountNarrow({ today: 200, progress: 300 }, { 'is-tight': 100 }, { progress: 380 });
+    resize();
+    expect(bar.className).toBe('hud is-tight');
+  });
+
+  /**
+   * ≤ 1023 px with stubbed boxes: Điều khiển starts at x 360, Hôm nay and
+   * Tiến độ at 0 with `widths`, each class on the bar taking `save[class]`
+   * px off both; `scroll` is the content width when wider than the box.
+   */
+  function mountNarrow(
+    widths: { today: number; progress: number },
+    save: Record<string, number> = {},
+    scroll: Partial<Record<'today' | 'progress', number>> = {},
+  ): { bar: HTMLElement; resize(): void } {
     const fit = mountFit([''], true);
+    const off = (): number => [...fit.bar.classList].reduce((sum, c) => sum + (save[c] ?? 0), 0);
     vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
       return this.dataset.cluster === 'controls' ? 360 : 0;
     });
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
       const c = this.dataset.cluster;
-      return c === 'today' || c === 'progress' ? widths[c] : 100;
+      return c === 'today' || c === 'progress' ? widths[c] - off() : 100;
+    });
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      const c = this.dataset.cluster;
+      return c === 'today' || c === 'progress' ? (scroll[c] ?? 0) - off() : 0;
     });
     return fit;
   }

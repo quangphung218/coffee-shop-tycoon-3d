@@ -41,6 +41,7 @@ afterEach(() => {
   shell = null;
   document.body.replaceChildren();
   html().style.removeProperty('--font-scale');
+  html().removeAttribute('data-text-size');
   vi.useRealTimers();
 });
 
@@ -90,16 +91,21 @@ describe('#137 Cỡ chữ', () => {
     expect(shell!.screen).toBe('settings');
     pick(q<HTMLInputElement>(root, 'input[data-setting="textSize"][value="medium"]'));
     expect(html().style.getPropertyValue('--font-scale')).toBe('1.15');
+    // The attribute the larger-size layouts key on (panels.css, report.css).
+    expect(html().dataset.textSize).toBe('medium');
     expect(loadSettings(storage).textSize).toBe('medium');
     pick(q<HTMLInputElement>(root, 'input[data-setting="textSize"][value="small"]'));
     expect(html().style.getPropertyValue('--font-scale')).toBe('');
+    expect(html().hasAttribute('data-text-size')).toBe(false);
     // A reload reads it back.
     pick(q<HTMLInputElement>(root, 'input[data-setting="textSize"][value="large"]'));
     shell!.dispose();
     shell = null;
     html().style.removeProperty('--font-scale');
+    html().removeAttribute('data-text-size');
     boot(storage);
     expect(html().style.getPropertyValue('--font-scale')).toBe('1.3');
+    expect(html().dataset.textSize).toBe('large');
   });
 });
 
@@ -187,6 +193,10 @@ describe('#137 assist in a running game', () => {
     shell!.openPause();
     expect(shell!.screen).toBe('pause');
     const pause = q(root, '.w-pause');
+    // A larger size wraps the subtitle: a no-break space keeps each "·" off a line start.
+    const sub = q(pause, '.card-sub').textContent ?? '';
+    expect(sub).toContain('\u00a0· Ngày 1\u00a0· ');
+    expect(sub).not.toMatch(/ ·/);
     const on = q<HTMLInputElement>(pause, '.assist-row input[value="on"]');
     expect(q<HTMLInputElement>(pause, '.assist-row input[value="off"]').checked).toBe(true);
     on.focus();

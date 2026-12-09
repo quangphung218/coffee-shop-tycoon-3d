@@ -127,6 +127,16 @@
   font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
+/* A larger "Cỡ chữ" (#137): "Còn lại sau khi nhập −10.617.000đ" no longer
+   fits one row of a 290 px panel and went to two as the sum grew, moving the
+   button. Label over figure always, so each total keeps its two lines. */
+html[data-text-size] .prep .panel-foot > .foot-sum {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 0;
+  line-height: var(--line-height-tight);
+}
 .foot-sum b {
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-heavy);
@@ -1049,6 +1059,16 @@
   align-items: flex-start;
   height: 2lh;
 }
+/* A larger "Cỡ chữ" (#137) takes the longest message to three lines, and
+   "Nhập hàng · 13.617.000đ" to two lines of the buy button, which then grew
+   as the sum appeared: the button keeps "Nhập hàng", the "Tổng nhập" row
+   right above it shows the sum. */
+html[data-text-size] .prep .foot-hint {
+  height: 3lh;
+}
+html[data-text-size] .prep .buy-sum {
+  display: none;
+}
 .foot-hint .ic {
   flex: none;
 }
@@ -1156,6 +1176,19 @@
     grid-column: auto;
   }
 }
+/* A larger "Cỡ chữ" (#137): the figures no longer fit beside label and bar in
+   a 290 px panel, so they take their own line as under 480 px. The desktop
+   report strip keeps its own grid (the .rpt-week.is-goal rules win). */
+html[data-text-size] .week-goal {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+html[data-text-size] .week-goal-num {
+  grid-column: 1 / -1;
+  white-space: normal;
+}
+html[data-text-size] .week-challenge .week-goal-num[data-challenge='value'] {
+  grid-column: auto;
+}
 
 /* Phong cách quán: slot tabs over the slot's styles. Each row is one tap
    target (swatch | name + price | label) that previews the style; its
@@ -1198,6 +1231,14 @@
   .styles-panel .seg-opt span {
     padding-inline: 0;
   }
+}
+/* "Cỡ chữ" Vừa or Lớn (#137): four 115–130 % labels do not fit one row of a
+   270–360 px panel, so the tabs go two by two, each label on one line with room. */
+html[data-text-size] .styles-panel .seg.seg {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-text-size] .styles-panel .seg-opt span {
+  padding-inline: var(--space-1);
 }
 /* The checked tick sits in the tab's top-right corner, out of the label's
    line, so "Biển hiệu" and "Mái hiên" fit their column on one line (UX-308). */
@@ -1257,6 +1298,13 @@
 .style-opt > .badge.badge-neutral {
   grid-column: 1 / -1;
   justify-self: start;
+}
+/* A larger "Cỡ chữ" (#137): one line no longer fits a 270–290 px panel, so the
+   badge wraps inside the row rather than run past it. */
+html[data-text-size] .style-opt > .badge {
+  max-width: 100%;
+  white-space: normal;
+  text-wrap: pretty;
 }
 .style-text {
   display: flex;

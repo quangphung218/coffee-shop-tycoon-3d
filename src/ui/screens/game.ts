@@ -404,7 +404,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       assist: () => state?.assist?.patience === true,
       setAssist,
       onMenu: quitToMenu,
-      subtitle: () => (state ? `${state.shopName} · Ngày ${state.day} · ${formatClock(state.minute)} · ${phaseLabel(state.phase)}` : ''),
+      // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
+      subtitle: () => (state ? [state.shopName, `Ngày ${state.day}`, formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
     }),
   );
   /**

@@ -184,6 +184,11 @@ function labelled(iconId: IconId, text: string): (Node | string)[] {
   return [icon(iconId), text];
 }
 
+/** A tab's icon and word; the word is its own element so a phone held landscape at a larger "Cỡ chữ" can draw the icon only (report.css). */
+function tabLabel(iconId: IconId, text: string): Node[] {
+  return [icon(iconId), h('span', { class: 'rpt-tab-text', text })];
+}
+
 /** Footer button label: icon + text, named by aria-label too, so the phone layout can show the secondary one as an icon only. */
 function footLabel(btn: HTMLElement, iconId: IconId, text: string): void {
   btn.setAttribute('aria-label', text);
@@ -656,8 +661,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   const title = h('h3', { id: 'rpt-title' });
   const sub = h('p', { class: 'rpt-sub' });
   const assisted = assistMark();
-  const summaryTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-summary', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-summary', 'data-tab': 'summary' } }, ...labelled('i-chart', 'Tổng kết'));
-  const insightsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-insights', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-insights', 'data-tab': 'insights' } }, ...labelled('i-trend-up', 'Chỉ số'));
+  const summaryTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-summary', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-summary', 'data-tab': 'summary' } }, ...tabLabel('i-chart', 'Tổng kết'));
+  const insightsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-insights', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-insights', 'data-tab': 'insights' } }, ...tabLabel('i-trend-up', 'Chỉ số'));
   const reviewsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-reviews', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-reviews', 'data-tab': 'reviews' } });
   const summary = h('div', { class: 'rpt-body is-summary', id: 'rpt-summary', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-summary', tabindex: '0', 'aria-label': 'Tổng kết' } });
   const insights = h('div', { class: 'rpt-body', id: 'rpt-insights', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-insights', tabindex: '0', 'aria-label': 'Chỉ số' } });
@@ -846,7 +851,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   w.watch(
     (s) => s.reviews[s.reviews.length - 1],
     (_, s) => {
-      setChildren(reviewsTab, ...labelled('i-reviews', `Đánh giá (${s.reviews.length})`));
+      setChildren(reviewsTab, ...tabLabel('i-reviews', `Đánh giá (${s.reviews.length})`));
       fillReviews(reviews, s.reviews, backBtn());
     },
   );

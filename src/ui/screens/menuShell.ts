@@ -107,10 +107,17 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   }
   applyReducedMotion(settings);
   // "Cỡ chữ" (#137): set here, before the menu is first shown below, so it never paints at another size.
+  // data-text-size lets the few layouts that change shape at a larger size (the
+  // Phong cách quán slot tabs) say so in CSS; small (the default) sets nothing.
   function applyTextSize(s: Settings): void {
-    const style = root.ownerDocument.documentElement.style;
-    if (s.textSize === 'small') style.removeProperty('--font-scale');
-    else style.setProperty('--font-scale', String(TEXT_SCALES[s.textSize]));
+    const html = root.ownerDocument.documentElement;
+    if (s.textSize === 'small') {
+      html.style.removeProperty('--font-scale');
+      html.removeAttribute('data-text-size');
+    } else {
+      html.style.setProperty('--font-scale', String(TEXT_SCALES[s.textSize]));
+      html.setAttribute('data-text-size', s.textSize);
+    }
   }
   applyTextSize(settings);
 
