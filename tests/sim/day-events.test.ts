@@ -529,7 +529,7 @@ describe('festival stall worker is away from every role in the shop', () => {
 });
 
 describe('group booking estimate: walk-ins pushed out', () => {
-  it('counts walk-ins turned away at the full door and lost beyond the usual share, at the walk-in margin', () => {
+  it('counts walk-ins lost beyond the usual share, a share of each member served and of the walk-ins turned away at the full door, at the walk-in margin', () => {
     const state = gameOn('group_booking');
     // One server, a busy morning: the door fills and a walk-in leaves angry while the group is around (seed 42).
     hire(state, ['server']);
@@ -539,6 +539,7 @@ describe('group booking estimate: walk-ins pushed out', () => {
     const r = accepted.today.dayEvent!;
     expect(r.walkInArrived).toBeGreaterThan(0);
     expect(r.walkInTurnedAway).toBeGreaterThan(0);
+    expect(r.groupServed).toBeGreaterThan(0);
     expect(r.walkInLost).toBeGreaterThan(0);
     // The estimate from the recorded counts, with the recent lost share (10%).
     const t = accepted.today;
@@ -547,7 +548,8 @@ describe('group booking estimate: walk-ins pushed out', () => {
     const groupCost = (r.groupHeld ?? 0) * servingCostOf(accepted, r.groupItem!) * priceMult;
     const walkIns = t.customersServed - (r.groupServed ?? 0);
     const margin = Math.max(0, (t.revenue - paid - (Math.round(t.ingredientsUsed! * priceMult) - groupCost)) / walkIns);
-    const pushedOut = Math.max(0, (r.walkInLost ?? 0) - r.walkInArrived! * 0.1) + r.walkInTurnedAway!;
+    // #153 review 🟠2: a member served pushes out about a quarter of a walk-in; under half the walk-ins turned away are lost sales.
+    const pushedOut = Math.max(0, (r.walkInLost ?? 0) - r.walkInArrived! * 0.1) + (r.groupServed ?? 0) * 0.27 + r.walkInTurnedAway! * 0.45;
     expect(margin).toBeGreaterThan(0);
     expect(accepted.lastReport!.event!.money).toBe(Math.round(paid - groupCost - pushedOut * margin));
   });

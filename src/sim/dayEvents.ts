@@ -56,6 +56,17 @@ export const GROUP_PRICE_MULT = 0.8;
 export const GROUP_REFUND_MULT = 1.5;
 export const GROUP_FROM_MINUTE = 9 * 60;
 export const GROUP_UNTIL_MINUTE = 9 * 60 + 45;
+/**
+ * The group estimate's walk-ins pushed out (#153 review 🟠2), fitted to
+ * `npm run probe:events` (docs/reports/day-events-choice.md): each member
+ * served takes about GROUP_MEMBER_PUSH of a walk-in's place, and about
+ * GROUP_TURNED_LOST of the walk-ins turned away at the full door is a lost
+ * sale (the others come back later, or the busy shop would not have served
+ * them anyway). Counting every turned-away walk-in as lost read about 3 times
+ * the real loss in 4-staff shops.
+ */
+export const GROUP_MEMBER_PUSH = 0.27;
+export const GROUP_TURNED_LOST = 0.45;
 
 /**
  * Festival stall: one staff member works the stall all day, away from the
@@ -346,7 +357,7 @@ function closeGroupWindow(state: GameState): void {
   notify(state, 'warning', msg('event.groupLeft', { left, refund: left * groupRefund(n(r.groupUnit)) }));
 }
 
-/** About how much the group changed today's profit: what it paid less refunds, its servings, and the walk-ins it pushed out. */
+/** About how much the group changed today's profit: what it paid less refunds, its servings, and the walk-ins it pushed out (GROUP_MEMBER_PUSH, GROUP_TURNED_LOST). */
 function groupEstimate(state: GameState, r: DayEventRun): number {
   const t = state.today;
   const item = r.groupItem;
@@ -358,7 +369,7 @@ function groupEstimate(state: GameState, r: DayEventRun): number {
   const walkInsServed = n(t.customersServed) - n(r.groupServed);
   const walkInMargin = walkInsServed > 0 ? (n(t.revenue) - paid - (ingredientCostUsed(state) - groupCost)) / walkInsServed : 0;
   const extraLost = Math.max(0, n(r.walkInLost) - n(r.walkInArrived) * recentLostShare(state));
-  const pushedOut = extraLost + n(r.walkInTurnedAway);
+  const pushedOut = extraLost + n(r.groupServed) * GROUP_MEMBER_PUSH + n(r.walkInTurnedAway) * GROUP_TURNED_LOST;
   return paid - groupCost - pushedOut * Math.max(0, walkInMargin);
 }
 

@@ -33,7 +33,7 @@ Mỗi ngày chạy 2 cặp, cặp thứ hai bắt đầu từ một RNG khác, r
 
 | Sự kiện | Nhận lời (trước) | Nhận lời (sau) | Lợi nhuận chênh TB (trước → sau) | Dòng báo cáo TB (trước → sau) | Sai dấu (trước → sau) |
 | --- | --- | --- | --- | --- | --- |
-| Khách đoàn | 121/199 (61%) | 96/199 (48%) | +19.063 → −131.042 | +882.519 → −413.806 | 76 → 49 |
+| Khách đoàn | 121/199 (61%) | 96/199 (48%) | +19.063 → −131.042 | +882.519 → −164.373 | 76 → 48 |
 | Quầy lễ hội | 74/104 (71%) | 54/104 (52%) | +947.821 → +189.543 | −200.000 → −38.207 | 72 → 17 |
 | Chào hàng | 10/140 (7%) | 72/140 (51%) | +12.598 → −207.606 | +101.518 → −220.204 | 6 → 1 |
 
@@ -47,8 +47,30 @@ Theo kiểu quán (sau):
 | Quầy lễ hội | 58% | 23% | 73% | 54% |
 | Chào hàng | 40% | 60% | 51% | 54% |
 
-Ước tính khách đoàn nghiêng về lỗ: trung bình −413.806 đ so với −131.042 đ thật.
-Lý do: ước tính tính mọi khách lẻ không vào được lúc đoàn ở quán là khách mất. Một phần trong số đó vào lại sau.
+### Ước tính khách đoàn
+
+Bản đầu tính mọi khách lẻ không vào được lúc đoàn ở quán là khách mất.
+Ở quán 4 người, dòng báo cáo ghi lỗ gấp khoảng 3 lần lỗ thật.
+Bản sửa (review #153 🟠2) tính khách lẻ mất do đoàn theo hai phần:
+
+- Mỗi khách đoàn đã phục vụ chiếm khoảng 0,27 chỗ của một khách lẻ (`GROUP_MEMBER_PUSH`).
+- Khoảng 45% khách lẻ bị chặn ở cửa là khách mất (`GROUP_TURNED_LOST`). Số còn lại vào lại sau, hoặc quán kín sẵn cũng không phục vụ kịp.
+
+Hai số này lấy từ probe. Probe ghi từng thành phần của ước tính cho mỗi ngày.
+Cặp số được chọn làm dòng báo cáo TB gần lợi nhuận chênh TB nhất ở cả 4 bot.
+Đổi `GROUP_MEMBER_PUSH` thêm hay bớt 0,01 thì độ lệch lớn nhất vẫn dưới 1,4 lần.
+
+| Bot | Lợi nhuận chênh TB | Dòng báo cáo TB (trước) | Dòng báo cáo TB (sau) | Sai dấu (trước → sau) |
+| --- | --- | --- | --- | --- |
+| `a2` | +97.146 | +140.940 | +76.500 | 9 → 10 |
+| `b_steady2` | −61.524 | −142.914 | −52.705 | 16 → 14 |
+| `d_manage` | −403.351 | −1.135.316 | −481.101 | 11 → 9 |
+| `c4_set` | −151.875 | −506.838 | −195.367 | 13 → 15 |
+| Tất cả | −131.042 | −413.806 | −164.373 | 49 → 48 |
+
+Dòng báo cáo TB giờ lệch 0,79–1,29 lần so với lợi nhuận chênh TB ở mọi bot; trước đây lệch tới 3,34 lần.
+Sai dấu vẫn khoảng 24% số ngày nhận.
+Những ngày này có lợi nhuận chênh nhỏ, nên một khác biệt nhỏ giữa hai lần chơi đổi dấu.
 Ước tính chỉ là "khoảng"; dòng báo cáo ghi rõ chữ đó.
 
 ## Không để lỡ câu hỏi
