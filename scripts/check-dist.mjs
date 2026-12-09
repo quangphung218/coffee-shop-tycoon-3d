@@ -4,7 +4,8 @@
 // tests cover contentSecurityPolicy()/withCsp() on hand-made HTML only, so a
 // plugin change that drops the CSP would otherwise pass every test.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 const file = process.argv[2] ?? 'dist/index.html';
 const html = readFileSync(file, 'utf8');
@@ -25,3 +26,21 @@ for (const m of html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script
   if (!scriptSrc.includes(hash)) fail(`inline script is not allowed by script-src (missing ${hash})`);
 }
 console.log('check-dist: CSP ok');
+
+// #135: the share card (src/ui/share/weekCard.ts) is its own chunk, loaded on
+// the first "Chia sẻ" click; WEEK_CARD_MARK is in that chunk and in no game-*.js.
+const MARK = 'cst3d-week-card';
+const assets = join(dirname(file), 'assets');
+let names;
+try {
+  names = readdirSync(assets).filter((n) => n.endsWith('.js'));
+} catch {
+  fail(`no ${assets} folder`);
+}
+const cards = names.filter((n) => /^weekCard-[\w-]+\.js$/.test(n));
+if (cards.length !== 1) fail(`expected one weekCard-*.js chunk in ${assets}, found ${cards.length}`);
+if (!readFileSync(join(assets, cards[0]), 'utf8').includes(MARK)) fail(`${cards[0]} does not hold the week card (${MARK})`);
+const games = names.filter((n) => /^game-[\w-]+\.js$/.test(n));
+if (games.length === 0) fail(`no game-*.js chunk in ${assets}`);
+for (const g of games) if (readFileSync(join(assets, g), 'utf8').includes(MARK)) fail(`${g} holds the week card: load it with import()`);
+console.log(`check-dist: ${cards[0]} is its own chunk`);

@@ -177,3 +177,18 @@ describe('main chunk static import graph (src/main.ts)', () => {
     expect(main).toContain("import('./render/scene')");
   });
 });
+
+describe('game chunk static import graph (src/game.ts, #135)', () => {
+  const graph = walk('src/game.ts');
+
+  it('reaches the week end but not the share card, which loads on its first click', () => {
+    expect(graph.unresolved).toEqual([]);
+    expect(graph.parent.has('src/ui/screens/weekEnd.ts')).toBe(true);
+    const hits = [...graph.parent.keys()].filter((f) => f.startsWith('src/ui/share/')).map((f) => chain(graph, f));
+    expect(hits, `share card on the game chunk:\n${hits.join('\n')}`).toEqual([]);
+  });
+
+  it('the week end loads the card with import()', () => {
+    expect(readFileSync('src/ui/screens/weekEnd.ts', 'utf8')).toContain("import('../share/weekCard')");
+  });
+});

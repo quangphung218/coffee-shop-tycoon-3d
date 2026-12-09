@@ -9,6 +9,7 @@ import { bestDay, weekCompare, type StatId, type WeekCompare } from '../../sim/s
 import { nextUpgradeCost, nextUpgradeTicketCost, upgradeBlockedReason } from '../../sim/upgrades';
 import { nextWeekGoal, SCORE_PROFIT, SCORE_REVENUE, SCORE_STARS, weekCups } from '../../sim/week';
 import type { Difficulty, GameState, UpgradeId, WeekResult } from '../../sim/types';
+import { downloadBlob, slug } from '../core/download';
 import { h, setChildren, uid } from '../core/dom';
 import { formatMoney, formatRating, formatSavedAt } from '../core/format';
 import { DAY_EVENT_ICONS, WEATHER_ICONS } from '../core/iconMap';
@@ -20,6 +21,7 @@ import type { SaveStatus } from '../report';
 import { starsEl } from '../report/reviews';
 import { highEndsNextWeekLines } from '../highExpiry';
 import { seasonWeekEndLine } from '../seasonHints';
+import type { WeekCardData, WeekCardGoal } from '../share/weekCard';
 import { UPGRADE_CHARGE_LABEL, challengeBlock, challengeView, sizeGoalHint, sizeGoalLineText } from '../weekGoal';
 
 export interface WeekEndActions {
@@ -144,9 +146,14 @@ function scoreDetail(state: GameState, r: WeekResult): HTMLElement | null {
   );
 }
 
+/** Whole percent of `target` that `value` reached (a loss counts as 0), as "92% mục tiêu". */
+function goalPct(value: number, target: number): number {
+  return target > 0 ? Math.round((Math.max(0, value) / target) * 100) : 100;
+}
+
 /** A goal bar and its share of the target in percent, as the revenue and profit cards show it. */
 function goalBar(label: string, value: number, target: number): { bar: HTMLElement; pct: number } {
-  const pct = target > 0 ? Math.round((Math.max(0, value) / target) * 100) : 100;
+  const pct = goalPct(value, target);
   const fill = h('span', { class: 'rpt-bar-fill' });
   fill.setAttribute('style', `width:${Math.min(100, pct)}%`);
   const bar = h(
@@ -157,8 +164,8 @@ function goalBar(label: string, value: number, target: number): { bar: HTMLEleme
   return { bar, pct };
 }
 
-/** Score out of 100, the cups (unearned ones dimmed) and the cup reward when there is one. */
-function scoreBlock(r: WeekResult, reward: number): HTMLElement {
+/** Score out of 100, the cups (unearned ones dimmed), the cup reward when there is one and "Chia sẻ" when given. */
+function scoreBlock(r: WeekResult, reward: number, share: HTMLElement | null = null): HTMLElement {
   const cups = Math.max(0, Math.min(MAX_CUPS, r.cups));
   return h(
     'div',
@@ -177,6 +184,7 @@ function scoreBlock(r: WeekResult, reward: number): HTMLElement {
       reward > 0
         ? h('span', { class: 'wk-reward', attrs: { 'data-block': 'reward' } }, icon('i-coin', { size: 16 }), 'Thưởng ', h('b', { text: `+${formatMoney(reward)}` }))
         : null,
+      share,
     ),
   );
 }
@@ -547,6 +555,65 @@ function weekOneBlock(state: GameState, r: WeekResult, index: number): HTMLEleme
   );
 }
 
+// ── Share card (#135) ───────────────────────────────────────────────────────
+
+/** The game's address from the page's og:url (index.html), else this page. */
+export function gameUrl(doc: Document = document): string {
+  const meta = doc.querySelector<HTMLMetaElement>('meta[property="og:url"]')?.content;
+  return meta || `${doc.location?.origin ?? ''}${doc.location?.pathname ?? ''}`;
+}
+
+/**
+ * What the share card shows for the scored week of `state`, formatted by the
+ * same functions as the blocks of this screen, so the card and the screen
+ * read the same figures. Null without a scored week.
+ */
+export function weekCardData(state: GameState, url: string = gameUrl()): WeekCardData | null {
+  const week = state.week;
+  const r = week?.result;
+  if (!week || !r) return null;
+  const index = weekIndex(state);
+  const start = week.startedDay;
+  const best = bestDay(state)?.weekDay ?? null;
+  const goals: WeekCardGoal[] = [
+    { id: 'revenue', label: 'Doanh thu', value: formatMoney(r.revenue), target: formatMoney(r.revenueTarget), pct: goalPct(r.revenue, r.revenueTarget), reached: r.revenue >= r.revenueTarget },
+  ];
+  if (r.profit !== undefined && r.profitTarget !== undefined) {
+    goals.push({ id: 'profit', label: 'Lợi nhuận', value: signed(r.profit), target: formatMoney(r.profitTarget), pct: goalPct(r.profit, r.profitTarget), reached: r.profit >= r.profitTarget });
+  }
+  const cups = Math.max(0, Math.min(MAX_CUPS, r.cups));
+  const reward = r.reward ?? 0;
+  const levelName = LEVELS[state.shopLevel - 1]?.name;
+  return {
+    shopName: state.shopName,
+    week: index,
+    difficulty: DIFFICULTIES[state.difficulty].name,
+    level: levelName ? `Cấp ${state.shopLevel} · ${levelName}` : `Cấp ${state.shopLevel}`,
+    dayRange: `Ngày ${start}–${start + week.length - 1}`,
+    score: r.score,
+    cups,
+    maxCups: MAX_CUPS,
+    reward: reward > 0 ? `+${formatMoney(reward)}` : null,
+    goals,
+    // As starsEl writes it: "4" for a whole rating, "4,4" otherwise.
+    stars: { value: r.stars, text: Number.isInteger(r.stars) ? String(r.stars) : formatRating(r.stars), target: formatRating(r.starsTarget), reached: r.stars >= r.starsTarget },
+    days: r.days.map((d) => ({ day: start + d.day - 1, revenue: d.revenue, short: shortMoney(d.revenue), weather: d.weather, best: d.day === best })),
+    url: url.replace(/^https?:\/\//, '').replace(/\/$/, ''),
+    fileName: `tuan-${index}-${slug(state.shopName)}.png`,
+    shareText: `${state.shopName}, tuần ${index}: ${r.score}/100 điểm, ${cups}/${MAX_CUPS} cúp. ${url}`,
+  };
+}
+
+/** True where a canvas can encode an image; without it "Chia sẻ" is left out. */
+function canEncodeCanvas(): boolean {
+  return typeof HTMLCanvasElement !== 'undefined' && typeof HTMLCanvasElement.prototype.toBlob === 'function';
+}
+
+/** Name of a rejected share() or import(): "AbortError", "NotAllowedError"… */
+function errorName(err: unknown): string {
+  return typeof err === 'object' && err !== null && 'name' in err ? String((err as { name: unknown }).name) : '';
+}
+
 /**
  * Week summary after the last week day: score, cups and cup reward, revenue
  * and stars against the goal, the figures against the week before (from week
@@ -593,6 +660,111 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
     icon('i-home'),
     h('span', { class: 'rpt-btn-text', text: 'Về màn hình chính' }),
   );
+  // "Chia sẻ" (#135): the card module loads on the first click (its own chunk).
+  // `shown` counts the openings, so a card that finishes after the screen
+  // closed or moved to another week is dropped. `ready` keeps a drawn card
+  // the browser would not share without a fresh click, for that same week.
+  const shareNote = h('span', { class: 'wk-share-note', attrs: { role: 'status', 'data-line': 'share' } });
+  const shareBtn = h(
+    'button',
+    { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'share', 'aria-label': 'Chia sẻ kết quả tuần thành ảnh' }, on: { click: () => void shareWeek() } },
+    icon('i-social'),
+    h('span', { text: 'Chia sẻ' }),
+  );
+  const share = canEncodeCanvas() ? h('span', { class: 'wk-share', attrs: { 'data-block': 'share' } }, shareBtn, shareNote) : null;
+  let shown = 0;
+  let busy = false;
+  let ready: { key: string; file: File } | null = null;
+  const setBusy = (on: boolean): void => {
+    busy = on;
+    // aria-disabled, not disabled: the button keeps keyboard focus while the card is drawn.
+    if (on) {
+      shareBtn.setAttribute('aria-busy', 'true');
+      shareBtn.setAttribute('aria-disabled', 'true');
+    } else {
+      shareBtn.removeAttribute('aria-busy');
+      shareBtn.removeAttribute('aria-disabled');
+    }
+  };
+  const note = (text: string, error = false): void => {
+    shareNote.textContent = text;
+    shareNote.classList.toggle('is-error', error);
+  };
+  /** Still the screen, and the week, that the click was on. */
+  const current = (at: number): boolean => at === shown && !el.hidden;
+
+  async function shareWeek(): Promise<void> {
+    if (busy) return;
+    const state = actions.getState();
+    const data = state ? weekCardData(state) : null;
+    if (!data) return;
+    const key = JSON.stringify(data);
+    const at = shown;
+    if (ready?.key === key) {
+      const file = ready.file;
+      ready = null;
+      await deliver(file, data, key, at, true);
+      return;
+    }
+    ready = null;
+    setBusy(true);
+    note('Đang tạo ảnh…');
+    let file: File;
+    try {
+      const { renderWeekCard } = await import('../share/weekCard');
+      const blob = await renderWeekCard(data);
+      file = new File([blob], data.fileName, { type: 'image/png' });
+    } catch {
+      setBusy(false);
+      if (current(at)) note('Chưa tạo được ảnh. Bấm Chia sẻ để thử lại.', true);
+      return;
+    }
+    setBusy(false);
+    if (!current(at)) return;
+    await deliver(file, data, key, at, false);
+  }
+
+  /**
+   * The share sheet where the browser takes image files (Web Share Level 2),
+   * else a download. Cancelling the sheet says nothing. A share refused for
+   * lack of a fresh click keeps the card for the next click; refused again,
+   * or failing any other way, the card downloads instead.
+   */
+  async function deliver(file: File, data: WeekCardData, key: string, at: number, again: boolean): Promise<void> {
+    const files = [file];
+    let canShare = false;
+    try {
+      canShare = typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files });
+    } catch {
+      canShare = false;
+    }
+    if (canShare) {
+      setBusy(true);
+      try {
+        await navigator.share({ files, text: data.shareText });
+        if (current(at)) note('');
+        return;
+      } catch (err) {
+        const name = errorName(err);
+        if (name === 'AbortError') {
+          if (current(at)) note('');
+          return;
+        }
+        if (name === 'NotAllowedError' && !again) {
+          if (!current(at)) return;
+          ready = { key, file };
+          note('Ảnh đã sẵn sàng. Bấm Chia sẻ lần nữa để gửi.');
+          return;
+        }
+      } finally {
+        setBusy(false);
+      }
+      if (!current(at)) return;
+    }
+    if (downloadBlob(file, data.fileName, dialog)) note(`Đã tải ảnh ${data.fileName}.`);
+    else note('Trình duyệt này chưa tải được ảnh.', true);
+  }
+
   const dialog = h(
     'div',
     { class: 'rpt-dialog' },
@@ -654,6 +826,8 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
     el,
     onShow: () => {
       disarmReplay();
+      shown++;
+      note('');
       const state = actions.getState();
       const result = state?.week?.result;
       const index = state ? weekIndex(state) : 1;
@@ -671,7 +845,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
         setChildren(
           body,
           // Only what closeDay actually paid; v2 weeks have no reward and show none.
-          scoreBlock(result, result.reward ?? 0),
+          scoreBlock(result, result.reward ?? 0, share),
           scoreDetail(state, result),
           h('div', { class: 'rpt-grid wk-grid' }, revenueBlock(result), profitBlock(result, state.difficulty), starsBlock(result)),
           compare && compare.current.index === index ? compareBlock(compare) : null,
