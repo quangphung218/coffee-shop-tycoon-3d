@@ -14,6 +14,7 @@
  */
 import type { Weather } from '../../sim/types';
 import { WEATHER_ICONS } from '../core/iconMap';
+import { t as tr } from '../core/i18n';
 import { drawIcon, loadIconAtlas, type IconCellId } from '../core/icons';
 
 /** Marker the dist check looks for: in the weekCard chunk, never in game-*.js (scripts/check-dist.mjs). */
@@ -134,27 +135,27 @@ export function cardText(d: WeekCardData): string {
     d.shopName,
     subLine(d),
     d.dayRange ?? '',
-    'Điểm tuần',
+    tr('report.card.score'),
     `${d.score}/100`,
-    d.reward ? `Thưởng ${d.reward}` : '',
-    ...d.goals.flatMap((g) => [g.label, g.value, `/ ${g.target}`, `${g.pct}% mục tiêu`, goalWord(g.reached)]),
-    'Đánh giá',
+    d.reward ? `${tr('report.card.reward')}${d.reward}` : '',
+    ...d.goals.flatMap((g) => [g.label, g.value, `/ ${g.target}`, tr('report.card.ofGoal', { pct: g.pct }), goalWord(g.reached)]),
+    tr('report.card.stars'),
     d.stars.text,
-    `/ ${d.stars.target} sao`,
+    tr('report.card.starsTarget', { stars: d.stars.target }),
     goalWord(d.stars.reached),
-    'Doanh thu từng ngày',
-    ...d.days.flatMap((x) => [x.short, `Ngày ${x.day}`]),
+    tr('report.card.days'),
+    ...d.days.flatMap((x) => [x.short, tr('report.card.day', { n: x.day })]),
     'Coffee Shop Tycoon 3D',
     d.url,
   ].join(' ');
 }
 
 function subLine(d: WeekCardData): string {
-  return `Tuần ${d.week} · ${d.difficulty} · ${d.level}`;
+  return `${tr('report.card.week', { n: d.week })} · ${d.difficulty} · ${d.level}`;
 }
 
 function goalWord(reached: boolean): string {
-  return reached ? 'Đạt mục tiêu' : 'Chưa đạt';
+  return reached ? tr('report.wk.reached') : tr('report.wk.notReached');
 }
 
 /**
@@ -279,14 +280,14 @@ function drawCard(ctx: CanvasRenderingContext2D, d: WeekCardData, t: Record<Toke
   const boxY = 240;
   const boxH = d.reward ? 316 : 262;
   roundRect(p, PAD, boxY, INNER, boxH, 32, t['--surface-selected'], 5);
-  text(p, 'Điểm tuần', cx, boxY + 50, { size: 34, weight: 700, align: 'center' });
+  text(p, tr('report.card.score'), cx, boxY + 50, { size: 34, weight: 700, align: 'center' });
   text(p, `${d.score}/100`, cx, boxY + 150, { size: 104, weight: 700, align: 'center' });
   const cup = 84;
   const cupGap = 24;
   const cupsW = d.maxCups * cup + (d.maxCups - 1) * cupGap;
   for (let i = 0; i < d.maxCups; i++) iconAt(p, 'i-trophy', cx - cupsW / 2 + i * (cup + cupGap), boxY + 166, cup, i < d.cups ? 1 : 0.25);
   if (d.reward) {
-    const label = 'Thưởng ';
+    const label = tr('report.card.reward');
     font(p, 400, 34);
     const labelW = ctx.measureText(label).width;
     font(p, 700, 34);
@@ -323,26 +324,26 @@ function goalRow(p: Pen, g: WeekCardGoal, y: number): void {
   roundRect(p, PAD, barY, INNER, 28, 14, p.t['--surface-sunken'], 4);
   const fill = Math.max(0, Math.min(100, g.pct)) / 100;
   if (fill > 0) roundRect(p, PAD, barY, Math.max(28, INNER * fill), 28, 14, g.reached ? p.t['--accent-mint'] : p.t['--data-bar'], 4);
-  text(p, `${g.pct}% mục tiêu`, PAD, y + 118, { size: 28, color: p.t['--text-muted'] });
+  text(p, tr('report.card.ofGoal', { pct: g.pct }), PAD, y + 118, { size: 28, color: p.t['--text-muted'] });
   text(p, goalWord(g.reached), right, y + 118, { size: 28, weight: 700, color: g.reached ? p.t['--text-ok'] : p.t['--text-warning'], align: 'right' });
 }
 
 /** Label, five stars, the rating over its target and whether it was reached; 84 px tall. */
 function starsRow(p: Pen, s: WeekCardData['stars'], y: number): void {
   const right = PAD + INNER;
-  text(p, 'Đánh giá', PAD, y + 40, { size: 34, weight: 700 });
+  text(p, tr('report.card.stars'), PAD, y + 40, { size: 34, weight: 700 });
   const size = 44;
   const x0 = PAD + 190;
   const full = Math.max(0, Math.min(5, Math.round(s.value)));
   for (let i = 0; i < 5; i++) iconAt(p, i < full ? 'i-star' : 'i-star-empty', x0 + i * (size + 4), y + 4, size);
-  const targetW = text(p, ` / ${s.target} sao`, right, y + 40, { size: 30, color: p.t['--text-muted'], align: 'right' });
+  const targetW = text(p, tr('report.card.starsTarget', { stars: s.target }), right, y + 40, { size: 30, color: p.t['--text-muted'], align: 'right' });
   text(p, s.text, right - targetW, y + 40, { size: 36, weight: 700, align: 'right' });
   text(p, goalWord(s.reached), right, y + 82, { size: 28, weight: 700, color: s.reached ? p.t['--text-ok'] : p.t['--text-warning'], align: 'right' });
 }
 
 /** Title, then one column per day from `top` to `bottom`: revenue label, bar (the best day in honey), weather icon, day. */
 function daysChart(p: Pen, days: WeekCardDay[], top: number, bottom: number): void {
-  text(p, 'Doanh thu từng ngày', PAD, top + 34, { size: 34, weight: 700 });
+  text(p, tr('report.card.days'), PAD, top + 34, { size: 34, weight: 700 });
   if (days.length === 0) return;
   const max = Math.max(0, ...days.map((x) => x.revenue));
   const gap = 20;
@@ -359,6 +360,6 @@ function daysChart(p: Pen, days: WeekCardDay[], top: number, bottom: number): vo
     const h = max > 0 ? Math.max(12, Math.round((x.revenue / max) * trackH)) : 12;
     roundRect(p, left, trackTop + trackH - h, colW, h, 12, x.best ? p.t['--data-bar'] : p.t['--icon-fill-latte'], 4);
     iconAt(p, WEATHER_ICONS[x.weather], mid - 20, iconY, 40);
-    text(p, `Ngày ${x.day}`, mid, iconY + 72, { size: 24, color: p.t['--text-muted'], align: 'center', max: colW + gap - 4 });
+    text(p, tr('report.card.day', { n: x.day }), mid, iconY + 72, { size: 24, color: p.t['--text-muted'], align: 'center', max: colW + gap - 4 });
   });
 }

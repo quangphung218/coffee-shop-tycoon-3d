@@ -13,6 +13,8 @@ import {
 } from './data/benchmarks';
 import { DIFFICULTIES } from './data/difficulty';
 import { getMenuItem } from './data/menu';
+import { namedText } from './messageNames';
+import { msg, type Message } from './notify';
 import { servingCost } from './inventory';
 import type { DayStats, GameState, InsightMetric, InsightPanel, InsightStatus, Insights, ItemMargin, ItemProfit, MenuItemId } from './types';
 
@@ -27,8 +29,8 @@ export function itemCost(state: GameState, id: Parameters<typeof getMenuItem>[0]
 }
 
 /** Advice and panel only matter when the status calls for action; otherwise the hint is blank. */
-function hint(status: InsightStatus | null, advice: string, panel?: InsightPanel): { advice: string; panel?: InsightPanel } {
-  return status === 'watch' || status === 'bad' ? { advice, panel } : { advice: '' };
+function hint(status: InsightStatus | null, advice: Message, panel?: InsightPanel): { advice: string; adviceMessage?: Message; panel?: InsightPanel } {
+  return status === 'watch' || status === 'bad' ? { advice: namedText(advice), adviceMessage: advice, panel } : { advice: '' };
 }
 
 /**
@@ -76,8 +78,8 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
   const foodCostStatus = foodCost === null ? null : lowerStatus(foodCost, FOOD_COST_PCT);
   const foodCostHint =
     worstMargin && worstMargin.status !== 'good'
-      ? hint(foodCostStatus, `Chi phí nguyên liệu cao: tăng giá hoặc tắt ${getMenuItem(worstMargin.id).name} (biên ${Math.round(worstMargin.marginPct)}%).`, 'menu')
-      : hint(foodCostStatus, 'Chi phí nguyên liệu cao: mua máy làm đá để giảm giá nguyên liệu đá.', 'upgrades');
+      ? hint(foodCostStatus, msg('report.advice.foodCostItem', { item: worstMargin.id, margin: Math.round(worstMargin.marginPct) }), 'menu')
+      : hint(foodCostStatus, msg('report.advice.foodCostIce'), 'upgrades');
   metrics.push({ id: 'food_cost', value: foodCost, status: foodCostStatus, ...foodCostHint });
 
   const laborPct = pct(wages, revenue);
@@ -86,7 +88,7 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
     id: 'labor_cost',
     value: laborPct,
     status: laborStatus,
-    ...hint(laborStatus, 'Chi phí lương cao so với doanh thu: cân đối số nhân viên theo lượng khách.', 'staff'),
+    ...hint(laborStatus, msg('report.advice.labor'), 'staff'),
   });
 
   const primeCost = pct(cogs + wages, revenue);
@@ -95,7 +97,7 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
     id: 'prime_cost',
     value: primeCost,
     status: primeStatus,
-    ...hint(primeStatus, 'Prime cost cao: siết cả chi phí nguyên liệu lẫn nhân công.'),
+    ...hint(primeStatus, msg('report.advice.prime')),
   });
 
   const aov = stats.customersServed > 0 ? Math.round(revenue / stats.customersServed) : null;
@@ -109,7 +111,7 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
     id: 'seat_fill',
     value: seatFill,
     status: seatStatus,
-    ...hint(seatStatus, 'Ghế gần kín trong giờ mở cửa: thêm bàn để nhận thêm khách.', 'upgrades'),
+    ...hint(seatStatus, msg('report.advice.seats'), 'upgrades'),
   });
 
   const avgWait =
@@ -118,9 +120,7 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
       : null;
   const waitStatus = avgWait === null ? null : lowerStatus(avgWait, AVG_WAIT_MINUTES);
   const hasBarista = state.staff.some((s) => s.role === 'barista');
-  const waitAdvice = hasBarista
-    ? 'Khách chờ lâu: tuyển thêm phục vụ hoặc nâng máy espresso 2 group.'
-    : 'Khách chờ lâu: tuyển Pha chế để pha nhanh hơn.';
+  const waitAdvice = hasBarista ? msg('report.advice.waitServer') : msg('report.advice.waitBarista');
   metrics.push({ id: 'avg_wait', value: avgWait, status: waitStatus, ...hint(waitStatus, waitAdvice, 'staff') });
 
   const wasteDong = stats.wasteCost !== undefined ? Math.round(stats.wasteCost * priceMult) : null;
@@ -133,7 +133,7 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
     id: 'waste',
     value: wasteDong,
     status: wasteStatus,
-    ...hint(wasteStatus, 'Nhiều đồ đã pha bị bỏ: phục vụ nhanh hơn để khách không bỏ về sau khi gọi.', 'staff'),
+    ...hint(wasteStatus, msg('report.advice.waste'), 'staff'),
   });
 
   let peakHour: number | null = null;
@@ -154,7 +154,7 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
     id: 'abandon_rate',
     value: abandon,
     status: abandonStatus,
-    ...hint(abandonStatus, 'Nhiều khách bỏ về: tuyển thêm nhân viên hoặc nhập đủ nguyên liệu để phục vụ kịp.', 'staff'),
+    ...hint(abandonStatus, msg('report.advice.abandon'), 'staff'),
   });
 
   return { metrics, grossProfit: revenue > 0 ? revenue - cogs : null, itemMargins, itemProfits, arrivalsByHour: stats.arrivalsByHour };

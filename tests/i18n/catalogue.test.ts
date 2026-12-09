@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { en } from '../../src/i18n/en';
 import { formatLocaleMoney, formatMessage, placeholders, type MessageParams } from '../../src/i18n/format';
-import { vi, type MessageKey } from '../../src/i18n/vi';
+import { VI_AREAS, vi, type MessageKey } from '../../src/i18n/vi';
 import { currentLocale, setLocale, t } from '../../src/ui/core/i18n';
 import { formatClock, formatMoney } from '../../src/ui/core/format';
 
@@ -101,9 +101,10 @@ describe('#134 catalogue', () => {
     for (const [key, params, old] of OLD) expect(formatMessage('vi', key, params), key).toBe(old);
   });
 
-  it('has an old-text sample for every key', () => {
+  it('has an old-text sample for every sim key', () => {
+    // The other areas keep their old texts in their own UI tests (#134).
     const covered = new Set(OLD.map(([key]) => key));
-    expect(KEYS.filter((k) => !covered.has(k))).toEqual([]);
+    expect((Object.keys(VI_AREAS.sim) as MessageKey[]).filter((k) => !covered.has(k))).toEqual([]);
   });
 
   it('gives en the same keys as vi, and the same placeholders per key', () => {

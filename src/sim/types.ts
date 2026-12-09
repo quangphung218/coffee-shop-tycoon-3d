@@ -19,7 +19,7 @@
  * since midnight (420 = 07:00).
  */
 
-import type { MessageParams } from '../i18n/format';
+import type { Message, MessageParams } from '../i18n/format';
 import type { MessageKey } from '../i18n/vi';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -499,7 +499,10 @@ export type SuggestionKind = 'restock' | 'hire_barista' | 'hire_server' | 'hire_
 
 export interface Suggestion {
   kind: SuggestionKind;
+  /** Vietnamese text, as reports saved before #134 hold it. */
   text: string;
+  /** The text as a catalogue key (#134); name params carry ids (src/sim/messageNames.ts). */
+  message?: Message;
 }
 
 /** How a management metric is doing against its F&B benchmark. */
@@ -526,8 +529,10 @@ export interface InsightMetric {
   value: number | null;
   /** Benchmark status, or null for informational metrics and uncomputable values. */
   status: InsightStatus | null;
-  /** Action hint shown when the status is watch or bad; empty string otherwise. */
+  /** Action hint shown when the status is watch or bad, in Vietnamese; empty string otherwise. */
   advice: string;
+  /** The advice as a catalogue key (#134), when there is advice; name params carry ids. */
+  adviceMessage?: Message;
   /** Panel the UI should open to act on the advice, when there is one. */
   panel?: InsightPanel;
 }

@@ -1,7 +1,7 @@
 import { CHALLENGE_FIRST_WEEK } from '../../sim/data/challenges';
-import { SANDBOX_RULES_TEXT, isSandbox, runLabel } from '../../sim/custom';
+import { SANDBOX_RULES_TEXT, isSandbox } from '../../sim/custom';
 import { LEVELS, MAX_SHOP_LEVEL, unlocksBetween, xpToReach } from '../../sim/data/levels';
-import { getUpgrade, UPGRADES } from '../../sim/data/upgrades';
+import { UPGRADES } from '../../sim/data/upgrades';
 import { goalProfitTarget, upgradeAmortizeWeeks, WEEK_REWARD_MIN_CUPS, weekGoal, weekReward } from '../../sim/data/week';
 import { profit as dayProfit } from '../../sim/economy';
 import { isUnlocked, weekIndex } from '../../sim/progression';
@@ -9,10 +9,14 @@ import { bestDay, weekCompare, type StatId, type WeekCompare } from '../../sim/s
 import { nextUpgradeCost, nextUpgradeTicketCost, upgradeBlockedReason } from '../../sim/upgrades';
 import { nextWeekGoal, SCORE_PROFIT, SCORE_REVENUE, SCORE_STARS, weekCups } from '../../sim/week';
 import type { Difficulty, GameState, UpgradeId, WeekResult } from '../../sim/types';
+import type { MessageKey } from '../../i18n/vi';
 import { assistMark } from '../core/assist';
 import { downloadBlob, slug } from '../core/download';
 import { h, setChildren, uid } from '../core/dom';
-import { formatMoney, formatRating, formatSavedAt } from '../core/format';
+import { formatSavedAt } from '../core/format';
+import { currentLocale, t } from '../core/i18n';
+import { money as formatMoney, rating as formatRating } from '../core/l10n';
+import { levelName, runName, upgradeName } from '../core/names';
 import { DAY_EVENT_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
@@ -55,8 +59,8 @@ function section(iconId: IconId, title: string, ...children: (HTMLElement | null
 
 function goalBadge(reached: boolean): HTMLElement {
   return reached
-    ? h('span', { class: 'badge badge-ok' }, icon('i-ok', { size: 16 }), 'Đạt mục tiêu')
-    : h('span', { class: 'badge badge-warn' }, icon('i-warning', { size: 16 }), 'Chưa đạt');
+    ? h('span', { class: 'badge badge-ok' }, icon('i-ok', { size: 16 }), t('report.wk.reached'))
+    : h('span', { class: 'badge badge-warn' }, icon('i-warning', { size: 16 }), t('report.wk.notReached'));
 }
 
 /** One criterion of the score: the points it gave out of the most it can give. */
@@ -76,9 +80,9 @@ export function scoreRows(r: WeekResult): ScoreRow[] | null {
   if (r.profit === undefined || r.profitTarget === undefined) return null;
   const share = (value: number, target: number) => (target > 0 ? Math.min(1, Math.max(0, value) / target) : 1);
   const raw = [
-    { id: 'revenue' as const, label: 'Doanh thu', max: SCORE_REVENUE, exact: SCORE_REVENUE * share(r.revenue, r.revenueTarget) },
-    { id: 'profit' as const, label: 'Lợi nhuận', max: SCORE_PROFIT, exact: SCORE_PROFIT * share(r.profit, r.profitTarget) },
-    { id: 'stars' as const, label: 'Sao', max: SCORE_STARS, exact: SCORE_STARS * share(r.stars, r.starsTarget) },
+    { id: 'revenue' as const, label: t('report.wk.revenue'), max: SCORE_REVENUE, exact: SCORE_REVENUE * share(r.revenue, r.revenueTarget) },
+    { id: 'profit' as const, label: t('report.wk.profit'), max: SCORE_PROFIT, exact: SCORE_PROFIT * share(r.profit, r.profitTarget) },
+    { id: 'stars' as const, label: t('report.wk.stars'), max: SCORE_STARS, exact: SCORE_STARS * share(r.stars, r.starsTarget) },
   ];
   const rows = raw.map((x) => ({ id: x.id, label: x.label, max: x.max, points: Math.floor(x.exact), rest: x.exact - Math.floor(x.exact) }));
   let left = r.score - rows.reduce((s, x) => s + x.points, 0);
@@ -101,7 +105,7 @@ function cupMinScore(cups: number): number {
 /** "Từ 70 điểm được 2 cúp: thưởng …; từ 90 điểm được 3 cúp: thưởng …." */
 export function cupRuleText(state: GameState): string {
   const parts: string[] = [];
-  for (let c = WEEK_REWARD_MIN_CUPS; c <= MAX_CUPS; c++) parts.push(`từ ${cupMinScore(c)} điểm được ${c} cúp: thưởng ${formatMoney(weekReward(state.difficulty, c))}`);
+  for (let c = WEEK_REWARD_MIN_CUPS; c <= MAX_CUPS; c++) parts.push(t('report.wk.cupRule', { score: cupMinScore(c), cups: c, reward: weekReward(state.difficulty, c) }));
   const text = parts.join('; ');
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
@@ -130,7 +134,7 @@ function scoreDetail(state: GameState, r: WeekResult): HTMLElement | null {
     h(
       'table',
       { class: 'rpt-margins wk-points' },
-      h('thead', {}, h('tr', {}, h('th', { text: 'Tiêu chí' }), h('th', { class: 'is-num', text: 'Điểm' }))),
+      h('thead', {}, h('tr', {}, h('th', { text: t('report.wk.criterion') }), h('th', { class: 'is-num', text: t('report.wk.points') }))),
       h(
         'tbody',
         {},
@@ -138,13 +142,25 @@ function scoreDetail(state: GameState, r: WeekResult): HTMLElement | null {
           h('tr', { attrs: { 'data-criterion': row.id } }, h('td', { class: 'rpt-strong', text: row.label }), h('td', { class: 'is-num', text: `${row.points}/${row.max}` })),
         ),
       ),
-      h('tfoot', {}, h('tr', {}, h('td', { class: 'rpt-strong', text: 'Tổng' }), h('td', { class: 'is-num rpt-strong', text: `${r.score}/100` }))),
+      h('tfoot', {}, h('tr', {}, h('td', { class: 'rpt-strong', text: t('report.wk.total') }), h('td', { class: 'is-num rpt-strong', text: `${r.score}/100` }))),
     ),
     days !== null
-      ? h('p', { attrs: { 'data-line': 'profit-formula' }, text: `Lãi các ngày ${signed(days)} − ${UPGRADE_CHARGE_LABEL.toLowerCase()} ${formatMoney(days - r.profit!)} = ${signed(r.profit!)}` })
+      ? h('p', {
+          attrs: { 'data-line': 'profit-formula' },
+          text: t('report.wk.profitFormula', { days: signed(days), charge: lowerFirst(UPGRADE_CHARGE_LABEL), amount: formatMoney(days - r.profit!), profit: signed(r.profit!) }),
+        })
       : null,
     h('p', { class: 'rpt-muted', attrs: { 'data-line': 'cup-rule' }, text: cupRuleText(state) }),
   );
+}
+
+/**
+ * The upgrade charge label inside a sentence. Vietnamese lowers the whole
+ * label as before; other languages lower only its first letter, so a name in
+ * it keeps its capital.
+ */
+function lowerFirst(label: string): string {
+  return currentLocale() === 'vi' ? label.toLowerCase() : `${label.charAt(0).toLowerCase()}${label.slice(1)}`;
 }
 
 /** Whole percent of `target` that `value` reached (a loss counts as 0), as "92% mục tiêu". */
@@ -159,7 +175,7 @@ function goalBar(label: string, value: number, target: number): { bar: HTMLEleme
   fill.setAttribute('style', `width:${Math.min(100, pct)}%`);
   const bar = h(
     'span',
-    { class: 'rpt-bar-track wk-track', attrs: { role: 'progressbar', 'aria-label': `${label} so mục tiêu`, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(100, pct)) } },
+    { class: 'rpt-bar-track wk-track', attrs: { role: 'progressbar', 'aria-label': t('report.wk.goalBar', { label }), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(100, pct)) } },
     fill,
   );
   return { bar, pct };
@@ -172,18 +188,18 @@ function scoreBlock(r: WeekResult, reward: number, share: HTMLElement | null = n
     'div',
     { class: 'rpt-result wk-score', attrs: { 'data-block': 'score' } },
     icon('i-trophy', { size: 48, class: 'rpt-result-icon' }),
-    h('span', { class: 'rpt-result-label', text: 'Điểm tuần' }),
+    h('span', { class: 'rpt-result-label', text: t('report.wk.score') }),
     h('span', { class: 'rpt-result-value', text: `${r.score}/100` }),
     h(
       'span',
       { class: 'wk-score-foot' },
       h(
         'span',
-        { class: 'wk-cups', attrs: { role: 'img', 'aria-label': `${cups}/${MAX_CUPS} cúp`, 'data-block': 'cups', 'data-cups': String(cups) } },
+        { class: 'wk-cups', attrs: { role: 'img', 'aria-label': t('report.wk.cups', { cups, max: MAX_CUPS }), 'data-block': 'cups', 'data-cups': String(cups) } },
         ...Array.from({ length: MAX_CUPS }, (_, i) => icon('i-trophy', { size: 32, class: i < cups ? 'wk-cup' : 'wk-cup is-off' })),
       ),
       reward > 0
-        ? h('span', { class: 'wk-reward', attrs: { 'data-block': 'reward' } }, icon('i-coin', { size: 16 }), 'Thưởng ', h('b', { text: `+${formatMoney(reward)}` }))
+        ? h('span', { class: 'wk-reward', attrs: { 'data-block': 'reward' } }, icon('i-coin', { size: 16 }), t('report.wk.reward'), h('b', { text: `+${formatMoney(reward)}` }))
         : null,
       share,
     ),
@@ -191,16 +207,16 @@ function scoreBlock(r: WeekResult, reward: number, share: HTMLElement | null = n
 }
 
 function revenueBlock(r: WeekResult): HTMLElement {
-  const { bar, pct } = goalBar('Doanh thu', r.revenue, r.revenueTarget);
+  const { bar, pct } = goalBar(t('report.wk.revenue'), r.revenue, r.revenueTarget);
   return section(
     'i-coin',
-    'Doanh thu tuần',
+    t('report.wk.revenueTitle'),
     h(
       'div',
       { class: 'wk-goal', attrs: { 'data-block': 'revenue' } },
-      h('p', { class: 'wk-goal-num' }, h('b', { text: formatMoney(r.revenue) }), h('span', { class: 'rpt-muted', text: ` / mục tiêu ${formatMoney(r.revenueTarget)}` })),
+      h('p', { class: 'wk-goal-num' }, h('b', { text: formatMoney(r.revenue) }), h('span', { class: 'rpt-muted', text: t('report.wk.ofGoal', { target: formatMoney(r.revenueTarget) }) })),
       bar,
-      h('p', { class: 'wk-goal-foot' }, goalBadge(r.revenue >= r.revenueTarget), h('span', { class: 'rpt-muted', text: `${pct}% mục tiêu` })),
+      h('p', { class: 'wk-goal-foot' }, goalBadge(r.revenue >= r.revenueTarget), h('span', { class: 'rpt-muted', text: t('report.wk.goalPct', { pct }) })),
     ),
   );
 }
@@ -210,22 +226,22 @@ function revenueBlock(r: WeekResult): HTMLElement {
  * week 1 included, spreads each upgrade over upgradeAmortizeWeeks(difficulty).
  */
 export function weekProfitRule(difficulty: Difficulty): string {
-  return `Lãi các ngày, sau khi ${UPGRADE_CHARGE_LABEL.toLowerCase()}: mỗi nâng cấp chia đều ${upgradeAmortizeWeeks(difficulty)} tuần kể từ tuần mua.`;
+  return t('report.wk.profitRule', { charge: lowerFirst(UPGRADE_CHARGE_LABEL), weeks: upgradeAmortizeWeeks(difficulty) });
 }
 
 /** Week profit the score counts against its target, with the rule; null for weeks scored before profit counted. */
 function profitBlock(r: WeekResult, difficulty: Difficulty): HTMLElement | null {
   if (r.profit === undefined || r.profitTarget === undefined) return null;
-  const { bar, pct } = goalBar('Lợi nhuận', r.profit, r.profitTarget);
+  const { bar, pct } = goalBar(t('report.wk.profit'), r.profit, r.profitTarget);
   return section(
     'i-trend-up',
-    'Lợi nhuận tuần',
+    t('report.wk.profitTitle'),
     h(
       'div',
       { class: 'wk-goal', attrs: { 'data-block': 'profit' } },
-      h('p', { class: 'wk-goal-num' }, h('b', { text: signed(r.profit) }), h('span', { class: 'rpt-muted', text: ` / mục tiêu ${formatMoney(r.profitTarget)}` })),
+      h('p', { class: 'wk-goal-num' }, h('b', { text: signed(r.profit) }), h('span', { class: 'rpt-muted', text: t('report.wk.ofGoal', { target: formatMoney(r.profitTarget) }) })),
       bar,
-      h('p', { class: 'wk-goal-foot' }, goalBadge(r.profit >= r.profitTarget), h('span', { class: 'rpt-muted', text: `${pct}% mục tiêu` })),
+      h('p', { class: 'wk-goal-foot' }, goalBadge(r.profit >= r.profitTarget), h('span', { class: 'rpt-muted', text: t('report.wk.goalPct', { pct }) })),
       h('p', { class: 'rpt-muted', attrs: { 'data-block': 'profit-rule' }, text: weekProfitRule(difficulty) }),
     ),
   );
@@ -234,11 +250,11 @@ function profitBlock(r: WeekResult, difficulty: Difficulty): HTMLElement | null 
 function starsBlock(r: WeekResult): HTMLElement {
   return section(
     'i-star',
-    'Đánh giá quán',
+    t('report.wk.starsTitle'),
     h(
       'div',
       { class: 'wk-goal', attrs: { 'data-block': 'stars' } },
-      h('p', { class: 'wk-goal-num' }, starsEl(r.stars, false, 'Cuối tuần '), h('span', { class: 'rpt-muted', text: ` / mục tiêu ${formatRating(r.starsTarget)} sao` })),
+      h('p', { class: 'wk-goal-num' }, starsEl(r.stars, false, t('report.wk.starsPrefix')), h('span', { class: 'rpt-muted', text: t('report.wk.ofGoalStars', { stars: formatRating(r.starsTarget) }) })),
       h('p', { class: 'wk-goal-foot' }, goalBadge(r.stars >= r.starsTarget)),
     ),
   );
@@ -246,12 +262,12 @@ function starsBlock(r: WeekResult): HTMLElement {
 
 // ── Against the week before ─────────────────────────────────────────────────
 
-const COMPARE_LABELS: Record<StatId, string> = {
-  profit: 'Lợi nhuận',
-  revenue: 'Doanh thu',
-  customersServed: 'Khách phục vụ',
-  abandonRate: 'Khách bỏ đi',
-  stars: 'Sao',
+const COMPARE_LABELS: Record<StatId, MessageKey> = {
+  profit: 'report.wk.stat.profit',
+  revenue: 'report.wk.stat.revenue',
+  customersServed: 'report.wk.stat.customersServed',
+  abandonRate: 'report.wk.stat.abandonRate',
+  stars: 'report.wk.stat.stars',
 };
 
 function compareValue(id: StatId, v: number | null): string {
@@ -267,30 +283,26 @@ function compareValue(id: StatId, v: number | null): string {
  * direction. The arrow and the sign tell which way the figure moved; the
  * colour tells better (green) or worse (red).
  */
-function compareDelta(id: StatId, delta: number): { dir: 'up' | 'down' | 'flat'; tone: 'up' | 'down' | 'flat'; text: string } {
+function compareDelta(id: StatId, delta: number): { dir: 'up' | 'down' | 'flat'; tone: 'up' | 'down' | 'flat'; text: string; size: string } {
   const shown = id === 'stars' ? Math.round(delta * 10) / 10 : Math.round(delta);
-  if (shown === 0) return { dir: 'flat', tone: 'flat', text: '0' };
+  if (shown === 0) return { dir: 'flat', tone: 'flat', text: '0', size: '0' };
   const dir = shown > 0 ? 'up' : 'down';
   const better = id === 'abandonRate' ? shown < 0 : shown > 0;
   const sign = shown > 0 ? '+' : '−';
   const abs = Math.abs(shown);
-  const text =
-    id === 'profit' || id === 'revenue'
-      ? `${sign}${formatMoney(abs)}`
-      : id === 'stars'
-        ? `${sign}${formatRating(abs)}`
-        : id === 'abandonRate'
-          ? `${sign}${abs} điểm %`
-          : `${sign}${abs}`;
-  return { dir, tone: better ? 'up' : 'down', text };
+  const size =
+    id === 'profit' || id === 'revenue' ? formatMoney(abs) : id === 'stars' ? formatRating(abs) : id === 'abandonRate' ? t('report.wk.pctPoints', { n: abs }) : String(abs);
+  return { dir, tone: better ? 'up' : 'down', text: `${sign}${size}`, size };
 }
 
 const DELTA_ICON = { up: 'i-trend-up', down: 'i-trend-down', flat: 'i-equal' } as const satisfies Record<string, IconId>;
 
 /** "Giảm 3 điểm %, tốt hơn": the change read out with its meaning. */
 function deltaLabel(d: ReturnType<typeof compareDelta>): string {
-  if (d.dir === 'flat') return 'Không đổi';
-  return `${d.dir === 'up' ? 'Tăng' : 'Giảm'} ${d.text.slice(1)}, ${d.tone === 'up' ? 'tốt hơn' : 'kém hơn'}`;
+  if (d.dir === 'flat') return t('report.wk.flat');
+  const key: MessageKey =
+    d.dir === 'up' ? (d.tone === 'up' ? 'report.wk.deltaUpBetter' : 'report.wk.deltaUpWorse') : d.tone === 'up' ? 'report.wk.deltaDownBetter' : 'report.wk.deltaDownWorse';
+  return t(key, { n: d.size });
 }
 
 /**
@@ -301,17 +313,24 @@ function deltaLabel(d: ReturnType<typeof compareDelta>): string {
 function compareBlock(c: WeekCompare): HTMLElement {
   return section(
     'i-chart',
-    `So với tuần ${c.previous.index}`,
+    t('report.wk.compareTitle', { n: c.previous.index }),
     h(
       'div',
-      { class: 'rpt-table-wrap wk-compare-wrap', attrs: { role: 'region', tabindex: '0', 'aria-label': `Bảng so với tuần ${c.previous.index}` } },
+      { class: 'rpt-table-wrap wk-compare-wrap', attrs: { role: 'region', tabindex: '0', 'aria-label': t('report.wk.compareRegion', { n: c.previous.index }) } },
       h(
         'table',
         { class: 'rpt-margins wk-compare', attrs: { 'data-block': 'compare' } },
         h(
           'thead',
           {},
-          h('tr', {}, h('th', { text: 'Chỉ số' }), h('th', { class: 'is-num', text: `Tuần ${c.current.index}` }), h('th', { class: 'is-num wk-prev', text: `Tuần ${c.previous.index}` }), h('th', { class: 'is-num', text: 'Thay đổi' })),
+          h(
+            'tr',
+            {},
+            h('th', { text: t('report.wk.metric') }),
+            h('th', { class: 'is-num', text: t('report.wk.weekN', { n: c.current.index }) }),
+            h('th', { class: 'is-num wk-prev', text: t('report.wk.weekN', { n: c.previous.index }) }),
+            h('th', { class: 'is-num', text: t('report.wk.change') }),
+          ),
         ),
         h(
           'tbody',
@@ -321,7 +340,7 @@ function compareBlock(c: WeekCompare): HTMLElement {
             return h(
               'tr',
               { attrs: { 'data-stat': row.id } },
-              h('td', { class: 'rpt-strong', text: COMPARE_LABELS[row.id] }),
+              h('td', { class: 'rpt-strong', text: t(COMPARE_LABELS[row.id]) }),
               h('td', { class: 'is-num', text: compareValue(row.id, row.value) }),
               h('td', { class: 'is-num rpt-muted wk-prev', text: compareValue(row.id, row.previous) }),
               h(
@@ -343,8 +362,11 @@ function compareBlock(c: WeekCompare): HTMLElement {
 
 /** 2_350_000 → "2,4tr", 850_000 → "850k": a column label that fits 390 px. */
 function shortMoney(dong: number): string {
-  if (Math.abs(dong) >= 1_000_000) return `${(Math.round(dong / 100_000) / 10).toFixed(1).replace('.', ',')}tr`;
-  return `${Math.round(dong / 1_000)}k`;
+  if (Math.abs(dong) >= 1_000_000) {
+    const millions = (Math.round(dong / 100_000) / 10).toFixed(1);
+    return t('report.wk.millions', { n: currentLocale() === 'vi' ? millions.replace('.', ',') : millions });
+  }
+  return t('report.wk.thousands', { n: String(Math.round(dong / 1_000)) });
 }
 
 /** One CSS column per week day, height by revenue, the best day marked; weather and event below. */
@@ -352,7 +374,7 @@ function daysBlock(r: WeekResult, best: number | null, startDay = 1): HTMLElemen
   const max = Math.max(0, ...r.days.map((d) => d.revenue));
   return section(
     'i-chart',
-    'Doanh thu từng ngày',
+    t('report.wk.daysTitle'),
     h(
       'ol',
       { class: 'wk-chart', attrs: { 'data-block': 'days' } },
@@ -362,7 +384,14 @@ function daysBlock(r: WeekResult, best: number | null, startDay = 1): HTMLElemen
         const day = startDay + d.day - 1;
         const bar = h('span', { class: 'wk-bar' });
         bar.setAttribute('style', `height:${max > 0 ? Math.round((d.revenue / max) * 100) : 0}%`);
-        const label = [`Ngày ${day}`, WEATHER_LABELS[d.weather], d.event === 'none' ? null : DAY_EVENT_LABELS[d.event], formatMoney(d.revenue), `${d.customersServed} khách`, isBest ? 'ngày tốt nhất' : null]
+        const label = [
+          t('report.wk.day', { n: day }),
+          WEATHER_LABELS[d.weather],
+          d.event === 'none' ? null : DAY_EVENT_LABELS[d.event],
+          formatMoney(d.revenue),
+          t('report.wk.dayCustomers', { n: d.customersServed }),
+          isBest ? t('report.wk.bestDay') : null,
+        ]
           .filter(Boolean)
           .join(' · ');
         return h(
@@ -375,7 +404,7 @@ function daysBlock(r: WeekResult, best: number | null, startDay = 1): HTMLElemen
             { class: 'wk-col-day', attrs: { 'aria-hidden': 'true' } },
             icon(WEATHER_ICONS[d.weather], { size: 16 }),
             d.event === 'none' ? null : icon(DAY_EVENT_ICONS[d.event], { size: 16 }),
-            h('b', { class: 'wk-col-date' }, h('small', { text: 'Ngày' }), String(day)),
+            h('b', { class: 'wk-col-date' }, h('small', { text: t('report.wk.dayWord') }), String(day)),
           ),
         );
       }),
@@ -388,27 +417,27 @@ function daysBlock(r: WeekResult, best: number | null, startDay = 1): HTMLElemen
 /** What the next shop level brings: new items, or one more level on a few upgrades. */
 function nextLevelLine(state: GameState): HTMLElement {
   const level = state.shopLevel;
-  if (level >= MAX_SHOP_LEVEL) return h('p', { attrs: { 'data-next': 'level' } }, icon('i-level', { size: 16 }), h('span', { text: 'Quán đã ở cấp cao nhất.' }));
+  if (level >= MAX_SHOP_LEVEL) return h('p', { attrs: { 'data-next': 'level' } }, icon('i-level', { size: 16 }), h('span', { text: t('report.wk.maxLevel') }));
   const def = LEVELS[level]!;
   const names = unlockNames(unlocksBetween(level, level + 1));
-  const bonus = Object.keys(def.maxLevelBonus ?? {}).map((id) => getUpgrade(id as UpgradeId).name).join(', ');
+  const bonus = Object.keys(def.maxLevelBonus ?? {}).map((id) => upgradeName(id as UpgradeId)).join(', ');
   // "mở Mở rộng diện tích" reads twice: a name that itself starts with "Mở" takes "có thêm" instead (UX-214).
-  const verb = /(^|, )Mở /.test(names) ? 'có thêm' : 'mở';
-  const opens = names ? `${verb} ${names}` : bonus ? `thêm 1 cấp cho ${bonus}` : 'quán lớn hơn';
+  const verb: MessageKey = /(^|, )Mở /.test(names) ? 'report.wk.opensMore' : 'report.wk.opens';
+  const opens = names ? t(verb, { names }) : bonus ? t('report.wk.bonusLevel', { names: bonus }) : t('report.wk.bigger');
   const xpLeft = Math.max(0, xpToReach(level + 1) - state.xp);
   return h(
     'p',
     { attrs: { 'data-next': 'level' } },
     icon('i-level', { size: 16 }),
     // The label and its colon never break apart.
-    h('span', { class: 'wk-next-label' }, h('b', { text: `Cấp ${level + 1} · ${def.name}` }), ':'),
-    ` ${opens}. Còn ${xpLeft.toLocaleString('vi-VN')} KN.`,
+    h('span', { class: 'wk-next-label' }, h('b', { text: t('report.wk.levelLabel', { level: level + 1, name: levelName(level + 1) }) }), ':'),
+    t('report.wk.xpLeft', { opens, xp: xpLeft.toLocaleString(currentLocale() === 'vi' ? 'vi-VN' : 'en-US') }),
   );
 }
 
 /** 1.9 → "1,9". */
 function factorText(x: number): string {
-  return (Math.round(x * 10) / 10).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return (Math.round(x * 10) / 10).toLocaleString(currentLocale() === 'vi' ? 'vi-VN' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
 /** Next week's revenue (with its multiple of week 1), profit and stars targets as one sentence; scaled from shop level 10 (nextWeekGoal). */
@@ -416,7 +445,7 @@ export function nextWeekGoalText(state: GameState): string {
   const { goal } = nextWeekGoal(state);
   const base = weekGoal(state.difficulty, 1).revenue;
   const profitTarget = goalProfitTarget(state.difficulty, goal);
-  return `Mục tiêu: ${formatMoney(goal.revenue)} doanh thu (×${factorText(base > 0 ? goal.revenue / base : 1)} mục tiêu tuần 1), ${formatMoney(profitTarget)} lợi nhuận và ${formatRating(goal.stars)} sao.`;
+  return t('report.wk.nextGoal', { revenue: goal.revenue, factor: factorText(base > 0 ? goal.revenue / base : 1), profit: profitTarget, stars: formatRating(goal.stars) });
 }
 
 /**
@@ -440,7 +469,7 @@ function nextSizeGoalLines(state: GameState): HTMLElement[] {
 function nextWeekBlock(state: GameState, index: number): HTMLElement {
   return section(
     'i-forward',
-    `Tuần ${index + 1}`,
+    t('report.wk.weekN', { n: index + 1 }),
     h(
       'div',
       { class: 'wk-next', attrs: { 'data-block': 'next-week' } },
@@ -473,7 +502,7 @@ function nextChallengeLine(state: GameState, next: number): HTMLElement | null {
     'p',
     { attrs: { 'data-next': 'challenge' } },
     icon('i-sparkle', { size: 16 }),
-    h('span', { text: `Tuần ${next} có thử thách: xong để nhận Tem${style ? ` và mở kiểu ${style}` : ''}.` }),
+    h('span', { text: style ? t('report.wk.challengeNextStyle', { n: next, style }) : t('report.wk.challengeNext', { n: next }) }),
   );
 }
 
@@ -481,7 +510,7 @@ function nextChallengeLine(state: GameState, next: number): HTMLElement | null {
 function challengeSection(state: GameState): HTMLElement | null {
   const v = challengeView(state);
   // The week is over: a challenge still active was missed.
-  return v ? section('i-sparkle', 'Thử thách tuần', challengeBlock({ ...v, failed: !v.done })) : null;
+  return v ? section('i-sparkle', t('report.wk.challengeTitle'), challengeBlock({ ...v, failed: !v.done })) : null;
 }
 
 // ── Week 1 below 3 cups ─────────────────────────────────────────────────────
@@ -504,9 +533,9 @@ export function weekOneHints(state: GameState, minStaff = 1): string[] {
   const hints: string[] = [];
   if (state.staff.length < minStaff) {
     const barista = state.staff.some((s) => s.role === 'barista');
-    hints.push(state.staff.length === 0 || !barista ? 'Thuê pha chế' : 'Thuê người phục vụ');
+    hints.push(state.staff.length === 0 || !barista ? t('report.wk.hireBarista') : t('report.wk.hireServer'));
   }
-  if (canAffordUpgrade(state)) hints.push('Mua nâng cấp, tiền chia ra các tuần');
+  if (canAffordUpgrade(state)) hints.push(t('report.wk.buyUpgrade'));
   return hints.slice(0, 2);
 }
 
@@ -528,11 +557,11 @@ function lateHintsBlock(state: GameState, r: WeekResult, index: number): HTMLEle
   if (!hints.length) return null;
   return section(
     'i-forward',
-    `Chuẩn bị tuần ${index + 1}`,
+    t('report.wk.prepare', { n: index + 1 }),
     h(
       'div',
       { class: 'wk-next', attrs: { 'data-block': 'week-hints' } },
-      h('ul', { class: 'wk-hints', attrs: { 'data-block': 'hints' } }, ...hints.map((t) => h('li', { attrs: { 'data-hint': '' }, text: `${t}.` }))),
+      h('ul', { class: 'wk-hints', attrs: { 'data-block': 'hints' } }, ...hints.map((hint) => h('li', { attrs: { 'data-hint': '' }, text: t('report.wk.hint', { hint }) }))),
     ),
   );
 }
@@ -546,12 +575,12 @@ function weekOneBlock(state: GameState, r: WeekResult, index: number): HTMLEleme
   const hints = weekOneHints(state);
   return section(
     'i-forward',
-    `Chuẩn bị tuần ${index + 1}`,
+    t('report.wk.prepare', { n: index + 1 }),
     h(
       'div',
       { class: 'wk-next', attrs: { 'data-block': 'week-one' } },
-      h('p', { attrs: { 'data-next': 'per-day' } }, icon('i-coin', { size: 16 }), h('span', { text: `Doanh thu mỗi ngày tuần ${index + 1} cần ${formatMoney(need)}, tuần này đạt ${formatMoney(got)}.` })),
-      hints.length ? h('ul', { class: 'wk-hints', attrs: { 'data-block': 'hints' } }, ...hints.map((t) => h('li', { attrs: { 'data-hint': '' }, text: `${t}.` }))) : null,
+      h('p', { attrs: { 'data-next': 'per-day' } }, icon('i-coin', { size: 16 }), h('span', { text: t('report.wk.perDay', { n: index + 1, need, got }) })),
+      hints.length ? h('ul', { class: 'wk-hints', attrs: { 'data-block': 'hints' } }, ...hints.map((hint) => h('li', { attrs: { 'data-hint': '' }, text: t('report.wk.hint', { hint }) }))) : null,
     ),
   );
 }
@@ -577,20 +606,20 @@ export function weekCardData(state: GameState, url: string = gameUrl()): WeekCar
   const start = week.startedDay;
   const best = bestDay(state)?.weekDay ?? null;
   const goals: WeekCardGoal[] = [
-    { id: 'revenue', label: 'Doanh thu', value: formatMoney(r.revenue), target: formatMoney(r.revenueTarget), pct: goalPct(r.revenue, r.revenueTarget), reached: r.revenue >= r.revenueTarget },
+    { id: 'revenue', label: t('report.wk.revenue'), value: formatMoney(r.revenue), target: formatMoney(r.revenueTarget), pct: goalPct(r.revenue, r.revenueTarget), reached: r.revenue >= r.revenueTarget },
   ];
   if (r.profit !== undefined && r.profitTarget !== undefined) {
-    goals.push({ id: 'profit', label: 'Lợi nhuận', value: signed(r.profit), target: formatMoney(r.profitTarget), pct: goalPct(r.profit, r.profitTarget), reached: r.profit >= r.profitTarget });
+    goals.push({ id: 'profit', label: t('report.wk.profit'), value: signed(r.profit), target: formatMoney(r.profitTarget), pct: goalPct(r.profit, r.profitTarget), reached: r.profit >= r.profitTarget });
   }
   const cups = Math.max(0, Math.min(MAX_CUPS, r.cups));
   const reward = r.reward ?? 0;
-  const levelName = LEVELS[state.shopLevel - 1]?.name;
+  const level = LEVELS[state.shopLevel - 1] ? levelName(state.shopLevel) : '';
   return {
     shopName: state.shopName,
     week: index,
-    difficulty: runLabel(state),
-    level: levelName ? `Cấp ${state.shopLevel} · ${levelName}` : `Cấp ${state.shopLevel}`,
-    dayRange: `Ngày ${start}–${start + week.length - 1}`,
+    difficulty: runName(state),
+    level: level ? t('report.wk.cardLevel', { level: state.shopLevel, name: level }) : t('report.wk.cardLevelOnly', { level: state.shopLevel }),
+    dayRange: t('report.wk.cardDays', { from: start, to: start + week.length - 1 }),
     score: r.score,
     cups,
     maxCups: MAX_CUPS,
@@ -600,8 +629,8 @@ export function weekCardData(state: GameState, url: string = gameUrl()): WeekCar
     stars: { value: r.stars, text: Number.isInteger(r.stars) ? String(r.stars) : formatRating(r.stars), target: formatRating(r.starsTarget), reached: r.stars >= r.starsTarget },
     days: r.days.map((d) => ({ day: start + d.day - 1, revenue: d.revenue, short: shortMoney(d.revenue), weather: d.weather, best: d.day === best })),
     url: url.replace(/^https?:\/\//, '').replace(/\/$/, ''),
-    fileName: `tuan-${index}-${slug(state.shopName)}.png`,
-    shareText: `${state.shopName}, tuần ${index}: ${r.score}/100 điểm, ${cups}/${MAX_CUPS} cúp. ${url}`,
+    fileName: t('report.wk.shareFile', { week: index, shop: slug(state.shopName) }),
+    shareText: t('report.wk.shareText', { shop: state.shopName, week: index, score: r.score, cups, max: MAX_CUPS, url }),
   };
 }
 
@@ -625,30 +654,30 @@ function errorName(err: unknown): string {
  */
 export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
   const titleId = uid('week-t');
-  const title = h('h3', { id: titleId, text: 'Tổng kết tuần' });
+  const title = h('h3', { id: titleId, text: t('report.wk.title') });
   const sub = h('p', { class: 'rpt-sub' });
   const assisted = assistMark();
-  const body = h('div', { class: 'rpt-body', attrs: { role: 'region', tabindex: '0', 'aria-label': 'Nội dung tổng kết tuần' } });
+  const body = h('div', { class: 'rpt-body', attrs: { role: 'region', tabindex: '0', 'aria-label': t('report.wk.body') } });
   const save = h('div', { class: 'rpt-save wk-save', attrs: { 'data-save': '' } });
   let saveStatus: SaveStatus | null = null;
   // The ok line only answers a "Thử lại"; the Daily Report already said it was saved.
   let retried = false;
-  const nextLabel = h('span', { text: 'Sang tuần mới' });
+  const nextLabel = h('span', { text: t('report.wk.next') });
   const next = h('button', { class: 'btn btn-primary btn-lg', attrs: { type: 'button', 'data-action': 'next-week' }, on: { click: () => actions.onNextWeek() } }, icon('i-next-day'), nextLabel);
   // "Chơi lại" drops the running game: the first click arms it for REPLAY_CONFIRM_MS, the second replays.
-  const replayLabel = h('span', { text: 'Chơi lại' });
+  const replayLabel = h('span', { text: t('report.wk.replay') });
   const replay = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'replay' } }, icon('i-retry'), replayLabel);
   let replayTimer: ReturnType<typeof setTimeout> | null = null;
   const disarmReplay = (): void => {
     if (replayTimer !== null) clearTimeout(replayTimer);
     replayTimer = null;
     replay.removeAttribute('data-armed');
-    replayLabel.textContent = 'Chơi lại';
+    replayLabel.textContent = t('report.wk.replay');
   };
   replay.addEventListener('click', () => {
     if (replayTimer === null) {
       replay.setAttribute('data-armed', '');
-      replayLabel.textContent = 'Bấm lần nữa để bỏ ván';
+      replayLabel.textContent = t('report.wk.replayArmed');
       replayTimer = setTimeout(disarmReplay, REPLAY_CONFIRM_MS);
       return;
     }
@@ -658,9 +687,9 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
   // Named by aria-label too: a phone held landscape shows it as its icon only (report.css), so the row fits.
   const menu = h(
     'button',
-    { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'menu', 'aria-label': 'Về màn hình chính' }, on: { click: () => actions.onMenu() } },
+    { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'menu', 'aria-label': t('report.wk.menu') }, on: { click: () => actions.onMenu() } },
     icon('i-home'),
-    h('span', { class: 'rpt-btn-text', text: 'Về màn hình chính' }),
+    h('span', { class: 'rpt-btn-text', text: t('report.wk.menu') }),
   );
   // "Chia sẻ" (#135): the card module loads on the first click (its own chunk).
   // `shown` counts the openings, so a card that finishes after the screen
@@ -669,9 +698,9 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
   const shareNote = h('span', { class: 'wk-share-note', attrs: { role: 'status', 'data-line': 'share' } });
   const shareBtn = h(
     'button',
-    { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'share', 'aria-label': 'Chia sẻ kết quả tuần thành ảnh' }, on: { click: () => void shareWeek() } },
+    { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'share', 'aria-label': t('report.wk.shareLabel') }, on: { click: () => void shareWeek() } },
     icon('i-social'),
-    h('span', { text: 'Chia sẻ' }),
+    h('span', { text: t('report.wk.share') }),
   );
   const share = canEncodeCanvas() ? h('span', { class: 'wk-share', attrs: { 'data-block': 'share' } }, shareBtn, shareNote) : null;
   let shown = 0;
@@ -710,7 +739,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
     }
     ready = null;
     setBusy(true);
-    note('Đang tạo ảnh…');
+    note(t('report.wk.shareBusy'));
     let file: File;
     try {
       const { renderWeekCard } = await import('../share/weekCard');
@@ -718,7 +747,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
       file = new File([blob], data.fileName, { type: 'image/png' });
     } catch {
       setBusy(false);
-      if (current(at)) note('Chưa tạo được ảnh. Bấm Chia sẻ để thử lại.', true);
+      if (current(at)) note(t('report.wk.shareFailed'), true);
       return;
     }
     setBusy(false);
@@ -755,7 +784,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
         if (name === 'NotAllowedError' && !again) {
           if (!current(at)) return;
           ready = { key, file };
-          note('Ảnh đã sẵn sàng. Bấm Chia sẻ lần nữa để gửi.');
+          note(t('report.wk.shareReady'));
           return;
         }
       } finally {
@@ -763,8 +792,8 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
       }
       if (!current(at)) return;
     }
-    if (downloadBlob(file, data.fileName, dialog)) note(`Đã tải ảnh ${data.fileName}.`);
-    else note('Trình duyệt này chưa tải được ảnh.', true);
+    if (downloadBlob(file, data.fileName, dialog)) note(t('report.wk.shareSaved', { file: data.fileName }));
+    else note(t('report.wk.shareNoDownload'), true);
   }
 
   const dialog = h(
@@ -788,7 +817,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
     if (saveStatus.ok) {
       save.className = 'rpt-save wk-save';
       save.setAttribute('role', 'status');
-      setChildren(save, icon('i-ok'), `Đã tự lưu ngày ${saveStatus.day} · ${formatSavedAt(saveStatus.savedAt)}`);
+      setChildren(save, icon('i-ok'), t('report.wk.saved', { day: saveStatus.day, at: formatSavedAt(saveStatus.savedAt) }));
       return;
     }
     save.className = 'rpt-save wk-save is-error';
@@ -796,7 +825,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
     const retry = actions.onRetrySave;
     setChildren(
       save,
-      h('p', {}, icon('i-warning'), `Chưa tự lưu được ngày ${saveStatus.day}, kết quả vẫn hiển thị`),
+      h('p', {}, icon('i-warning'), t('report.wk.saveFailed', { day: saveStatus.day })),
       retry
         ? h(
             'button',
@@ -813,13 +842,13 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
               },
             },
             icon('i-retry'),
-            'Thử lại',
+            t('report.wk.saveRetry'),
           )
         : null,
     );
   }
 
-  const el = screenLayer(dialog, { variant: 'scrim', modal: true, label: 'Tổng kết tuần' });
+  const el = screenLayer(dialog, { variant: 'scrim', modal: true, label: t('report.wk.title') });
   el.classList.add('rpt-layer');
   el.setAttribute('data-screen', 'weekEnd');
   el.setAttribute('aria-labelledby', titleId);
@@ -833,11 +862,11 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
       const state = actions.getState();
       const result = state?.week?.result;
       const index = state ? weekIndex(state) : 1;
-      title.textContent = `Tổng kết tuần ${index}`;
-      nextLabel.textContent = `Sang tuần ${index + 1}`;
+      title.textContent = t('report.wk.titleN', { n: index });
+      nextLabel.textContent = t('report.wk.nextN', { n: index + 1 });
       const start = state?.week?.startedDay;
       sub.textContent = state
-        ? `${state.shopName} · ${runLabel(state)}${start !== undefined ? ` · Ngày ${start}–${start + state.week!.length - 1}` : ''}`
+        ? `${t('report.wk.sub', { shop: state.shopName, run: runName(state) })}${start !== undefined ? t('report.wk.days', { from: start, to: start + state.week!.length - 1 }) : ''}`
         : '';
       assisted.show(result?.assisted === true);
       if (!state || !result) {
