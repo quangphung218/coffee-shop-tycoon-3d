@@ -131,7 +131,7 @@ describe('weekCardData: the card reads the figures of the week-end screen', () =
     expect(q(el, 'h3').textContent).toBe(`Tổng kết tuần ${d.week}`);
     const sub = q(el, '.rpt-sub').textContent!;
     expect(sub).toContain(d.shopName);
-    expect(sub).toContain(d.difficulty);
+    expect(sub.startsWith(`${d.shopName} · ${d.difficulty}`)).toBe(true);
     if (d.dayRange) expect(sub).toContain(d.dayRange);
     expect(q(el, '[data-block="score"] .rpt-result-value').textContent).toBe(`${d.score}/100`);
     expect(q(el, '[data-block="cups"]').dataset.cups).toBe(String(d.cups));
@@ -159,6 +159,13 @@ describe('weekCardData: the card reads the figures of the week-end screen', () =
     });
     return d;
   }
+
+  it('a custom run says "Ván tuỳ chỉnh" on the card as on the screen', () => {
+    const state = week1();
+    state.custom = { startMoney: 5_000_000 };
+    const d = expectSame(state);
+    expect(d.difficulty).toContain('Ván tuỳ chỉnh');
+  });
 
   it('week 1 with profit and a cup reward', () => {
     const d = expectSame(week1());

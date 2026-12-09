@@ -587,7 +587,7 @@ export function weekCardData(state: GameState, url: string = gameUrl()): WeekCar
   return {
     shopName: state.shopName,
     week: index,
-    difficulty: DIFFICULTIES[state.difficulty].name,
+    difficulty: runLabel(state),
     level: levelName ? `Cấp ${state.shopLevel} · ${levelName}` : `Cấp ${state.shopLevel}`,
     dayRange: `Ngày ${start}–${start + week.length - 1}`,
     score: r.score,
