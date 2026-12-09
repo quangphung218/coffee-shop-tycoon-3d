@@ -1,6 +1,6 @@
 import type { NotifyLevel } from '../../sim/types';
 import { h } from './dom';
-import { formatMoney } from './format';
+import { t } from './i18n';
 import { icon, type IconId } from './icons';
 
 /** design/tokens.json duration.toast-visible. */
@@ -71,8 +71,8 @@ function mergedLines(m: Merged): { title: string; text: string } {
   const shown = m.labels.slice(0, MERGE_NAMES).join(', ');
   const rest = m.labels.length - MERGE_NAMES;
   return {
-    title: `${m.verb} ${shown}${rest > 0 ? ` và ${rest} mặt hàng khác` : ''}`,
-    text: `${formatMoney(-m.amount)} · Còn ${formatMoney(m.moneyLeft)}`,
+    title: rest > 0 ? t('screens.toast.mergedMore', { verb: m.verb, names: shown, n: rest }) : `${m.verb} ${shown}`,
+    text: t('screens.toast.spent', { amount: -m.amount, left: m.moneyLeft }),
   };
 }
 
@@ -145,7 +145,7 @@ export class Toasts {
     const lines = merged ? mergedLines(merged) : { title: input.title, text: input.text };
     const title = h('p', { class: 'toast-title', text: lines.title });
     const text = lines.text ? h('p', { class: 'toast-text', text: lines.text }) : null;
-    const close = h('button', { class: 'icon-btn', attrs: { type: 'button', 'aria-label': 'Đóng thông báo' } }, icon('i-close', { size: 16 }), 'Đóng');
+    const close = h('button', { class: 'icon-btn', attrs: { type: 'button', 'aria-label': t('screens.toast.closeLabel') } }, icon('i-close', { size: 16 }), t('screens.common.close'));
     const action = input.action
       ? h('button', { class: 'btn btn-secondary toast-action', attrs: { type: 'button', 'data-action': input.action.name ?? 'toast-action' }, text: input.action.label })
       : null;

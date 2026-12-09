@@ -7,6 +7,7 @@ import type { StyleDef } from '../sim/data/styles';
 import { weekIndex } from '../sim/progression';
 import { ownsStyle } from '../sim/styles';
 import type { GameState } from '../sim/types';
+import { t } from './core/i18n';
 
 /** The season styles on sale in `week` that the player does not own yet. */
 export function seasonUnbought(state: GameState, week: number): StyleDef[] {
@@ -33,12 +34,12 @@ export function seasonWeekEndLine(state: GameState, nextWeek: number): { kind: '
   const n = seasonUnbought(state, nextWeek).length;
   const variants = seasonVariantsUnbought(state, nextWeek);
   if (n === 0 && variants.length === 0) return null;
-  if (season.weeksLeft === 1) return { kind: 'last', text: `${season.name} hết sau tuần ${season.endWeek} (tuần tới).` };
+  if (season.weeksLeft === 1) return { kind: 'last', text: t('screens.season.last', { season: season.name, week: season.endWeek }) };
   if (nextWeek !== season.startWeek) return null;
   const parts: string[] = [];
-  if (n > 0) parts.push(`${n} kiểu mới bằng Tem`);
-  if (variants.length > 0) parts.push(`${variants.length} bản màu mới từ ${Math.min(...variants.map((v) => v.tickets))} Tem`);
-  return { kind: 'start', text: `${season.name}: ${parts.join(' và ')}, bán tới hết tuần ${season.endWeek}.` };
+  if (n > 0) parts.push(t('screens.season.styles', { n }));
+  if (variants.length > 0) parts.push(t('screens.season.variants', { n: variants.length, tickets: Math.min(...variants.map((v) => v.tickets)) }));
+  return { kind: 'start', text: t('screens.season.start', { season: season.name, parts: parts.join(t('screens.common.and')), week: season.endWeek }) };
 }
 
 /** Phong cách dock "Mới" mark: the running season has an unbought style the player has the Tem for. */

@@ -13,6 +13,7 @@ import type { World } from './render/scene';
 import { loadSettings } from './save/settings';
 import { defaultStorage } from './save/storage';
 import { fresh } from './ui/core/fresh';
+import { t } from './ui/core/i18n';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
@@ -211,7 +212,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
         scene.setComponent(step, { status: 'error' });
         scene.set({
           slow: false,
-          message: step === 'code' ? undefined : 'Trình duyệt không dựng được quán 3D (WebGL). Thử lại, hoặc mở bằng trình duyệt khác.',
+          message: step === 'code' ? undefined : t('screens.load.webglError'),
         });
       })
       .finally(() => {

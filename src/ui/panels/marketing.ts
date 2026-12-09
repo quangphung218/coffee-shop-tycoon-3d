@@ -1,7 +1,8 @@
 import { MARKETING } from '../../sim/data/marketing';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, Watcher } from '../core/dom';
-import { formatMoney } from '../core/format';
+import { t } from '../core/i18n';
+import { money } from '../core/l10n';
 import { MARKETING_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
@@ -18,14 +19,14 @@ export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): Pane
   const send = sender(ctx, (s) => w.run(s));
 
   const rows = MARKETING.map((def) => {
-    const run = h('button', { class: 'btn btn-primary btn-sm', attrs: { type: 'button', 'data-action': 'run' }, text: 'Chạy hôm nay' });
+    const run = h('button', { class: 'btn btn-primary btn-sm', attrs: { type: 'button', 'data-action': 'run' }, text: t('panels.marketing.run') });
     const why = reasonLine();
     const badge = h('span', { class: 'badge badge-ok', hidden: true });
     run.addEventListener('click', () => {
       // A started campaign hides its button, so focus moves on to the next row.
       if (!isAriaDisabled(run)) keepFocus(li, body, () => send({ type: 'start_campaign', campaignId: def.id }));
     });
-    const days = def.days === 1 ? 'hôm nay' : `${def.days} ngày`;
+    const days = t('panels.marketing.days', { n: def.days });
     w.watch(
       (s) => {
         const active = s.campaigns.find((c) => c.id === def.id && c.daysLeft > 0);
@@ -34,12 +35,12 @@ export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): Pane
       (_, s) => {
         const active = s.campaigns.find((c) => c.id === def.id && c.daysLeft > 0);
         badge.hidden = !active;
-        if (active) setIconText(badge, 'i-ok', 'Đang chạy');
+        if (active) setIconText(badge, 'i-ok', t('panels.marketing.running'));
         run.hidden = !!active;
         let reason: string | null = null;
-        if (active) reason = `Còn ${active.daysLeft} ngày.`;
-        else if (s.phase !== 'preparation') reason = 'Chỉ chạy được khi chuẩn bị mở cửa buổi sáng.';
-        else if (s.money < def.cost) reason = shortOfMoney(def.cost, s.money, formatMoney);
+        if (active) reason = t('panels.marketing.daysLeft', { n: active.daysLeft });
+        else if (s.phase !== 'preparation') reason = t('panels.marketing.prepOnly');
+        else if (s.money < def.cost) reason = shortOfMoney(def.cost, s.money, money);
         setAriaDisabled(run, !active && reason !== null);
         why.classList.toggle('reason-danger', !active);
         setReason(why, run, reason, active ? 'i-clock' : 'i-lock');
@@ -53,7 +54,7 @@ export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): Pane
         'div',
         { class: 'item-text' },
         h('p', { class: 'item-title', text: def.name }),
-        h('p', { class: 'item-meta', text: `Giá ${formatMoney(def.cost)} · +${Math.round((def.customerMult - 1) * 100)}% khách · ${days}` }),
+        h('p', { class: 'item-meta', text: t('panels.marketing.meta', { cost: money(def.cost), pct: Math.round((def.customerMult - 1) * 100), days }) }),
       ),
       h('span', { class: 'item-status' }, badge),
       run,
@@ -62,7 +63,7 @@ export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): Pane
     return li;
   });
 
-  body.append(h('div', { class: 'prep' }, h('p', { class: 'intro', text: 'Trả tiền một lần lúc chuẩn bị; khách tăng ngay từ hôm nay. Nhiều chiến dịch cùng chạy thì cộng dồn.' }), h('ul', { class: 'stack' }, ...rows)));
+  body.append(h('div', { class: 'prep' }, h('p', { class: 'intro', text: t('panels.marketing.intro') }), h('ul', { class: 'stack' }, ...rows)));
   const state = ctx.getState();
   if (state) w.run(state);
   return { update: (s) => w.run(s) };

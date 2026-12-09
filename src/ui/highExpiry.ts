@@ -5,23 +5,25 @@
 // line when it runs out on the first day of next week. Read-only on the state.
 import { canChangePolicy, HIGH_PRICE_DAYS, HIGH_WAGE_DAYS, highPriceDaysLeft, highPriceJustEnded, highWageDaysLeft, highWageJustEnded } from '../sim/policies';
 import type { Command, GameEvent, GameState } from '../sim/types';
+import { formatMessage } from '../i18n/format';
+import { t } from './core/i18n';
 import type { ToastInput } from './core/toast';
 import { HIGH_PRICE_ENDED_TEXT, HIGH_PRICE_RESET_TEXT } from './panels/menu';
 import { HIGH_WAGE_ENDED_TEXT, HIGH_WAGE_RESET_TEXT } from './panels/staff';
 
 export type HighPolicy = 'price' | 'wage';
 
-/** Toast title: the chooser's words ("Cao", "Chuẩn"). */
-export const HIGH_PRICE_TOAST_TITLE = `Giá Cao đã hết sau ${HIGH_PRICE_DAYS} ngày, quán về giá Chuẩn`;
-export const HIGH_WAGE_TOAST_TITLE = `Lương Cao đã hết sau ${HIGH_WAGE_DAYS} ngày, quán về lương Chuẩn`;
+/** Toast title: the chooser's words ("Cao", "Chuẩn"). Vietnamese, for tests; the toast calls t(). */
+export const HIGH_PRICE_TOAST_TITLE = formatMessage('vi', 'screens.high.priceToast', { days: HIGH_PRICE_DAYS });
+export const HIGH_WAGE_TOAST_TITLE = formatMessage('vi', 'screens.high.wageToast', { days: HIGH_WAGE_DAYS });
 
 /** data-action of the toast's button (the panels' notice buttons are price-high-again / wage-high-again). */
 export const HIGH_PRICE_TOAST_ACTION = 'toast-price-high-again';
 export const HIGH_WAGE_TOAST_ACTION = 'toast-wage-high-again';
 
-/** Việc lines the day High ran out. */
-export const HIGH_PRICE_TASK_TITLE = 'Giá Cao vừa hết';
-export const HIGH_WAGE_TASK_TITLE = 'Lương Cao vừa hết';
+/** Việc lines the day High ran out, in Vietnamese; the catalogue keys are screens.high.priceTask / wageTask. */
+export const HIGH_PRICE_TASK_TITLE = formatMessage('vi', 'screens.high.priceTask');
+export const HIGH_WAGE_TASK_TITLE = formatMessage('vi', 'screens.high.wageTask');
 
 /**
  * UI-side watch on highPriceEndedDay / highWageEndedDay (T-117): says which
@@ -82,7 +84,7 @@ export function highExpiryToast(policy: HighPolicy, send: (cmd: Command) => unkn
   return {
     level: 'info',
     icon: price ? 'i-coin' : 'i-people',
-    title: price ? HIGH_PRICE_TOAST_TITLE : HIGH_WAGE_TOAST_TITLE,
+    title: price ? t('screens.high.priceToast', { days: HIGH_PRICE_DAYS }) : t('screens.high.wageToast', { days: HIGH_WAGE_DAYS }),
     text: price ? HIGH_PRICE_ENDED_TEXT : HIGH_WAGE_ENDED_TEXT,
     key: `high-ended:${policy}`,
     visibleMs: 8000,
@@ -113,7 +115,7 @@ export const staffBadge = (state: GameState): number => highPolicyBadge(state, '
 /** "Giá Cao hết vào ngày đầu tuần N." for each High with one day left (the week's last day); empty otherwise. */
 export function highEndsNextWeekLines(state: GameState, nextWeek: number): { policy: HighPolicy; text: string }[] {
   const lines: { policy: HighPolicy; text: string }[] = [];
-  if (highPriceDaysLeft(state) === 1) lines.push({ policy: 'price', text: `Giá Cao hết vào ngày đầu tuần ${nextWeek}.` });
-  if (highWageDaysLeft(state) === 1) lines.push({ policy: 'wage', text: `Lương Cao hết vào ngày đầu tuần ${nextWeek}.` });
+  if (highPriceDaysLeft(state) === 1) lines.push({ policy: 'price', text: t('screens.high.priceNextWeek', { week: nextWeek }) });
+  if (highWageDaysLeft(state) === 1) lines.push({ policy: 'wage', text: t('screens.high.wageNextWeek', { week: nextWeek }) });
   return lines;
 }

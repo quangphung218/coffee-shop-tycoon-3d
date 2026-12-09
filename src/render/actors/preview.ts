@@ -1,6 +1,7 @@
 import { dispatch, step } from '../../sim';
 import { createNewGame } from '../../sim/state';
 import type { StaffRole } from '../../sim/types';
+import { t } from '../../ui/core/i18n';
 import { createWorld } from '../scene';
 
 /**
@@ -16,7 +17,7 @@ const HIRE_ROLES: readonly StaffRole[] = ['barista', 'server', 'cleaner'];
 const PREVIEW_START_MINUTE = 11 * 60;
 
 export function startActorsPreview(canvas: HTMLCanvasElement, ui: HTMLElement | null): void {
-  const state = createNewGame('Quán thử', 'normal', Date.now() >>> 0);
+  const state = createNewGame(t('screens.preview.shop'), 'normal', Date.now() >>> 0);
   state.candidates.slice(0, HIRE_ROLES.length).forEach((c, i) => {
     dispatch(state, { type: 'hire_staff', candidateId: c.id, role: HIRE_ROLES[i]! });
   });
@@ -48,7 +49,7 @@ export function startActorsPreview(canvas: HTMLCanvasElement, ui: HTMLElement | 
     state.events.length = 0;
     const hh = String(Math.floor(state.minute / 60)).padStart(2, '0');
     const mm = String(Math.floor(state.minute % 60)).padStart(2, '0');
-    hud.textContent = `Xem thử nhân vật · ${hh}:${mm} · ${state.paused ? 'Tạm dừng' : `${state.speed}×`} · ${state.customers.length} khách · Space dừng, 1/2/4/8 tốc độ, R đặt lại camera`;
+    hud.textContent = t('screens.preview.hud', { clock: `${hh}:${mm}`, speed: state.paused ? t('screens.preview.paused') : `${state.speed}×`, n: state.customers.length });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

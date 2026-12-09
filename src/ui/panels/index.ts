@@ -1,6 +1,7 @@
 import { stockOutlook } from '../../sim/inventory';
 import type { GameState } from '../../sim/types';
 import { h } from '../core/dom';
+import { t } from '../core/i18n';
 import { registerPanel, type PanelDef, type PanelRender } from '../hud/panels';
 import { menuBadge, staffBadge } from '../highExpiry';
 import { ingredientsInUse, renderInventoryPanel } from './inventory';
@@ -40,20 +41,21 @@ export function openTaskCount(state: GameState): number {
  * where the group changes (design/p20 §5).
  */
 export const PREP_PANELS: readonly PanelDef[] = [
-  { id: 'tasks', label: 'Việc', icon: 'i-tasks', render: renderTasksPanel, badge: openTaskCount, group: 'ops' },
-  { id: 'menu', label: 'Menu', icon: 'i-menu', render: renderMenuPanel, badge: menuBadge, group: 'ops' },
-  { id: 'inventory', label: 'Kho', icon: 'i-inventory', render: renderInventoryPanel, badge: lowStockCount, group: 'ops' },
-  { id: 'staff', label: 'Nhân viên', icon: 'i-people', render: renderStaffPanel, badge: staffBadge, group: 'ops' },
-  { id: 'marketing', label: 'Marketing', icon: 'i-marketing', render: renderMarketingPanel, group: 'dev' },
-  { id: 'upgrades', label: 'Nâng cấp', icon: 'i-upgrades', render: renderUpgradesPanel, group: 'dev' },
-  { id: STYLES_PANEL_ID, label: 'Phong cách', icon: 'i-paintings', render: renderStylesPanel, group: 'dev', isNew: stylesNewMark },
+  // Labels are getters so they follow the locale (#134).
+  { id: 'tasks', get label() { return t('panels.index.tasks'); }, icon: 'i-tasks', render: renderTasksPanel, badge: openTaskCount, group: 'ops' },
+  { id: 'menu', get label() { return t('panels.index.menu'); }, icon: 'i-menu', render: renderMenuPanel, badge: menuBadge, group: 'ops' },
+  { id: 'inventory', get label() { return t('panels.index.inventory'); }, icon: 'i-inventory', render: renderInventoryPanel, badge: lowStockCount, group: 'ops' },
+  { id: 'staff', get label() { return t('panels.index.staff'); }, icon: 'i-people', render: renderStaffPanel, badge: staffBadge, group: 'ops' },
+  { id: 'marketing', get label() { return t('panels.index.marketing'); }, icon: 'i-marketing', render: renderMarketingPanel, group: 'dev' },
+  { id: 'upgrades', get label() { return t('panels.index.upgrades'); }, icon: 'i-upgrades', render: renderUpgradesPanel, group: 'dev' },
+  { id: STYLES_PANEL_ID, get label() { return t('panels.index.styles'); }, icon: 'i-paintings', render: renderStylesPanel, group: 'dev', isNew: stylesNewMark },
 ];
 
 /** Panels need a running game; on the main menu they say so instead of failing. */
 function guarded(render: PanelRender): PanelRender {
   return (body, ctx) => {
     if (!ctx.getState()) {
-      body.append(h('p', { class: 'intro', text: 'Chưa có ván chơi.' }));
+      body.append(h('p', { class: 'intro', text: t('panels.index.noGame') }));
       return;
     }
     return render(body, ctx);

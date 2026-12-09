@@ -2,22 +2,37 @@ import { challengesToUnlock } from '../../sim/challenges';
 import { CHALLENGE_FIRST_WEEK } from '../../sim/data/challenges';
 import { SEASONAL_STYLES, seasonFor, seasonalVariantsFor } from '../../sim/data/seasons';
 import { STYLE_SLOTS, stylesOf, styleById, type StyleDef } from '../../sim/data/styles';
-import { isStyleUnlocked, ownsStyle, styleBlockedReason, styleOf, styleTickets } from '../../sim/styles';
+import { isStyleUnlocked, ownsStyle, styleBlockedMessage, styleOf, styleTickets } from '../../sim/styles';
 import type { GameState, StyleSlot } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
-import { formatMoneyShort, fullMoneyTitle } from '../core/format';
+import { t } from '../core/i18n';
+import { moneyShort, moneyTitle } from '../core/l10n';
 import type { PanelContext, PanelHandle } from '../hud/panels';
-import { inlineConfirm, reasonLine, segmented, sender, setIconText, setReason, shortfallFormat, shortOfMoney, TEM_SOURCES_SENTENCE, TEM_SOURCES_TEXT } from './widgets';
+import { messageText } from './menu';
+import { inlineConfirm, reasonLine, segmented, sender, setIconText, setReason, shortfallFormat, shortOfMoney, temSourcesSentence, temSourcesText } from './widgets';
 
 export const STYLES_PANEL_ID = 'styles';
 
-/** Tab label per slot, in STYLE_SLOTS order. */
-export const SLOT_LABELS: Readonly<Record<StyleSlot, string>> = { wall: 'Tường', floor: 'Sàn', sign: 'Biển hiệu', awning: 'Mái hiên' };
+/** Tab label per slot, in STYLE_SLOTS order; each read gives the current locale's word. */
+export const SLOT_LABELS: Readonly<Record<StyleSlot, string>> = {
+  get wall() {
+    return t('panels.styles.slot.wall');
+  },
+  get floor() {
+    return t('panels.styles.slot.floor');
+  },
+  get sign() {
+    return t('panels.styles.slot.sign');
+  },
+  get awning() {
+    return t('panels.styles.slot.awning');
+  },
+};
 
 /** "3.000.000đ + 5 Tem", the money alone for a style without Tem, or "70 Tem" alone for a Tem-only style (UX-404). */
-export function stylePriceText(style: StyleDef, fmt: (n: number) => string = formatMoneyShort): string {
+export function stylePriceText(style: StyleDef, fmt: (n: number) => string = moneyShort): string {
   if (style.tickets <= 0) return fmt(style.price);
-  return style.price > 0 ? `${fmt(style.price)} + ${style.tickets} Tem` : `${style.tickets} Tem`;
+  return style.price > 0 ? t('panels.styles.priceTem', { money: fmt(style.price), tickets: style.tickets }) : t('panels.styles.temOnly', { tickets: style.tickets });
 }
 
 /** The style at this game's price: no Tem in Chơi tự do (#136, styleTickets). */
@@ -29,10 +44,10 @@ function pricedFor(state: Pick<GameState, 'mode'>, style: StyleDef): StyleDef {
 /** Purchase confirm: the price and what is left after it, Tem and money each when the style costs them (UX-404). */
 export function styleConfirmText(state: Pick<GameState, 'money' | 'retention' | 'mode'>, base: StyleDef): string {
   const style = pricedFor(state, base);
-  const left: string[] = [];
-  if (style.price > 0 || style.tickets <= 0) left.push(formatMoneyShort(state.money - style.price));
-  if (style.tickets > 0) left.push(`${(state.retention?.tickets ?? 0) - style.tickets} Tem`);
-  return `Mua ${style.name} với ${stylePriceText(style)}? Còn lại ${left.join(' và ')}.`;
+  const cash = style.price > 0 || style.tickets <= 0 ? moneyShort(state.money - style.price) : null;
+  const tem = style.tickets > 0 ? t('panels.styles.temOnly', { tickets: (state.retention?.tickets ?? 0) - style.tickets }) : null;
+  const left = cash !== null && tem !== null ? t('panels.styles.leftBoth', { money: cash, tem }) : (cash ?? tem ?? '');
+  return t('panels.styles.confirm', { name: style.name, price: stylePriceText(style), left });
 }
 
 /**
@@ -41,14 +56,14 @@ export function styleConfirmText(state: Pick<GameState, 'money' | 'retention' | 
  * weekly challenges still to complete ("Xong thêm 2 thử thách tuần": what to do, UX-518).
  */
 export function lockedStyleBadge(state: Pick<GameState, 'styles' | 'week'>, id: string): string {
-  if ((state.week?.index ?? 1) < CHALLENGE_FIRST_WEEK) return `Từ tuần ${CHALLENGE_FIRST_WEEK}`;
-  return `Xong thêm ${Math.max(1, challengesToUnlock(state, id))} thử thách tuần`;
+  if ((state.week?.index ?? 1) < CHALLENGE_FIRST_WEEK) return t('panels.styles.badgeWeek', { week: CHALLENGE_FIRST_WEEK });
+  return t('panels.styles.badgeChallenges', { n: Math.max(1, challengesToUnlock(state, id)) });
 }
 
 /** What the player does to open a challenge-gated style: how many more weekly challenges, any of them (CHALLENGE_STYLE_ORDER). */
 export function lockedStyleText(state: Pick<GameState, 'styles'>, id: string): string {
   const n = Math.max(1, challengesToUnlock(state, id));
-  return `Hoàn thành thêm ${n} thử thách tuần bất kỳ để mở kiểu này (thử thách có từ tuần ${CHALLENGE_FIRST_WEEK}).`;
+  return t('panels.styles.lockedText', { n, week: CHALLENGE_FIRST_WEEK });
 }
 
 /** Why "Mua" is dimmed, as something the player can do; null when the style can be bought now. */
@@ -61,12 +76,19 @@ export function styleBuyReason(state: GameState, base: StyleDef): string | null 
   // Short of both: one line names both gaps, so buying more Tem alone is not mistaken for enough (UX-212).
   // Full sums when the compact ones would read "cần 300 tr, có 300 tr" (shortfallFormat).
   if (noMoney && noTem) {
-    const f = shortfallFormat(style.price, state.money, formatMoneyShort);
-    return `Thiếu ${f(style.price - state.money)} và ${style.tickets - have} Tem (cần ${stylePriceText(style, f)}, có ${f(state.money)} + ${have} Tem). ${TEM_SOURCES_SENTENCE}`;
+    const f = shortfallFormat(style.price, state.money, moneyShort);
+    return t('panels.styles.shortBoth', {
+      gap: f(style.price - state.money),
+      tem: style.tickets - have,
+      need: stylePriceText(style, f),
+      have: f(state.money),
+      haveTem: have,
+      sources: temSourcesSentence(),
+    });
   }
-  if (noMoney) return shortOfMoney(style.price, state.money, formatMoneyShort);
-  if (noTem) return `Thiếu ${style.tickets - have} Tem (cần ${style.tickets}, có ${have}). ${TEM_SOURCES_SENTENCE}`;
-  return styleBlockedReason(state, style.id);
+  if (noMoney) return shortOfMoney(style.price, state.money, moneyShort);
+  if (noTem) return t('panels.styles.shortTem', { tem: style.tickets - have, need: style.tickets, have, sources: temSourcesSentence() });
+  return messageText(styleBlockedMessage(state, style.id));
 }
 
 /** Two-tone block of a style: its main colour with the accent as a band. */
@@ -83,8 +105,13 @@ export const PREVIEW_BAR_MEDIA = '(max-width: 480px)';
 /** The row's price line: what the style costs, or that it is owned. */
 function styleMetaText(state: GameState, base: StyleDef): string {
   const style = pricedFor(state, base);
-  if (styleOf(state, style.slot).id === style.id) return style.price > 0 || style.tickets > 0 ? 'Đã có' : 'Kiểu gốc';
-  return ownsStyle(state, style.id) ? 'Đã có · đổi miễn phí' : `Giá ${stylePriceText(style)}`;
+  if (styleOf(state, style.slot).id === style.id) return t(style.price > 0 || style.tickets > 0 ? 'panels.styles.owned' : 'panels.styles.default');
+  return ownsStyle(state, style.id) ? t('panels.styles.ownedFree') : t('panels.styles.price', { price: stylePriceText(style) });
+}
+
+/** styleMetaText shows the price: the style is neither worn nor owned. */
+function showsPrice(state: GameState, style: StyleDef): boolean {
+  return styleOf(state, style.slot).id !== style.id && !ownsStyle(state, style.id);
 }
 
 /**
@@ -140,7 +167,7 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
       badge,
     );
     const act = h('button', { class: 'btn btn-primary btn-sm', attrs: { type: 'button', 'data-action': 'buy' } });
-    const back = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'unpreview' }, text: 'Bỏ xem thử' });
+    const back = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'unpreview' }, text: t('panels.styles.unpreview') });
     const why = reasonLine();
     const bar = h('div', { class: 'style-act' }, back, act);
     const more = h('div', { class: 'item-actions', hidden: true }, bar, why);
@@ -173,7 +200,7 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
       more.append(
         inlineConfirm(
           styleConfirmText(s, style),
-          'Mua',
+          t('panels.styles.buy'),
           'btn-primary',
           () => {
             bar.hidden = false;
@@ -203,13 +230,13 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
         li.classList.toggle('is-locked', locked);
         meta.textContent = styleMetaText(s, style);
         // The full price beside a shortened one, while the row shows a price (UX-513).
-        const full = meta.textContent.startsWith('Giá') ? fullMoneyTitle(style.price) : '';
-        if (full) meta.title = `Giá ${full}`;
+        const full = showsPrice(s, style) ? moneyTitle(style.price) : '';
+        if (full) meta.title = t('panels.styles.price', { price: full });
         else meta.removeAttribute('title');
         badge.hidden = !locked && !worn;
         if (worn) {
           badge.className = 'badge badge-ok';
-          setIconText(badge, 'i-ok', 'Đang dùng');
+          setIconText(badge, 'i-ok', t('panels.styles.inUse'));
         } else if (locked) {
           badge.className = 'badge badge-neutral';
           setIconText(badge, 'i-lock', lockedStyleBadge(s, style.id));
@@ -220,11 +247,11 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
           bar.hidden = false;
         }
         if (owned) {
-          act.textContent = 'Dùng kiểu này';
+          act.textContent = t('panels.styles.use');
           setAriaDisabled(act, false);
           setReason(why, act, null);
         } else {
-          act.textContent = 'Mua';
+          act.textContent = t('panels.styles.buy');
           const reason = styleBuyReason(s, style);
           setAriaDisabled(act, reason !== null);
           setReason(why, act, reason);
@@ -237,7 +264,7 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
 
   const lists = new Map<StyleSlot, HTMLElement>(STYLE_SLOTS.map((sl) => [sl, h('ul', { class: 'stack', attrs: { 'data-slot': sl } }, ...stylesOf(sl).map(row))]));
   const tabs = segmented(
-    'Phần quán',
+    t('panels.styles.slotGroup'),
     'style-slot',
     STYLE_SLOTS.map((sl) => ({ value: sl, label: SLOT_LABELS[sl] })),
     (next) => {
@@ -271,8 +298,8 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
       const now = seasonFor(s.week?.index ?? 1);
       season.hidden = !now;
       if (!now) return;
-      seasonTitle.textContent = `Mùa này: ${now.name}`;
-      seasonLeft.textContent = `Còn ${now.weeksLeft} tuần để mua`;
+      seasonTitle.textContent = t('panels.styles.seasonTitle', { name: now.name });
+      seasonLeft.textContent = t('panels.styles.seasonLeft', { n: now.weeksLeft });
       for (const [id, li] of seasonRows) li.hidden = !now.ids.includes(id);
       const variants = seasonalVariantsFor(s.week?.index ?? 1);
       for (const v of variants) {
@@ -288,12 +315,12 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
   const tem = h('p', { attrs: { 'data-summary': 'tickets' } });
   w.watch(
     (s) => s.retention?.tickets ?? 0,
-    (n) => (tem.textContent = `Tem: ${n} · ${TEM_SOURCES_TEXT}`),
+    (n) => (tem.textContent = t('panels.styles.tickets', { n, sources: temSourcesText() })),
   );
   const list = h(
     'div',
     { class: 'style-list', id: uid('style-list') },
-    h('div', { class: 'intro' }, h('p', { text: 'Bấm một kiểu để xem thử trên quán. Mua một lần bằng tiền và Tem, sau đó đổi qua lại miễn phí.' }), tem),
+    h('div', { class: 'intro' }, h('p', { text: t('panels.styles.intro') }), tem),
     season,
     tabs.el,
     ...lists.values(),
@@ -308,14 +335,14 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
     { class: 'style-bar-open', attrs: { type: 'button', 'data-action': 'reopen', 'aria-expanded': 'false', 'aria-controls': list.id } },
     barSwatch,
     h('span', { class: 'style-text' }, barName, barPrice),
-    h('span', { class: 'style-bar-hint', text: 'Xem danh sách' }),
+    h('span', { class: 'style-bar-hint', text: t('panels.styles.showList') }),
   );
-  const barBack = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'unpreview' }, text: 'Bỏ xem thử' });
+  const barBack = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'unpreview' }, text: t('panels.styles.unpreview') });
   const barBuy = h('button', { class: 'btn btn-primary btn-sm', attrs: { type: 'button', 'data-action': 'buy' } });
   const barAct = h('div', { class: 'style-act' }, barBack, barBuy);
   // Why "Mua" is dimmed, in the bar itself (UX-305): the list is hidden while collapsed.
   const barWhy = reasonLine();
-  const bar = h('div', { class: 'style-bar', hidden: true, attrs: { role: 'group', 'aria-label': 'Đang xem thử' } }, barOpen, barAct, barWhy);
+  const bar = h('div', { class: 'style-bar', hidden: true, attrs: { role: 'group', 'aria-label': t('panels.styles.previewing') } }, barOpen, barAct, barWhy);
   const barConfirm = (): HTMLElement | null => bar.querySelector<HTMLElement>('.confirm');
   const endBarConfirm = (): void => {
     barConfirm()?.remove();
@@ -347,7 +374,7 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
     bar.append(
       inlineConfirm(
         styleConfirmText(s, style),
-        'Mua',
+        t('panels.styles.buy'),
         'btn-primary',
         () => {
           barAct.hidden = false;
@@ -389,7 +416,7 @@ export function renderStylesPanel(body: HTMLElement, ctx: PanelContext): PanelHa
       barName.textContent = style.name;
       barPrice.textContent = styleMetaText(s, style);
       const owned = ownsStyle(s, style.id);
-      barBuy.textContent = owned ? 'Dùng kiểu này' : 'Mua';
+      barBuy.textContent = t(owned ? 'panels.styles.use' : 'panels.styles.buy');
       const reason = owned ? null : styleBuyReason(s, style);
       setAriaDisabled(barBuy, reason !== null);
       setReason(barWhy, barBuy, reason);

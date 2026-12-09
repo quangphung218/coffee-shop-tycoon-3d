@@ -204,6 +204,7 @@ Nếu UI cần biết chuyện gì vừa xảy ra, thêm biến thể `GameEvent
 | `src/sim/messageNames.ts` | Tham số mang id thay cho tên: `item`, `items`, `ingredients` (danh sách id nối bằng `,`), `upgrade`. `namedText(m)` điền tên tiếng Việt từ bảng dữ liệu cho `text` mà sim còn lưu. |
 | `src/ui/core/names.ts` | Tên và mô tả của bảng dữ liệu theo ngôn ngữ đang chọn (`itemName`, `upgradeName`, `styleName`, `challengeText`, `runName`…), đọc khoá `data.<bảng>.<id>.name`/`.desc`. `localMessage(m)` dịch một `Message` có tham số mang id. |
 | `src/ui/core/i18n.ts` | `t(key, params)` theo ngôn ngữ đang chọn; mặc định `vi`. |
+| `src/ui/core/l10n.ts` | `money`, `moneyShort`, `moneyTitle`, `rating`: số đứng riêng trong UI theo ngôn ngữ đang chọn. Trong câu của danh mục thì dùng `{x:money}`. |
 
 Luật:
 
@@ -213,6 +214,8 @@ Luật:
    Luật 4 của test lần ngược từng giá trị trong `params` (`tests/i18n/notify-flow.ts`). Khai báo trong `src/sim/data/` được miễn; ngoại lệ khác ghi trong `FLOW_ALLOWED` kèm lý do.
 3. Bảng dữ liệu (`src/sim/data`) giữ id và `name` tiếng Việt cho sim. Danh mục có bản dịch ở `src/i18n/{vi,en}/data.ts`; UI đọc tên qua `src/ui/core/names.ts`. Thêm một hàng vào bảng thì thêm khoá `data.*` của hàng đó: `tests/i18n/data-names.test.ts` đỏ khi thiếu khoá hoặc khi câu tiếng Việt khác bảng. Câu mới của sim có tên thì gửi id (`src/sim/messageNames.ts`), không gửi tên. `notify` cũ vẫn gửi tên tiếng Việt.
 4. `tests/i18n/catalogue.test.ts` so câu tiếng Việt của từng khoá với câu sim viết trước #134.
+5. Vùng Màn hình (`src/ui/screens/*` trừ `weekEnd.ts`, `src/ui/core`, file gốc `src/ui/*.ts`, `src/main.ts`, `src/render`) lấy chữ từ `src/i18n/{vi,en}/screens.ts`, khoá bắt đầu bằng `screens.`. Gọi `t()` lúc dựng phần tử, không gọi ở cấp module. Hằng số tiếng Việt mà test cũ còn đọc (`ASSIST_LABEL`, `SEED_ERROR`…) lấy bằng `formatMessage('vi', …)`.
+6. `tests/i18n/screens-area.test.ts` dựng từng màn của vùng với `setLocale('en')` và bắt chữ tiếng Việt hay khoá thô còn sót. Test này cũng quét mã của vùng: dòng mã có chữ tiếng Việt phải nằm trong danh sách ngoại lệ, kèm lý do.
 
 ## Vòng ngày
 
