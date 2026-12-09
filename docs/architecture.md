@@ -206,7 +206,9 @@ Nếu UI cần biết chuyện gì vừa xảy ra, thêm biến thể `GameEvent
 Luật:
 
 1. Thêm thông báo mới: thêm khoá vào `vi.ts` và `en.ts`, rồi gọi `notify(state, level, msg('khoá', { … }))`.
-2. Không truyền chữ tiếng Việt viết sẵn vào `msg(…)`. Test `tests/i18n/sim-notify-lint.test.ts` bắt lỗi này.
+   `params` phải có đúng tên các chỗ trống của chuỗi `vi` (`ParamsOf` trong `format.ts`). Sai, thiếu hay thừa một tên là lỗi `tsc`.
+2. Không truyền chữ tiếng Việt viết sẵn vào `msg(…)`, kể cả qua biến, hàm, tham số hay import. Test `tests/i18n/sim-notify-lint.test.ts` bắt lỗi này.
+   Luật 4 của test lần ngược từng giá trị trong `params` (`tests/i18n/notify-flow.ts`). Khai báo trong `src/sim/data/` được miễn; ngoại lệ khác ghi trong `FLOW_ALLOWED` kèm lý do.
 3. Tên lấy từ bảng dữ liệu (món, nâng cấp, nhân viên) vẫn đi qua `params` dưới dạng chuỗi tiếng Việt. Các bước sau của #134 sẽ chuyển các tên này vào danh mục.
 4. `tests/i18n/catalogue.test.ts` so câu tiếng Việt của từng khoá với câu sim viết trước #134.
 
