@@ -178,9 +178,13 @@ describe('#133 unanswered decision', () => {
     expect(openTaskCount(state)).toBe(before - 1);
   });
 
-  it('is gone from the tasks once the shop opens', () => {
+  it('is gone from the tasks once the shop opens, even with no answer on record', () => {
     const state = gameOn('bulk_offer');
     expect(dispatch(state, { type: 'start_day' })).toBe(true);
+    expect(dayTasks(state).some((t) => t.id === 'event')).toBe(false);
+    expect(openWarnings(state).some((w) => w.id === 'event')).toBe(false);
+    // A save whose bad answer was dropped on load: open, no answer, nothing to ask.
+    delete state.week!.plan[0]!.decision;
     expect(dayTasks(state).some((t) => t.id === 'event')).toBe(false);
     expect(openWarnings(state).some((w) => w.id === 'event')).toBe(false);
   });

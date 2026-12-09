@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalRate, sellPrice, spawnCustomer } from '../../src/sim/customers';
+import { arrivalRate, sellPrice, serveCustomer, spawnCustomer } from '../../src/sim/customers';
 import {
   BULK_DISCOUNT,
   BULK_MIN_SERVINGS,
@@ -20,11 +20,13 @@ import {
   bulkOfferIngredient,
   bulkOfferPrice,
   bulkOfferServings,
+  closeDayEvent,
   groupOfferItem,
   groupPrepaid,
   groupRefund,
   groupUnitPrice,
   influencerHour,
+  isNextArrivalInfluencer,
   inspectionMinute,
   powerCutStart,
   stallCups,
@@ -243,6 +245,19 @@ describe('KOL', () => {
     expect(dayScore(state) - without).toBeCloseTo(-INFLUENCER_STARS, 5);
   });
 
+  it('is the first walk-in from its hour: a group member that hour does not take the turn', () => {
+    const state = gameOn('influencer');
+    expect(dispatch(state, { type: 'start_day' })).toBe(true);
+    const hour = influencerHour(state.seed, state.day);
+    state.minute = hour * 60 + 1;
+    // As if a group member had come in this hour (a group and a KOL never share a day; the rule still reads walk-ins only).
+    state.today.arrivalsByHour![hour] = 1;
+    state.today.dayEvent = { money: 0, stars: 0, groupInHours: [hour] };
+    expect(isNextArrivalInfluencer(state)).toBe(true);
+    state.today.arrivalsByHour![hour] = 2;
+    expect(isNextArrivalInfluencer(state)).toBe(false);
+  });
+
   it('never makes a VIP or a group member the KOL', () => {
     const state = gameOn('influencer');
     playDay(state);
@@ -442,6 +457,32 @@ describe('group booking', () => {
     expect(state.today.dayEvent!.groupHeld).toBe(held);
     for (const need of getMenuItem(item).ingredients) expect(stockOf(state, need.id), need.id).toBeLessThanOrEqual(stock[need.id]!);
     expect(money - state.money).toBeGreaterThanOrEqual(groupRefund(unit));
+  });
+});
+
+describe('group booking pay', () => {
+  it('takes nothing more from a served member, at the counter or at a table', () => {
+    const state = gameOn('group_booking');
+    expect(dispatch(state, { type: 'answer_event', accept: true })).toBe(true);
+    const item = state.today.dayEvent!.groupItem!;
+    expect(dispatch(state, { type: 'start_day' })).toBe(true);
+    state.minute = GROUP_FROM_MINUTE;
+    // Only the two members below: no one else comes in, gives up or is refunded meanwhile.
+    state.today.dayEvent!.groupLeft = 0;
+    for (let i = 0; i < 2; i++) {
+      const member = spawnCustomer(state, item)!;
+      delete member.extraItem;
+      const money = state.money;
+      const revenue = state.today.revenue;
+      serveCustomer(state, member, item);
+      // A seated member would pay at the table when done: nobody else is served (play: false), so the tables stay empty.
+      runOpenDay(state, { play: false, untilMinute: state.minute + 90 });
+      expect(state.customers.some((c) => c.id === member.id && c.state !== 'leaving' && c.state !== 'angry_leave')).toBe(false);
+      expect(state.money).toBe(money);
+      expect(state.today.revenue).toBe(revenue);
+      expect(state.tables.reduce((s, t) => s + t.cash, 0)).toBe(0);
+    }
+    expect(state.today.dayEvent!.groupServed).toBe(2);
   });
 });
 
@@ -660,6 +701,17 @@ describe('bulk offer', () => {
     const loss = gain(bothWays(idle, false));
     expect(loss.profit).toBe(-bulkOfferPrice(idle, id).price);
     expect(loss.estimate).toBe(loss.profit);
+  });
+
+  it('settles the lot once: a second closeDayEvent changes nothing', () => {
+    const state = gameOn('bulk_offer');
+    expect(dispatch(state, { type: 'answer_event', accept: true })).toBe(true);
+    expect(dispatch(state, { type: 'start_day' })).toBe(true);
+    runOpenDay(state, { play: false, untilMinute: 12 * 60 });
+    closeDayEvent(state);
+    const once = { used: state.today.ingredientsUsed, money: state.today.dayEvent!.money, stock: stockMap(state) };
+    closeDayEvent(state);
+    expect({ used: state.today.ingredientsUsed, money: state.today.dayEvent!.money, stock: stockMap(state) }).toEqual(once);
   });
 
   it('is refused without the money', () => {
