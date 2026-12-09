@@ -189,6 +189,10 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       state.events.push({ type: 'uniform_changed', uniformId: uniform.id });
       return true;
     }
+    case 'set_assist':
+      // Any phase; customers already in the shop keep the patience they came in with.
+      state.assist = { patience: cmd.patience };
+      return true;
     case 'buy_style':
       return buyStyle(state, cmd.styleId);
     case 'select_style':

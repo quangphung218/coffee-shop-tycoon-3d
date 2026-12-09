@@ -144,6 +144,21 @@ const OFFLINE = process.env.LAYOUT_OFFLINE === '1';
 /** LAYOUT_SHOTS=<dir>: the landscape checks also save a screenshot of each screen they measure there. */
 const SHOTS = process.env.LAYOUT_SHOTS;
 
+/**
+ * LAYOUT_TEXT_SIZE=medium|large (#137): every page opens at that "Cỡ chữ"
+ * (115 % / 130 %), the contexts that write no other setting included.
+ * Unset = small (100 %), the default.
+ */
+const TEXT_SIZE = process.env.LAYOUT_TEXT_SIZE ?? 'small';
+if (!['small', 'medium', 'large'].includes(TEXT_SIZE)) throw new Error(`LAYOUT_TEXT_SIZE must be small, medium or large, not ${TEXT_SIZE}`);
+const TEXT_SIZE_LABEL = { small: 'Nhỏ 100 %', medium: 'Vừa 115 %', large: 'Lớn 130 %' }[TEXT_SIZE];
+/** --font-scale of LAYOUT_TEXT_SIZE (src/save/settings.ts TEXT_SCALES). */
+const TEXT_SCALE = { small: 1, medium: 1.15, large: 1.3 }[TEXT_SIZE];
+/** Settings for the measured runs: no sound, low quality, LAYOUT_TEXT_SIZE. */
+const QUIET_SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd', textSize: TEXT_SIZE };
+/** Settings written by the contexts that otherwise keep the defaults: only the text size. */
+const TEXT_SIZE_SETTINGS = { textSize: TEXT_SIZE };
+
 /** Saves `page` as <SHOTS>/<name>.png when LAYOUT_SHOTS is set. */
 async function shot(page, name) {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) });
@@ -289,10 +304,49 @@ async function checkScreen(page, results, viewport, screen, opts) {
  * hold their content inside their frame and take at most `maxRows` rows;
  * an open camera menu must stay inside the viewport.
  */
+/**
+ * Waits until the HUD has its final shape: webfonts loaded, then two frames
+ * for the ResizeObserver behind hud.ts fitRow to add its step classes. Read
+ * before that, a larger "Cỡ chữ" showed the full HUD that fitRow shortens a
+ * moment later (#137 review: the result changed from run to run).
+ */
+async function hudSettled(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+}
+
+/**
+ * Runs in the page (checkHud): the HUD chips main shows at this width must
+ * still show at any "Cỡ chữ" (#137 review): weather and event (when today has
+ * them) and Tem from 360 px, the level from 390 px. Only the < 360 / < 390 px
+ * short forms of ui.css may hide them.
+ */
+function hudChipsHidden() {
+  const out = [];
+  const shown = (el) => el.checkVisibility() && el.getBoundingClientRect().width > 1;
+  const want = [];
+  if (innerWidth >= 360) {
+    const week = document.querySelector('.hud .hud-week');
+    if (week && !week.hidden) for (const c of week.querySelectorAll('.week-chip:not([hidden])')) want.push([`chip ${c.dataset.chip}`, c]);
+    const tem = document.querySelector(".hud .hud-val:has(> [data-stat='tickets'])");
+    if (tem && !tem.hidden) want.push(['Tem', tem]);
+  }
+  if (innerWidth >= 390) {
+    const level = document.querySelector('.hud .hud-level');
+    if (level && !level.hidden) want.push(['cấp quán', level]);
+  }
+  for (const [name, el] of want) if (!shown(el)) out.push(`${name} hidden (.hud ${[...document.querySelector('.hud').classList].join('.')})`);
+  return out;
+}
+
 async function checkHud(page, results, viewport, screen, maxRows) {
   await settle(page);
+  await hudSettled(page);
   const m = await page.evaluate(hudProbe, { eps: EPS });
-  const fails = [...m.fails, ...hudRowFails(m, maxRows)];
+  const fails = [...m.fails, ...hudRowFails(m, maxRows), ...(await page.evaluate(hudChipsHidden))];
+  await shot(page, `hud-${viewport}-${screen.replace(/[^\p{L}\d]+/gu, '-')}`);
   const event = m.event ? `; sự kiện ${m.event}` : '';
   results.push({ viewport, screen, pass: fails.length === 0, detail: `${m.rows} hàng, cao ${m.height} px; ${m.widths}; ${m.buttons} nút ≥ 44 px${event}`, fails });
 }
@@ -464,7 +518,7 @@ async function runHudOnly(browser, viewport, results) {
       Date.now = () => now;
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
     },
-    { now: FIXED_NOW, settings: { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' } },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS },
   );
   const page = await context.newPage();
   try {
@@ -556,7 +610,7 @@ async function runEventDay(browser, viewport, results, eventSave) {
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, settings: { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' }, save: eventSave },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS, save: eventSave },
   );
   const page = await context.newPage();
   try {
@@ -726,7 +780,7 @@ async function runViewport(browser, viewport, overflow, shift, report) {
       Date.now = () => now;
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
     },
-    { now: FIXED_NOW, settings: { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' } },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS },
   );
   const page = await context.newPage();
   try {
@@ -881,9 +935,10 @@ const P25_VIEWPORTS = [
 /**
  * Menu row height limits at 390 px: a sellable row, a row with a status label
  * (P25 compact Menu). Room for a name and a "Giá … · lãi …%" line that wrap
- * whole instead of being cut.
+ * whole instead of being cut. Lines of text grow with "Cỡ chữ" (#137), so
+ * the limits do too (72/96 px at Nhỏ, 94/125 px at Lớn).
  */
-const MENU_ROW_MAX = { ok: 72, short: 96 };
+const MENU_ROW_MAX = { ok: Math.round(72 * TEXT_SCALE), short: Math.round(96 * TEXT_SCALE) };
 const MENU_ROW_WIDTH = 390;
 
 /**
@@ -980,7 +1035,7 @@ async function resumeSave(browser, viewport, save, ready) {
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, settings: { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' }, save },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS, save },
   );
   const page = await context.newPage();
   await page.goto(URL_BASE);
@@ -1067,7 +1122,8 @@ async function checkLevelUpReport(browser, viewport, save, day, results) {
       return { h: Math.round(el.getBoundingClientRect().height), chips: el.querySelectorAll('.rpt-unlock').length };
     });
     const fails = [...small.out];
-    const mustFit = viewport.width === 1280 && viewport.height === 720;
+    // At a larger "Cỡ chữ" (#137) the report may scroll at 1280×720; it must still not overflow (checkScreen above).
+    const mustFit = viewport.width === 1280 && viewport.height === 720 && TEXT_SIZE === 'small';
     if (mustFit && fold > 0) fails.push(`the summary scrolls ${fold} px at 1280×720`);
     results.push({
       viewport: size,
@@ -1272,7 +1328,7 @@ const SLOT_LABEL_SLACK = 2;
 /**
  * #114: Phong cách quán open on a 768×1024 page, resized through
  * SWEEP_WIDTHS (1024 px high): at each width the four slot tabs share one
- * row, inside the panel body, and each label's text is at least
+ * row (two at LAYOUT_TEXT_SIZE=medium or large, #137), inside the panel body, and each label's text is at least
  * SLOT_LABEL_SLACK narrower than its tab's content box.
  */
 async function checkSlotTabSweep(browser, save, results) {
@@ -1287,13 +1343,13 @@ async function checkSlotTabSweep(browser, save, results) {
       await page.setViewportSize({ width, height: 1024 });
       await settle(page);
       const m = await page.evaluate(
-        ({ panel, slack, eps }) => {
+        ({ panel, slack, eps, rows }) => {
           const out = [];
           let least = Infinity;
           const body = document.querySelector(`${panel} .panel-body`).getBoundingClientRect();
           const spans = [...document.querySelectorAll(`${panel} [data-seg="style-slot"] .seg-opt span`)];
           const tops = new Set(spans.map((s) => Math.round(s.getBoundingClientRect().top)));
-          if (tops.size !== 1) out.push(`slot tabs in ${tops.size} rows`);
+          if (tops.size !== rows) out.push(`slot tabs in ${tops.size} rows, not ${rows}`);
           for (const s of spans) {
             const cs = getComputedStyle(s);
             const content = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -1307,7 +1363,8 @@ async function checkSlotTabSweep(browser, save, results) {
           }
           return { out, least };
         },
-        { panel, slack: SLOT_LABEL_SLACK, eps: EPS },
+        // "Cỡ chữ" Vừa and Lớn put the four tabs two by two (panels.css, #137).
+        { panel, slack: SLOT_LABEL_SLACK, eps: EPS, rows: TEXT_SIZE === 'small' ? 1 : 2 },
       );
       least = Math.min(least, m.least);
       if (m.out.length) bad.push(width);
@@ -1539,11 +1596,12 @@ async function checkContinuePreparing(browser, viewport, save, results) {
   let release = () => {};
   const held = new Promise((r) => (release = r));
   await context.addInitScript(
-    ({ now, save }) => {
+    ({ now, save, settings }) => {
       Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, save },
+    { now: FIXED_NOW, save, settings: TEXT_SIZE_SETTINGS },
   );
   try {
     const page = await context.newPage();
@@ -1589,11 +1647,12 @@ async function checkMainMenu(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addInitScript(
-    ({ now, save }) => {
+    ({ now, save, settings }) => {
       Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, save },
+    { now: FIXED_NOW, save, settings: TEXT_SIZE_SETTINGS },
   );
   try {
     const page = await context.newPage();
@@ -1646,6 +1705,78 @@ async function checkOverwriteAsk(browser, viewport, save, results) {
   }
 }
 
+/**
+ * Runs in the page (pitfall: a " · " join that wraps). Every "·" in the text
+ * under `root` must share its line with the character before it, so no line
+ * starts with the dot.
+ */
+function dotLineStarts({ root }) {
+  const out = [];
+  const walker = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent ?? '';
+    for (let i = text.indexOf('·'); i > 0; i = text.indexOf('·', i + 1)) {
+      let j = i - 1;
+      while (j > 0 && /\s/.test(text[j])) j--;
+      const rect = (k) => {
+        const r = document.createRange();
+        r.setStart(n, k);
+        r.setEnd(n, k + 1);
+        return r.getBoundingClientRect();
+      };
+      const dot = rect(i);
+      const before = rect(j);
+      if (dot.height && before.height && dot.top > before.bottom - 2) out.push(`"·" starts a line in "${text.trim().slice(0, 60)}"`);
+    }
+  }
+  return out;
+}
+
+/**
+ * #137: Tạm dừng with "Khách kiên nhẫn hơn", then Cài đặt opened from it
+ * (a game runs, so Trợ năng holds Cỡ chữ and the assist row), at
+ * LOAD_VIEWPORTS: no overflow in the pause card or the settings sheet,
+ * every button there ≥ --size-target, and each option of the two
+ * Trợ năng rows at least --size-target tall.
+ */
+async function checkA11ySettings(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.hud [data-action="pause"]');
+  try {
+    await page.locator('.hud [data-action="pause"]').click();
+    const pause = '.ui-screen:not([hidden]) .w-pause';
+    await page.locator(`${pause} .assist-row`).waitFor();
+    await checkScreen(page, results, size, 'Tạm dừng: Khách kiên nhẫn hơn', { frame: pause, scrollers: [pause] });
+    const dots = await page.evaluate(dotLineStarts, { root: pause });
+    results.push({ viewport: size, screen: 'Tạm dừng: không dòng nào mở đầu bằng "·"', pass: dots.length === 0, detail: `phụ đề "${(await page.locator(`${pause} .card-sub`).textContent())?.trim()}"`, fails: dots });
+    await page.locator(pause).getByRole('button', { name: 'Cài đặt' }).click();
+    const sheet = '.ui-screen:not([hidden]) .settings-sheet';
+    await page.locator(`${sheet} .assist-row:not([hidden])`).waitFor();
+    await page.locator(`${sheet} input[data-setting="textSize"]`).first().scrollIntoViewIfNeeded();
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const small = await page.evaluate(smallButtons, { root: sheet, target, eps: EPS });
+    const fails = [...small.out];
+    const opts = await page.evaluate(
+      ({ sheet, target, eps }) =>
+        [...document.querySelectorAll(`${sheet} :is([data-setting="textSize"], [data-setting="assistPatience"]) + span`)].map((s) => ({
+          text: s.textContent,
+          h: s.getBoundingClientRect().height,
+          ok: s.getBoundingClientRect().height >= target - eps,
+        })),
+      { sheet, target, eps: EPS },
+    );
+    if (opts.length !== 5) fails.push(`${opts.length} Trợ năng options, not 5 (Nhỏ Vừa Lớn, Tắt Bật)`);
+    for (const o of opts) if (!o.ok) fails.push(`option "${o.text}" ${o.h.toFixed(1)} px < ${target} px`);
+    results.push({ viewport: size, screen: 'Cài đặt: Trợ năng, nút', pass: fails.length === 0, detail: `${opts.length} lựa chọn; ${small.count} nút ≥ ${target} px`, fails });
+    await checkScreen(page, results, size, 'Cài đặt: Trợ năng', { frame: sheet, scrollers: [`${sheet} .settings-body`] });
+    const sheetDots = await page.evaluate(dotLineStarts, { root: sheet });
+    results.push({ viewport: size, screen: 'Cài đặt: không dòng nào mở đầu bằng "·"', pass: sheetDots.length === 0, detail: 'cả bảng', fails: sheetDots });
+    await shot(page, `settings-a11y-${viewport.width}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** First character of each line `sel`'s text is laid out on (#136: no line may start with "·"). */
 function lineStarts({ sel }) {
   const el = document.querySelector(sel);
@@ -1678,9 +1809,13 @@ function lineStarts({ sel }) {
 async function checkNewGameCustom(browser, viewport, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  await context.addInitScript((now) => {
-    Date.now = () => now;
-  }, FIXED_NOW);
+  await context.addInitScript(
+    ({ now, settings }) => {
+      Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+    },
+    { now: FIXED_NOW, settings: TEXT_SIZE_SETTINGS },
+  );
   try {
     const page = await context.newPage();
     await page.goto(URL_BASE);
@@ -1774,12 +1909,13 @@ async function checkLoadScreen(browser, viewport, save, results) {
   const manual = { key: save.key.replace(/auto$/, '1'), text: save.text };
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addInitScript(
-    ({ now, save, manual }) => {
+    ({ now, save, manual, settings }) => {
       Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
       localStorage.setItem(manual.key, manual.text);
     },
-    { now: FIXED_NOW, save, manual },
+    { now: FIXED_NOW, save, manual, settings: TEXT_SIZE_SETTINGS },
   );
   try {
     const page = await context.newPage();
@@ -1889,8 +2025,6 @@ async function checkResetButtons(browser, viewport, save, results) {
   }
 }
 
-/** Settings for the small-screen runs: no sound, low quality. */
-const QUIET_SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd' };
 
 /** A phone context (touch, mobile viewport) at `viewport` with a frozen clock and QUIET_SETTINGS. */
 async function phoneContext(browser, viewport) {
@@ -2019,7 +2153,8 @@ function narrowHudDock({ eps }) {
   let texts = 0;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
-    if (!n.textContent.trim() || el.closest('.hud-controls, .hud-menu, .phases') || !el.checkVisibility({ visibilityProperty: true })) continue;
+    // .sr-only words (the value names read by screen readers) are clipped to 1 px: never drawn, so never under anything.
+    if (!n.textContent.trim() || el.closest('.hud-controls, .hud-menu, .phases, .sr-only') || !el.checkVisibility({ visibilityProperty: true })) continue;
     const range = document.createRange();
     range.selectNodeContents(n);
     for (const r of range.getClientRects()) {
@@ -2341,7 +2476,7 @@ async function checkLandscapeReport(browser, viewport, save, results) {
 }
 
 function printTable(title, rows) {
-  console.log(`\n### ${title}\n\n| Khổ | Màn | Kết quả | Chi tiết |\n| --- | --- | --- | --- |`);
+  console.log(`\n### ${title} (Cỡ chữ ${TEXT_SIZE_LABEL})\n\n| Khổ | Màn | Kết quả | Chi tiết |\n| --- | --- | --- | --- |`);
   for (const r of rows) console.log(`| ${r.viewport} | ${r.screen} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.detail} |`);
   for (const r of rows.filter((x) => !x.pass || x.notes?.length)) {
     console.log(`\n${r.pass ? '' : 'FAIL '}${r.viewport} ${r.screen}:`);
@@ -2355,6 +2490,7 @@ async function main() {
   // One Chrome on the GPU at a time: wait for a running measurement, and keep one from starting while this runs.
   const only = process.env.LAYOUT_ONLY?.split(',');
   const lock = await acquirePerfLock(ROOT, { label: `check-layout${only ? ` LAYOUT_ONLY=${only.join(',')}` : ''}` });
+  console.log(`Cỡ chữ: ${TEXT_SIZE_LABEL} (LAYOUT_TEXT_SIZE)`);
   const server = await startPreview();
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
   const overflow = [];
@@ -2474,6 +2610,12 @@ async function main() {
     for (const viewport of part('menu') ? LOAD_VIEWPORTS : []) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
+        await checkA11ySettings(browser, viewport, menu, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Cài đặt: Trợ năng', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+      try {
         await checkLoadScreen(browser, viewport, menu, overflow);
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
@@ -2584,7 +2726,7 @@ async function main() {
   printTable('Tràn ngang', overflow);
   printTable('CLS bảng Kho', shift);
   const failed = [...overflow, ...shift].filter((r) => !r.pass).length;
-  console.log(`\n${failed === 0 ? 'PASS' : `FAIL: ${failed}`} / ${overflow.length + shift.length} checks`);
+  console.log(`\n${failed === 0 ? 'PASS' : `FAIL: ${failed}`} / ${overflow.length + shift.length} checks · Cỡ chữ ${TEXT_SIZE_LABEL}`);
   if (failed > 0) process.exitCode = 1;
 }
 

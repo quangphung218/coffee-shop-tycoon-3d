@@ -1,0 +1,38 @@
+// #137: `LAYOUT_TEXT_SIZE=large npm run layout` must measure every screen at 130 %.
+import { describe, expect, it } from 'vitest';
+
+const FS_MODULE = 'node:fs';
+const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readFileSync(path: string, enc: 'utf8'): string };
+const SCRIPT = readFileSync(decodeURIComponent(new URL('../../scripts/check-layout.mjs', import.meta.url).pathname), 'utf8');
+
+/** Each `context.addInitScript(…)` call with its argument list, up to the matching close paren. */
+function initScripts(src: string): string[] {
+  const out: string[] = [];
+  let at = src.indexOf('addInitScript(');
+  while (at >= 0) {
+    let depth = 0;
+    let i = at + 'addInitScript'.length;
+    for (; i < src.length; i++) {
+      if (src[i] === '(') depth++;
+      else if (src[i] === ')' && --depth === 0) break;
+    }
+    out.push(src.slice(at, i + 1));
+    at = src.indexOf('addInitScript(', i);
+  }
+  return out;
+}
+
+describe('check-layout text size', () => {
+  it('writes the settings, with LAYOUT_TEXT_SIZE in them, in every browser context', () => {
+    const scripts = initScripts(SCRIPT);
+    expect(scripts.length).toBeGreaterThanOrEqual(9);
+    for (const s of scripts) {
+      expect(s).toContain("localStorage.setItem('cst3d:settings'");
+      expect(s).toMatch(/settings: (QUIET_SETTINGS|TEXT_SIZE_SETTINGS)\b/);
+    }
+    expect(SCRIPT).toMatch(/const QUIET_SETTINGS = \{[^}]*textSize: TEXT_SIZE \}/);
+    expect(SCRIPT).toMatch(/const TEXT_SIZE_SETTINGS = \{ textSize: TEXT_SIZE \}/);
+    // No settings literal left that would skip the text size.
+    expect(SCRIPT).not.toMatch(/settings: \{ musicVolume/);
+  });
+});

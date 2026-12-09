@@ -93,6 +93,8 @@ describe('P24 Kho: Gợi ý then Nhập hàng', () => {
     const buy = q<HTMLButtonElement>(panel, '[data-action="buy"]');
     expect(buy.getAttribute('aria-disabled')).not.toBe('true');
     expect(buy.textContent).toBe(`Nhập hàng · ${formatMoney(plan.totalCost)}`);
+    // The sum in its own span, which a larger "Cỡ chữ" hides (#137).
+    expect(q(buy, '.buy-sum').textContent).toBe(` · ${formatMoney(plan.totalCost)}`);
 
     buy.click();
     drain(s, state);

@@ -164,7 +164,8 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     footKey = key;
     total.textContent = formatMoney(sum);
     after.textContent = formatMoney(s.money - sum);
-    buyText.textContent = sum > 0 ? `Nhập hàng · ${formatMoney(sum)}` : 'Nhập hàng';
+    // The sum in its own span: a larger "Cỡ chữ" (#137) hides it (panels.css), "Tổng nhập" above shows it.
+    buyText.replaceChildren('Nhập hàng', ...(sum > 0 ? [h('span', { class: 'buy-sum', text: ` · ${formatMoney(sum)}` })] : []));
     setAriaDisabled(buyBtn, sum === 0 || short);
     // One slot for every message, at most two lines, so the foot keeps its height.
     hint.classList.toggle('reason-danger', short);

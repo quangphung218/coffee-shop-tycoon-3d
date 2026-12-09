@@ -43,10 +43,10 @@ describe('Settings screen', () => {
     return screen;
   }
 
-  it('lays out the four groups in order', () => {
+  it('lays out the five groups in order', () => {
     const screen = open();
     const titles = [...screen.el.querySelectorAll('.section-title')].map((t) => t.textContent);
-    expect(titles).toEqual(['Âm thanh', 'Hiển thị', 'Điều khiển', 'Trò chơi']);
+    expect(titles).toEqual(['Âm thanh', 'Hiển thị', 'Trợ năng', 'Điều khiển', 'Trò chơi']);
   });
 
   it('keeps the title and footer outside the one scrolling body', () => {
@@ -63,7 +63,7 @@ describe('Settings screen', () => {
     const screen = open();
     const body = q(screen.el, '.settings-body');
     const groups = [...body.querySelectorAll(':scope > .set-group')];
-    expect(groups).toHaveLength(5);
+    expect(groups).toHaveLength(6);
     for (const g of groups) {
       const title = q(g, ':scope > .section-title, :scope > .playlog-title');
       expect(g.getAttribute('aria-labelledby')).toBe(title.id);

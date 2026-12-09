@@ -137,6 +137,7 @@ export function buildDailyReport(state: GameState, prog?: ProgressionResult): Da
     missions: state.missions,
     xpGained: prog?.xpGained ?? 0,
     levelUp: prog?.levelUp,
+    ...(t.assisted ? { assisted: true as const } : {}),
   };
 }
 

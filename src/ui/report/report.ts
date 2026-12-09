@@ -8,6 +8,7 @@ import { WEEK_LENGTH } from '../../sim/data/week';
 import { debtLimit } from '../../sim/economy';
 import { dayCompare, weekToDate, type StatDelta, type WeekToDate } from '../../sim/stats';
 import type { Command, DailyReport, GameState, InsightPanel, Mission, SuggestionKind } from '../../sim/types';
+import { assistMark } from '../core/assist';
 import { h, setChildren, trapFocus, Watcher, type Child } from '../core/dom';
 import { formatMoney, formatRating, formatSavedAt } from '../core/format';
 import { LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } from '../core/iconMap';
@@ -181,6 +182,11 @@ function muted(text: string): HTMLElement {
 /** Label with a leading icon, for buttons and tabs. */
 function labelled(iconId: IconId, text: string): (Node | string)[] {
   return [icon(iconId), text];
+}
+
+/** A tab's icon and word; the word is its own element so a phone held landscape at a larger "Cỡ chữ" can draw the icon only (report.css). */
+function tabLabel(iconId: IconId, text: string): Node[] {
+  return [icon(iconId), h('span', { class: 'rpt-tab-text', text })];
 }
 
 /** Footer button label: icon + text, named by aria-label too, so the phone layout can show the secondary one as an icon only. */
@@ -654,8 +660,9 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
 
   const title = h('h3', { id: 'rpt-title' });
   const sub = h('p', { class: 'rpt-sub' });
-  const summaryTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-summary', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-summary', 'data-tab': 'summary' } }, ...labelled('i-chart', 'Tổng kết'));
-  const insightsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-insights', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-insights', 'data-tab': 'insights' } }, ...labelled('i-trend-up', 'Chỉ số'));
+  const assisted = assistMark();
+  const summaryTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-summary', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-summary', 'data-tab': 'summary' } }, ...tabLabel('i-chart', 'Tổng kết'));
+  const insightsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-insights', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-insights', 'data-tab': 'insights' } }, ...tabLabel('i-trend-up', 'Chỉ số'));
   const reviewsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-reviews', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-reviews', 'data-tab': 'reviews' } });
   const summary = h('div', { class: 'rpt-body is-summary', id: 'rpt-summary', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-summary', tabindex: '0', 'aria-label': 'Tổng kết' } });
   const insights = h('div', { class: 'rpt-body', id: 'rpt-insights', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-insights', tabindex: '0', 'aria-label': 'Chỉ số' } });
@@ -717,7 +724,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   const dialog = h(
     'div',
     { class: 'rpt-dialog', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rpt-title' } },
-    h('div', { class: 'rpt-head' }, h('span', { class: 'rpt-head-icon' }, icon('i-phase-close', { size: 32 })), h('div', { class: 'rpt-head-text' }, title, sub), tabs),
+    h('div', { class: 'rpt-head' }, h('span', { class: 'rpt-head-icon' }, icon('i-phase-close', { size: 32 })), h('div', { class: 'rpt-head-text' }, title, sub, assisted.el), tabs),
     summary,
     insights,
     reviews,
@@ -834,6 +841,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       title.textContent = `Hết ngày ${day} · ${s.shopName}`;
       // Opening hours never change, so the line names only the difficulty, or Chơi tự do / Ván tuỳ chỉnh (#136).
       sub.textContent = runLabel(s);
+      assisted.show(r?.assisted === true);
       renderBodies(s);
       showTab('summary');
       renderSave();
@@ -843,7 +851,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   w.watch(
     (s) => s.reviews[s.reviews.length - 1],
     (_, s) => {
-      setChildren(reviewsTab, ...labelled('i-reviews', `Đánh giá (${s.reviews.length})`));
+      setChildren(reviewsTab, ...tabLabel('i-reviews', `Đánh giá (${s.reviews.length})`));
       fillReviews(reviews, s.reviews, backBtn());
     },
   );
