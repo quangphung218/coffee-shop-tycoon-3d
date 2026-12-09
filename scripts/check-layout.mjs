@@ -1646,6 +1646,95 @@ async function checkOverwriteAsk(browser, viewport, save, results) {
   }
 }
 
+/** First character of each line `sel`'s text is laid out on (#136: no line may start with "·"). */
+function lineStarts({ sel }) {
+  const el = document.querySelector(sel);
+  if (!el || !el.checkVisibility()) return null;
+  const starts = [];
+  let top = -Infinity;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (let i = 0; i < node.length; i++) {
+      if (/\s/.test(node.data[i])) continue;
+      const range = document.createRange();
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const r = range.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      if (r.top > top + 2) {
+        starts.push(node.data[i]);
+        top = r.top;
+      }
+    }
+  }
+  return starts;
+}
+
+/**
+ * #136: Ván mới with Tuỳ chỉnh open and Chơi tự do chosen: four choices, the
+ * seed row and the start money inside the card, no overflow, every button ≥
+ * --size-target.
+ */
+async function checkNewGameCustom(browser, viewport, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await context.addInitScript((now) => {
+    Date.now = () => now;
+  }, FIXED_NOW);
+  try {
+    const page = await context.newPage();
+    await page.goto(URL_BASE);
+    await page.locator('#boot').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Ván mới', exact: true }).click();
+    const root = '.ui-screen:not([hidden]) form.w-form';
+    await page.locator(`${root} details.ng-custom > summary`).click();
+    await page.locator(`${root} label.choice`, { has: page.locator('input[value="sandbox"]') }).click();
+    await page.locator(`${root} input[name="seed"]`).waitFor();
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const small = await page.evaluate(smallButtons, { root, target, eps: EPS });
+    const fails = [...small.out];
+    const choices = await page.locator(`${root} label.choice`).count();
+    if (choices !== 4) fails.push(`${choices} choices, expected 4`);
+    results.push({ viewport: size, screen: 'Ván mới: Tuỳ chỉnh mở, Chơi tự do', pass: fails.length === 0, detail: `${choices} lựa chọn; ${small.count} nút ≥ ${target} px`, fails });
+    await checkScreen(page, results, size, 'Ván mới: Tuỳ chỉnh mở', { frame: root, scrollers: ['.ui-screen:not([hidden])', root] });
+    await shot(page, `new-game-custom-${viewport.width}`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** A Chơi tự do game with custom start money and the longest shop name, for the pause line. */
+function sandboxSave(mods) {
+  const state = mods.stateMod.createNewGame('Cà Phê Gió Mùa Sài Gòn 1', 'normal', 4294967295, { sandbox: true, custom: { startMoney: 50_000_000 } });
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
+/**
+ * #136: Tạm dừng in Chơi tự do: the seed line ("Seed … · Chơi tự do · Ván
+ * tuỳ chỉnh") and its Chép button, and "+1 tr đ", inside the card; no line
+ * of the seed text starts with "·".
+ */
+async function checkSandboxPause(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.hud [data-action="pause"]');
+  try {
+    await page.locator('.hud [data-action="pause"]').click();
+    const root = '.ui-screen:not([hidden]) .w-pause';
+    await page.locator(`${root} [data-action="sandbox-money"]`).waitFor();
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const small = await page.evaluate(smallButtons, { root, target, eps: EPS });
+    const starts = await page.evaluate(lineStarts, { sel: `${root} [data-run]` });
+    const fails = [...small.out];
+    if (starts === null) fails.push('seed line not shown');
+    else if (starts.some((c) => c === '·')) fails.push(`a seed line starts with "·" (${starts.join('')})`);
+    results.push({ viewport: size, screen: 'Tạm dừng: seed, Chơi tự do', pass: fails.length === 0, detail: `${starts?.length ?? 0} dòng seed; ${small.count} nút ≥ ${target} px`, fails });
+    await checkScreen(page, results, size, 'Tạm dừng: Chơi tự do', { frame: root, scrollers: [root] });
+    await shot(page, `pause-sandbox-${viewport.width}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** #130: Tải game at the narrowest phone, a short landscape phone, a tablet and a laptop. */
 const LOAD_VIEWPORTS = [
   { width: 390, height: 844 },
@@ -2365,6 +2454,17 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Màn hình chính', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    const sandbox = part('menu') ? sandboxSave(mods) : null;
+    for (const viewport of part('menu') ? LOAD_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkNewGameCustom(browser, viewport, overflow);
+        await checkSandboxPause(browser, viewport, sandbox, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Ván mới: Tuỳ chỉnh / Tạm dừng: Chơi tự do', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     for (const viewport of part('menu') ? LOAD_VIEWPORTS : []) {

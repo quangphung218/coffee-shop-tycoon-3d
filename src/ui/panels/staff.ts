@@ -86,10 +86,10 @@ export function expView(member: Staff): { exp: number; next: number | null; pct:
   return { exp, next, pct: next > 0 ? Math.min(100, Math.round((exp / next) * 100)) : 100 };
 }
 
-/** "Đào tạo · 400.000đ · 3 Tem": the price of the next level on the button. */
-function trainLabel(member: Staff): string {
+/** "Đào tạo · 400.000đ · 3 Tem": the price of the next level on the button (no Tem in Chơi tự do). */
+export function trainLabel(member: Staff, state?: Pick<GameState, 'mode'>): string {
   if (staffLevel(member) >= MAX_STAFF_LEVEL) return 'Đào tạo';
-  const cost = trainCost(member);
+  const cost = trainCost(member, state);
   return `Đào tạo · ${formatMoney(cost.money)}${cost.tickets > 0 ? ` · ${cost.tickets} Tem` : ''}`;
 }
 
@@ -254,8 +254,8 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         barFill.style.width = `${pct}%`;
         bar.setAttribute('aria-valuenow', String(pct));
         bar.setAttribute('aria-valuetext', `Cấp ${level}/${MAX_STAFF_LEVEL}, ${expText}`);
-        trainBtn.textContent = trainLabel(m);
-        trainBtn.setAttribute('aria-label', level >= MAX_STAFF_LEVEL ? `Đào tạo ${m.name}` : `Đào tạo ${m.name} lên cấp ${level + 1}, ${trainLabel(m).slice('Đào tạo · '.length)}`);
+        trainBtn.textContent = trainLabel(m, s);
+        trainBtn.setAttribute('aria-label', level >= MAX_STAFF_LEVEL ? `Đào tạo ${m.name}` : `Đào tạo ${m.name} lên cấp ${level + 1}, ${trainLabel(m, s).slice('Đào tạo · '.length)}`);
         const block = trainBlock(s, m.id);
         setAriaDisabled(trainBtn, !!block);
         setReason(trainWhy, trainBtn, block ? `${block}.` : null);

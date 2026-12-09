@@ -1,3 +1,4 @@
+import { isSandbox } from './custom';
 import {
   CHALLENGE_FIRST_WEEK,
   CHALLENGE_ANCHOR_FIRST_WEEK,
@@ -138,7 +139,7 @@ export function challengeSize(state: GameState, index: number): ChallengeSize {
  */
 export function ensureWeekChallenge(state: GameState): void {
   const week = state.week;
-  if (!week || week.challenge || state.phase !== 'preparation' || weekDay(state) !== 1) return;
+  if (!week || week.challenge || isSandbox(state) || state.phase !== 'preparation' || weekDay(state) !== 1) return;
   const index = weekIndex(state);
   const past = state.history.filter((d) => d.day < week.startedDay);
   const challenge = rollWeekChallenge(state.seed, index, past, challengeSize(state, index));
@@ -206,7 +207,7 @@ function keepBest(challenge: WeekChallenge, value: number): void {
  */
 export function endOfDayChallenge(state: GameState, report: DailyReport): void {
   const challenge = state.week?.challenge;
-  if (!challenge || challenge.status !== 'active' || state.today.day <= challenge.settledDay) return;
+  if (!challenge || isSandbox(state) || challenge.status !== 'active' || state.today.day <= challenge.settledDay) return;
   const today = state.today;
   challenge.settledDay = today.day;
   const def = WEEK_CHALLENGES[challenge.id];

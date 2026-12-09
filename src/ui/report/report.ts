@@ -1,4 +1,4 @@
-import { DIFFICULTIES } from '../../sim/data/difficulty';
+import { runLabel } from '../../sim/custom';
 import { levelDef } from '../../sim/data/levels';
 import { getMenuItem } from '../../sim/data/menu';
 import { milestoneAt, regularBookEntry } from '../../sim/data/regularMilestones';
@@ -832,8 +832,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       endConfetti();
       day = r?.day ?? s.day;
       title.textContent = `Hết ngày ${day} · ${s.shopName}`;
-      // Opening hours never change, so the line names only the difficulty.
-      sub.textContent = DIFFICULTIES[s.difficulty].name;
+      // Opening hours never change, so the line names only the difficulty, or Chơi tự do / Ván tuỳ chỉnh (#136).
+      sub.textContent = runLabel(s);
       renderBodies(s);
       showTab('summary');
       renderSave();

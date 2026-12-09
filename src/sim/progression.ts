@@ -1,3 +1,4 @@
+import { isSandbox } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
 import {
   MAX_SHOP_LEVEL,
@@ -35,8 +36,10 @@ export function weekIndex(state: GameState): number {
  * Whether a menu item or upgrade is available: the shop level reaches it, or
  * the game plays weeks and the week-1 calendar has opened it, whichever comes
  * first. Week 1 always plays all 7 days, so from week 2 the whole calendar is open.
+ * Chơi tự do (#136) has everything open from day 1.
  */
 export function isUnlocked(state: GameState, kind: 'menu' | 'upgrade', id: MenuItemId | UpgradeId): boolean {
+  if (isSandbox(state)) return true;
   const need = kind === 'menu' ? menuUnlockLevel(id as MenuItemId) : upgradeUnlockLevel(id as UpgradeId);
   if (state.shopLevel >= need) return true;
   if (state.week === undefined) return false;
@@ -239,10 +242,11 @@ export function scoreProgression(state: GameState): ProgressionResult {
 
 /**
  * Pays the cash reward of a week just scored (weekReward by difficulty and
- * cups) and announces it. Returns the amount, 0 when the week earned too few cups.
+ * cups) and announces it. Returns the amount, 0 when the week earned too few
+ * cups or the game is Chơi tự do, which has no week reward (#136).
  */
 export function grantWeekReward(state: GameState, result: WeekResult): number {
-  const reward = weekReward(state.difficulty, result.cups);
+  const reward = isSandbox(state) ? 0 : weekReward(state.difficulty, result.cups);
   if (reward <= 0) return 0;
   state.money += reward;
   const amount = String(reward).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
