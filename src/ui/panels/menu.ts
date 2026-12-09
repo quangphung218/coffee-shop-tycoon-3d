@@ -3,12 +3,14 @@ import { menuUnlockLevel, upgradeUnlockLevel } from '../../sim/data/levels';
 import { MENU } from '../../sim/data/menu';
 import { dayUnlockDay } from '../../sim/data/week';
 import { sellPrice } from '../../sim/customers';
+import { itemCost } from '../../sim/insights';
+import { ITEM_PRICE_MAX_RATIO, ITEM_PRICE_MIN_RATIO, ITEM_PRICE_STEP, ITEM_WALKOUT_FROM_RATIO, itemPrice, itemPriceBand } from '../../sim/menuPrice';
 import { stockOf } from '../../sim/inventory';
 import { canChangePolicy, HIGH_PRICE_DAYS, HIGH_PRICE_WALKOUT, highPriceDaysLeft, highPriceJustEnded, policyLevel, PREMIUM_FROM_RATING, PRICE_POLICY } from '../../sim/policies';
 import { isUnlocked, weekDay } from '../../sim/progression';
-import type { GameState, MenuItemDef, MenuItemId, PolicyLevel, UpgradeId } from '../../sim/types';
+import type { Command, GameState, MenuItemDef, MenuItemId, PolicyLevel, UpgradeId } from '../../sim/types';
 import { MENU_REQUIRES, menuBlockedReason } from '../../sim/upgrades';
-import { h, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
+import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
 import { formatMoney } from '../core/format';
 import { fresh } from '../core/fresh';
 import { MENU_ICONS } from '../core/iconMap';
@@ -112,6 +114,106 @@ export function missingLabel(state: GameState, item: MenuItemDef): string | null
   const [first, ...rest] = missingFor(state, item);
   if (!first) return null;
   return `Thiếu ${getIngredient(first.id).name}${rest.length > 0 ? ` +${rest.length}` : ''}`;
+}
+
+/** Intro of Giá từng món: the band, when it can change and how Mức giá applies on top. */
+export const ITEM_PRICE_INTRO = `Đặt giá từng món từ ${Math.round(ITEM_PRICE_MIN_RATIO * 100)}% đến ${Math.round(ITEM_PRICE_MAX_RATIO * 100)}% giá gốc. Món đắt ít người gọi, trên ${Math.round(ITEM_WALKOUT_FROM_RATIO * 100)}% có khách bỏ về; giá cả menu cao thì ít khách vào. Mức giá Rẻ/Cao tính thêm trên giá này.`;
+
+/** Reason under Giá từng món outside preparation. */
+export const ITEM_PRICE_LOCKED_HINT = 'Đổi giá lúc chuẩn bị ngày mai.';
+
+/** "Đắt" label of an item priced past ITEM_WALKOUT_FROM_RATIO (some customers walk out). */
+export const ITEM_PRICE_DEAR_TEXT = 'Đắt';
+
+/** Meta line of a Giá từng món row: "Vốn 6.900đ · lãi 18.100đ/ly · hôm qua 14 ly"; each part keeps its number whole. */
+export function itemPriceMetaParts(cost: number, sell: number, yesterday: number | null): string[] {
+  return [`Vốn ${formatMoney(cost)}`, `lãi ${formatMoney(sell - cost)}/ly`, yesterday === null ? 'hôm qua chưa bán' : `hôm qua ${yesterday} ly`];
+}
+
+/**
+ * Giá từng món (#131): one row per item on sale (icon | name + "Vốn · lãi/ly ·
+ * hôm qua" | "Đắt" label | − price + stepper). The stepper shows the menu
+ * price the player sets; the lãi is on what a cup sells for (sellPrice, with
+ * Mức giá and upgrades). The buttons step ITEM_PRICE_STEP inside the item's
+ * band and are aria-disabled at its ends and outside preparation, with the
+ * reason under the section title.
+ */
+function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean, getState: () => GameState | null): HTMLElement {
+  const why = reasonLine(false);
+  const list = h('ul', { class: 'stack', attrs: { 'data-list': 'item-prices' } });
+  const rows = MENU.map((item) => {
+    const band = itemPriceBand(item.id);
+    const meta = h('p', { class: 'item-meta' });
+    const dear = h('span', { class: 'badge badge-warn', hidden: true, attrs: { 'data-badge': 'dear' } });
+    const value = h('output', { class: 'step-input step-value', attrs: { 'aria-live': 'polite' } });
+    const dec = h('button', { class: 'step-btn', attrs: { type: 'button', 'data-step': 'down', 'aria-label': `Giảm giá ${item.name} ${formatMoney(ITEM_PRICE_STEP)}` }, text: '−' });
+    const inc = h('button', { class: 'step-btn', attrs: { type: 'button', 'data-step': 'up', 'aria-label': `Tăng giá ${item.name} ${formatMoney(ITEM_PRICE_STEP)}` }, text: '+' });
+    const stepBy = (delta: number) => (e: Event) => {
+      if (isAriaDisabled(e.currentTarget as HTMLElement)) return;
+      const s = getState();
+      if (s) send({ type: 'set_item_price', itemId: item.id, price: itemPrice(s, item.id) + delta });
+    };
+    dec.addEventListener('click', stepBy(-ITEM_PRICE_STEP));
+    inc.addEventListener('click', stepBy(ITEM_PRICE_STEP));
+    const stepper = h('div', { class: 'stepper price-step', attrs: { role: 'group', 'aria-label': `Giá đặt cho ${item.name}` } }, dec, value, inc);
+    const li = h(
+      'li',
+      // data-price-item, not data-item: the switch rows above own [data-item] (tests and scripts/check-layout.mjs select by it).
+      { class: 'item item-row price-row', hidden: true, attrs: { 'data-price-item': item.id } },
+      h('span', { class: 'item-icon' }, icon(MENU_ICONS[item.id], { size: 32 })),
+      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: item.name }), meta),
+      h('span', { class: 'item-status' }, dear),
+      stepper,
+    );
+    w.watch(
+      (s) => {
+        const enabled = !!s.menu.find((m) => m.id === item.id)?.enabled;
+        if (!enabled) return '0';
+        return `1|${itemPrice(s, item.id)}|${sellPrice(s, item.id)}|${itemCost(s, item.id)}|${s.history.at(-1)?.sold[item.id] ?? ''}|${s.history.length}|${canChangePolicy(s)}`;
+      },
+      (key, s) => {
+        li.hidden = key === '0';
+        if (li.hidden) return;
+        const price = itemPrice(s, item.id);
+        const last = s.history.at(-1);
+        const parts = itemPriceMetaParts(itemCost(s, item.id), sellPrice(s, item.id), last ? (last.sold[item.id] ?? 0) : null);
+        // No-break space before the dot: the line may wrap after "·", never start with it.
+        setChildren(meta, ...parts.flatMap((t, i) => [...(i > 0 ? ['\u00a0· '] : []), h('span', { class: 'meta-part', text: t })]));
+        value.textContent = formatMoney(price);
+        const locked = !canChangePolicy(s);
+        setAriaDisabled(dec, locked || price - ITEM_PRICE_STEP < band.min);
+        setAriaDisabled(inc, locked || price + ITEM_PRICE_STEP > band.max);
+        // Outside preparation the reason under the section title describes both buttons.
+        for (const btn of [dec, inc]) {
+          if (locked) btn.setAttribute('aria-describedby', why.id);
+          else btn.removeAttribute('aria-describedby');
+        }
+        dear.hidden = price / band.base <= ITEM_WALKOUT_FROM_RATIO;
+        dear.textContent = dear.hidden ? '' : ITEM_PRICE_DEAR_TEXT;
+        li.title = `${item.name}: giá đặt ${formatMoney(price)} (gốc ${formatMoney(band.base)}, từ ${formatMoney(band.min)} đến ${formatMoney(band.max)}) · ${parts.join(' · ')}`;
+      },
+    );
+    return li;
+  });
+  list.append(...rows);
+  const empty = h('p', { class: 'item-meta', hidden: true, attrs: { 'data-hint': 'item-price-empty' }, text: 'Chưa bán món nào.' });
+  w.watch(
+    (s) => `${canChangePolicy(s)}|${s.menu.some((m) => m.enabled)}`,
+    (_, s) => {
+      why.hidden = canChangePolicy(s);
+      setIconText(why, why.hidden ? null : 'i-lock', why.hidden ? '' : ITEM_PRICE_LOCKED_HINT);
+      empty.hidden = s.menu.some((m) => m.enabled);
+    },
+  );
+  return h(
+    'section',
+    { class: 'stack', attrs: { 'aria-label': 'Giá từng món', 'data-section': 'item-prices' } },
+    h('h3', { class: 'section-title' }, ...withIcon('i-coin', 'Giá từng món', 24)),
+    h('p', { class: 'item-meta', attrs: { 'data-hint': 'item-price' }, text: ITEM_PRICE_INTRO }),
+    why,
+    empty,
+    list,
+  );
 }
 
 /**
@@ -218,7 +320,7 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
     w.watch(
       (s) => {
         const entry = s.menu.find((m) => m.id === item.id);
-        return `${entry?.enabled ? 1 : 0}|${sellPrice(s, item.id)}|${lockReason(s, item) ?? ''}|${isUnlocked(s, 'menu', item.id)}|${weekDay(s)}|${menuBlockedReason(s, item.id) ?? ''}`;
+        return `${entry?.enabled ? 1 : 0}|${sellPrice(s, item.id)}|${itemCost(s, item.id)}|${lockReason(s, item) ?? ''}|${isUnlocked(s, 'menu', item.id)}|${weekDay(s)}|${menuBlockedReason(s, item.id) ?? ''}`;
       },
       (_, s) => {
         const entry = s.menu.find((m) => m.id === item.id);
@@ -230,7 +332,9 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
         // Label order: Mở ngày / Mở ở cấp, then Cần <công cụ>, then Thiếu <nguyên liệu>.
         const needs = levelLocked || enabled ? null : menuBlockedReason(s, item.id);
         const locked = levelLocked || needs ? null : lockReason(s, item);
-        const margin = price > 0 ? Math.round(((price - item.cost) / price) * 100) : 0;
+        // Same cost as the report's margin table (itemCost: today's ingredient prices and difficulty).
+        const cost = itemCost(s, item.id);
+        const margin = price > 0 ? Math.round(((price - cost) / price) * 100) : 0;
         // Each part keeps its number whole; the line may wrap between them.
         setChildren(
           meta,
@@ -239,7 +343,7 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
           ' · ',
           h('span', { class: 'meta-part', text: `lãi ${margin}%` }),
         );
-        detail.textContent = `Giá ${formatMoney(price)} · lãi ${formatMoney(price - item.cost)}/ly (${margin}%) · ${temp} · phổ biến ${popular}/5`;
+        detail.textContent = `Giá ${formatMoney(price)} · lãi ${formatMoney(price - cost)}/ly (${margin}%) · ${temp} · phổ biến ${popular}/5`;
         li.title = detail.textContent;
         // Dashed frame and lock icon mean "not open yet" only; missing stock is one warning label.
         li.classList.toggle('is-locked', levelLocked);
@@ -273,7 +377,7 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
     return li;
   });
 
-  body.append(h('div', { class: 'prep' }, intro, priceRow, h('ul', { class: 'stack' }, ...rows)));
+  body.append(h('div', { class: 'prep' }, intro, priceRow, h('ul', { class: 'stack' }, ...rows), itemPriceSection(w, send, () => ctx.getState())));
   const state = ctx.getState();
   if (state) w.run(state);
   return { update: (s) => w.run(s) };
