@@ -1552,6 +1552,87 @@ async function checkOverwriteAsk(browser, viewport, save, results) {
   }
 }
 
+/** #130: Tải game at the narrowest phone, a short landscape phone, a tablet and a laptop. */
+const LOAD_VIEWPORTS = [
+  { width: 390, height: 844 },
+  { width: 568, height: 320 },
+  { width: 768, height: 1024 },
+  { width: 1280, height: 720 },
+];
+
+/** Buttons under `root` whose label text runs onto a second line (icons left out). */
+function wrappedButtons({ root, eps }) {
+  const out = [];
+  let count = 0;
+  for (const b of document.querySelectorAll(`${root} button`)) {
+    if (!b.checkVisibility()) continue;
+    count++;
+    const tops = new Set();
+    const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top / (2 * eps)));
+    }
+    if (tops.size > 1) out.push(`"${b.textContent.trim()}" wraps onto ${tops.size} lines`);
+  }
+  return { out, count };
+}
+
+/**
+ * #130 Tải game with the long-named shop in its autosave and in Ô lưu 1:
+ * Tải, Xuất file and Xoá of each entry, then Nhập file's slot choice and its
+ * "Ghi đè?" box over Ô lưu 1: no overflow, every button ≥ --size-target and
+ * on one line.
+ */
+async function checkLoadScreen(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const manual = { key: save.key.replace(/auto$/, '1'), text: save.text };
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await context.addInitScript(
+    ({ now, save, manual }) => {
+      Date.now = () => now;
+      localStorage.setItem(save.key, save.text);
+      localStorage.setItem(manual.key, manual.text);
+    },
+    { now: FIXED_NOW, save, manual },
+  );
+  try {
+    const page = await context.newPage();
+    await page.goto(URL_BASE);
+    await page.locator('#boot').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: /^Tải game/ }).click();
+    const root = '.ui-screen:not([hidden]) .w-wide';
+    await page.locator(`${root} [data-group="import"] [data-action="import"]`).waitFor();
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const steps = [
+      ['Tải game: Tải, Xuất file, Xoá, Nhập file', 'load', async () => {}],
+      ['Tải game: Nhập file, chọn ô', 'load-import', async () => {
+        await page.locator(`${root} [data-group="import"] input[type="file"]`).setInputFiles({ name: 'save.cst3d.json', mimeType: 'application/json', buffer: Buffer.from(save.text) });
+        await page.locator(`${root} [data-import-slot="1"]`).waitFor();
+      }],
+      ['Tải game: Nhập file, hỏi Ghi đè Ô lưu 1', 'load-import-ask', async () => {
+        await page.locator(`${root} [data-import-slot="1"]`).click();
+        await page.locator(`${root} [data-group="import"] .confirm`).waitFor();
+      }],
+    ];
+    for (const [name, file, act] of steps) {
+      await act();
+      await settle(page);
+      const small = await page.evaluate(smallButtons, { root, target, eps: EPS });
+      const wrapped = await page.evaluate(wrappedButtons, { root, eps: EPS });
+      const fails = [...small.out, ...wrapped.out];
+      if (file === 'load' && (await page.locator(`${root} [data-action="export"]`).count()) < 2) fails.push('expected Xuất file on the autosave and Ô lưu 1');
+      results.push({ viewport: size, screen: `${name}: nút một dòng`, pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
+      await checkScreen(page, results, size, name, { frame: root, scrollers: [root] });
+      await shot(page, `${file}-${viewport.width}`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 /** UX-410: the reset buttons of the High-expiry toasts (src/ui/highExpiry.ts), each on one line. */
 const RESET_BUTTONS = [
   ['toast-price-high-again', 'Đặt lại giá Cao'],
@@ -2150,6 +2231,15 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Màn hình chính', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('menu') ? LOAD_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkLoadScreen(browser, viewport, menu, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Tải game', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     const resetSave = part('reset') ? highExpirySave(mods) : null;
