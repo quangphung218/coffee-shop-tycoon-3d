@@ -8,6 +8,7 @@ import { rollMissions, weekDay, weekIndex } from './progression';
 import { closeDay } from './report';
 import { DAY_START_MINUTE, createDayStats } from './state';
 import { grantUpgradeLevel, upgradeLevel } from './upgrades';
+import { msg, notify } from './notify';
 import type { GameState, Phase, WeekState } from './types';
 import { nextWeekGoal, rollWeekPlan, todayPlan } from './week';
 
@@ -48,7 +49,7 @@ export function openShop(state: GameState): boolean {
   state.minute = DAY_START_MINUTE;
   state.tickAccumulator = 0;
   setPhase(state, openPhaseAt(state.minute));
-  state.events.push({ type: 'notify', level: 'info', text: 'Quán đã mở cửa!' });
+  notify(state, 'info', msg('shop.opened'));
   return true;
 }
 
@@ -87,7 +88,7 @@ export function endOfDay(state: GameState): void {
   const scored = state.week?.result;
   closeDay(state);
   setPhase(state, 'report');
-  state.events.push({ type: 'notify', level: 'info', text: `Kết thúc ngày ${state.day}` });
+  notify(state, 'info', msg('day.ended', { day: state.day }));
   state.events.push({ type: 'dayEnded', day: state.day });
   const result = state.week?.result;
   if (result && result !== scored) state.events.push({ type: 'week_ended', result });
@@ -157,6 +158,6 @@ function openWeekDay(state: GameState): void {
   }
   if (entry.expandShop && upgradeLevel(state, 'expand_area') < 1) {
     grantUpgradeLevel(state, 'expand_area');
-    state.events.push({ type: 'notify', level: 'success', text: 'Quán mở rộng!' });
+    notify(state, 'success', msg('shop.expanded'));
   }
 }

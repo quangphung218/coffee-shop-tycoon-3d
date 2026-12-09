@@ -26,6 +26,7 @@ import { priceArrivalMult, ratingBonusAppeal, sellPriceMult } from './policies';
 import { itemDemandMult, itemPrice, menuPriceArrivalMult } from './menuPrice';
 import { randInt, randRange, weightedIndex, type RngHolder } from './rng';
 import { VIP_PATIENCE_MULT, isNextArrivalVip, onServed } from './specialOrders';
+import { msg, notify } from './notify';
 import type { Customer, GameState, MenuItemId, Table, Vec2, Weather } from './types';
 import { getShopLayout, type ShopLayout } from './upgrades';
 import { dayArrivalMult } from './week';
@@ -554,7 +555,7 @@ export function angryLeave(state: GameState, customer: Customer, reason: 'patien
   if (reason === 'out_of_stock' && customer.order) {
     state.today.outOfStock[customer.order] = (state.today.outOfStock[customer.order] ?? 0) + 1;
     const name = getMenuItem(customer.order).name;
-    state.events.push({ type: 'notify', level: 'warning', text: `Hết nguyên liệu làm ${name}, khách bỏ đi` });
+    notify(state, 'warning', msg('stock.outWalkout', { item: name }));
   }
 }
 

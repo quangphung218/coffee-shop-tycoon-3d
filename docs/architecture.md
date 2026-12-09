@@ -165,7 +165,7 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | GameEvent | Ai dùng |
 | --- | --- |
 | `doorbell`, `brew`, `cash`, `angry`, `served`, `cleaned` | Âm thanh, hiệu ứng trong cảnh; `served`/`angry` còn sinh review. |
-| `notify`, `low_stock`, `review` | Toast. |
+| `notify`, `low_stock`, `review` | Toast. `notify` mang `key` (khoá trong `src/i18n/vi.ts`) và `params`; toast hiện `t(key, params)` theo ngôn ngữ đang chọn. Trường `text` là cùng câu đó bằng tiếng Việt, giữ cho code cũ đọc trong lúc chuyển UI sang key (#134). Xem [Chuỗi hiển thị (#134)](#chuỗi-hiển-thị-134). |
 | `spend` | Toast; `kind: 'upgrade'` còn phát âm `upgrade`. Phát mỗi lần trừ tiền thành công khi nhập một nguyên liệu (`restock`), mua nâng cấp (`upgrade`) hay chạy marketing (`campaign`); kèm `label` (tên; nâng cấp ghi thêm cấp mới, ví dụ "Máy pha lên cấp 2"), `amount` và `moneyLeft` (tiền còn lại). Đây là thông báo duy nhất của giao dịch, không kèm `notify` thành công. Giao dịch bị từ chối không phát. |
 | `level_up` | Quán lên cấp lúc `closeDay`; kèm `level` mới và `unlocks` (món, nâng cấp, dụng cụ mới mở). Toast, âm `levelup`, `fresh`. |
 | `week_unlocks` | Sáng ngày trong tuần có mở khóa theo lịch; kèm `day` (ngày trong tuần) và `unlocks`. Toast, `fresh`. |
@@ -190,6 +190,25 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 4. Nối UI.
 
 Nếu UI cần biết chuyện gì vừa xảy ra, thêm biến thể `GameEvent`. Không so sánh state giữa hai khung hình.
+
+### Chuỗi hiển thị (#134)
+
+`src/sim` không viết câu thông báo. Lớp sim gửi khoá và giá trị, lớp UI dịch khoá thành chữ.
+
+| File | Vai trò |
+| --- | --- |
+| `src/i18n/vi.ts` | Danh mục tiếng Việt, nguồn của mọi khoá (`MessageKey`). |
+| `src/i18n/en.ts` | Danh mục tiếng Anh. Thiếu hay thừa một khoá so với `vi` là lỗi `tsc`. |
+| `src/i18n/format.ts` | `formatMessage(locale, key, params)`, thuần, không DOM. Chỗ trống: `{x}` (chuỗi giữ nguyên, số theo ngôn ngữ, không nhóm nghìn), `{x:money}` (vi: `25.000đ`, en: `25,000 ₫`), `{x:clock}` (`11:42`), `{x, plural, one {…} other {…}}` (`Intl.PluralRules`). |
+| `src/sim/notify.ts` | Chỗ duy nhất trong sim phát `notify`: `notify(state, level, msg(key, params))`. `messageText` cho câu tiếng Việt của các hàm lý do cũ (`canTrain`, `styleBlockedReason`…). |
+| `src/ui/core/i18n.ts` | `t(key, params)` theo ngôn ngữ đang chọn; mặc định `vi`. |
+
+Luật:
+
+1. Thêm thông báo mới: thêm khoá vào `vi.ts` và `en.ts`, rồi gọi `notify(state, level, msg('khoá', { … }))`.
+2. Không truyền chữ tiếng Việt viết sẵn vào `msg(…)`. Test `tests/i18n/sim-notify-lint.test.ts` bắt lỗi này.
+3. Tên lấy từ bảng dữ liệu (món, nâng cấp, nhân viên) vẫn đi qua `params` dưới dạng chuỗi tiếng Việt. Các bước sau của #134 sẽ chuyển các tên này vào danh mục.
+4. `tests/i18n/catalogue.test.ts` so câu tiếng Việt của từng khoá với câu sim viết trước #134.
 
 ## Vòng ngày
 

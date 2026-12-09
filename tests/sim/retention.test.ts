@@ -179,6 +179,7 @@ describe('daily gift', () => {
     expect(giftPreview(s, '2026-10-18')).toEqual({
       canClaim: true,
       reason: null,
+      reasonMessage: null,
       nextStreak: 1,
       reward: { money: 50000, tickets: 1 },
     });

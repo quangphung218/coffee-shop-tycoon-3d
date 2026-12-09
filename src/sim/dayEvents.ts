@@ -1,5 +1,4 @@
 // Pure string formatting with no imports, so the sim stays free of DOM.
-import { formatClock, formatMoney } from '../ui/core/format';
 import { DIFFICULTIES } from './data/difficulty';
 import { getIngredient } from './data/ingredients';
 import { getMenuItem } from './data/menu';
@@ -9,6 +8,7 @@ import { consume, effectiveUnitPrice, ingredientPrice, servingCost, stockOf } fr
 import { itemPrice } from './menuPrice';
 import { sellPriceMult } from './policies';
 import { addTickets } from './retention';
+import { msg, notify } from './notify';
 import { ROLE_NAMES, autoAssignRoles } from './staff';
 import type { Customer, DayEventRun, GameState, IngredientId, MenuItemId, Staff } from './types';
 import { todayPlan } from './week';
@@ -121,9 +121,6 @@ function n(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 }
 
-function notify(state: GameState, level: 'info' | 'success' | 'warning' | 'error', text: string): void {
-  state.events.push({ type: 'notify', level, text });
-}
 
 // ---------------------------------------------------------------------------
 // Power cut
@@ -168,8 +165,8 @@ function settleInfluencer(state: GameState, inTime: boolean): void {
   if (r.influencerDone) return;
   r.influencerDone = true;
   r.stars = n(r.stars) + (inTime ? INFLUENCER_STARS : -INFLUENCER_STARS);
-  if (inTime) notify(state, 'success', 'KOL hài lòng: điểm ngày +0,3 sao');
-  else notify(state, 'warning', 'KOL phải chờ lâu: điểm ngày -0,3 sao');
+  if (inTime) notify(state, 'success', msg('event.kolHappy', { stars: INFLUENCER_STARS }));
+  else notify(state, 'warning', msg('event.kolWaited', { stars: INFLUENCER_STARS }));
 }
 
 // ---------------------------------------------------------------------------
@@ -188,12 +185,12 @@ function inspect(state: GameState): void {
   if (dirty === 0) {
     r.tickets = n(r.tickets) + INSPECTION_TICKETS;
     addTickets(state, INSPECTION_TICKETS, 'inspection');
-    notify(state, 'success', `Kiểm tra vệ sinh: quán sạch, +${INSPECTION_TICKETS} Tem`);
+    notify(state, 'success', msg('event.inspectionClean', { tickets: INSPECTION_TICKETS }));
     return;
   }
   const loss = Math.min(INSPECTION_STARS_MAX, Math.round(dirty * INSPECTION_STARS_PER_TABLE * 10) / 10);
   r.stars = n(r.stars) - loss;
-  notify(state, 'warning', `Kiểm tra vệ sinh: ${dirty} bàn bẩn, điểm ngày -${String(loss).replace('.', ',')} sao`);
+  notify(state, 'warning', msg('event.inspectionDirty', { dirty, stars: loss }));
 }
 
 // ---------------------------------------------------------------------------
@@ -268,11 +265,11 @@ function refundMember(state: GameState): void {
 function acceptGroup(state: GameState): boolean {
   const item = groupOfferItem(state);
   if (!item) {
-    notify(state, 'error', 'Chưa bật đồ uống nào để nhận khách đoàn');
+    notify(state, 'error', msg('event.groupNoDrink'));
     return false;
   }
   if (!makeable(state, item, GROUP_SIZE)) {
-    notify(state, 'error', `Không đủ nguyên liệu cho ${GROUP_SIZE} ly ${getMenuItem(item).name}`);
+    notify(state, 'error', msg('event.groupNoStock', { cups: GROUP_SIZE, item: getMenuItem(item).name }));
     return false;
   }
   // The group's servings leave the stock now, so walk-ins cannot use them up before 09:00.
@@ -287,7 +284,7 @@ function acceptGroup(state: GameState): boolean {
   r.groupLeft = GROUP_SIZE;
   r.groupHeld = GROUP_SIZE;
   r.groupServed = 0;
-  notify(state, 'success', `Đã nhận khách đoàn: thu trước ${formatMoney(prepaid)}`);
+  notify(state, 'success', msg('event.groupAccepted', { prepaid }));
   return true;
 }
 
@@ -346,7 +343,7 @@ function closeGroupWindow(state: GameState): void {
     refundMember(state);
   }
   r.groupLeft = 0;
-  notify(state, 'warning', `${left} khách đoàn không vào được quán: hoàn tiền kèm bồi thường ${formatMoney(left * groupRefund(n(r.groupUnit)))}`);
+  notify(state, 'warning', msg('event.groupLeft', { left, refund: left * groupRefund(n(r.groupUnit)) }));
 }
 
 /** About how much the group changed today's profit: what it paid less refunds, its servings, and the walk-ins it pushed out. */
@@ -418,15 +415,15 @@ function acceptStall(state: GameState): boolean {
   const item = stallOfferItem(state);
   const worker = stallWorker(state);
   if (!item) {
-    notify(state, 'error', 'Chưa bật đồ uống nào để bán ở quầy lễ hội');
+    notify(state, 'error', msg('event.stallNoDrink'));
     return false;
   }
   if (!worker) {
-    notify(state, 'error', 'Cần một nhân viên đứng quầy lễ hội');
+    notify(state, 'error', msg('event.stallNoWorker'));
     return false;
   }
   if (state.money < fee) {
-    notify(state, 'error', `Không đủ ${formatMoney(fee)} để đặt quầy lễ hội`);
+    notify(state, 'error', msg('event.stallNoMoney', { fee }));
     return false;
   }
   state.money -= fee;
@@ -439,7 +436,7 @@ function acceptStall(state: GameState): boolean {
   r.stallSold = 0;
   r.stallRevenue = 0;
   state.events.push({ type: 'spend', kind: 'campaign', label: DAY_EVENTS.street_festival_stall.name, amount: fee, moneyLeft: state.money });
-  notify(state, 'success', `${worker.name} (${ROLE_NAMES[worker.role]}) đứng quầy lễ hội cả ngày`);
+  notify(state, 'success', msg('event.stallAccepted', { name: worker.name, role: ROLE_NAMES[worker.role] }));
   return true;
 }
 
@@ -455,7 +452,7 @@ function tickStall(state: GameState): void {
   while (n(r.stallTried) < due) {
     r.stallTried = n(r.stallTried) + 1;
     if (!makeable(state, item, 1)) {
-      if (!r.stallOut) notify(state, 'warning', `Quầy lễ hội hết ${getMenuItem(item).name}: quầy ngừng bán món này`);
+      if (!r.stallOut) notify(state, 'warning', msg('event.stallOut', { item: getMenuItem(item).name }));
       r.stallOut = true;
       continue;
     }
@@ -529,13 +526,13 @@ export function bulkOfferPrice(state: GameState, id: IngredientId): { qty: numbe
 function acceptBulk(state: GameState): boolean {
   const id = bulkOfferIngredient(state);
   if (!id) {
-    notify(state, 'error', 'Thực đơn chưa có món nào dùng nguyên liệu');
+    notify(state, 'error', msg('event.bulkNoItem'));
     return false;
   }
   const def = getIngredient(id);
   const { qty, price } = bulkOfferPrice(state, id);
   if (state.money < price) {
-    notify(state, 'error', `Không đủ tiền mua ${def.name}`);
+    notify(state, 'error', msg('buy.noMoney', { name: def.name }));
     return false;
   }
   state.money -= price;
@@ -570,7 +567,7 @@ function closeBulk(state: GameState, r: DayEventRun): number {
   const paid = n(r.bulkPaid) / priceMult;
   state.today.ingredientsUsed = Math.max(0, n(state.today.ingredientsUsed) - market + paid);
   if (state.today.wasteCost !== undefined) state.today.wasteCost += (paid * left) / Math.max(1, n(r.bulkQty));
-  if (left > 0) notify(state, 'warning', `Lô ${getIngredient(id).name} còn dư ${left} ${getIngredient(id).unit}, phải bỏ đi`);
+  if (left > 0) notify(state, 'warning', msg('event.bulkLeftover', { name: getIngredient(id).name, qty: left, unit: getIngredient(id).unit }));
   return (market - paid) * priceMult;
 }
 
@@ -613,9 +610,9 @@ export function tickDayEvent(state: GameState): void {
   switch (plan.event) {
     case 'power_cut': {
       const start = powerCutStart(state.seed, state.day);
-      if (m === start - POWER_CUT_NOTICE) notify(state, 'warning', `Sắp cúp điện lúc ${formatClock(start)}, máy pha dừng ${POWER_CUT_MINUTES} phút`);
-      else if (m === start) notify(state, 'warning', `Cúp điện: máy pha dừng tới ${formatClock(start + POWER_CUT_MINUTES)}`);
-      else if (m === start + POWER_CUT_MINUTES) notify(state, 'success', 'Có điện lại, máy pha chạy tiếp');
+      if (m === start - POWER_CUT_NOTICE) notify(state, 'warning', msg('event.powerCutSoon', { at: start, minutes: POWER_CUT_MINUTES }));
+      else if (m === start) notify(state, 'warning', msg('event.powerCut', { until: start + POWER_CUT_MINUTES }));
+      else if (m === start + POWER_CUT_MINUTES) notify(state, 'success', msg('event.powerBack'));
       return;
     }
     case 'health_inspection':

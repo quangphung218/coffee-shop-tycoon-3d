@@ -8,6 +8,7 @@ import {
   type GiftReward,
 } from './data/retention';
 import { isLastWeekDay } from './week';
+import { messageText, msg, notify, reasonText, type Message } from './notify';
 import type { AchievementId, DailyReport, GameEvent, GameState, RetentionState } from './types';
 
 type TicketReason = Extract<GameEvent, { type: 'tickets_earned' }>['reason'];
@@ -76,9 +77,6 @@ export function ensureRetention(state: GameState): RetentionState {
   return state.retention;
 }
 
-function notify(state: GameState, level: 'info' | 'success' | 'error', text: string): void {
-  state.events.push({ type: 'notify', level, text });
-}
 
 /** Adds tickets ('Tem') and emits 'tickets_earned'; amounts of 0 or less, and any in Chơi tự do (#136), do nothing. */
 export function addTickets(state: GameState, amount: number, reason: TicketReason): void {
@@ -108,28 +106,30 @@ export interface GiftPreview {
   canClaim: boolean;
   /** Why the gift cannot be claimed; null when it can. */
   reason: string | null;
+  /** `reason` as a catalogue message (#134). */
+  reasonMessage: Message | null;
   /** Streak day the gift would be (1..7). */
   nextStreak: number;
   reward: GiftReward;
 }
 
 /** Why Chơi tự do has no daily gift (#136): it is a reward, and the mode has none. */
-export const SANDBOX_NO_GIFT = 'Chơi tự do không có quà hằng ngày';
+export const SANDBOX_NO_GIFT = messageText(msg('gift.sandbox'));
 
 /** What claiming on `dateKey` would do, without changing the state. */
 export function giftPreview(state: GameState, dateKey: string): GiftPreview {
   const login = readRetention(state).login;
   const today = parseDateKey(dateKey);
   const last = login.lastDate === null ? null : parseDateKey(login.lastDate);
-  let reason: string | null = null;
+  let reason: Message | null = null;
   let nextStreak = 1;
-  if (isSandbox(state)) reason = SANDBOX_NO_GIFT;
-  else if (today === null) reason = 'Ngày không hợp lệ, không nhận được quà';
-  else if (last !== null && today === last) reason = 'Hôm nay đã nhận quà';
-  else if (last !== null && today < last) reason = 'Ngày trên máy lùi lại, không nhận được quà';
+  if (isSandbox(state)) reason = msg('gift.sandbox');
+  else if (today === null) reason = msg('gift.badDate');
+  else if (last !== null && today === last) reason = msg('gift.claimedToday');
+  else if (last !== null && today < last) reason = msg('gift.clockBack');
   else if (last !== null && today === last + 1) nextStreak = (login.streak % GIFT_REWARDS.length) + 1;
   if (reason) nextStreak = login.streak > 0 ? login.streak : 1;
-  return { canClaim: reason === null, reason, nextStreak, reward: giftReward(state, nextStreak) };
+  return { canClaim: reason === null, reason: reasonText(reason), reasonMessage: reason, nextStreak, reward: giftReward(state, nextStreak) };
 }
 
 /**
@@ -140,7 +140,7 @@ export function giftPreview(state: GameState, dateKey: string): GiftPreview {
 export function claimDailyGift(state: GameState, dateKey: string): boolean {
   const preview = giftPreview(state, dateKey);
   if (!preview.canClaim) {
-    notify(state, 'error', preview.reason!);
+    notify(state, 'error', preview.reasonMessage!);
     return false;
   }
   const login = ensureRetention(state).login;

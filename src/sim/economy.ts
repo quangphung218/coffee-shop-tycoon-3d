@@ -2,6 +2,7 @@ import { isSandbox } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
 import { RENT } from './data/rent';
 import { wageMult } from './policies';
+import { msg, notify } from './notify';
 import type { DayStats, Difficulty, GameState } from './types';
 
 /** How far below zero the money may go (from forced costs such as wages) before the shop is in trouble. */
@@ -43,9 +44,9 @@ export function debtDaysLeft(state: GameState): number {
 export function checkDebt(state: GameState): void {
   if (state.money >= 0) return;
   if (isOverDebtLimit(state)) {
-    state.events.push({ type: 'notify', level: 'error', text: 'Quán đã vượt ngưỡng nợ cho phép!' });
+    notify(state, 'error', msg('debt.overLimit'));
   } else {
-    state.events.push({ type: 'notify', level: 'warning', text: 'Quán đang âm tiền' });
+    notify(state, 'warning', msg('debt.negative'));
   }
 }
 

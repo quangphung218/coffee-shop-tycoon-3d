@@ -7,6 +7,7 @@ import { staffSpeedMult, wageMult } from './policies';
 import { DIRTY_HITS_MIN, QUIET_DAY_CUSTOMERS, WAIT_LOSS_MIN, WAIT_LOSS_SHARE } from './report';
 import { BASE_MAX_STAFF, growthSpeedMult, maxStaff, onStaffTick } from './staffGrowth';
 import { CANDIDATE_COUNT, generateCandidates, withTraits } from './state';
+import { msg, notify } from './notify';
 import type { DayStats, GameState, Order, Staff, StaffRole, StaffTask, StaffTaskKind, Vec2 } from './types';
 import { getShopLayout, type ShopLayout } from './upgrades';
 
@@ -63,9 +64,6 @@ const COUNTER_BACK = 0.75;
 /** Staff clean a table from this far in front of or behind its centre, where no chair stands. */
 const TABLE_SIDE = 0.8;
 
-function notify(state: GameState, level: 'info' | 'success' | 'error', text: string): void {
-  state.events.push({ type: 'notify', level, text });
-}
 
 /**
  * Lets go of the current task. Half-done work goes back to the shared pool:
@@ -95,7 +93,7 @@ export function hireStaff(state: GameState, candidateId: number, role: StaffRole
   if (index < 0) return null;
   const cap = maxStaff(state);
   if (state.staff.length >= cap) {
-    notify(state, 'error', `Tối đa ${cap} nhân viên`);
+    notify(state, 'error', msg('staff.full', { cap }));
     return null;
   }
   const [member] = state.candidates.splice(index, 1);
@@ -105,7 +103,7 @@ export function hireStaff(state: GameState, candidateId: number, role: StaffRole
   member.busy = false;
   state.staff.push(member);
   placeStaff(state);
-  notify(state, 'success', `Đã tuyển ${member.name}`);
+  notify(state, 'success', msg('staff.hired', { name: member.name }));
   if (state.autoAssign) autoAssignRoles(state);
   return member;
 }
@@ -122,7 +120,7 @@ export function fireStaff(state: GameState, staffId: number): boolean {
   }
   releaseTask(state, member);
   state.staff = state.staff.filter((s) => s.id !== staffId);
-  notify(state, 'info', `${member.name} đã nghỉ việc`);
+  notify(state, 'info', msg('staff.left', { name: member.name }));
   return true;
 }
 

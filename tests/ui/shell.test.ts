@@ -1003,7 +1003,7 @@ describe('Shell', () => {
     const { root, storage, shell } = boot();
     shell.startGame(game('Ngày Một'));
     shell.handleEvents([
-      { type: 'notify', level: 'info', text: 'Quán đã mở cửa!' },
+      { type: 'notify', level: 'info', key: 'shop.opened', text: 'Quán đã mở cửa!' },
       { type: 'low_stock', ingredientId: 'milk' },
       { type: 'dayEnded', day: 1 },
     ]);

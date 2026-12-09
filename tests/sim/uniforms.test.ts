@@ -59,7 +59,7 @@ describe('uniforms', () => {
     const state = newGame(4);
     expect(dispatch(state, { type: 'set_uniform', uniformId: 'latte' })).toBe(false);
     expect(state.uniform).toBeUndefined();
-    expect(notifies(state.events)).toEqual([{ type: 'notify', level: 'error', text: 'Áo latte, mũ nồi mở ở cấp quán 5' }]);
+    expect(notifies(state.events)).toEqual([{ type: 'notify', level: 'error', key: 'uniform.atLevel', params: { name: 'Áo latte, mũ nồi', level: 5 }, text: 'Áo latte, mũ nồi mở ở cấp quán 5' }]);
     expect(state.events.some((e) => e.type === 'uniform_changed')).toBe(false);
   });
 

@@ -32,6 +32,7 @@ Lõi mô phỏng (`src/sim`) tất định và tách khỏi phần vẽ; chữ t
 | `src/sim/` | Luật chơi trong `GameState`: `step(state, dt)`, `dispatch(state, cmd)`, sự kiện vào `state.events`. `data/` là bảng số. | Không import DOM, `three`, `Math.random` (dùng RNG trong `state.rngState`). |
 | `src/render/` | Three.js: `scene/`, `actors/`, `street/`. | Chỉ đọc state; cú bấm đổi thành `Command`. |
 | `src/ui/` | HUD, bảng, màn hình HTML/CSS. | Gửi `Command` qua `dispatch`, không sửa state trực tiếp. |
+| `src/i18n/` | Danh mục chuỗi `vi.ts` (nguồn khoá), `en.ts`, `formatMessage` (#134). | Thiếu khoá ở `en` là lỗi `tsc`; sim phát thông báo chỉ qua `src/sim/notify.ts`. |
 | `src/audio/`, `src/save/` | Web Audio theo `GameEvent`; save `localStorage` + nâng save cũ. | Đổi schema save thì thêm migration và test trong `tests/save/`. |
 | `tests/` | Cùng cấu trúc `src/`, cộng `integration/` (chạy cả ngày chơi) và `scripts/`. | |
 | `scripts/` | Deploy, release, chụp media, dựng icon, đo hiệu năng. | |
@@ -50,6 +51,7 @@ Quy ước dữ liệu: `GameState` là JSON thuần; tiền là số nguyên đ
 | Khách, đường đi | `## FSM khách`, `## Điều hướng và va chạm` |
 | Khách quen, đồng phục, biểu cảm | `## FSM khách`; luật và số ở `docs/spec/p30-characters.md` |
 | Save | `## Save schema` |
+| Chữ thông báo, danh mục chuỗi | `### Chuỗi hiển thị (#134)` |
 | Tốc độ mở trang, giật khung | `## Mẹo hiệu năng` |
 | Ảnh demo, icon | `docs/media.md` |
 
