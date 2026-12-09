@@ -4,6 +4,8 @@ import { viHud } from './vi/hud';
 import { viPanels } from './vi/panels';
 import { viReport } from './vi/report';
 import { viData } from './vi/data';
+import { viSimNames } from './vi/simNames';
+import { viRegulars } from './vi/regulars';
 
 /**
  * The Vietnamese string catalogue (#134), the source of truth for the keys.
@@ -18,9 +20,11 @@ export const vi = {
   ...viPanels,
   ...viReport,
   ...viData,
+  ...viSimNames,
+  ...viRegulars,
 } as const;
 
 export type MessageKey = keyof typeof vi;
 
 /** Each area's keys, for the duplicate check. */
-export const VI_AREAS = { sim: viSim, screens: viScreens, hud: viHud, panels: viPanels, report: viReport, data: viData } as const;
+export const VI_AREAS = { sim: viSim, screens: viScreens, hud: viHud, panels: viPanels, report: viReport, data: viData, simNames: viSimNames, regulars: viRegulars } as const;
