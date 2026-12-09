@@ -1,6 +1,7 @@
 # Build, version và deploy lên GitHub Pages
 
 Trang này hướng dẫn build game, tăng version và đưa bản build lên GitHub Pages bằng `scripts/deploy-pages.sh`.
+Trang dành cho người bảo trì repo có quyền push `main`.
 
 - [Yêu cầu](#yêu-cầu)
 - [Build thử ở máy](#build-thử-ở-máy)
@@ -13,8 +14,8 @@ Trang này hướng dẫn build game, tăng version và đưa bản build lên G
 
 - Node.js và npm.
 - Remote `origin` trỏ tới repo GitHub, có quyền push.
-- [GitHub CLI](https://cli.github.com/) (`gh`) đã đăng nhập (`gh auth login`), để script tự bật Pages; không có `gh` thì [bật Pages bằng tay](#bật-pages-bằng-tay).
-- Lịch sử git có tag `v*` (vd `v0.1.0`) để tính version; xem [Tạo tag gốc](#tạo-tag-gốc-lần-đầu).
+- [GitHub CLI](https://cli.github.com/) (`gh`) đã đăng nhập (`gh auth login`). Script dùng `gh` để tự bật Pages. Nếu không có `gh`, [bật Pages bằng tay](#bật-pages-bằng-tay).
+- Lịch sử git có tag `v*` (ví dụ `v0.1.0`) để tính version. Xem [Tạo tag gốc](#tạo-tag-gốc-lần-đầu).
 
 ## Build thử ở máy
 
@@ -24,8 +25,12 @@ Trang này hướng dẫn build game, tăng version và đưa bản build lên G
 
 - `vite.config.ts` đặt `base: './'`, nên `dist/` chạy được ở mọi đường dẫn con, kể cả `https://<owner>.github.io/<repo>/`.
 - Đo tốc độ mở trang: xem [Kiến trúc → Khởi động](architecture.md#khởi-động).
-- `dist/index.html` có `<meta http-equiv="Content-Security-Policy">` do `contentSecurityPolicy()` trong `vite.config.ts` sinh lúc build (GitHub Pages không gửi header được). Script inline của màn chờ được cho phép theo hash của đúng bản build; ngoài file của game chỉ cho `https://gc.zgo.at` (script thống kê) và endpoint GoatCounter. Thêm dịch vụ ngoài nào thì sửa hàm đó và `tests/scripts/csp.test.ts`. `npm run dev` không có CSP.
-- Script thống kê ghim bản `count.vN.js` kèm `integrity` (`GOATCOUNTER_SCRIPT`, `GOATCOUNTER_SRI` trong `src/ui/analytics.ts`). Lên bản mới thì đổi cả hai trong một PR.
+- `dist/index.html` có `<meta http-equiv="Content-Security-Policy">`. Hàm `contentSecurityPolicy()` trong `vite.config.ts` sinh thẻ này lúc build, vì GitHub Pages không gửi header được.
+  - CSP cho phép script inline của màn chờ theo hash của đúng bản build.
+  - Ngoài file của game, CSP chỉ cho `https://gc.zgo.at` (script thống kê) và endpoint GoatCounter.
+  - Nếu thêm dịch vụ ngoài, sửa hàm đó và `tests/scripts/csp.test.ts`.
+  - `npm run dev` không có CSP.
+- Script thống kê ghim bản `count.vN.js` kèm `integrity` (`GOATCOUNTER_SCRIPT`, `GOATCOUNTER_SRI` trong `src/ui/analytics.ts`). Khi lên bản mới, đổi cả hai trong một PR.
 
 ## Version và phát hành
 
@@ -57,8 +62,8 @@ Trang này hướng dẫn build game, tăng version và đưa bản build lên G
 
 `node scripts/release.mjs` (deploy gọi sẵn):
 
-1. Tìm tag `v*` gần nhất; không có tag thì in hướng dẫn tạo tag gốc, không đổi gì.
-2. Tính version mới; bằng version cũ thì in `release: none (...)` và dừng.
+1. Tìm tag `v*` gần nhất. Nếu không có tag, in hướng dẫn tạo tag gốc và không đổi gì.
+2. Tính version mới. Nếu bằng version cũ, in `release: none (...)` và dừng.
 3. Dừng với lỗi nếu `package.json`, `package-lock.json` hay `CHANGELOG.md` còn thay đổi chưa commit, hoặc tag mới đã có.
 4. Ghi version mới bằng `npm version <x.y.z> --no-git-tag-version` (sửa `package.json` và `package-lock.json`).
 5. Thêm mục `## [x.y.z] - YYYY-MM-DD` lên đầu `CHANGELOG.md`.
@@ -72,14 +77,16 @@ node scripts/release.mjs --dry-run
 
 ### Tạo tag gốc lần đầu
 
-Script cần một tag `v*` làm mốc; repo chưa có thì tạo một lần:
+Script cần một tag `v*` làm mốc. Nếu repo chưa có tag, tạo một lần:
 
-1. Chọn commit của bản `0.1.0` đang chạy trên Pages (vd commit `main` lúc deploy gần nhất): `git log --oneline`.
+1. Chạy `git log --oneline` và chọn commit của bản `0.1.0` đang chạy trên Pages. Ví dụ: commit `main` lúc deploy gần nhất.
 2. Tạo tag: `git tag -a v0.1.0 <commit> -m v0.1.0`.
 3. Đẩy tag: `git push origin v0.1.0`.
 4. Kiểm tra: `node scripts/release.mjs --dry-run` in version kế tiếp hoặc `release: none`.
 
 ## Deploy
+
+**Cảnh báo:** chỉ chạy script này khi muốn phát hành lên production. Script force-push `gh-pages`, rồi push `main` và tag `vX.Y.Z`.
 
 ```sh
 sh scripts/deploy-pages.sh
@@ -87,35 +94,38 @@ sh scripts/deploy-pages.sh
 
 Script làm lần lượt:
 
-1. Chạy `git fetch origin` rồi dừng, chưa build hay tạo commit, nếu một trong các điều sau sai (thông báo in cách xử lý, xem [Lỗi hay gặp](#lỗi-hay-gặp)):
-   - đang ở nhánh `main`;
-   - không có file đã track nào chưa commit (file chưa track không tính);
+1. Chạy `git fetch origin`. Nếu một điều sau sai, dừng trước khi build hay tạo commit và in cách xử lý (xem [Lỗi hay gặp](#lỗi-hay-gặp)):
+   - Đang ở nhánh `main`.
+   - Không có file đã track nào chưa commit. File chưa track không tính.
    - `HEAD` trùng `origin/main`.
-2. Chạy `npm ci` khi gặp một trong các trường hợp sau, và in `Running npm ci: <lý do>.`:
-   - chưa có `node_modules/`;
-   - thiếu `node_modules/.bin/tsc` hoặc `node_modules/.bin/vite`;
+2. Chạy `npm ci` và in `Running npm ci: <lý do>.` khi gặp một trường hợp sau:
+   - Chưa có `node_modules/`.
+   - Thiếu `node_modules/.bin/tsc` hoặc `node_modules/.bin/vite`.
    - `node_modules/.package-lock.json` không có hoặc khác `package-lock.json` (so bằng `cmp`).
-3. Chạy `npm run check` (kiểu, toàn bộ `vitest`, build) với `VITEST_MAX_WORKERS=2` nếu chưa đặt, để test không chập chờn khi máy bận. Lỗi thì dừng với `npm run check failed`, chưa tạo commit hay tag phát hành.
-4. Chạy `node scripts/release.mjs`: có `feat`/`fix`/`perf`/breaking kể từ tag trước thì tăng version, commit và tag (xem [Script làm gì](#script-làm-gì)). Sau đó chạy `npm run build`; bản build mang version mới.
+3. Chạy `npm run check` (kiểu, toàn bộ `vitest`, build). Nếu chưa đặt `VITEST_MAX_WORKERS`, script đặt `2` để test ổn định khi máy bận. Nếu lỗi, dừng với `npm run check failed`, chưa tạo commit hay tag phát hành.
+4. Chạy `node scripts/release.mjs`. Nếu có `feat`/`fix`/`perf`/breaking kể từ tag trước, script tăng version, commit và tag (xem [Script làm gì](#script-làm-gì)). Sau đó chạy `npm run build`. Bản build mang version mới.
 5. Chép `dist/` vào thư mục tạm, thêm `.nojekyll`, tạo commit `deploy: build from <sha>` và force-push lên nhánh `gh-pages` của `origin`.
-6. Gọi `gh api repos/<owner>/<repo>/pages`; Pages chưa bật thì bật với nguồn `gh-pages`, thư mục `/`.
+6. Gọi `gh api repos/<owner>/<repo>/pages`. Nếu Pages chưa bật, bật với nguồn `gh-pages`, thư mục `/`.
 7. In địa chỉ trang: `Site: https://<owner>.github.io/<repo>/`.
-8. Nếu vừa phát hành, chạy `git push origin main vX.Y.Z` (push thường, không force). Push lỗi thì in cảnh báo đỏ `WARNING: pushing the release commit and tag vX.Y.Z failed.` kèm lệnh chạy lại, và thoát mã 1.
+8. Nếu vừa phát hành, chạy `git push origin main vX.Y.Z` (push thường, không force). Nếu push lỗi, in cảnh báo đỏ `WARNING: pushing the release commit and tag vX.Y.Z failed.` kèm lệnh chạy lại, rồi thoát mã 1.
 
 Sau khi deploy:
 
-- Push ở bước 8 lỗi thì chạy lại lệnh `git push` trong cảnh báo trước khi merge PR mới.
-- Chạy lại script bao nhiêu lần cũng được: mỗi lần thay toàn bộ `gh-pages`, và không tăng version khi không có commit mới.
-- Test các nhánh dừng và bước push (repo git tạm, `npm`/`gh` giả): `npx vitest run tests/scripts/deploy-pages.test.ts`.
+- Nếu push ở bước 8 lỗi, chạy lại lệnh `git push` trong cảnh báo trước khi merge PR mới.
+- Script chạy lại được nhiều lần. Mỗi lần thay toàn bộ `gh-pages` và không tăng version khi không có commit mới.
+- Để test các nhánh dừng và bước push, chạy `npx vitest run tests/scripts/deploy-pages.test.ts`. Test dùng repo git tạm và `npm`/`gh` giả.
 
 ### Rollback và đổi bố cục save
 
-Bản deploy lại một bản cũ hơn (rollback) vẫn mở được save của người chơi nếu bố cục `localStorage` không đổi. Riêng mốc #120 (mỗi dòng chơi một key Tự lưu):
+Rollback là deploy lại một bản cũ hơn. Nếu bố cục `localStorage` không đổi, bản cũ vẫn mở được save của người chơi. Mốc #120 đổi bố cục: mỗi dòng chơi có một key Tự lưu riêng.
 
-- Bản trước #120 chỉ đọc `cst3d:save:auto` và Ô 1–3. Rollback về bản đó thì các key `cst3d:save:line:<id>` không hiện trong Tải game hay Tiếp tục. Dữ liệu vẫn nằm trong trình duyệt, không bị xoá: deploy lại bản có #120 thì chúng hiện lại.
-- Lần mở trang đầu tiên với bản có #120, `migrateLayout` đã chép `auto` và các ô `rescue` sang key `line:` rồi xoá bản gốc. Sau rollback, người chơi mới mở lại game sẽ thấy Tự lưu trống và Ô có bản cứu đã trống; ván chơi tiếp trên bản cũ ghi lại `auto` như trước.
-- Tab bản cũ còn mở sau khi deploy bản có #120 vẫn chạy luật cũ (ghi `auto`, có thể chép bản cứu vào Ô 1–3) cho tới khi đóng tab. Lần mở trang sau, bản mới migrate các key đó sang `line:`; không key nào bị ghi đè.
-- Vì thế chỉ rollback qua mốc #120 khi bản mới hỏng nặng, và báo người chơi rằng các bản Tự lưu sẽ hiện lại khi bản mới quay về.
+- Bản trước #120 chỉ đọc `cst3d:save:auto` và Ô 1–3. Sau rollback về bản đó, các key `cst3d:save:line:<id>` không hiện trong Tải game hay Tiếp tục. Dữ liệu vẫn nằm trong trình duyệt, không bị xoá. Khi deploy lại bản có #120, các key đó hiện lại.
+- Lần đầu mở trang với bản có #120, `migrateLayout` chép `auto` và các ô `rescue` sang key `line:`, rồi xoá bản gốc.
+  - Sau rollback, người chơi mở lại game thấy Tự lưu trống và Ô có bản cứu đã trống.
+  - Ván chơi tiếp trên bản cũ ghi lại `auto` như trước.
+- Tab bản cũ còn mở sau khi deploy bản có #120 vẫn chạy luật cũ tới khi đóng tab. Tab đó ghi `auto` và có thể chép bản cứu vào Ô 1–3. Lần mở trang sau, bản mới migrate các key đó sang `line:`. Không key nào bị ghi đè.
+
+Chỉ rollback qua mốc #120 khi bản mới hỏng nặng. Khi đó, báo người chơi rằng các bản Tự lưu hiện lại khi bản mới quay về.
 
 ## Bật Pages bằng tay
 
@@ -144,4 +154,4 @@ Khi máy không có `gh`:
 | `npm run check failed (types, tests or build)` | Có test, lỗi kiểu hoặc build hỏng trên `main`; chưa có commit hay tag phát hành nào. Sửa qua PR rồi deploy lại. |
 | Push bị từ chối | Kiểm tra quyền push và `git remote get-url origin`. |
 | `gh api` trả 404 hoặc 403 khi bật Pages | Chạy `gh auth status`; tài khoản cần quyền admin trên repo. |
-| Trang trắng sau deploy | Đợi 1–2 phút cho Pages build xong, rồi tải lại không dùng cache. |
+| Trang trắng sau deploy | Đợi 1–2 phút cho Pages build xong. Sau đó tải lại trang, không dùng cache. |
