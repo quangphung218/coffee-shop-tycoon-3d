@@ -9,6 +9,7 @@ import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '.
 import { formatMessage } from '../../i18n/format';
 import { currentLocale, t } from '../core/i18n';
 import { money } from '../core/l10n';
+import { personName } from '../core/personName';
 import { avatarIcon, ROLE_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
@@ -204,17 +205,17 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     const levelText = h('span');
     const why = reasonLine(false);
     const trainWhy = reasonLine(false);
-    const dd = dropdown<StaffRole>(t('panels.staff.roleOf', { name: member.name }), ROLE_OPTIONS, (role) => send({ type: 'assign_role', staffId: member.id, role }));
+    const dd = dropdown<StaffRole>(t('panels.staff.roleOf', { name: personName(member.name) }), ROLE_OPTIONS, (role) => send({ type: 'assign_role', staffId: member.id, role }));
     dd.el.setAttribute('data-staff', String(member.id));
-    const fireBtn = h('button', { class: 'btn btn-danger btn-sm', attrs: { type: 'button', 'data-action': 'fire', 'aria-label': t('panels.staff.fireAria', { name: member.name }) }, text: t('panels.staff.fire') });
+    const fireBtn = h('button', { class: 'btn btn-danger btn-sm', attrs: { type: 'button', 'data-action': 'fire', 'aria-label': t('panels.staff.fireAria', { name: personName(member.name) }) }, text: t('panels.staff.fire') });
     const trainBtn = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'train' } });
     const barFill = h('span');
-    const bar = h('div', { class: 'progress', attrs: { role: 'progressbar', 'aria-label': t('panels.staff.expOf', { name: member.name }), 'aria-valuemin': '0', 'aria-valuemax': '100' } }, barFill);
+    const bar = h('div', { class: 'progress', attrs: { role: 'progressbar', 'aria-label': t('panels.staff.expOf', { name: personName(member.name) }), 'aria-valuemin': '0', 'aria-valuemax': '100' } }, barFill);
     const li = h(
       'li',
       { class: 'item item-row', attrs: { 'data-staff': member.id } },
       avatar(member.look),
-      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: member.name }), meta),
+      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: personName(member.name) }), meta),
       h('span', { class: 'item-status' }, badge),
       h('div', { class: 'item-control' }, dd.el, fireBtn),
       // Third line: trait, level and experience, then Đào tạo, the bar and the reasons.
@@ -227,7 +228,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       trainBtn.hidden = true;
       li.append(
         inlineConfirm(
-          t('panels.staff.trainConfirm', { name: m.name, level: staffLevel(m) + 1, wage: WAGE_STEP_PCT, speed: SPEED_STEP_PCT }),
+          t('panels.staff.trainConfirm', { name: personName(m.name), level: staffLevel(m) + 1, wage: WAGE_STEP_PCT, speed: SPEED_STEP_PCT }),
           t('panels.staff.train'),
           'btn-primary',
           () => {
@@ -261,7 +262,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         trainBtn.textContent = trainLabel(m, s);
         trainBtn.setAttribute(
           'aria-label',
-          level >= MAX_STAFF_LEVEL ? t('panels.staff.trainAria', { name: m.name }) : t('panels.staff.trainAriaNext', { name: m.name, level: level + 1, price: trainPriceText(m, s) }),
+          level >= MAX_STAFF_LEVEL ? t('panels.staff.trainAria', { name: personName(m.name) }) : t('panels.staff.trainAriaNext', { name: personName(m.name), level: level + 1, price: trainPriceText(m, s) }),
         );
         const block = trainBlock(s, m.id);
         setAriaDisabled(trainBtn, !!block);
@@ -275,7 +276,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       const wage = t(phase === 'preparation' || phase === 'report' ? 'panels.staff.noWageToday' : 'panels.staff.wageToday');
       li.append(
         inlineConfirm(
-          t('panels.staff.fireConfirm', { name: member.name, wage }),
+          t('panels.staff.fireConfirm', { name: personName(member.name), wage }),
           t('panels.staff.fire'),
           'btn-danger',
           () => keepFocus(li, body, () => send({ type: 'fire_staff', staffId: member.id })),
@@ -299,7 +300,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         meta.textContent = `${staffMeta(paid(s, m.wagePerDay), m.speed)}${m.busy && m.task ? ` · ${taskText(m.task.kind)}` : ''}`;
         const others: Partial<Record<StaffRole, string>> = {};
         for (const r of ROLE_ORDER) {
-          const names = s.staff.filter((x) => x.id !== m.id && x.role === r).map((x) => x.name);
+          const names = s.staff.filter((x) => x.id !== m.id && x.role === r).map((x) => personName(x.name));
           others[r] = names.length > 0 ? t('panels.staff.othersOn', { names: names.join(', ') }) : t(r === 'none' ? 'panels.staff.noneDoes' : 'panels.staff.roleOpen');
         }
         dd.setNotes(others);
@@ -320,7 +321,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   }
 
   function candidateRow(c: Staff, state: GameState): HTMLElement {
-    const hire = h('button', { class: 'btn btn-primary btn-sm', attrs: { type: 'button', 'data-action': 'hire', 'aria-label': t('panels.staff.hireAria', { name: c.name }) }, text: t('panels.staff.hire') });
+    const hire = h('button', { class: 'btn btn-primary btn-sm', attrs: { type: 'button', 'data-action': 'hire', 'aria-label': t('panels.staff.hireAria', { name: personName(c.name) }) }, text: t('panels.staff.hire') });
     const why = reasonLine(false);
     hire.addEventListener('click', () => {
       const s = ctx.getState();
@@ -340,7 +341,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       'li',
       { class: 'item item-row', attrs: { 'data-candidate': c.id } },
       avatar(c.look),
-      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: c.name }), meta),
+      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: personName(c.name) }), meta),
       hire,
       h('div', { class: 'item-actions' }, h('p', { class: 'item-meta' }, traitChip(state, c)), why),
     );

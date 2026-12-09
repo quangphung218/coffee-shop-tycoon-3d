@@ -51,9 +51,8 @@ function allText(root: Element): string {
   return [...texts, ...own, ...attrs].join('\n');
 }
 
-/** Text that other areas or the player write: names from the data tables, sim texts. */
+/** Text that other areas or the player write: names from the data tables, sim texts. Staff and regulars show in English (personName, regularNames). */
 function foreign(state: GameState): string[] {
-  const book = regularBook(state);
   return [
     SHOP,
     ...MENU.map((m) => m.name),
@@ -61,8 +60,6 @@ function foreign(state: GameState): string[] {
     ...MARKETING.map((c) => c.name),
     ...UPGRADES.map((u) => u.name),
     ...Object.values(ROLE_NAMES),
-    ...state.staff.map((m) => m.name),
-    ...book.flatMap((p) => [p.regular.name, p.favoriteDish, ...p.milestones.map((m) => m.story)]),
     ...achievementProgress(state).map((a) => a.name),
     ...Object.values(DAY_EVENTS).flatMap((d) => [d.name, d.description]),
     // The gift's refusal reason is a sim text (giftPreview).

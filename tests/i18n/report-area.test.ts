@@ -235,7 +235,7 @@ describe('#134 report area in English: the Daily Report', () => {
     }
     const root = document.createElement('div');
     root.append(...renderSummary(s.lastReport!, false, stats));
-    expect(root.querySelector('[data-block="milestones"]')!.textContent).toContain('Ms. Lan milestone 1');
+    expect(root.querySelector('[data-block="milestones"]')!.textContent).toContain('Lan milestone 1');
     expect(root.querySelector('[data-block="top"]')!.textContent).toContain('Latte 40 cups');
   });
 

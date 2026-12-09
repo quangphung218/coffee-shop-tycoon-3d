@@ -19,6 +19,8 @@ import type { MessageKey } from '../../i18n/vi';
 import { money, moneyShort, rating } from '../core/l10n';
 import { DAY_EVENT_ICONS, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
+import { personName } from '../core/personName';
+import { regularDish, regularName, regularStory } from '../core/regularNames';
 import { localDateKey } from '../core/today';
 import { unlockNames } from '../hud/events';
 import { DAY_EVENT_LABELS, WEATHER_LABELS, dayEventEffect, weatherEffect, weekDayLabel } from '../hud/hud';
@@ -97,7 +99,7 @@ export function dayTasks(state: GameState): DayTask[] {
         : state.staff.length === 0
           ? t('panels.tasks.staffNone')
           : unassigned.length > 0
-            ? t('panels.tasks.staffUnassigned', { names: names(unassigned.map((m) => m.name)) })
+            ? t('panels.tasks.staffUnassigned', { names: names(unassigned.map((m) => personName(m.name))) })
             : state.autoAssign
               ? t('panels.tasks.staffAuto', { n: state.staff.length })
               : t('panels.tasks.staffDone', { n: state.staff.length }),
@@ -347,7 +349,7 @@ export function regularRows(state: GameState): RegularRow[] {
   const seen = state.regulars ?? {};
   return bookRegulars(state).flatMap((r) => {
     const v = seen[r.id];
-    return v && v.visits > 0 ? [{ id: r.id, name: r.name, visits: v.visits, favorite: r.favorite, lastDay: v.lastDay }] : [];
+    return v && v.visits > 0 ? [{ id: r.id, name: regularName(r.id), visits: v.visits, favorite: r.favorite, lastDay: v.lastDay }] : [];
   }).sort((a, b) => b.lastDay - a.lastDay);
 }
 
@@ -424,7 +426,7 @@ export function focusRegular(container: ParentNode, regularId: string): boolean 
  * story and favourite dish once reached, the visits still needed if not.
  */
 function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | null, onPage: () => void, toggle: (index: number) => void, fresh = false): HTMLElement {
-  const name = page.regular.name;
+  const name = regularName(page.regular.id);
   const pageId = uid('book');
   const detailId = uid('book');
   const openIndex = open?.regularId === page.regular.id ? open.index : -1;
@@ -469,8 +471,8 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
   const detail = h(
     'div',
     { id: detailId, class: 'book-detail', hidden: !m, attrs: { 'data-book-detail': '' } },
-    m?.reached ? h('p', { class: 'item-meta', text: m.story }) : null,
-    m?.reached ? h('p', { class: 'item-meta book-line book-dish' }, ...withIcon('i-cup-hot', t('panels.tasks.bookDish', { dish: page.favoriteDish }))) : null,
+    m?.reached ? h('p', { class: 'item-meta', text: regularStory(page.regular.id, openIndex + 1) }) : null,
+    m?.reached ? h('p', { class: 'item-meta book-line book-dish' }, ...withIcon('i-cup-hot', t('panels.tasks.bookDish', { dish: regularDish(page.regular.id) }))) : null,
     m && !m.reached ? h('p', { class: 'item-meta book-line' }, ...withIcon('i-lock', t('panels.tasks.bookLocked', { name, n: m.visits, visits: page.visits }))) : null,
     // Tem uses the HUD's Tem icon (i-sparkle), not the money coin.
     m?.reached ? h('p', { class: 'item-meta book-line' }, ...withIcon('i-sparkle', t('panels.tasks.bookTickets', { n: m.tickets }))) : null,
@@ -592,7 +594,7 @@ function eventOffer(state: GameState, id: DayEventId): string {
     return t('panels.tasks.stallOffer', {
       cups: stallCups(state),
       item: getMenuItem(item).name,
-      name: worker.name,
+      name: personName(worker.name),
       role: ROLE_NAMES[worker.role],
       gap,
       fee: stallFee(state),

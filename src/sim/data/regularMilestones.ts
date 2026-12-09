@@ -8,21 +8,19 @@ import { REGULARS, generatedRegular, newRegularOrder, regularById, type Regular 
  * visits (`state.regulars[id].visits`) reach its `visits`, so the book is
  * derived from the counter older saves already keep. Reaching one fires
  * 'regular_milestone' and pays a little Tem; nothing else in the game reads
- * them. Stories and dishes are shown only.
+ * them. Stories and dishes are shown only: the UI reads them from the
+ * catalogue (`regulars.*` keys, regularStory and regularDish in
+ * src/ui/core/regularNames.ts), so this file keeps ids and numbers.
  */
 export interface RegularMilestone {
   /** Counted visits that reach this milestone. */
   visits: number;
   /** Tem paid once, on the visit that reaches it. */
   tickets: number;
-  /** Vietnamese story of 2–3 sentences unlocked in the book. */
-  story: string;
 }
 
 export interface RegularBookEntry {
   regularId: string;
-  /** Dish they love, shown in the book; it does not change what they order. */
-  favoriteDish: string;
   milestones: readonly [RegularMilestone, RegularMilestone, RegularMilestone, RegularMilestone];
 }
 
@@ -79,114 +77,16 @@ export const MILESTONE_VISITS: Readonly<Record<string, Four<number>>> = {
   chi_linh: [59, 93, 137, 171],
 };
 
-function entry(regularId: string, favoriteDish: string, stories: Four<string>): RegularBookEntry {
+function entry(regularId: string): RegularBookEntry {
   const visits = MILESTONE_VISITS[regularId]!;
-  const m = (i: 0 | 1 | 2 | 3): RegularMilestone => ({ visits: visits[i], tickets: MILESTONE_TICKETS[i], story: stories[i] });
-  return { regularId, favoriteDish, milestones: [m(0), m(1), m(2), m(3)] };
+  const m = (i: 0 | 1 | 2 | 3): RegularMilestone => ({ visits: visits[i], tickets: MILESTONE_TICKETS[i] });
+  return { regularId, milestones: [m(0), m(1), m(2), m(3)] };
 }
 
-export const REGULAR_BOOK: readonly RegularBookEntry[] = [
-  entry('co_lan', 'Bánh bông lan trứng muối', [
-    'Cô Lan dạy văn ở trường cấp hai đầu phố. Sáng nào cô cũng ghé mua ly latte trước giờ vào lớp.',
-    'Cô kể học trò hay trêu cô là "cô latte". Cô cười bảo ly cà phê sữa ở đây giúp cô chấm bài đỡ buồn ngủ.',
-    'Cô Lan mang tới một tấm thiệp học trò vẽ quán mình. Cô dặn cứ treo lên tường, vì quán cũng là một phần buổi sáng của lớp cô.',
-    'Cô Lan sắp nghỉ hưu sau ba mươi năm đứng lớp. Buổi dạy cuối, cô đặt ly latte cho cả lớp và dẫn học trò ghé quán chụp chung một tấm ảnh.',
-  ]),
-  entry('anh_minh', 'Bánh mì bơ tỏi', [
-    'Anh Minh làm lập trình viên, hay ngồi góc gần ổ điện. Anh gọi americano và mở máy tính tới tận trưa.',
-    'Anh bảo ở quán viết code nhanh hơn ở công ty. Hôm nay anh vừa sửa xong một lỗi khó và gọi thêm một ly để ăn mừng.',
-    'Anh Minh khoe ứng dụng đầu tiên của mình vừa ra mắt. Trong phần cảm ơn, anh ghi tên quán vì đã cho anh chỗ ngồi yên tĩnh.',
-    'Anh Minh giờ đã có nhóm riêng, cả nhóm họp mỗi sáng thứ Hai ở bàn góc quen. Anh nói công ty lớn đến đâu thì chỗ ngồi gần ổ điện này vẫn để dành cho anh.',
-  ]),
-  entry('chu_tuan', 'Bánh croissant', [
-    'Chú Tuấn chạy xe ôm ở ngã tư gần quán. Chú uống espresso đứng, nói vài câu chuyện đường phố rồi đi ngay.',
-    'Chú kể ngày trước chú pha cà phê phin cho cả xóm. Chú khen ly espresso ở đây đậm mà không đắng gắt.',
-    'Chú Tuấn dẫn cả mấy anh em xe ôm tới ngồi một buổi chiều mưa. Chú bảo quán này là trạm dừng chân quen của chú rồi.',
-    'Chú Tuấn đã thôi chạy xe, nhưng sáng nào cũng đi bộ ra ngã tư rồi ghé quán. Chú bảo không uống ly espresso ở đây thì chưa thấy ngày mới bắt đầu.',
-  ]),
-  entry('chi_hoa', 'Bánh tiramisu', [
-    'Chị Hoa bán hoa ở chợ bên kia đường. Mỗi lần ghé, chị để lại vài bông cúc nhỏ trên quầy.',
-    'Chị thích cappuccino có lớp bọt thật dày. Chị bảo nhìn bọt sữa mịn là biết người pha có tâm.',
-    'Chị Hoa đặt riêng một lọ hoa tươi cho quán vào mỗi sáng thứ Hai. Chị nói quán đẹp thì khách vui, mà khách vui thì chị cũng vui.',
-    'Chị Hoa mở thêm một sạp hoa nhỏ ngay trước cửa quán. Khách mua hoa thì ghé uống cà phê, khách uống cà phê thì mua bó hoa mang về.',
-  ]),
-  entry('em_vy', 'Bánh flan', [
-    'Em Vy là sinh viên năm nhất, hay ôm sách vở tới ôn bài. Ly trà sữa luôn được em gọi thêm trân châu.',
-    'Em vừa qua kỳ thi giữa kỳ với điểm cao. Em bảo ngồi học ở quán giúp em tập trung hơn ở ký túc xá.',
-    'Em Vy rủ cả nhóm bạn tới tổ chức sinh nhật nhỏ ở quán. Em nói sau này đi làm rồi vẫn sẽ quay lại đây.',
-    'Em Vy tốt nghiệp và đi làm ở một công ty gần đây. Ngày đầu nhận lương, em quay lại quán gọi trà sữa cho cả đội pha chế.',
-  ]),
-  entry('bac_hung', 'Bánh su kem', [
-    'Bác Hùng đã nghỉ hưu, sáng nào cũng đi bộ một vòng hồ rồi ghé quán. Bác gọi mocha vì thích vị sô cô la.',
-    'Bác kể hồi trẻ bác làm thợ sửa đồng hồ. Bác hay ngồi xem đồng hồ treo tường của quán chạy có đúng giờ không.',
-    'Bác Hùng tặng quán chiếc đồng hồ quả lắc bác tự sửa. Bác dặn cứ để nó điểm giờ mở cửa mỗi sáng.',
-    'Bác Hùng lên chức ông nội và dẫn cháu tới quán khoe. Bác dặn cháu lớn lên nhớ ghé đây, vì chiếc đồng hồ trên tường là của ông sửa.',
-  ]),
-  entry('chi_thao', 'Bánh tart chanh', [
-    'Chị Thảo làm y tá ca đêm ở bệnh viện gần đây. Chị ghé lấy ly trà chanh mát lạnh sau mỗi ca trực.',
-    'Chị bảo vị chua nhẹ giúp chị tỉnh táo trên đường về. Hôm nay chị kể vừa giúp một em bé chào đời bình an.',
-    'Chị Thảo giới thiệu quán cho cả khoa của chị. Giờ cứ sáng sớm là có vài chiếc áo trắng ngồi đợi trà chanh.',
-    'Chị Thảo vừa được làm điều dưỡng trưởng. Chị kể nhiều đêm trực mệt mỏi, chỉ nghĩ tới ly trà chanh buổi sáng là chị thấy đỡ hơn.',
-  ]),
-  entry('anh_khoa', 'Bánh waffle', [
-    'Anh Khoa là thợ chụp ảnh tự do, lúc nào cũng đeo máy ảnh. Anh gọi cà phê đá xay và chụp vài tấm ánh nắng trong quán.',
-    'Anh kể bức ảnh chụp quầy pha chế của quán vừa được đăng báo. Anh bảo ánh sáng buổi chiều ở đây rất đẹp.',
-    'Anh Khoa mở một buổi triển lãm ảnh nhỏ ngay trong quán. Tấm ảnh lớn nhất là cảnh đội pha chế cười trong giờ cao điểm.',
-    'Anh Khoa in một cuốn sách ảnh về những quán quen trong thành phố. Trang bìa là quầy pha chế của quán mình, chụp đúng lúc nắng chiều chiếu qua cửa sổ.',
-  ]),
-];
+export const REGULAR_BOOK: readonly RegularBookEntry[] = ['co_lan', 'anh_minh', 'chu_tuan', 'chi_hoa', 'em_vy', 'bac_hung', 'chi_thao', 'anh_khoa'].map(entry);
 
 /** Book of the season-2 regulars (E-27), in NEW_REGULARS order. */
-export const NEW_REGULAR_BOOK: readonly RegularBookEntry[] = [
-  entry('co_mai', 'Bánh quy yến mạch', [
-    'Cô Mai là thủ thư ở thư viện quận, vừa chuyển về căn nhà đầu hẻm. Cô gọi ly cold brew rồi ngồi đọc sách tới khi tan nắng.',
-    'Cô bảo quán yên tĩnh y như phòng đọc của cô. Cô để lại trên kệ vài cuốn sách cũ cho khách mượn đọc.',
-    'Kệ sách nhỏ của cô Mai giờ đã kín ba ngăn. Khách mượn một cuốn thì để lại một cuốn khác, cô gọi đó là thư viện cà phê.',
-    'Cô Mai tổ chức buổi đọc truyện cho trẻ con trong xóm mỗi chiều thứ Bảy. Bọn nhỏ nghe xong thì xếp hàng chờ cô ký tên vào cuốn sổ mượn sách.',
-  ]),
-  entry('anh_duc', 'Bánh mì phô mai', [
-    'Anh Đức là kiến trúc sư, mới thuê văn phòng ở tầng trên tiệm may gần quán. Anh gọi cappuccino và phác thảo lên khăn giấy.',
-    'Anh khen trần quán cao nên ánh sáng vào đều. Anh hỏi mượn cây bút chì của quầy và quên trả tới tận hôm sau.',
-    'Anh Đức vẽ tặng quán bản phác thảo mặt tiền lúc mới mở cửa. Anh dặn treo cạnh quầy để khách thấy quán đã đổi khác bao nhiêu.',
-    'Công trình đầu tiên anh Đức tự thiết kế vừa khánh thành. Anh bảo ý tưởng ô cửa sổ lớn là lấy từ chỗ ngồi quen của anh ở quán.',
-  ]),
-  entry('chi_ngoc', 'Bánh bông lan cam', [
-    'Chị Ngọc dạy đàn piano cho trẻ con trong khu phố. Giữa hai buổi học, chị ghé uống ly nước cam cho mát giọng.',
-    'Chị kể có cậu học trò nhỏ tập mãi một bài mà chưa thuộc. Chị bảo dạy đàn cũng như pha cà phê, phải kiên nhẫn từng chút.',
-    'Cậu học trò ấy vừa đàn trọn bài trong buổi biểu diễn của lớp. Chị Ngọc mua bánh cho cả lớp và mang tới quán ăn mừng.',
-    'Chị Ngọc mở lớp nhạc riêng ngay con phố này. Buổi khai giảng, chị dẫn học trò ghé quán đàn một bài tặng đội pha chế.',
-  ]),
-  entry('chu_bay', 'Bánh bao nhân thịt', [
-    'Chú Bảy mở tiệm sửa xe đạp ở góc chợ, tay lúc nào cũng dính dầu. Chú uống americano đen, không đường, đứng ngay quầy.',
-    'Chú kể đã sửa xe cho ba thế hệ trong xóm. Chú bảo cái chuông xe đạp kêu trong là chú nghe ra ngay xe của ai.',
-    'Chú Bảy sửa lại chiếc xe đạp cũ dựng trước cửa quán làm chỗ treo chậu cây. Khách đi ngang ai cũng dừng lại chụp ảnh.',
-    'Chú Bảy truyền nghề cho đứa cháu và chỉ ghé tiệm buổi sáng. Chú nói sáng nào không có ly americano ở đây thì tay chú không vững.',
-  ]),
-  entry('em_nam', 'Bánh sừng bò sô cô la', [
-    'Em Nam vừa đi học vừa chạy giao hàng buổi tối. Em gọi đá xay và ngồi tranh thủ làm bài tập trước giờ nhận đơn.',
-    'Em bảo quán có ổ cắm sạc điện thoại là cứu em mỗi ngày. Em còn thuộc tên món của quán hơn cả tên các môn học.',
-    'Em Nam mua được chiếc xe máy mới bằng tiền tự để dành. Em chở ly đá xay đầu tiên của ngày về tặng mẹ.',
-    'Em Nam ra trường và nhận việc ở một công ty giao vận. Ngày đầu đi làm, em ghé quán mua cà phê cho cả phòng mới.',
-  ]),
-  entry('ba_tu', 'Xôi lá dứa', [
-    'Bà Tư bán xôi ở đầu hẻm đã hơn hai mươi năm. Dọn hàng xong, bà ghé quán gọi ly latte thật nóng.',
-    'Bà bảo trước giờ chỉ uống cà phê phin, giờ mới biết thêm vị latte. Bà hay mang theo một gói xôi nhỏ để mời người pha.',
-    'Bà Tư gửi quán công thức xôi lá dứa của bà. Bà dặn món ngon thì phải làm bằng cái tâm, như ly cà phê bà uống mỗi sáng.',
-    'Con cháu bà Tư tổ chức mừng thọ bà ngay tại quán. Bà cắt bánh xong thì bảo quán này giờ cũng như một góc nhà của bà.',
-  ]),
-  entry('anh_phong', 'Bánh brownie', [
-    'Anh Phong là đầu bếp ở nhà hàng hai dãy phố. Trước ca chiều, anh ghé uống ly mocha và hỏi chuyện về hạt cà phê.',
-    'Anh bảo vị sô cô la trong ly mocha ở đây vừa tới. Anh nói nấu ăn hay pha chế thì cũng cần đúng lửa và đúng lúc.',
-    'Anh Phong mời đội pha chế tới nếm thử thực đơn mới của nhà hàng. Món tráng miệng anh làm có chút cà phê của quán.',
-    'Anh Phong mở được nhà hàng riêng, ngay trên con phố này. Anh đặt cà phê của quán cho món tráng miệng cuối bữa.',
-  ]),
-  entry('chi_linh', 'Bánh tart trứng', [
-    'Chị Linh làm ở ngân hàng, vừa được chuyển về chi nhánh gần quán. Chị gọi trà chanh mang đi và luôn đi vội.',
-    'Chị kể giờ nghỉ trưa ngắn nên chị chỉ kịp uống một ly. Chị bảo ly trà chanh ở đây là phần thưởng sau buổi sáng đếm tiền.',
-    'Chị Linh rủ cả phòng ghé quán vào chiều thứ Sáu. Từ đó cuối tuần nào cũng có một bàn đông người mặc áo sơ mi trắng.',
-    'Chị Linh lên làm trưởng chi nhánh. Ngày nhận chức, chị đặt trà chanh cho cả chi nhánh và ghé quán cảm ơn.',
-  ]),
-];
+export const NEW_REGULAR_BOOK: readonly RegularBookEntry[] = ['co_mai', 'anh_duc', 'chi_ngoc', 'chu_bay', 'em_nam', 'ba_tu', 'anh_phong', 'chi_linh'].map(entry);
 
 /** Every regular's book entry, the first eight then season 2. */
 const ALL_BOOK: readonly RegularBookEntry[] = [...REGULAR_BOOK, ...NEW_REGULAR_BOOK];
@@ -198,8 +98,8 @@ function generatedEntry(k: number): RegularBookEntry {
   let e = generatedBook.get(k);
   if (!e) {
     const p = generatedProfile(k);
-    const m = (i: 0 | 1 | 2 | 3): RegularMilestone => ({ visits: p.visits[i], tickets: MILESTONE_TICKETS[i], story: p.stories[i] });
-    e = { regularId: p.id, favoriteDish: p.favoriteDish, milestones: [m(0), m(1), m(2), m(3)] };
+    const m = (i: 0 | 1 | 2 | 3): RegularMilestone => ({ visits: p.visits[i], tickets: MILESTONE_TICKETS[i] });
+    e = { regularId: p.id, milestones: [m(0), m(1), m(2), m(3)] };
     generatedBook.set(k, e);
   }
   return e;
@@ -240,7 +140,6 @@ export function e18MilestonesReached(visits: number): number {
 /** One regular's page of the book, for the UI. */
 export interface RegularBookPage {
   regular: Regular;
-  favoriteDish: string;
   /** Counted visits; 0 before the first. */
   visits: number;
   /** Milestones reached, 0–4. */
@@ -285,7 +184,6 @@ export function regularBook(state: GameState): RegularBookPage[] {
     const reached = milestonesReached(regular.id, visits, seen?.keptMilestones);
     return {
       regular,
-      favoriteDish: book.favoriteDish,
       visits,
       reached,
       nextVisits: book.milestones[reached]?.visits ?? null,

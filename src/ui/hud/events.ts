@@ -13,6 +13,8 @@ import { weekDay, weekIndex } from '../../sim/progression';
 import { VIP_TICKETS } from '../../sim/specialOrders';
 import type { GameEvent, GameState, SpendKind, Unlocks } from '../../sim/types';
 import { t } from '../core/i18n';
+import { personName } from '../core/personName';
+import { regularName } from '../core/regularNames';
 import { INGREDIENT_ICONS, LEVEL_ICON, MENU_ICONS } from '../core/iconMap';
 import type { IconId } from '../core/icons';
 import type { ToastInput } from '../core/toast';
@@ -77,8 +79,8 @@ export function mergedMilestoneTitle(count: number, tickets: number): string {
  * toast reads mergedMilestoneTitle with the day's count and Tem, in place.
  */
 function milestoneToast(event: Extract<GameEvent, { type: 'regular_milestone' }>, state: GameState): ToastInput | null {
-  const name = regularById(event.regularId)?.name;
-  if (!name) return null;
+  if (!regularById(event.regularId)) return null;
+  const name = regularName(event.regularId);
   if (milestonesToday.day !== state.day) milestonesToday = { day: state.day, count: 0, tickets: 0 };
   milestonesToday.count += 1;
   milestonesToday.tickets += event.tickets;
@@ -133,8 +135,8 @@ export function nextMilestone(regularId: string, visits: number, kept = 0): { le
  * tới mốc 3", UX-307). At most one per REGULAR_TOAST_GAP_MS of real time.
  */
 function regularToast(event: Extract<GameEvent, { type: 'regular_arrived' }>, state: GameState, now: number): ToastInput | null {
-  const name = regularById(event.regularId)?.name;
-  if (!name) return null;
+  if (!regularById(event.regularId)) return null;
+  const name = regularName(event.regularId);
   const first = event.visits <= 1;
   const next = first ? null : nextMilestone(event.regularId, event.visits, state.regulars?.[event.regularId]?.keptMilestones);
   if (!first && (!next || next.left <= 0 || next.left > REGULAR_NEAR_MILESTONE)) return null;
@@ -274,7 +276,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
       return {
         level: 'success',
         icon: LEVEL_ICON,
-        title: t('hud.toast.promoted', { name: member?.name ?? t('hud.toast.staffFallback'), level: event.level }),
+        title: t('hud.toast.promoted', { name: (member ? personName(member.name) : t('hud.toast.staffFallback')), level: event.level }),
         key: `promoted:${event.staffId}`,
       };
     }
