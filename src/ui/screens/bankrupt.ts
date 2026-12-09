@@ -1,6 +1,6 @@
 import { listSlots, loadGame, type SaveSlot } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
-import { DIFFICULTIES } from '../../sim/data/difficulty';
+import { runLabel } from '../../sim/custom';
 import { BANKRUPT_DAYS, debtLimit } from '../../sim/economy';
 import type { GameState } from '../../sim/types';
 import { h, setAriaDisabled, setChildren, uid, isAriaDisabled } from '../core/dom';
@@ -118,7 +118,7 @@ export function createBankrupt(actions: BankruptActions): Screen {
     el,
     onShow: () => {
       const state = actions.getState();
-      sub.textContent = state ? `${state.shopName} · ${DIFFICULTIES[state.difficulty].name} · nợ quá hạn mức nhiều ngày liền` : '';
+      sub.textContent = state ? `${state.shopName} · ${runLabel(state)} · nợ quá hạn mức nhiều ngày liền` : '';
       if (!state) setChildren(body);
       else {
         const s = bankruptSummary(state);

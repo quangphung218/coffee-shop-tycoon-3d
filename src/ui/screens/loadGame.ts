@@ -319,7 +319,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         'div',
         { class: 'slot-detail' },
         h('div', { class: 'slot-title' }, info.shopName ?? label, newest ? h('span', { class: 'badge badge-ok' }, icon('i-ok', { size: 16 }), 'Mới nhất') : null),
-        h('div', { text: `${label} · Ngày ${info.day ?? 1}` }),
+        h('div', { text: `${label}${info.sandbox ? '\u00a0· Chơi tự do' : ''} · Ngày ${info.day ?? 1}` }),
         h(
           'div',
           { class: 'slot-meta', attrs: fullMoneyTitle(info.money) ? { title: `Tiền: ${fullMoneyTitle(info.money)}` } : {} },

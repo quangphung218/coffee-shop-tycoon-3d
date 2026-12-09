@@ -1,3 +1,4 @@
+import { SANDBOX_DIFFICULTY, normalizeCustom, startMoneyOf } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
 import { INGREDIENTS } from './data/ingredients';
 import { MENU } from './data/menu';
@@ -6,7 +7,7 @@ import { staffTrait } from './data/staffTraits';
 import { WEEK_LENGTH, weekGoal } from './data/week';
 import { rollMissions } from './progression';
 import { normalizeSeed, pick, randInt, randRange, type RngHolder } from './rng';
-import type { DayStats, Difficulty, GameState, IngredientId, MenuItemId, Staff, Table } from './types';
+import type { CustomGame, DayStats, Difficulty, GameState, IngredientId, MenuItemId, Staff, Table } from './types';
 import { rollWeekPlan } from './week';
 
 /** 07:00 */
@@ -101,8 +102,19 @@ export function withTraits(seed: number, candidates: Staff[]): Staff[] {
   return candidates;
 }
 
-export function createNewGame(shopName: string, difficulty: Difficulty, seed: number): GameState {
+/** How a new game differs from a plain one of its difficulty (#136). */
+export interface NewGameSetup {
+  /** Chơi tự do: plays SANDBOX_DIFFICULTY whatever `difficulty` says. */
+  sandbox?: boolean;
+  /** Values picked in Tuỳ chỉnh; null or absent keeps the difficulty's. */
+  custom?: CustomGame | null;
+}
+
+export function createNewGame(shopName: string, chosen: Difficulty, seed: number, setup: NewGameSetup = {}): GameState {
+  const difficulty = setup.sandbox ? SANDBOX_DIFFICULTY : chosen;
   const diff = DIFFICULTIES[difficulty];
+  const custom = setup.custom ? normalizeCustom(setup.custom) : null;
+  const startMoney = startMoneyOf(difficulty, custom);
   const normSeed = normalizeSeed(seed);
   const rng: RngHolder = { rngState: normSeed };
   let nextId = 1;
@@ -121,6 +133,8 @@ export function createNewGame(shopName: string, difficulty: Difficulty, seed: nu
     shopName: name,
     difficulty,
     seed: normSeed,
+    ...(setup.sandbox ? { mode: 'sandbox' as const } : {}),
+    ...(custom ? { custom } : {}),
     rngState: rng.rngState,
     shopLevel: 1,
     xp: 0,
@@ -133,7 +147,7 @@ export function createNewGame(shopName: string, difficulty: Difficulty, seed: nu
     tickAccumulator: 0,
     paused: false,
     speed: 1,
-    money: diff.startMoney,
+    money: startMoney,
     debtDays: 0,
     bankrupt: false,
     rating: diff.startRating,
@@ -148,7 +162,7 @@ export function createNewGame(shopName: string, difficulty: Difficulty, seed: nu
     upgrades: {},
     campaigns: [],
     spawnAccumulator: 0,
-    today: createDayStats(1, diff.startRating, diff.startMoney),
+    today: createDayStats(1, diff.startRating, startMoney),
     history: [],
     reviews: [],
     week: { length: WEEK_LENGTH, index: 1, startedDay: 1, plan: rollWeekPlan(normSeed, 1), goal: weekGoal(difficulty, 1) },

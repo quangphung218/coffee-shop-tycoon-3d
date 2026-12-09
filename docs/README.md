@@ -22,6 +22,7 @@ Báo cáo mới thêm một hàng vào bảng dưới đây.
 
 | Báo cáo | Nội dung |
 | --- | --- |
+| [reports/sandbox-seed.md](reports/sandbox-seed.md) | #136, Chơi tự do (mở hết, không phá sản, không thưởng, Tem, thành tích, thử thách) và Tuỳ chỉnh có seed và vốn đầu: tiêu chí và test tương ứng, phần chưa làm (hệ số khách và kiên nhẫn vì `customers.ts` đang khoá, HUD vì `hud.ts` đang khoá). |
 | [reports/e18-regulars-book.md](reports/e18-regulars-book.md) | E-18, Sổ khách quen: bảng mốc 10/40/100 lượt và Tem 1/2/3, mô phỏng seed 1 và 42, p22/p23 không đổi, save cũ không migration, UI 390 px, kết quả check, phần chưa kiểm chứng, kịch bản media e17. |
 | [reports/e22-regulars-spread-and-ux.md](reports/e22-regulars-spread-and-ux.md) | E-22, mốc khách quen 8 × 4 trải đều (mốc 4 ở 235–270 lượt, Tem 1/2/3/3), bảng mốc mỗi tuần trước/sau, p22/p23 không đổi, mục UX, kết quả test, layout chưa kiểm chứng trên máy thật. |
 | [reports/po-0471-training-lever.md](reports/po-0471-training-lever.md) | PO v0.47.1 việc 1: đào tạo nhân mục tiêu tuần 1% mỗi cấp thay cho cộng một hàng `SIZE_GOAL`, bot mới `b2_spend_train` và chặn hai chiều tuần 9–40 cho các bot đào tạo (bảng trước/sau). |
