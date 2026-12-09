@@ -57,7 +57,8 @@ Quy ước dữ liệu: `GameState` là JSON thuần; tiền là số nguyên đ
 
 - Branch: `<type>/tNNN-mo-ta-ngan` theo mã task (vd `fix/t471-deploy-script-origin-guard`), hoặc `<type>/pNN-…` cho cả đợt.
 - Commit theo **Conventional Commits**, có scope: `fix(hud): …`, `docs(reports): …`, `test(layout): …`. Loại commit quyết định version lúc release (`feat` → minor, `fix`/`perf` → patch, còn lại giữ nguyên), nên chọn đúng loại.
-- Báo cáo ghi vào `docs/reports/pNN-<chu-de>.md` (theo đợt) hoặc `docs/reports/<chu-de>.md`, và thêm một dòng vào `docs/README.md` mục Báo cáo.
+- Báo cáo ghi vào `docs/reports/pNN-<chu-de>.md` (theo đợt) hoặc `docs/reports/<chu-de>.md`, và thêm một hàng vào bảng Báo cáo trong `docs/README.md`.
+- Viết hoặc sửa docs theo `docs/writing-style.md` (ASD-STE100 + Google developer docs style). Trước khi commit, chạy `python3 scripts/check-doc-sentences.py <file>`.
 - Mở PR vào `main`, không tự merge.
 
 ## Điều cấm
