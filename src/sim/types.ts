@@ -19,6 +19,9 @@
  * since midnight (420 = 07:00).
  */
 
+import type { MessageParams } from '../i18n/format';
+import type { MessageKey } from '../i18n/vi';
+
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
 /**
@@ -1008,7 +1011,12 @@ export type GameEvent =
   | { type: 'doorbell'; customerId: number }
   | { type: 'brew'; staffId: number | null; itemId: MenuItemId }
   | { type: 'cash'; amount: number; pos: Vec2 }
-  | { type: 'notify'; level: NotifyLevel; text: string }
+  /**
+   * #134: a catalogue key and its values; the UI shows t(key, params). `text`
+   * is the same message in Vietnamese, kept for older readers while the UI
+   * moves to keys.
+   */
+  | { type: 'notify'; level: NotifyLevel; key: MessageKey; params?: MessageParams; text: string }
   /** Money left the till for a purchase; `moneyLeft` is the balance after it. */
   | { type: 'spend'; kind: SpendKind; label: string; amount: number; moneyLeft: number }
   | { type: 'angry'; customerId: number }

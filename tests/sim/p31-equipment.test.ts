@@ -65,7 +65,7 @@ describe('MENU_REQUIRES', () => {
     const s = rich(7);
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cold_brew', enabled: true })).toBe(false);
     expect(enabled(s, 'cold_brew')).toBe(false);
-    expect(notes(s).at(-1)).toEqual({ type: 'notify', level: 'error', text: 'Cần Tháp cold brew' });
+    expect(notes(s).at(-1)).toEqual({ type: 'notify', level: 'error', key: 'menu.needsTool', params: { tool: 'Tháp cold brew' }, text: 'Cần Tháp cold brew' });
     // Switching it off needs no tool.
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cold_brew', enabled: false })).toBe(true);
   });
@@ -80,7 +80,7 @@ describe('MENU_REQUIRES', () => {
     const s = rich(7);
     expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'cold_brew_tower' })).toBe(true);
     expect(enabled(s, 'cold_brew')).toBe(true);
-    expect(notes(s)).toEqual([{ type: 'notify', level: 'info', text: 'Món mới: Cold brew đã lên Menu' }]);
+    expect(notes(s)).toEqual([{ type: 'notify', level: 'info', key: 'menu.newItem', params: { item: 'Cold brew' }, text: 'Món mới: Cold brew đã lên Menu' }]);
     expect(menuBlockedReason(s, 'cold_brew')).toBeNull();
     // Level 2 does not announce it again, nor turn it back on once the player switched it off.
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cold_brew', enabled: false })).toBe(true);
@@ -94,7 +94,13 @@ describe('MENU_REQUIRES', () => {
     const s = rich(8);
     expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'oven' })).toBe(true);
     expect(enabled(s, 'cookie')).toBe(true);
-    expect(notes(s).at(-1)).toEqual({ type: 'notify', level: 'info', text: `Món mới: ${getMenuItem('cookie').name} đã lên Menu` });
+    expect(notes(s).at(-1)).toEqual({
+      type: 'notify',
+      level: 'info',
+      key: 'menu.newItem',
+      params: { item: getMenuItem('cookie').name },
+      text: `Món mới: ${getMenuItem('cookie').name} đã lên Menu`,
+    });
   });
 
   it('leaves a still-locked item off when the tool is bought below its level', () => {

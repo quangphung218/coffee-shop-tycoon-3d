@@ -66,7 +66,7 @@ describe('#131 set_item_price', () => {
     s.events = [];
     expect(dispatch(s, { type: 'set_item_price', itemId: 'espresso', price: 30_000 })).toBe(false);
     expect(entry(s, 'espresso').price).toBe(25_000);
-    expect(s.events).toContainEqual({ type: 'notify', level: 'error', text: 'Chỉ đổi giá món lúc chuẩn bị' });
+    expect(s.events).toContainEqual({ type: 'notify', level: 'error', key: 'price.prepOnly', text: 'Chỉ đổi giá món lúc chuẩn bị' });
     runOpenDay(s);
     expect(s.phase).toBe('report');
     expect(dispatch(s, { type: 'set_item_price', itemId: 'espresso', price: 30_000 })).toBe(false);

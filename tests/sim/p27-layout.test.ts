@@ -238,7 +238,7 @@ describe('P27 furniture purchase', () => {
     const before = JSON.stringify({ money: s.money, upgrades: s.upgrades, retention: s.retention });
     s.events = [];
     expect(buyUpgrade(s, 'sofa_corner')).toEqual({ ok: false, reason: 'Thiếu 2 Tem' });
-    expect(s.events).toContainEqual({ type: 'notify', level: 'error', text: 'Thiếu 2 Tem' });
+    expect(s.events).toContainEqual({ type: 'notify', level: 'error', key: 'tickets.short', params: { n: 2 }, text: 'Thiếu 2 Tem' });
     expect(JSON.stringify({ money: s.money, upgrades: s.upgrades, retention: s.retention })).toBe(before);
   });
 
@@ -259,7 +259,13 @@ describe('P27 furniture purchase', () => {
     const money = s.money;
     s.events = [];
     expect(buyUpgrade(s, 'sofa_corner')).toEqual({ ok: false, reason });
-    expect(s.events).toContainEqual({ type: 'notify', level: 'error', text: reason });
+    expect(s.events).toContainEqual({
+      type: 'notify',
+      level: 'error',
+      key: 'upgrade.needsFirst',
+      params: { need: getUpgrade('expand_area').name, name: getUpgrade('sofa_corner').name },
+      text: reason,
+    });
     expect(s.money).toBe(money);
     expect(s.retention!.tickets).toBe(100);
     expect(getShopLayout(s).decor.some((d) => d.kind === 'sofa')).toBe(false);

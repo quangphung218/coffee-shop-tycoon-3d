@@ -110,7 +110,7 @@ describe('set_policy', () => {
     expect(dispatch(s, { type: 'set_policy', policy: 'price', level: 'low' })).toBe(false);
     expect(dispatch(s, { type: 'set_policy', policy: 'wage', level: 'low' })).toBe(false);
     expect(s.policies).toEqual({ price: 'high', wage: 'high' });
-    expect(s.events).toContainEqual({ type: 'notify', level: 'error', text: 'Chỉ đổi mức giá/lương lúc chuẩn bị' });
+    expect(s.events).toContainEqual({ type: 'notify', level: 'error', key: 'policy.prepOnly', text: 'Chỉ đổi mức giá/lương lúc chuẩn bị' });
   });
 
   it('is refused once the shop has opened for real', () => {

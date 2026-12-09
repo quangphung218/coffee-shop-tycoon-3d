@@ -127,9 +127,9 @@ describe('UX-102 toasts while the Daily Report is open', () => {
     const root = mountShell(state);
     expect(shell!.report.visible).toBe(true);
     shell!.handleEvents([
-      { type: 'notify', level: 'warning', text: 'Một' },
-      { type: 'notify', level: 'warning', text: 'Hai' },
-      { type: 'notify', level: 'warning', text: 'Ba' },
+      { type: 'notify', level: 'warning', key: 'staff.hired', params: { name: 'Một' }, text: 'Đã tuyển Một' },
+      { type: 'notify', level: 'warning', key: 'staff.hired', params: { name: 'Hai' }, text: 'Đã tuyển Hai' },
+      { type: 'notify', level: 'warning', key: 'staff.hired', params: { name: 'Ba' }, text: 'Đã tuyển Ba' },
       { type: 'dayEnded', day: 2 },
     ]);
     shell!.update();

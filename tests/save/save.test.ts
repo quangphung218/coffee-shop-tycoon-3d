@@ -32,7 +32,7 @@ describe('saveGame / loadGame', () => {
   it('drops transient events from the save', () => {
     const storage = createMemoryStorage();
     const s = sampleState();
-    s.events.push({ type: 'notify', level: 'info', text: 'hi' });
+    s.events.push({ type: 'notify', level: 'info', key: 'shop.opened', text: 'Quán đã mở cửa!' });
     saveGame(s, '2', storage);
     const r = loadGame('2', storage);
     expect(r.ok && r.value.events).toEqual([]);

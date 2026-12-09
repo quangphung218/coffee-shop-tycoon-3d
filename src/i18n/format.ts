@@ -1,0 +1,147 @@
+import { formatClock, formatMoney } from '../ui/core/format';
+import { en } from './en';
+import { vi, type MessageKey } from './vi';
+
+/**
+ * Fills catalogue strings (#134). Pure: no DOM and no state, so the sim can
+ * call it for the Vietnamese `text` it still writes into notify events.
+ */
+
+export type Locale = 'vi' | 'en';
+
+export const LOCALES: readonly Locale[] = ['vi', 'en'];
+
+export type MessageParams = Readonly<Record<string, number | string>>;
+
+/** A catalogue key and its values; what the sim sends instead of prose. */
+export interface Message {
+  key: MessageKey;
+  params?: MessageParams;
+}
+
+export const CATALOGUES: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { vi, en };
+
+const INTL_TAG: Record<Locale, string> = { vi: 'vi-VN', en: 'en-US' };
+
+// One formatter per locale: building Intl objects costs more than using them,
+// and panel selectors format reasons on every update.
+const numberFormats = new Map<Locale, Intl.NumberFormat>();
+const groupedFormats = new Map<Locale, Intl.NumberFormat>();
+const pluralRules = new Map<Locale, Intl.PluralRules>();
+
+function numberFormat(locale: Locale): Intl.NumberFormat {
+  let f = numberFormats.get(locale);
+  if (!f) numberFormats.set(locale, (f = new Intl.NumberFormat(INTL_TAG[locale], { useGrouping: false, maximumFractionDigits: 2 })));
+  return f;
+}
+
+function groupedFormat(locale: Locale): Intl.NumberFormat {
+  let f = groupedFormats.get(locale);
+  if (!f) groupedFormats.set(locale, (f = new Intl.NumberFormat(INTL_TAG[locale], { maximumFractionDigits: 0 })));
+  return f;
+}
+
+function pluralRule(locale: Locale): Intl.PluralRules {
+  let r = pluralRules.get(locale);
+  if (!r) pluralRules.set(locale, (r = new Intl.PluralRules(INTL_TAG[locale])));
+  return r;
+}
+
+/** A plain number: no grouping, the locale's decimal mark ("0,3" in vi, "0.3" in en). */
+export function formatNumber(locale: Locale, n: number): string {
+  return numberFormat(locale).format(n);
+}
+
+/** Đồng in the locale: "25.000đ" (formatMoney) in vi, "25,000 ₫" in en; "−" for a debt. */
+export function formatLocaleMoney(locale: Locale, dong: number): string {
+  if (locale === 'vi') return formatMoney(dong);
+  return `${dong < 0 ? '−' : ''}${groupedFormat(locale).format(Math.abs(Math.round(dong)))} ₫`;
+}
+
+function formatValue(locale: Locale, value: number | string, spec: string): string {
+  if (typeof value === 'string') return value;
+  if (spec === 'money') return formatLocaleMoney(locale, value);
+  if (spec === 'clock') return formatClock(value);
+  return formatNumber(locale, value);
+}
+
+/** Index of the `}` closing the `{` at `open`, or -1. */
+function closing(s: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === '{') depth++;
+    else if (s[i] === '}' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** `one {# day} other {# days}` → { one: '# day', other: '# days' }. */
+function pluralBranches(body: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  let i = 0;
+  while (i < body.length) {
+    const open = body.indexOf('{', i);
+    if (open < 0) break;
+    const end = closing(body, open);
+    if (end < 0) break;
+    out[body.slice(i, open).trim()] = body.slice(open + 1, end);
+    i = end + 1;
+  }
+  return out;
+}
+
+function fill(locale: Locale, template: string, params: MessageParams): string {
+  let out = '';
+  let i = 0;
+  while (i < template.length) {
+    const open = template.indexOf('{', i);
+    if (open < 0) break;
+    const end = closing(template, open);
+    if (end < 0) break;
+    out += template.slice(i, open);
+    const inner = template.slice(open + 1, end);
+    const plural = /^\s*(\w+)\s*,\s*plural\s*,(.*)$/s.exec(inner);
+    if (plural) {
+      const value = params[plural[1]!];
+      const n = typeof value === 'number' ? value : Number(value);
+      const branches = pluralBranches(plural[2]!);
+      const branch = branches[`=${n}`] ?? branches[pluralRule(locale).select(n)] ?? branches.other ?? '';
+      // '#' before filling, so a '#' inside a filled name stays as it is.
+      out += fill(locale, branch.replace(/#/g, formatNumber(locale, n)), params);
+    } else {
+      const [name = '', spec = ''] = inner.split(':').map((p) => p.trim());
+      const value = params[name];
+      out += value === undefined ? template.slice(open, end + 1) : formatValue(locale, value, spec);
+    }
+    i = end + 1;
+  }
+  return out + template.slice(i);
+}
+
+/** The catalogue string of `key` in `locale`, its placeholders filled from `params`. */
+export function formatMessage(locale: Locale, key: MessageKey, params: MessageParams = {}): string {
+  return fill(locale, CATALOGUES[locale][key], params);
+}
+
+/**
+ * Placeholder names of a catalogue string, plural branches included, sorted:
+ * 'Giá {item} từ {min:money}' → ['item', 'min'].
+ */
+export function placeholders(template: string): string[] {
+  const names = new Set<string>();
+  let i = 0;
+  while (i < template.length) {
+    const open = template.indexOf('{', i);
+    if (open < 0) break;
+    const end = closing(template, open);
+    if (end < 0) break;
+    const inner = template.slice(open + 1, end);
+    const plural = /^\s*(\w+)\s*,\s*plural\s*,(.*)$/s.exec(inner);
+    if (plural) {
+      names.add(plural[1]!);
+      for (const b of Object.values(pluralBranches(plural[2]!))) for (const n of placeholders(b)) names.add(n);
+    } else names.add(inner.split(':')[0]!.trim());
+    i = end + 1;
+  }
+  return [...names].sort();
+}

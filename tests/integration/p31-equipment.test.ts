@@ -61,7 +61,7 @@ describe('P31 equipment in a played day', { timeout: 120_000 }, () => {
     s.events = [];
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cookie', enabled: true })).toBe(false);
     expect(enabled(s, 'cookie')).toBe(false);
-    expect(notes(s.events)).toContainEqual({ type: 'notify', level: 'error', text: 'Cần Lò nướng' });
+    expect(notes(s.events)).toContainEqual({ type: 'notify', level: 'error', key: 'menu.needsTool', params: { tool: 'Lò nướng' }, text: 'Cần Lò nướng' });
 
     expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'oven' })).toBe(true);
     expect(enabled(s, 'cookie')).toBe(true);
