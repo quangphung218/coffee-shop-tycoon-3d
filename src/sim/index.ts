@@ -11,6 +11,7 @@ import { assignRole, clearStaffTasks, fireStaff, hireStaff, placeStaff, setAutoA
 import { buildNavGrid, nearestFree } from './nav';
 import { buyUpgrade, getShopLayout, menuBlockedReason, removeDecor } from './upgrades';
 import { setPolicy } from './policies';
+import { setItemPrice } from './menuPrice';
 import { getMenuItem } from './data/menu';
 import { getUpgrade } from './data/upgrades';
 import { claimDailyGift } from './retention';
@@ -142,6 +143,8 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       if (entry.enabled !== cmd.enabled) toggleMenuItem(state, cmd.itemId);
       return true;
     }
+    case 'set_item_price':
+      return setItemPrice(state, cmd.itemId, cmd.price);
     case 'hire_staff':
       return hireStaff(state, cmd.candidateId, cmd.role) !== null;
     case 'fire_staff':

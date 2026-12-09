@@ -4,6 +4,7 @@ import { CLOSING_MINUTE } from './clock';
 import { DIFFICULTIES } from './data/difficulty';
 import { INGREDIENTS, getIngredient } from './data/ingredients';
 import { getMenuItem } from './data/menu';
+import { itemDemandMult } from './menuPrice';
 import { totalUpgradeEffect } from './data/upgrades';
 import { DAY_START_MINUTE } from './state';
 import type { DayStats, Difficulty, GameState, IngredientId, MenuItemId } from './types';
@@ -180,7 +181,7 @@ function observedDemand(day: DayStats): Partial<Record<MenuItemId, number>> {
 /**
  * Expected servings per enabled item for the next day: what the reference
  * day asked for. An enabled item it did not ask for at all (just switched on,
- * or never offered) gets its popularity share of that day's servings, or of
+ * or never offered) gets its popularity share (at its own price) of that day's servings, or of
  * the day-1 default before there is a day with servings.
  */
 export function expectedDemand(state: GameState): Partial<Record<MenuItemId, number>> {
@@ -189,11 +190,13 @@ export function expectedDemand(state: GameState): Partial<Record<MenuItemId, num
   const observed = ref ? observedDemand(ref) : {};
   const servings = Object.values(observed).reduce<number>((s, n) => s + (n ?? 0), 0);
   const total = servings > 0 ? servings : DAY_ONE_SERVINGS[state.difficulty];
-  const weight = enabled.reduce((s, id) => s + getMenuItem(id).popularity, 0);
+  // Popularity at the item's own price (#131), as customers pick it.
+  const pull = (id: MenuItemId) => getMenuItem(id).popularity * itemDemandMult(state, id);
+  const weight = enabled.reduce((s, id) => s + pull(id), 0);
   const demand: Partial<Record<MenuItemId, number>> = {};
   for (const id of enabled) {
     const seen = observed[id] ?? 0;
-    demand[id] = seen > 0 ? seen : weight > 0 ? (total * getMenuItem(id).popularity) / weight : 0;
+    demand[id] = seen > 0 ? seen : weight > 0 ? (total * pull(id)) / weight : 0;
   }
   return demand;
 }
@@ -269,7 +272,7 @@ export function stockOutlook(state: GameState): Readonly<Record<IngredientId, St
   let servings = 0;
   for (const id of enabled) servings += demand[id] ?? 0;
   // Mix of one average serving: by expected demand, or by popularity when there is none.
-  const weights = enabled.map((id) => [id, servings > 0 ? (demand[id] ?? 0) : getMenuItem(id).popularity] as const);
+  const weights = enabled.map((id) => [id, servings > 0 ? (demand[id] ?? 0) : getMenuItem(id).popularity * itemDemandMult(state, id)] as const);
   const weightSum = weights.reduce((s, [, w]) => s + w, 0);
   const perServing = new Map<IngredientId, number>();
   const dayUse = new Map<IngredientId, number>();

@@ -2,9 +2,12 @@
 
 ## Kết quả
 
-- Màn Ván mới có lựa chọn thứ tư **Chơi tự do** và phần **Tuỳ chỉnh** (đóng sẵn): ô Seed điền sẵn seed ngẫu nhiên, sửa và chép được; ô Vốn đầu.
+- Màn Ván mới có lựa chọn thứ tư **Chơi tự do** và phần **Tuỳ chỉnh** (đóng sẵn).
+- Tuỳ chỉnh có ô Seed và ô Vốn đầu. Ô Seed điền sẵn seed ngẫu nhiên. Người chơi sửa và chép được seed.
 - Tạm dừng hiện "Seed N · <độ khó>" kèm nút Chép. Ván tự do có thêm nút "+1 tr đ".
-- Chơi tự do: mọi món, nâng cấp, dụng cụ mở từ ngày 1 (kể cả bậc nâng cấp theo cấp quán), không phá sản, không thưởng tuần, thử thách, thành tích, quà ngày hay Tem. Phần Tem trong giá kiểu quán, đào tạo, nâng cấp là 0, nên các thứ đó mua bằng tiền.
+- Chơi tự do mở mọi món, nâng cấp, dụng cụ từ ngày 1, kể cả bậc nâng cấp theo cấp quán.
+- Chơi tự do không phá sản. Chế độ này không có thưởng tuần, thử thách, thành tích, quà ngày hay Tem.
+- Phần Tem trong giá kiểu quán, đào tạo, nâng cấp là 0, nên các thứ đó mua bằng tiền.
 - Bảng Việc và Tổng kết tuần của ván tự do ghi rõ những gì bị tắt. Báo cáo ngày, Tổng kết tuần, Tạm dừng ghi "Chơi tự do" hay "Ván tuỳ chỉnh".
 - Save: `GameState.mode` và `GameState.custom` là trường tuỳ chọn, `SAVE_VERSION` giữ nguyên. Save cũ nạp là ván thường. Giá trị hỏng bị bỏ hoặc kẹp lại.
 

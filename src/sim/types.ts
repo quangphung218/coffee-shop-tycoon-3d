@@ -262,7 +262,7 @@ export interface InventoryItem {
 export interface MenuEntry {
   id: MenuItemId;
   enabled: boolean;
-  /** Sell price, copied from the item's default price. */
+  /** Menu price in đồng: the item's default price until the player sets it (#131, within 70–150% of it). */
   price: number;
 }
 
@@ -528,13 +528,15 @@ export interface ItemProfit {
   id: MenuItemId;
   /** Servings sold today. */
   qty: number;
-  /** Sell price per serving, in đồng. */
+  /** Average sell price per serving that day (revenue / qty), in đồng. */
   price: number;
   /** Ingredient cost per serving at today's prices, in đồng. */
   cost: number;
-  /** (price − cost) / price as a 0..100 percentage (0 when the price is 0). */
+  /** (revenue − cost × qty) / revenue as a 0..100 percentage (0 when there is no revenue). */
   marginPct: number;
-  /** Day gross profit for the item: (price − cost) × qty, in đồng. */
+  /** Day revenue for the item, in đồng: what the till took (soldRevenue), else price × qty. Absent in reports saved before #131. */
+  revenue?: number;
+  /** Day gross profit for the item: revenue − cost × qty, in đồng. */
   grossProfit: number;
   status: InsightStatus;
 }
@@ -893,6 +895,8 @@ export type Command =
   | { type: 'end_day' }
   | { type: 'next_day' }
   | { type: 'set_menu_item'; itemId: MenuItemId; enabled: boolean }
+  /** Preparation only; `price` in đồng, a whole ITEM_PRICE_STEP inside the item's band (src/sim/menuPrice.ts), else refused with a notify. */
+  | { type: 'set_item_price'; itemId: MenuItemId; price: number }
   | { type: 'buy_ingredient'; ingredientId: IngredientId; packs: number }
   | { type: 'apply_restock' }
   | { type: 'hire_staff'; candidateId: number; role: StaffRole }

@@ -1,6 +1,6 @@
 # Kiến trúc
 
-Trang này mô tả cách game chia lớp, các hợp đồng giữa các lớp và định dạng dữ liệu, để thêm tính năng mà không phá vòng ngày đang chạy.
+Trang này mô tả cách game chia lớp, hợp đồng giữa các lớp và định dạng dữ liệu. Trang dành cho người thêm tính năng mà không muốn phá vòng ngày đang chạy.
 
 - [Ba lớp](#ba-lớp)
 - [Vòng khung hình](#vòng-khung-hình)
@@ -42,7 +42,7 @@ flowchart LR
 
 ### Icon và font
 
-UI và cảnh 3D không hiển thị emoji; mọi biểu tượng là icon 3D low-poly lấy từ atlas `public/icons3d/atlas@1x.webp`, `public/icons3d/atlas@2x.webp` (vị trí từng ô trong `public/icons3d/atlas.json`), do `npm run icons` dựng (xem [media.md](media.md#icon-3d)). Mỗi icon có hai ô trong cùng atlas:
+UI và cảnh 3D không hiển thị emoji. Mọi biểu tượng là icon 3D low-poly lấy từ atlas `public/icons3d/atlas@1x.webp` và `public/icons3d/atlas@2x.webp`. Vị trí từng ô nằm trong `public/icons3d/atlas.json`. Lệnh `npm run icons` dựng các atlas này (xem [media.md](media.md#icon-3d)). Mỗi icon có hai ô trong cùng atlas:
 
 | Ô | Dùng cho cỡ | Cách vẽ |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ Thứ tự tải atlas (`src/main.ts`):
 | Sau `performance.mark('cst:world')`, màn 2x | `enableHdIcons()` fetch `atlas@2x.webp` | Vẫn @1x tới khi @2x tải xong |
 | @2x tải xong (`--ic-atlas`, `html.icons-hd`) | | Ô của atlas @2x |
 
-Mỗi atlas qua `atlasFile()`: một `fetch`, rồi blob và `URL.createObjectURL`; `--ic-atlas` nhận thẳng object URL đó (không tải qua `Image()`), nhãn 3D giải mã cùng blob bằng `createImageBitmap`. Fetch lỗi thì bỏ khỏi bộ nhớ đệm để lần sau xin lại. Nếu @2x về trước @1x (`html.icons-hd` đã có), @1x chỉ thêm `html.icons-ready`, không ghi đè `--ic-atlas`. Màn 1x không tải @2x cho UI; nhãn 3D vẫn tải @2x khi cảnh cần, dùng chung lần fetch với UI. Ô có sẵn kích thước trước khi atlas tải xong, nên layout không nhảy; không preload atlas, Main Menu không chờ ảnh. Atlas @1x tải song song với chunk cảnh nhưng ưu tiên thấp hơn, để về trước khi cảnh 3D bắt đầu vẽ; @2x không tranh băng thông với chunk cảnh. CSS không chứa URL atlas nào; URL trong JS tương đối (`icons3d/…`), đúng với `base: './'`.
+Mỗi atlas qua `atlasFile()`: một `fetch`, rồi blob và `URL.createObjectURL`. `--ic-atlas` nhận thẳng object URL đó, không tải qua `Image()`. Nhãn 3D giải mã cùng blob bằng `createImageBitmap`. Fetch lỗi thì bỏ khỏi bộ nhớ đệm để lần sau xin lại. Nếu @2x về trước @1x (`html.icons-hd` đã có), @1x chỉ thêm `html.icons-ready`, không ghi đè `--ic-atlas`. Màn 1x không tải @2x cho UI; nhãn 3D vẫn tải @2x khi cảnh cần, dùng chung lần fetch với UI. Ô có sẵn kích thước trước khi atlas tải xong, nên layout không nhảy; không preload atlas, Main Menu không chờ ảnh. Atlas @1x tải song song với chunk cảnh nhưng ưu tiên thấp hơn, để về trước khi cảnh 3D bắt đầu vẽ. @2x không tranh băng thông với chunk cảnh. CSS không chứa URL atlas nào; URL trong JS tương đối (`icons3d/…`), đúng với `base: './'`.
 
 Atlas bậc nâng cấp (`tiers`) là atlas thứ hai, chỉ bảng Nâng cấp dùng:
 
@@ -102,9 +102,20 @@ Font chữ:
 4. `shell.update()`: HUD, bảng đang mở và Daily Report cập nhật DOM qua `Watcher` (chỉ chạm DOM khi giá trị đổi).
 5. `audio.handleEvents(events)`, `fresh.handleEvents(events)` rồi `shell.handleEvents(events)`; sau đó xóa `game.events`. `fresh` giữ id món và nâng cấp vừa mở ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
 
-Thân khung bọc trong `guardFrame` (`src/ui/core/startup.ts`): một bước throw thì lỗi đầu tiên của chuỗi khung lỗi được ghi ra console, khung sau vẫn được hẹn, game không đứng hình. Bước 1 (`step`) và các bước 3–5 chạy qua `runEvents`: mỗi bước chạy riêng, rồi `game.events` luôn được xoá kể cả khi một bước throw, nên không event nào bị xử lý lại ở khung sau (không autosave, toast hay âm thanh lặp).
+Thân khung bọc trong `guardFrame` (`src/ui/core/startup.ts`). Nếu một bước throw, console ghi lỗi đầu tiên của chuỗi khung lỗi. Khung sau vẫn được hẹn, nên game không đứng hình.
 
-Thứ tự trong một tick: đồng hồ và pha → khách mới đến (trừ pha đóng cửa) → việc của người chơi → nhân viên (kèm kinh nghiệm, `onStaffTick`) → khách → hạn đơn đặc biệt (`tickSpecialOrders`) → ghi trải nghiệm và review → nếu đang đóng cửa và quán trống thì kết thúc ngày.
+Bước 1 (`step`) và các bước 3–5 chạy qua `runEvents`, mỗi bước chạy riêng. Sau đó `game.events` luôn được xoá, kể cả khi một bước throw. Vì vậy khung sau không xử lý lại event nào: không autosave, toast hay âm thanh lặp.
+
+Thứ tự trong một tick:
+
+1. Đồng hồ và pha.
+2. Khách mới đến (trừ pha đóng cửa).
+3. Việc của người chơi.
+4. Nhân viên (kèm kinh nghiệm, `onStaffTick`).
+5. Khách.
+6. Hạn đơn đặc biệt (`tickSpecialOrders`).
+7. Ghi trải nghiệm và review.
+8. Nếu đang đóng cửa và quán trống thì kết thúc ngày.
 
 ### Camera
 
@@ -122,19 +133,20 @@ Tâm xoay chỉ pan trong `extent` nới thêm 6 đơn vị mỗi bên. **Đặt
 
 Ở Main Menu, camera tự quay `MENU_SPIN` = 0,08 rad/s (`spinMenuCamera` trong `src/ui/core/startup.ts`). Khi `world.reducedMotion()` trả true (cài đặt `reduce`, hoặc `system` kèm `prefers-reduced-motion`) thì camera menu đứng yên (#79).
 
-Tốc độ xoay theo cài đặt `cameraRotateSpeed` (Cài đặt → Tốc độ xoay camera): `ROTATE_SPEED_SCALE` nhân `KEY_ROTATE_SPEED` và `DRAG_ROTATE_SPEED` với 0,6 (`slow`), 1 (`normal`) hay 1,5 (`fast`); `world.setCameraRotateSpeed()` đổi ngay khi chơi.
+Tốc độ xoay theo cài đặt `cameraRotateSpeed` (Cài đặt → Tốc độ xoay camera). `ROTATE_SPEED_SCALE` nhân `KEY_ROTATE_SPEED` và `DRAG_ROTATE_SPEED` với 0,6 (`slow`), 1 (`normal`) hay 1,5 (`fast`). `world.setCameraRotateSpeed()` đổi tốc độ ngay khi chơi.
 
 ## Hợp đồng Command và GameEvent
 
-Kiểu đầy đủ ở `src/sim/types.ts`. `dispatch` trả `false` khi lệnh không áp dụng được lúc đó (sai pha, sai id, thiếu tiền…); UI dùng giá trị này thay vì tự kiểm luật.
+Kiểu đầy đủ ở `src/sim/types.ts`. `dispatch` trả `false` khi lệnh không áp dụng được lúc đó (sai pha, sai id, thiếu tiền…). UI dùng giá trị này thay vì tự kiểm luật.
 
-Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCustomer` và `commandForHit` (`src/ui/core/serveCommands.ts`, không import three; `labels.ts` và `picking.ts` re-export). Phím **F**, hoặc nút "Phục vụ việc tiếp theo" chỉ hiện khi có focus bàn phím (`src/ui/hud/serveNext.ts`), gửi đúng lệnh mà cú bấm sẽ gửi, theo thứ tự: bưng ly đã xong → pha đơn chờ → nhận order người đầu hàng → thu tiền bàn → dọn bàn. Việc người chơi đã xếp hoặc nhân viên đang làm thì bỏ qua (#87).
+Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCustomer` và `commandForHit` (`src/ui/core/serveCommands.ts`, không import three; `labels.ts` và `picking.ts` re-export). Phím **F** gửi đúng lệnh mà cú bấm sẽ gửi. Nút "Phục vụ việc tiếp theo" làm cùng việc, và chỉ hiện khi có focus bàn phím (`src/ui/hud/serveNext.ts`). Thứ tự chọn việc: bưng ly đã xong → pha đơn chờ → nhận order người đầu hàng → thu tiền bàn → dọn bàn. Việc người chơi đã xếp hoặc nhân viên đang làm thì bỏ qua (#87).
 
 | Command | Khi nào |
 | --- | --- |
 | `start_day` | Chuẩn bị → mở cửa. |
 | `next_day` | Từ báo cáo sang ngày mới (pha `preparation`). Tuần đã chấm điểm (`week.result`) thì mở luôn tuần tiếp theo. |
-| `set_menu_item` | Bật/tắt món. Giá món cố định theo dữ liệu menu; bật món chưa mở khóa (theo cấp quán hay lịch tuần) trả `false`. |
+| `set_menu_item` | Bật/tắt món; bật món chưa mở khóa (theo cấp quán hay lịch tuần) trả `false`. |
+| `set_item_price` | Đặt giá menu của một món (#131), chỉ lúc `preparation`; giá phải là bội 1.000 đ trong 70–150% giá gốc (`itemPriceBand`, `src/sim/menuPrice.ts`). Sai pha hay ngoài khoảng: `false` kèm `notify` lỗi; id lạ: `false`, không `notify`. |
 | `buy_ingredient`, `apply_restock` | Nhập hàng theo gói, hoặc theo gợi ý nhập tự động. `apply_restock` mua từng dòng gợi ý theo thứ tự danh mục, bỏ dòng không đủ tiền và gửi `notify` "Thiếu X đ để nhập …" kèm tên các nguyên liệu bị bỏ; mỗi dòng mua được phát một `spend`. Không đủ tiền (kể cả đang âm) vẫn mua chịu được 1 gói của nguyên liệu dưới mức cảnh báo (`canBuyOnCredit`); `apply_restock` cắt dòng đó còn 1 gói (`restockPlan`); nút "Gợi ý" của bảng Kho điền số gói theo cùng `restockPlan`, dòng không chịu được giữ nguyên cỡ gợi ý để hint nêu tên. Quán bị lương đẩy xuống âm với kho trống vì vậy vẫn mở bán được. |
 | `hire_staff`, `fire_staff`, `assign_role`, `set_auto_assign` | Nhân viên. `hire_staff` trả `false` khi đội đã đủ `maxStaff(state)`. `fire_staff` sau khi mở cửa (pha `opening`, `peak`, `closing`) vẫn ghi lương ngày đó (đã nhân mức lương) vào `today.firedWages`; `settleDay` trả cùng lương cả đội. |
 | `train_staff` | Đào tạo một nhân viên lên cấp kế tiếp (`trainStaff`). Chỉ trong pha `preparation`, cần đủ kinh nghiệm, tiền và Tem; không được thì trả `false` kèm `notify` lý do từ `canTrain` ([Nhân viên: đặc điểm và cấp](#nhân-viên-đặc-điểm-và-cấp)). |
@@ -166,7 +178,14 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | `regular_arrived` | Khách quen có tên vào cửa, ngay sau `doorbell`; kèm `customerId`, `regularId` và `visits` (tính cả lần này). Toast, cách nhau ít nhất 20 giây thật (`REGULAR_TOAST_GAP_MS`). |
 | `uniform_changed` | `set_uniform` đổi sang bộ khác; kèm `uniformId`. Không có toast; cảnh 3D đọc `uniformOf(state)` mỗi khung hình để mặc đồ cho nhân viên và người chơi. |
 
-Thêm tính năng mới: thêm biến thể vào `Command`, xử lý trong `dispatch` (`src/sim/index.ts`), viết test ở `tests/sim/`, rồi mới nối UI. UI cần biết chuyện gì vừa xảy ra thì thêm biến thể `GameEvent` thay vì so sánh state giữa hai khung hình.
+Để thêm tính năng mới:
+
+1. Thêm biến thể vào `Command`.
+2. Xử lý lệnh trong `dispatch` (`src/sim/index.ts`).
+3. Viết test ở `tests/sim/`.
+4. Nối UI.
+
+Nếu UI cần biết chuyện gì vừa xảy ra, thêm biến thể `GameEvent`. Không so sánh state giữa hai khung hình.
 
 ## Vòng ngày
 
@@ -197,7 +216,14 @@ Khi quán trống trong pha `closing`, sim gom tiền trên bàn, dọn bàn, g�
 4. `endOfDaySpecialOrder`: đơn còn `active` thành `failed`, chép đơn vào `report.specialOrder`, xóa `state.specialOrder`.
 5. `endOfDayRetention`: cộng ngày vào `retention.lifetime`, chấm thành tựu, ghi `report.achievements`. Chạy sau bước 2 nên tuần 3 cúp được tính ngay tối ngày 7.
 
-`next_day` đẩy `state.today` vào `state.history` (giữ `HISTORY_DAYS` = 28 ngày gần nhất), tăng ngày, chọn thời tiết mới, chạy tiếp chiến dịch marketing, phân vai nhân viên và rút nhiệm vụ mới cho ngày mới. Ván có tuần thì trong tuần 1, sáng ngày có mở khóa phát `week_unlocks`; sáng ngày 7 tặng cấp 1 Mở rộng diện tích nếu quán chưa có. Tối ngày 7 mỗi tuần, `closeDay` chấm điểm tuần vào `state.week.result`, thêm một dòng vào `state.week.archive` và sim phát `week_ended`; `next_day` sau đó mở tuần tiếp theo ([Mục tiêu tuần](spec/week-7-days.md#mục-tiêu-tuần)).
+`next_day` làm các việc sau:
+
+- Đẩy `state.today` vào `state.history` (giữ `HISTORY_DAYS` = 28 ngày gần nhất).
+- Tăng ngày và chọn thời tiết mới.
+- Chạy tiếp chiến dịch marketing.
+- Phân vai nhân viên và rút nhiệm vụ mới cho ngày mới.
+
+Ván có tuần thì trong tuần 1, sáng ngày có mở khóa phát `week_unlocks`. Sáng ngày 7 tặng cấp 1 Mở rộng diện tích nếu quán chưa có. Tối ngày 7 mỗi tuần, `closeDay` chấm điểm tuần vào `state.week.result` và thêm một dòng vào `state.week.archive`. Sau đó sim phát `week_ended`, và `next_day` mở tuần tiếp theo ([Mục tiêu tuần](spec/week-7-days.md#mục-tiêu-tuần)).
 
 ### Cấp quán và nhiệm vụ
 
@@ -213,7 +239,7 @@ Hệ cấp quán ở `src/sim/progression.ts` và bảng cấp `src/sim/data/lev
 
 ### Tuần 7 ngày
 
-Mọi ván mới chơi liên tục từng tuần 7 ngày, mỗi tuần có sự kiện, thời tiết, mục tiêu và chấm điểm; tuần 1 có thêm lịch mở khóa. Luật và con số ở [spec/week-7-days.md](spec/week-7-days.md); code ở `src/sim/week.ts` và `src/sim/data/week.ts`.
+Mọi ván mới chơi liên tục từng tuần 7 ngày. Mỗi tuần có sự kiện, thời tiết, mục tiêu và chấm điểm. Tuần 1 có thêm lịch mở khóa. Luật và con số ở [spec/week-7-days.md](spec/week-7-days.md); code ở `src/sim/week.ts` và `src/sim/data/week.ts`.
 
 | Phần | Chi tiết |
 | --- | --- |
@@ -248,7 +274,10 @@ Mọi ván mới chơi liên tục từng tuần 7 ngày, mỗi tuần có sự 
 | `iceCostReduction` | Giảm chi phí đá cho đồ lạnh | `inventory.ts` |
 | `ratingBonus` | +sao cộng vào mỗi đơn; phần tổng vượt `RATING_BONUS_SATURATION` = 0,5 (mức review và premium giá cao đã kịch) thành lượt khách, lợi suất giảm dần, tối đa +15% (`ratingBonusAppeal`), và thành giá bán: +3,5% cho mỗi 1 sao vượt, tối đa +3,5% (`ratingBonusPrice`). Kênh giá có lợi cả khi quán đã kín chỗ (#89) | `reviews.ts`, `rating.ts`, `customers.ts` (`arrivalRate`), `policies.ts` (`sellPriceMult`) |
 
-Dụng cụ (`grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`, `cold_brew_tower`, `oven`) là nâng cấp `category: 'equipment'`; chúng chỉ khác ở chỗ `LEVELS.tools` liệt kê riêng để UI xếp vào nhóm Dụng cụ. Mua một cấp gọi `buyUpgrade`; cấp có `capacity` thì thêm bàn và chạy `relayoutTables`. Ở Vừa, cấp 1 của mỗi dụng cụ cấp 2–6 hoàn vốn trong ≤ 15 ngày (`tests/integration/level-balance.test.ts`). Trong tuần 7 ngày mọi dụng cụ cấp 2–6 mở muộn nhất ngày 5 (`WEEK_UNLOCKS`); Tháp cold brew và Lò nướng không có trong lịch, chỉ mở theo cấp quán (7 và 8); máy làm đá (ngày 2, giá gốc 60k) và máy rửa ly (ngày 4, giá gốc 400k) hoàn vốn trong tuần ở Dễ (`tests/sim/week-tool-payback.test.ts`: máy làm đá lãi ở mọi seed, máy rửa ly lãi trung bình ở Dễ và lãi ít nhất một seed ở Thường).
+Dụng cụ (`grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`, `cold_brew_tower`, `oven`) là nâng cấp `category: 'equipment'`. Điểm khác duy nhất: `LEVELS.tools` liệt kê chúng riêng để UI xếp vào nhóm Dụng cụ. Mua một cấp gọi `buyUpgrade`; cấp có `capacity` thì thêm bàn và chạy `relayoutTables`. Ở Vừa, cấp 1 của mỗi dụng cụ cấp 2–6 hoàn vốn trong ≤ 15 ngày (`tests/integration/level-balance.test.ts`). Trong tuần 7 ngày, mọi dụng cụ cấp 2–6 mở muộn nhất ngày 5 (`WEEK_UNLOCKS`). Tháp cold brew và Lò nướng không có trong lịch, chỉ mở theo cấp quán (7 và 8). Máy làm đá (ngày 2, giá gốc 60k) và máy rửa ly (ngày 4, giá gốc 400k) hoàn vốn trong tuần ở Dễ. Test `tests/sim/week-tool-payback.test.ts` kiểm điều này:
+
+- Máy làm đá lãi ở mọi seed.
+- Máy rửa ly lãi trung bình ở Dễ và lãi ít nhất một seed ở Thường.
 
 Nội thất (`category: 'decor'`, `appeal` và `ratingBonus` nhỏ):
 
@@ -259,7 +288,14 @@ Nội thất (`category: 'decor'`, `appeal` và `ratingBonus` nhỏ):
 | `record_player` Máy hát đĩa | 6 | 1 | Đầu phải quầy sau | 3 |
 | `sofa_corner` Góc sofa | 8 | 1 | Tường sau khu mở rộng; cần `expand_area` ≥ 1 | 5 |
 
-`buyUpgrade` từ chối theo thứ tự: cấp tối đa, thiếu nâng cấp cần trước (`upgradeBlockedReason`, ví dụ góc sofa khi chưa mở rộng), thiếu tiền, thiếu Tem (`notify` "Thiếu N Tem"). Đủ thì trừ tiền và trừ Tem ở `ensureRetention(state).tickets`; nâng cấp không có `ticketCost` không đụng tới `state.retention`. UI đọc giá Tem của cấp kế tiếp bằng `nextUpgradeTicketCost(state, id)` (0 khi không cần, `null` ở cấp tối đa).
+`buyUpgrade` từ chối theo thứ tự sau:
+
+1. Cấp tối đa.
+2. Thiếu nâng cấp cần trước (`upgradeBlockedReason`, ví dụ góc sofa khi chưa mở rộng).
+3. Thiếu tiền.
+4. Thiếu Tem (`notify` "Thiếu N Tem").
+
+Đủ thì trừ tiền và trừ Tem ở `ensureRetention(state).tickets`; nâng cấp không có `ticketCost` không đụng tới `state.retention`. UI đọc giá Tem của cấp kế tiếp bằng `nextUpgradeTicketCost(state, id)` (0 khi không cần, `null` ở cấp tối đa).
 
 Món cần dụng cụ (`MENU_REQUIRES` trong `src/sim/upgrades.ts`, cùng mẫu `UPGRADE_REQUIRES`):
 
@@ -270,15 +306,15 @@ Món cần dụng cụ (`MENU_REQUIRES` trong `src/sim/upgrades.ts`, cùng mẫu
 
 Tắt món không cần dụng cụ. Món chưa mở khóa theo cấp vẫn báo "chưa mở khoá ở cấp quán này" trước. Dụng cụ không gỡ được nên điều kiện không mất.
 
-Gỡ trang trí (`removeDecor`) áp cho mọi `decor` không có `capacity` (`isRemovableDecor`): cây, tranh, đèn và 4 nội thất trên; `window_bar` có bàn nên không gỡ được. Gỡ giảm 1 cấp, hoàn `DECOR_REFUND_SHARE` = 50% tiền của cấp đó theo `priceMult`, không hoàn Tem. `appeal`, `ratingBonus` và chỗ đặt trong `layout.decor` giảm theo cấp.
+Gỡ trang trí (`removeDecor`) áp cho mọi `decor` không có `capacity` (`isRemovableDecor`): cây, tranh, đèn và 4 nội thất trên. `window_bar` có bàn nên không gỡ được. Gỡ giảm 1 cấp, hoàn `DECOR_REFUND_SHARE` = 50% tiền của cấp đó theo `priceMult`, không hoàn Tem. `appeal`, `ratingBonus` và chỗ đặt trong `layout.decor` giảm theo cấp.
 
-Mở rộng diện tích (`expand_area`, `category: 'space'`) có 4 cấp: `maxLevel` 2, cấp 3 mở ở cấp quán 7 và cấp 4 ở cấp quán 9 (`maxLevelBonus`), giá cấp 3–4 ghi riêng trong `extraLevels` (13.000.000đ và 14.000.000đ ở Thường). Mỗi cấp thêm một cột 3 bàn vào khu `expansion` (`zoneTablePosition`) và nới khu thêm 2 đơn vị (`expansionArea`). Cấp 3 và 4 mỗi cấp thêm 1 chỗ nhân viên: `maxStaff(state)` = `BASE_MAX_STAFF` (6) + số cấp trên 2, tối đa `TOP_MAX_STAFF` (8). Giá từng cấp: [spec/p27-retention.md](spec/p27-retention.md#mở-rộng-diện-tích).
+Mở rộng diện tích (`expand_area`, `category: 'space'`) có 4 cấp. `maxLevel` là 2; cấp 3 mở ở cấp quán 7, cấp 4 ở cấp quán 9 (`maxLevelBonus`). Giá cấp 3–4 ghi riêng trong `extraLevels` (13.000.000đ và 14.000.000đ ở Thường). Mỗi cấp thêm một cột 3 bàn vào khu `expansion` (`zoneTablePosition`) và nới khu thêm 2 đơn vị (`expansionArea`). Cấp 3 và 4 mỗi cấp thêm 1 chỗ nhân viên: `maxStaff(state)` = `BASE_MAX_STAFF` (6) + số cấp trên 2, tối đa `TOP_MAX_STAFF` (8). Giá từng cấp: [spec/p27-retention.md](spec/p27-retention.md#mở-rộng-diện-tích).
 
 ### Lên cấp, bậc nâng cấp và mục mới
 
-Phản hồi khi quán tiến bộ nằm ở render và UI, sim không đổi; save giữ `SAVE_VERSION` 3 vì bậc tính lại từ `state.upgrades`, còn mục "Mới" không vào save.
+Phản hồi khi quán tiến bộ nằm ở render và UI; sim không đổi. Save giữ `SAVE_VERSION` 3, vì bậc tính lại từ `state.upgrades` và mục "Mới" không vào save.
 
-`upgradeTier(id, level)` (`src/sim/data/upgrades.ts`) là bậc hình 0–3 của một nâng cấp: 0 khi chưa mua, còn lại `min(UPGRADE_TIERS, ceil(level / ceil(maxLevel / UPGRADE_TIERS)))` với `UPGRADE_TIERS` = 3; cấp vượt `maxLevel` (thưởng cấp quán) giữ bậc 3. `getShopLayout` ghi bậc vào `ShopLayout`:
+`upgradeTier(id, level)` (`src/sim/data/upgrades.ts`) là bậc hình 0–3 của một nâng cấp. Bậc là 0 khi chưa mua, còn lại là `min(UPGRADE_TIERS, ceil(level / ceil(maxLevel / UPGRADE_TIERS)))` với `UPGRADE_TIERS` = 3. Cấp vượt `maxLevel` (thưởng cấp quán) giữ bậc 3. `getShopLayout` ghi bậc vào `ShopLayout`:
 
 | Trường | Bậc của |
 | --- | --- |
@@ -315,9 +351,26 @@ Phản hồi khi quán tiến bộ nằm ở render và UI, sim không đổi; s
 
 Giá bán = giá menu × `PRICE_POLICY` × (1 + `priceBonus` của đồ nâng cấp) × (1 + `ratingBonusPrice`) (`sellPriceMult`).
 
-Tổng `ratingBonus` + sao của giá âm thì mỗi review có cơ hội bị trừ 1 sao (tối đa 50%), dương thì cơ hội cộng 1 sao như cũ.
+#### Giá từng món (#131)
 
-Thời gian pha (`brewMinutes`) và dọn bàn (`cleanMinutes`) là phút lẻ, giữ 2 chữ số thập phân. Người chơi và nhân viên làm theo ngân sách phút (`workMinute` trong `orders.ts`): việc xong giữa phút thì phần còn lại chuyển sang việc kế tiếp, nên mọi mức tăng tốc, kể cả cấp 1, đều rút ngắn thời gian thật.
+`MenuEntry.price` là giá menu người chơi đặt (`set_item_price`, bảng Menu mục "Giá từng món"). Giá mặc định là giá gốc. Code ở `src/sim/menuPrice.ts`.
+
+Khi món ở giá gốc, mọi hệ số dưới đây đúng bằng 1 và không rút thêm RNG. Vì vậy ván không đặt giá chơi y như trước (`tests/integration/item-price-baseline.test.ts`).
+
+| Phần | Luật | Áp ở |
+| --- | --- | --- |
+| Khoảng giá | 70–150% giá gốc, bước 1.000 đ (`itemPriceBand`). Nếu save có giá ngoài khoảng hay lệch bước, `repairValues` kẹp giá lúc tải, không đổi version. | `menuPrice.ts`, `save.ts` |
+| Món được gọi | Trọng số món × `(giá/giá gốc)^-1,5` (`itemDemandMult`). | `customers.ts` (`pickOrder`), `inventory.ts` (`expectedDemand`) |
+| Món ăn gọi kèm | Cơ hội gọi kèm × trung bình `itemDemandMult` của các món ăn. Món được chọn theo cùng trọng số, vẫn tất định theo `addOnPick`. | `customers.ts` (`maybeAddOn`) |
+| Lượng khách | × `(tỉ lệ giá bình quân)^-2` (`MENU_PRICE_ARRIVAL_ELASTICITY`), bình quân theo `popularity` của món đang bán (`menuPriceRatio`, `menuPriceArrivalMult`). Tăng đều mọi món thì ít khách đi, không chỉ đổi món được gọi. Quán đã kín chỗ ít mất doanh số khi bớt khách, nên hệ số này dốc hơn hệ số của từng món. | `customers.ts` (`arrivalRate`) |
+| Sao | Cộng vào bonus của mỗi review và điểm ngày, giống sao của Mức giá. Mỗi +15% giá bình quân là −0,2 sao; rẻ hơn thì cộng (`menuPriceStars`). | `reviews.ts`, `rating.ts` |
+| Khách bỏ về | Món trên 130% giá gốc: tới 8% ở 150%, giảm theo `pricePremium` như giá Cao. Ghép với giá Cao bằng `1 − (1−a)(1−b)`. Món không thêm gì thì giữ nguyên `a` (`combinedWalkout`). | `orders.ts` (`finishTask`) |
+| Báo cáo | `ItemProfit.revenue` lấy từ `today.soldRevenue` (tiền thật đã thu). Giá trên bảng là doanh thu/ly. Report cũ thiếu `revenue` thì hiện giá × số ly. | `insights.ts`, `ui/report/insights.ts` |
+| Cân bằng | Bot `b2_price130`, `b2_price150`, `b2_price70` (mọi món 130/150/70% từ tuần 1) bị giữ hai chiều trong `sim:long` (`THREE_CUP_MEANS`, `TWO_WAY_MEANS`, `means-price-*.sim.ts`). | `tests/longsim/suite.ts` |
+
+Nếu tổng `ratingBonus` + sao của giá âm, mỗi review có cơ hội bị trừ 1 sao (tối đa 50%). Nếu tổng dương, review có cơ hội cộng 1 sao như cũ.
+
+Thời gian pha (`brewMinutes`) và dọn bàn (`cleanMinutes`) là phút lẻ, giữ 2 chữ số thập phân. Người chơi và nhân viên làm theo ngân sách phút (`workMinute` trong `orders.ts`). Việc xong giữa phút thì phần còn lại chuyển sang việc kế tiếp. Vì vậy mọi mức tăng tốc, kể cả cấp 1, đều rút ngắn thời gian thật.
 
 ### Nhân viên: đặc điểm và cấp
 
@@ -361,7 +414,7 @@ Code ở `src/sim/custom.ts`. Cả hai chốt lúc tạo ván (`createNewGame(na
 
 ### Đơn đặc biệt và khách VIP
 
-Code ở `src/sim/specialOrders.ts`. Món, giờ hạn và ngày có VIP chọn bằng `dayHash(seed, day, salt)`, không rút từ `rngState`, nên chuỗi ngẫu nhiên của ngày (khách, thời tiết, ứng viên) giữ như khi chưa có tính năng này. Con số ở [spec/p27-retention.md](spec/p27-retention.md#đơn-đặc-biệt).
+Code ở `src/sim/specialOrders.ts`. Món, giờ hạn và ngày có VIP chọn bằng `dayHash(seed, day, salt)`, không rút từ `rngState`. Vì vậy chuỗi ngẫu nhiên của ngày (khách, thời tiết, ứng viên) giữ như khi chưa có tính năng này. Con số ở [spec/p27-retention.md](spec/p27-retention.md#đơn-đặc-biệt).
 
 | Phần | Chi tiết |
 | --- | --- |
@@ -372,7 +425,7 @@ Code ở `src/sim/specialOrders.ts`. Món, giờ hạn và ngày có VIP chọn 
 
 ### Trạng thái kho
 
-`expectedDemand(state)` (`src/sim/inventory.ts`) ước số ly mỗi món đang bật cho ngày tới, từ ngày tham chiếu (hôm nay khi đã đóng cửa, còn lại là ngày gần nhất trong `history`):
+`expectedDemand(state)` (`src/sim/inventory.ts`) ước số ly mỗi món đang bật cho ngày tới. Ngày tham chiếu là hôm nay khi đã đóng cửa, còn lại là ngày gần nhất trong `history`. Cách tính:
 
 | Trường hợp | Nhu cầu |
 | --- | --- |
@@ -380,7 +433,13 @@ Code ở `src/sim/specialOrders.ts`. Món, giờ hạn và ngày có VIP chọn 
 | Món đang bật mà nhu cầu quan sát = 0 (mới bật, hay bị ẩn vì hết hàng) | Mức nền: tổng nhu cầu quan sát của ngày tham chiếu × `popularity` món / tổng `popularity` các món đang bật. |
 | Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0 | Như mức nền, với tổng là `DAY_ONE_SERVINGS` theo độ khó. |
 
-`DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ: khi `pickOrder` chỉ chọn trong các món còn làm được, mỗi món đang bật bị loại vì hết hàng được cộng trọng số của nó / tổng trọng số mọi món đang bật, và món khách chọn thay bị trừ đúng tổng phần đó (giá trị có thể âm), nên mỗi khách vẫn tính là một ly. Không rút thêm số ngẫu nhiên. Save cũ thiếu trường này coi như `{}`.
+`DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ. Cách tính khi `pickOrder` chỉ chọn trong các món còn làm được:
+
+1. Mỗi món đang bật bị loại vì hết hàng được cộng trọng số của nó / tổng trọng số mọi món đang bật.
+2. Món khách chọn thay bị trừ đúng tổng phần đó (giá trị có thể âm).
+3. Kết quả: mỗi khách vẫn tính là một ly.
+
+Không rút thêm số ngẫu nhiên. Save cũ thiếu trường này coi như `{}`.
 
 `autoRestockSuggestion` lấy nhu cầu này nhân lượng nguyên liệu mỗi ly, cộng `RESTOCK_BUFFER` (20%), trừ tồn kho, làm tròn lên theo gói.
 
@@ -392,13 +451,13 @@ Code ở `src/sim/specialOrders.ts`. Món, giờ hạn và ngày có VIP chọn 
 | `level` | `out` khi hết; `low` khi ít hơn `need` hoặc dưới ngưỡng cố định `lowStock`; còn lại `ok`. |
 | `cups` | Số ly của cơ cấu món hôm nay mà kho còn đủ; `null` khi menu không dùng nguyên liệu đó. |
 
-Kết quả cache theo state, chỉ tính lại khi tồn kho, menu, pha, ngày hay khung 15 phút game đổi, nên gọi mỗi khung được. Nhãn Đủ / Sắp hết / Hết trong bảng Kho, huy hiệu dock Kho (`lowStockCount`) và toast `low_stock` cùng đọc hàm này; bảng Kho đang mở cập nhật theo sim qua `Watcher`, không cần bấm Gợi ý.
+Kết quả cache theo state. Hàm chỉ tính lại khi tồn kho, menu, pha, ngày hay khung 15 phút game đổi, nên gọi mỗi khung được. Ba chỗ cùng đọc hàm này: nhãn Đủ / Sắp hết / Hết trong bảng Kho, huy hiệu dock Kho (`lowStockCount`) và toast `low_stock`. Bảng Kho đang mở cập nhật theo sim qua `Watcher`, không cần bấm Gợi ý.
 
 ### Chỉ số kinh doanh
 
 `buildInsights(state, stats)` (`src/sim/insights.ts`) dựng `Insights` lúc `closeDay` và gắn vào `DailyReport.insights`: tám KPI (`metrics`), lãi gộp từng món (`itemProfits`) và lượng khách theo giờ (`arrivalsByHour`). Tab Chỉ số của Daily Report (`src/ui/report/insights.ts`) vẽ chúng; save cũ không có `insights` thì tab hiện ô rỗng.
 
-Ngưỡng ở `src/sim/data/benchmarks.ts` là mốc huấn luyện theo thông lệ quán cà phê (food cost, lương, prime cost), tinh chỉnh cho kinh tế trong game, không phải số kế toán thật. `lowerStatus` / `upperStatus` xếp mỗi KPI thành `good` / `watch` / `bad`:
+Ngưỡng ở `src/sim/data/benchmarks.ts` là mốc huấn luyện theo thông lệ quán cà phê (food cost, lương, prime cost). Các ngưỡng đã tinh chỉnh cho kinh tế trong game, không phải số kế toán thật. `lowerStatus` / `upperStatus` xếp mỗi KPI thành `good` / `watch` / `bad`:
 
 | KPI | Tốt | Cần chú ý | Chiều |
 | --- | --- | --- | --- |
@@ -415,7 +474,13 @@ Ngưỡng ở `src/sim/data/benchmarks.ts` là mốc huấn luyện theo thông 
 
 ### Thống kê ngày và tuần
 
-`src/sim/stats.ts` gồm các hàm thuần, chỉ đọc `state.history` (28 ngày gần nhất), `state.today` và `state.week.archive`; không lưu gì thêm vào state. Mỗi phép so có 5 chỉ số (`STAT_IDS`): lợi nhuận, doanh thu, khách đã phục vụ, tỉ lệ bỏ về (0–100) và sao lúc đóng ngày.
+`src/sim/stats.ts` gồm các hàm thuần, chỉ đọc `state.history` (28 ngày gần nhất), `state.today` và `state.week.archive`; không lưu gì thêm vào state. Mỗi phép so có 5 chỉ số (`STAT_IDS`):
+
+- Lợi nhuận.
+- Doanh thu.
+- Khách đã phục vụ.
+- Tỉ lệ bỏ về (0–100).
+- Sao lúc đóng ngày.
 
 | Hàm | Trả về | Ai dùng |
 | --- | --- | --- |
@@ -446,7 +511,7 @@ stateDiagram-v2
   angry_leave --> [*]
 ```
 
-- Cá tính (`persona`, `src/sim/data/personas.ts`): chọn lúc đến bằng hash của seed và id khách (không rút từ RNG), tỷ lệ theo giờ và thời tiết. 5 kiểu (văn phòng, sinh viên, khách quen, người sành cà phê, gia đình) đổi trọng số món, hệ số kiên nhẫn, thời gian ngồi, xác suất gọi kèm bánh (`extraItem`, cộng doanh thu và nguyên liệu), độ khắt khe và câu chữ review. Trường tùy chọn; save cũ thiếu thì coi là trung tính.
+- Cá tính (`persona`, `src/sim/data/personas.ts`): chọn lúc đến bằng hash của seed và id khách (không rút từ RNG), tỷ lệ theo giờ và thời tiết. Có 5 kiểu: văn phòng, sinh viên, khách quen, người sành cà phê, gia đình. Mỗi kiểu đổi trọng số món, hệ số kiên nhẫn, thời gian ngồi và độ khắt khe. Kiểu khách còn đổi câu chữ review và xác suất gọi kèm bánh (`extraItem`, cộng doanh thu và nguyên liệu). Trường tùy chọn; save cũ thiếu thì coi là trung tính.
 - Hình cá tính trong cảnh 3D (`src/render/actors/`, chỉ phần vẽ: tốc độ đi và đường đi như nhau, sim không đọc):
 
   | Cá tính | Phụ kiện (`ACCESSORIES`, `rig.ts`) | Dáng đi (`PERSONA_GAITS`, `animations.ts`) | Lúc đứng chờ (`stylePose`) |
@@ -458,7 +523,7 @@ stateDiagram-v2
   | Gia đình | Túi vải vàng tay trái | Thong thả | Nhìn quanh |
 
   Mỗi nhân vật dùng chung một ô mesh phụ kiện, không đổ bóng. Chất lượng Thấp hoặc Giảm chuyển động giữ tư thế, bỏ gật, nhìn quanh và nảy. Khách sốt ruột (`impatient`) khoanh tay, gõ chân, mỗi vòng gỡ tay ra xem đồng hồ.
-- Biểu cảm (`src/render/actors/sync.ts` chọn, `emotes.ts` vẽ; chỉ phần vẽ): mỗi khách hiện tối đa một khối 3D nhỏ trên đầu, tim hay mây đang chạy ưu tiên hơn giọt mồ hôi. Mặt (`setMood`) đi theo:
+- Biểu cảm (`src/render/actors/sync.ts` chọn, `emotes.ts` vẽ; chỉ phần vẽ): mỗi khách hiện tối đa một khối 3D nhỏ trên đầu. Tim hay mây đang chạy ưu tiên hơn giọt mồ hôi. Mặt (`setMood`) đi theo:
 
   | Biểu cảm | Bật khi | Thời lượng (`EMOTE_SECONDS`) | Mặt |
   | --- | --- | --- | --- |
@@ -467,9 +532,9 @@ stateDiagram-v2
   | `cloud` | `angry` khi khách còn kiên nhẫn (món hết hàng, cùng luật `experienceOf`) | 2,2 giây | `sad` (`moodWithEmote`), rồi `angry` |
 
   Mỗi loại là một geometry gộp dùng chung, mỗi khách giữ sẵn một mesh ẩn cho mỗi loại nên hiện biểu cảm không cấp phát. Đồng hồ biểu cảm dừng khi tạm dừng game. Chất lượng Thấp hoặc Giảm chuyển động giữ biểu cảm đứng yên, đủ cỡ. Luật và số ở [spec/p30-characters.md](spec/p30-characters.md#biểu-cảm).
-- Khách quen có tên (`src/sim/data/regulars.ts`, `admitRegular` trong `src/sim/customers.ts`): từ ngày 2 (`REGULARS_FROM_DAY`), khách cá tính Khách quen được gán một trong 8 tên `REGULARS` bằng hash của seed và id khách, không rút RNG. Mỗi tên ghé tối đa 1 lần mỗi ngày; lần trùng giữ vô danh. Lượt ghé đếm trong `state.regulars`, khách mang `regularId`, sim phát `regular_arrived`. Review của khách quen lấy tên đó làm tác giả nhưng vẫn rút `pick(state, STAFF_NAMES)` để chuỗi RNG không đổi. Không đổi món, kiên nhẫn hay sao ([spec/p30-characters.md](spec/p30-characters.md#khách-quen)).
+- Khách quen có tên (`src/sim/data/regulars.ts`, `admitRegular` trong `src/sim/customers.ts`): từ ngày 2 (`REGULARS_FROM_DAY`), khách cá tính Khách quen được gán một trong 8 tên `REGULARS`. Tên chọn bằng hash của seed và id khách, không rút RNG. Mỗi tên ghé tối đa 1 lần mỗi ngày; lần trùng giữ vô danh. Lượt ghé đếm trong `state.regulars`, khách mang `regularId`, sim phát `regular_arrived`. Review của khách quen lấy tên đó làm tác giả. Code vẫn rút `pick(state, STAFF_NAMES)` để chuỗi RNG không đổi. Không đổi món, kiên nhẫn hay sao ([spec/p30-characters.md](spec/p30-characters.md#khách-quen)).
 - Kiên nhẫn (`patience`) chỉ giảm khi xếp hàng và chờ đồ.
-- `served` và `angry` sinh trải nghiệm: khách để lại review (1–5 sao, lý do `ReviewReason`) với xác suất 30% khi được phục vụ, 60% khi bỏ đi.
+- `served` và `angry` sinh trải nghiệm: khách để lại review (1–5 sao, lý do `ReviewReason`). Xác suất là 30% khi được phục vụ, 60% khi bỏ đi.
 - Game giữ tối đa 30 review (`MAX_REVIEWS`).
 
 Chuyển trạng thái đi theo đồng hồ, không chờ khách tới nơi. Đích đi (`target`) theo trạng thái:
@@ -500,7 +565,7 @@ Sim giữ mọi người trên sàn trống: không xuyên tường, quầy, má
 | Người đi bộ ngoài phố | `src/render/street/layout.ts`: `walkerSlots(n)` chia người đều trên 4 làn, cùng làn cùng tốc độ nên khoảng cách không đổi (`minWalkerGap`). Làn cách hàng cây/đèn ít nhất `PROP_CLEARANCE`; khách rời quán biến mất ở `exitPoint` trước làn gần nhất. |
 | Kiểm bố cục | `validateLayout(layout)` báo footprint chồng nhau, cửa bị chặn, chỗ trước/sau quầy hay chỗ lấy đồ không tới được, bàn không tới được ghế. |
 
-Mọi bước tất định: cùng state cho cùng đường và cùng chỗ đứng. Đổi kích thước đồ vật thì sửa hằng số trong `src/sim/nav/footprints.ts`; thêm đồ đặt trên sàn thì thêm footprint vào `layoutFootprints`.
+Mọi bước tất định: cùng state cho cùng đường và cùng chỗ đứng. Nếu đổi kích thước đồ vật, sửa hằng số trong `src/sim/nav/footprints.ts`. Nếu thêm đồ đặt trên sàn, thêm footprint vào `layoutFootprints`.
 
 ## Save schema
 
@@ -518,20 +583,36 @@ Mỗi slot là JSON:
 { "version": 3, "savedAt": 1760364000000, "state": { "...": "GameState, events = []" } }
 ```
 
-- `SAVE_VERSION` khai trong `src/save/slots.ts` (`src/save/save.ts` xuất lại) là phiên bản hiện tại (3). Phiên bản 0 là `GameState` trần không có vỏ bọc; phiên bản 1 chưa có cấp quán; phiên bản 2 chưa có số tuần (`week.index`) và `week.archive`.
-- Migration 1→2 thêm `shopLevel`, `xp`, `missions` và `seed`: cấp tính từ số khách đã phục vụ trong `history`, nhưng không thấp hơn cấp đủ để mọi món đang bật và nâng cấp đã mua vẫn mở khóa, nên save cũ không mất quyền đã có. `xp` được nâng lên ít nhất `xpToReach(shopLevel)`.
-- Migration 2→3 cho `week` có sẵn thêm `index = 1` (nếu thiếu) và `archive`. Tuần đã có `result` được ghi một dòng `WeekSummary` vào `archive` (lợi nhuận và khách cộng từ các ngày của tuần trong `history` và `today`, không có thì 0) và giữ `result`, nên màn kết tuần vẫn hiện và `next_day` mở tuần 2. `history` dài hơn `HISTORY_DAYS` (28) bị cắt còn 28 ngày cuối. Save không có `week` giữ nguyên.
-- Migration 4→5 (tiền thuê mặt bằng, E-04) không đổi dữ liệu: ngày đã chốt không có `DayStats.rent` và `profit()` tính là 0, nên tiền, `history`, `lastReport`, `week.result` và `week.archive` giữ nguyên, không tính lại tuần đã chơi. Tiền thuê (`dailyRent`, bảng `RENT` ở `src/sim/data/rent.ts`, theo độ khó và cấp quán) trừ từ lần chốt ngày kế tiếp, kể cả hôm nay nếu save ghi giữa ngày.
-- Chỉ năm hàm ghi hay xoá key `cst3d:save:*`: `saveGame`, `deleteSave` (`save.ts`), `retire`, `copyBytes`, `dropMigrated` (`lines.ts`). `tests/save/save-writes.test.ts` quét `src` và đỏ khi có thêm chỗ gọi `setItem`/`removeItem`, chỗ dùng `saveGame`/`deleteSave` (kể cả import đổi tên), chỗ nhắc `localStorage`/`sessionStorage` ngoài `defaultStorage`, hay một lệnh `clear` trên storage.
-- **Xuất và nhập file (#130).** Tải game có nút "Xuất file" trên mọi mục đọc được (Tự lưu và Ô lưu): bấm thì `openSave` đọc ô **lúc bấm** và tải đúng `text` đó thành `coffee-shop-<tên quán không dấu>-day<N>-<yyyymmdd theo savedAt>.cst3d.json` (`downloadText`, `saveFileName` ở `src/ui/core/download.ts`, dùng chung với Xuất JSON số liệu chơi). Trình duyệt không có blob URL thì mục đó báo `role=alert`, không ghi gì. "Nhập file" mở `<input type="file" accept=".json,application/json">` (có `<label>`), file trên 5 MB bị từ chối không đọc; `readImport` (`src/save/transfer.ts`) phân bốn lỗi: không phải JSON, JSON không phải save (không có `state` và không phải state v0 có `shopName`), save mới hơn game, save hỏng (`migrate` báo `invalid`). Đọc được thì hỏi ghi vào Ô lưu 1–3; ô có ván thì hỏi "Ghi đè?" bằng cùng hộp và cùng hàm với Tạm dừng (`slotOverwrite`, `overwriteBox`, `overwriteChanged` ở `src/ui/core/overwrite.ts`), kiểm lại lúc bấm ô và lúc bấm "Ghi đè". `importSave` ghi qua `saveGame` với vỏ mới: consent thống kê là `unasked` (tải ô đó giữ lựa chọn của trình duyệt này, không lấy của máy kia), cờ `rescue` không theo, `savedAt` lấy của file nhưng không vượt giờ máy này. Chỉ ghi Ô 1–3, không đụng key `line:`; tải ô đã nhập là một dòng mới như mọi Ô lưu.
+- `SAVE_VERSION` khai trong `src/save/slots.ts` (`src/save/save.ts` xuất lại) là phiên bản hiện tại (3). Phiên bản 0 là `GameState` trần không có vỏ bọc. Phiên bản 1 chưa có cấp quán. Phiên bản 2 chưa có số tuần (`week.index`) và `week.archive`.
+- Migration 1→2 thêm `shopLevel`, `xp`, `missions` và `seed`. Cấp tính từ số khách đã phục vụ trong `history`. Cấp không thấp hơn mức giữ mọi món đang bật và nâng cấp đã mua ở trạng thái mở khóa. Vì vậy save cũ không mất quyền đã có. `xp` được nâng lên ít nhất `xpToReach(shopLevel)`.
+- Migration 2→3 cho `week` có sẵn thêm `index = 1` (nếu thiếu) và `archive`. Tuần đã có `result` được ghi một dòng `WeekSummary` vào `archive` và giữ `result`. Lợi nhuận và khách trong dòng đó cộng từ các ngày của tuần trong `history` và `today`, không có thì 0. Vì vậy màn kết tuần vẫn hiện và `next_day` mở tuần 2. `history` dài hơn `HISTORY_DAYS` (28) bị cắt còn 28 ngày cuối. Save không có `week` giữ nguyên.
+- Migration 4→5 (tiền thuê mặt bằng, E-04) không đổi dữ liệu. Ngày đã chốt không có `DayStats.rent`, và `profit()` tính giá trị đó là 0. Vì vậy tiền, `history`, `lastReport`, `week.result` và `week.archive` giữ nguyên; tuần đã chơi không bị tính lại. Tiền thuê (`dailyRent`) lấy từ bảng `RENT` ở `src/sim/data/rent.ts`, theo độ khó và cấp quán. Tiền thuê trừ từ lần chốt ngày kế tiếp, kể cả hôm nay nếu save ghi giữa ngày.
+- Chỉ năm hàm ghi hay xoá key `cst3d:save:*`: `saveGame`, `deleteSave` (`save.ts`), `retire`, `copyBytes`, `dropMigrated` (`lines.ts`). `tests/save/save-writes.test.ts` quét `src` và đỏ khi có thêm một trong các chỗ sau:
+
+  - Chỗ gọi `setItem`/`removeItem`.
+  - Chỗ dùng `saveGame`/`deleteSave` (kể cả import đổi tên).
+  - Chỗ nhắc `localStorage`/`sessionStorage` ngoài `defaultStorage`.
+  - Một lệnh `clear` trên storage.
+- **Xuất và nhập file (#130).**
+  - Tải game có nút "Xuất file" trên mọi mục đọc được (Tự lưu và Ô lưu). Khi bấm, `openSave` đọc ô **lúc bấm** và tải đúng `text` đó thành file `coffee-shop-<tên quán không dấu>-day<N>-<yyyymmdd theo savedAt>.cst3d.json`. Hàm dùng là `downloadText` và `saveFileName` ở `src/ui/core/download.ts`, dùng chung với Xuất JSON số liệu chơi.
+  - Trình duyệt không có blob URL thì mục đó báo `role=alert`, không ghi gì.
+  - "Nhập file" mở `<input type="file" accept=".json,application/json">` (có `<label>`). File trên 5 MB bị từ chối, không đọc.
+  - `readImport` (`src/save/transfer.ts`) phân bốn lỗi:
+    1. Không phải JSON.
+    2. JSON không phải save: không có `state` và không phải state v0 có `shopName`.
+    3. Save mới hơn game.
+    4. Save hỏng (`migrate` báo `invalid`).
+  - Đọc được thì hỏi ghi vào Ô lưu 1–3. Ô có ván thì hỏi "Ghi đè?" bằng cùng hộp và cùng hàm với Tạm dừng (`slotOverwrite`, `overwriteBox`, `overwriteChanged` ở `src/ui/core/overwrite.ts`). Code kiểm lại lúc bấm ô và lúc bấm "Ghi đè".
+  - `importSave` ghi qua `saveGame` với vỏ mới. Consent thống kê là `unasked`: tải ô đó giữ lựa chọn của trình duyệt này, không lấy của máy kia. Cờ `rescue` không theo. `savedAt` lấy của file nhưng không vượt giờ máy này.
+  - Chỉ ghi Ô 1–3, không đụng key `line:`. Tải ô đã nhập là một dòng mới như mọi Ô lưu.
 - `StorageLike` có `length` và `key(i)` (như Web Storage) để liệt kê key `line:`; không có key chỉ mục riêng.
 - `migrate()` nâng lần lượt từng phiên bản qua bảng `MIGRATIONS`, rồi kiểm các trường bắt buộc. Save mới hơn bản game báo `version_unsupported`; JSON hỏng báo `corrupt`; thiếu trường báo `invalid`. Đọc slot không bao giờ sửa hay xóa dữ liệu đã lưu.
-- Sau khi nâng, menu được bổ sung các món có trong `MENU` mà save chưa có (ví dụ `frappe` với save viết trước khi có món này), ở trạng thái tắt và giá mặc định. Bước này chạy với mọi save, kể cả save v2. Món đã có giữ nguyên giá và trạng thái bật/tắt. Món mà bản game không còn biết vẫn nằm cuối menu nhưng bị tắt, và bị bỏ khỏi thống kê ngày (`sold`, `outOfStock`, `missedDemand`, `soldRevenue` của `today` và `history`) cùng `lastReport` (bán chạy, hết hàng, `insights`, `levelUp`, `specialOrder`), vì sim và Daily Report tra từng món và sẽ throw.
-- Tiếp đó `relayoutTables()` (`src/sim/upgrades.ts`) đặt lại mọi bàn vào chỗ của bố cục hiện tại: bàn thứ n (theo id) của mỗi khu (trong nhà, mở rộng, ngoài hiên) lấy chỗ thứ n của khu đó. Khách đang ngồi hay đang đi tới bàn chuyển theo sang ghế cùng phía. Tiền, đồ đã mua và các trường khác giữ nguyên.
-- Tiếp đó `settleActors()` (`src/sim/index.ts`) dời khách và nhân viên đang đứng trong vật cản (save cũ có hàng chờ chạy qua ghế) ra ô trống gần nhất. Người đứng trên sàn trống giữ nguyên vị trí.
-- `week` và `policies` là trường tùy chọn: save không có `week` chơi không lịch tuần, không màn kết tuần ([Tuần 7 ngày](#tuần-7-ngày)); thiếu `policies` thì cả giá và lương là `standard`.
-- Bậc hình nâng cấp (`upgradeTier`) tính lại từ `state.upgrades` mỗi lần dựng bố cục, mục "Mới" (`fresh`) chỉ sống trong phiên: không trường nào được lưu, save vẫn là phiên bản 3 và save cũ hiện đúng bậc theo cấp đã mua.
-- Nhân viên, quà ngày, đơn đặc biệt, VIP, khách quen và đồng phục chỉ thêm trường tùy chọn, save vẫn là phiên bản 3 và không có migration mới:
+- Sau khi nâng, menu được bổ sung các món có trong `MENU` mà save chưa có, ở trạng thái tắt và giá mặc định. Ví dụ: `frappe` với save viết trước khi có món này. Bước này chạy với mọi save, kể cả save v2. Món đã có giữ nguyên giá và trạng thái bật/tắt. Món mà bản game không còn biết vẫn nằm cuối menu nhưng bị tắt. Món đó bị bỏ khỏi thống kê ngày: `sold`, `outOfStock`, `missedDemand`, `soldRevenue` của `today` và `history`. Món đó cũng bị bỏ khỏi `lastReport`: bán chạy, hết hàng, `insights`, `levelUp`, `specialOrder`. Lý do: sim và Daily Report tra từng món và sẽ throw.
+- Tiếp đó `relayoutTables()` (`src/sim/upgrades.ts`) đặt lại mọi bàn vào chỗ của bố cục hiện tại. Mỗi khu có trong nhà, mở rộng và ngoài hiên. Bàn thứ n (theo id) của mỗi khu lấy chỗ thứ n của khu đó. Khách đang ngồi hay đang đi tới bàn chuyển theo sang ghế cùng phía. Tiền, đồ đã mua và các trường khác giữ nguyên.
+- Tiếp đó `settleActors()` (`src/sim/index.ts`) dời khách và nhân viên đang đứng trong vật cản ra ô trống gần nhất. Ví dụ: save cũ có hàng chờ chạy qua ghế. Người đứng trên sàn trống giữ nguyên vị trí.
+- `week` và `policies` là trường tùy chọn. Save không có `week` chơi không lịch tuần, không màn kết tuần ([Tuần 7 ngày](#tuần-7-ngày)). Thiếu `policies` thì cả giá và lương là `standard`.
+- Bậc hình nâng cấp (`upgradeTier`) tính lại từ `state.upgrades` mỗi lần dựng bố cục. Mục "Mới" (`fresh`) chỉ có trong phiên chơi hiện tại. Không trường nào được lưu, nên save vẫn là phiên bản 3. Save cũ hiện đúng bậc theo cấp đã mua.
+- Nhân viên, quà ngày, đơn đặc biệt, VIP, khách quen và đồng phục chỉ thêm trường tùy chọn. Save vẫn là phiên bản 3, không có migration mới:
 
   | Trường | Thiếu thì |
   | --- | --- |
@@ -549,12 +630,20 @@ Mỗi slot là JSON:
   | `GameState.custom` (#136) | Ván theo số của độ khó. `startMoney` ngoài `CUSTOM_LIMITS` được kẹp lại; `custom` đọc không được (không phải object, số không hợp lệ) bị bỏ. |
   | `DayStats.moneyStart`, `DailyReport.moneyStart` (UX-509) | Báo cáo ngày ghi "Tiền hiện có: B" thay cho "Tiền: A → B" và không có dòng "Chênh". Ngày kế tiếp ghi lại từ `state.money` lúc sang ngày. |
 
-  `retention.lifetime` của save cũ được điền khi tạo (`backfillLifetime`): `served` và `revenue` cộng từ các tuần đã xong trong `week.archive`, rồi các ngày trong `history` không thuộc tuần đó, cộng hôm nay nếu đang ở pha `report`. `fiveStar`, `perfectDays`, `threeCupWeeks` bắt đầu từ 0. Mốc thành tựu đã đủ nhờ phần điền này được trả Tem ở `closeDay` đầu tiên.
-- Thêm trường bắt buộc vào `GameState`: tăng `SAVE_VERSION`, thêm hàm vào `MIGRATIONS` điền giá trị mặc định, và thêm ca kiểm trong `tests/save/`. Trường tùy chọn (`?`) không cần tăng phiên bản.
+  `retention.lifetime` của save cũ được điền khi tạo (`backfillLifetime`). `served` và `revenue` cộng từ các tuần đã xong trong `week.archive`. Sau đó cộng các ngày trong `history` không thuộc tuần đó, và hôm nay nếu đang ở pha `report`. `fiveStar`, `perfectDays`, `threeCupWeeks` bắt đầu từ 0. Mốc thành tựu đã đủ nhờ phần điền này được trả Tem ở `closeDay` đầu tiên.
+- Để thêm trường bắt buộc vào `GameState`: tăng `SAVE_VERSION`. Thêm hàm điền giá trị mặc định vào `MIGRATIONS`. Thêm ca kiểm trong `tests/save/`. Trường tùy chọn (`?`) không cần tăng phiên bản.
 
 ### Số liệu chơi
 
-Shell ghi một dòng vào `cst3d:playlog` qua `appendPlayLog` khi: bắt đầu hay nạp ván (`run_start`), đổi pha (`phase`), hết ngày (`day_end`), hết tuần (`week_end`), tab ẩn hay hiện lại (`hidden`, `visible`, cả `pagehide`), về Main Menu (`quit_to_menu`), bấm Chơi lại (`replay`). Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
+Shell ghi một dòng vào `cst3d:playlog` qua `appendPlayLog` khi có một trong các việc sau:
+
+- Bắt đầu hay nạp ván (`run_start`).
+- Đổi pha (`phase`).
+- Hết ngày (`day_end`) hay hết tuần (`week_end`).
+- Tab ẩn hay hiện lại (`hidden`, `visible`, cả `pagehide`).
+- Về Main Menu (`quit_to_menu`) hay bấm Chơi lại (`replay`).
+
+Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
 | Field | Nội dung |
 | --- | --- |
@@ -566,19 +655,39 @@ Shell ghi một dòng vào `cst3d:playlog` qua `appendPlayLog` khi: bắt đầu
 | `minute` | Phút game tính từ nửa đêm. |
 | `at` | Giờ thật, epoch ms. |
 
-`sanitizePlayLogEntry` bỏ mọi field khác và dòng sai kiểu, cả khi đọc lại dữ liệu đã lưu. Cài đặt › Số liệu chơi hiện lần dừng gần nhất, xem JSON, **Xuất JSON** (file `playlog-<YYYYMMDD>.json` từ `exportPlayLog`: `version`, `exportedAt`, `entries`, `lastStops` = dòng cuối của mỗi `run`) và **Xoá** (bấm hai lần).
+`sanitizePlayLogEntry` bỏ mọi field khác và dòng sai kiểu, cả khi đọc lại dữ liệu đã lưu. Cài đặt › Số liệu chơi có các mục sau:
+
+- Lần dừng gần nhất.
+- Xem JSON.
+- **Xuất JSON**: tải file `playlog-<YYYYMMDD>.json` từ `exportPlayLog`. File có `version`, `exportedAt`, `entries` và `lastStops` (dòng cuối của mỗi `run`).
+- **Xoá** (bấm hai lần).
 
 ## Mẹo hiệu năng
 
 ### Khởi động
 
-1. `index.html` vẽ màn hình chờ `#boot` (CSS và SVG inline: linh vật ly, thanh tiến độ, %, một mẹo chơi; không chờ font) ngay khi HTML tới. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS; JS vẫn chỉ chạy khi CSS đã tải.
-2. Script inline dưới `#boot` lấp thanh theo file đã tải xong (Resource Timing), tính theo dung lượng: chunk chính và CSS. Sau 5 s chưa xong thì đổi dòng chữ thành "Mạng đang chậm…"; script hoặc stylesheet tải lỗi thì hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
-3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, phần `src/ui/core` các màn đó dùng, và `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`. Main Menu đọc tóm tắt slot bằng `listSlotSummaries` (tên quán, ngày, tiền, giờ lưu, ngày nhận quà gần nhất và chuỗi quà trong `retention.login`), không nâng cấp hay ghi save; dòng "Quà ngày N đang chờ" dưới **Tiếp tục** so ngày đó với ngày trên máy (`localDateKey` trong `src/ui/core/today.ts`, `pendingGiftDay` trong `mainMenu.ts`) mà không import sim. Phần quà ngày chỉ thêm vào chunk chính việc đọc `retention.login.lastDate` và `streak` trong `slots.ts` cùng hai hàm nhỏ đó; bấm **Tiếp tục** mới đọc đầy đủ qua `loadGame`.
-4. Khi menu đã vẽ (`afterPaint()`), `main.ts` gọi song song `import('./game')` và `import('./render/scene')`, rồi `watchIconAtlas()` tải atlas @1x. Chunk game (`src/game.ts`: sim, HUD, Daily Report, panel, màn chơi `mountGame`, `src/save/save.ts`, âm thanh) tới thì `main.ts` tạo âm thanh (`createAudio`) và cảnh nền menu (`createMenuScene`), rồi gắn phần game vào menu bằng `attachGame`. Bấm **Ván mới** hay **Tải game** trước lúc đó thì màn ấy mở khi chunk game tới, nếu người chơi vẫn ở Main Menu. Khi cả hai chunk đã tới, `createWorld` dựng cảnh, `world.prepare()` làm sẵn nhãn của mọi icon (`LABEL_BUBBLES`, `LABEL_FACES`, gồm ngôi sao `VIP_ICON` trên đầu khách `vip`), `WARM_BODIES` nhân vật và `WARM_COINS` popup xu vào pool, biên dịch shader bằng `compileAsync`, nạp texture nhãn bằng `renderer.initTexture`, rồi vẽ một khung warm-up trên canvas còn ẩn (nhân vật đủ kiểu khách và tâm trạng, kèm nhãn, hơi, xu) để nạp geometry và shader bóng đổ lên GPU. Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy sim, chỉ bỏ qua phần vẽ.
+1. `index.html` vẽ màn hình chờ `#boot` ngay khi HTML tới, không chờ font. Màn này dùng CSS và SVG inline: linh vật ly, thanh tiến độ, % và một mẹo chơi. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
+2. Script inline dưới `#boot` lấp thanh theo file đã tải xong (Resource Timing), tính theo dung lượng: chunk chính và CSS. Sau 5 s chưa xong thì dòng chữ đổi thành "Mạng đang chậm…". Nếu script hoặc stylesheet tải lỗi, màn chờ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
+3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
+   - Main Menu đọc tóm tắt slot bằng `listSlotSummaries`, không nâng cấp hay ghi save. Tóm tắt có tên quán, ngày, tiền, giờ lưu, ngày nhận quà gần nhất và chuỗi quà trong `retention.login`.
+   - Dòng "Quà ngày N đang chờ" dưới **Tiếp tục** so ngày đó với ngày trên máy, không import sim. Hàm dùng là `localDateKey` trong `src/ui/core/today.ts` và `pendingGiftDay` trong `mainMenu.ts`.
+   - Phần quà ngày chỉ thêm vào chunk chính hai hàm nhỏ đó và phần đọc `retention.login.lastDate`, `streak` trong `slots.ts`. Bấm **Tiếp tục** mới đọc đầy đủ qua `loadGame`.
+4. Khi menu đã vẽ (`afterPaint()`), `main.ts` gọi song song `import('./game')` và `import('./render/scene')`, rồi `watchIconAtlas()` tải atlas @1x. Chunk game là `src/game.ts`: sim, HUD, Daily Report, panel, màn chơi `mountGame`, `src/save/save.ts` và âm thanh. Khi chunk game tới, `main.ts` tạo âm thanh (`createAudio`) và cảnh nền menu (`createMenuScene`). Sau đó `main.ts` gắn phần game vào menu bằng `attachGame`. Bấm **Ván mới** hay **Tải game** trước lúc đó thì màn ấy mở khi chunk game tới, nếu người chơi vẫn ở Main Menu. Khi cả hai chunk đã tới, các việc sau chạy theo thứ tự:
+   1. `createWorld` dựng cảnh.
+   2. `world.prepare()` làm sẵn nhãn của mọi icon (`LABEL_BUBBLES`, `LABEL_FACES`, gồm ngôi sao `VIP_ICON` trên đầu khách `vip`).
+   3. `world.prepare()` đưa `WARM_BODIES` nhân vật và `WARM_COINS` popup xu vào pool.
+   4. `world.prepare()` biên dịch shader bằng `compileAsync` và nạp texture nhãn bằng `renderer.initTexture`.
+   5. `world.prepare()` vẽ một khung warm-up trên canvas còn ẩn, để nạp geometry và shader bóng đổ lên GPU. Khung này có nhân vật đủ kiểu khách và tâm trạng, kèm nhãn, hơi, xu.
+
+   Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy sim, chỉ bỏ qua phần vẽ.
 5. Sau `cst:world`, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)).
 
-Danh sách file và dung lượng do plugin `cst-loading-screen` trong `vite.config.ts` ghi vào `window.__cstAssets` lúc build: `boot` (cho Main Menu) và `scene` (mọi file đến từ `import()` của chunk chính: chunk game kèm CSS của nó, chunk dùng chung, `src/render` và `three`). Lúc `npm run dev` hai danh sách rỗng: thanh màn chờ đứng yên, thanh cảnh 3D chỉ nhảy theo bước.
+Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có hai danh sách:
+
+- `boot`: cho Main Menu.
+- `scene`: mọi file đến từ `import()` của chunk chính. Đó là chunk game kèm CSS của nó, chunk dùng chung, `src/render` và `three`.
+
+Lúc `npm run dev` hai danh sách rỗng: thanh màn chờ đứng yên, thanh cảnh 3D chỉ nhảy theo bước.
 
 Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `src/ui/core/loadProgress.ts`, hiện bằng `src/ui/core/sceneGate.ts`). Mỗi mục có trạng thái chờ, đang tải, xong hoặc lỗi và tiến độ 0–1; tổng % là trung bình có trọng số.
 
@@ -591,20 +700,26 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 | Biên dịch shader (`shaders`) | 15 | `onStep('shaders', f)` của `world.prepare()` (`compileAsync`) |
 | Nhãn và texture (`labels`) | 10 | `onStep('labels', f)` của `world.prepare()`: tăng theo từng texture nhãn đã `initTexture`, xong sau khung warm-up |
 
-Âm thanh tổng hợp bằng Web Audio, không có file, nên không có trong danh sách. `AudioContext` chỉ tạo ở cử chỉ đầu tiên. `watchAudioUnlock` nghe `pointerdown`, `pointerup`, `keydown` suốt đời trang và gọi `unlock()` mỗi khi `audio.running()` là false: iOS có thể suspend hay interrupt context bất cứ lúc nào (#90). `watchAudioVisibility` gọi `audio.setHidden()` theo `visibilitychange`: trang ẩn thì `ctx.suspend()` và dừng timer nhạc; trang hiện thì resume (kể cả khi đang Tạm dừng), nhạc chạy tiếp sau ô nhịp đã xếp; cử chỉ lúc trang ẩn không resume (#80).
+Âm thanh tổng hợp bằng Web Audio, không có file, nên không có trong danh sách. `AudioContext` chỉ tạo ở cử chỉ đầu tiên. `watchAudioUnlock` nghe `pointerdown`, `pointerup`, `keydown` trong suốt thời gian trang mở. Hàm gọi `unlock()` mỗi khi `audio.running()` là false, vì iOS có thể suspend hay interrupt context bất cứ lúc nào (#90).
 
-- Trong lúc tải, Main Menu, Ván mới và Tải game có dòng tiến độ: thanh tổng %, mỗi thành phần một dòng (icon trạng thái, tên, %) và một mẹo. Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải ô lưu**) bị `aria-disabled`, tô dần theo tổng % và ghi "Đang chuẩn bị N%". **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
+`watchAudioVisibility` gọi `audio.setHidden()` theo `visibilitychange`:
+
+- Trang ẩn thì `ctx.suspend()` và dừng timer nhạc.
+- Trang hiện thì resume, kể cả khi đang Tạm dừng. Nhạc chạy tiếp sau ô nhịp đã xếp.
+- Cử chỉ lúc trang ẩn không resume (#80).
+
+- Trong lúc tải, Main Menu, Ván mới và Tải game có dòng tiến độ. Dòng này có thanh tổng %, mỗi thành phần một dòng (icon trạng thái, tên, %) và một mẹo. Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải ô lưu**) bị `aria-disabled`. Các nút đó tô dần theo tổng % và ghi "Đang chuẩn bị N%". **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
 - Cảnh sẵn sàng (100%, mở nút vào quán) chỉ khi mọi mục đã xong.
 - Sau 8 s chưa xong: dòng chữ đổi thành "Mạng đang chậm, game vẫn đang tải…".
-- Một mục lỗi: dòng tiến độ báo lỗi, mục đó có nút **Thử lại**. Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: gọi lại `import()` cho cả chunk game và chunk cảnh (`retryModule`); trình duyệt có thể giữ lỗi của module cũ, nên nếu vẫn lỗi mà trang trả lời được thì tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
-- Khi đang chơi, quán, mở rộng, khu mới và hình theo bậc đều dựng bằng code. Chỉ hai thứ tải giữa game, không có chỉ báo tải: chunk confetti khi Daily Report đầu tiên có lên cấp, và atlas `tiers` khi mở bảng Nâng cấp lần đầu. Cả hai lỗi thì bỏ qua: không confetti, icon giữ bậc 1.
-- Main Menu không tải thêm file nào cho phần lên cấp và bậc: `equipment.ts`, `upgradeFx.ts` nằm trong chunk `src/render`; confetti và atlas `tiers` chỉ tải như trên. `fresh.ts` và phần atlas bậc của `icons.ts` nằm trong chunk chính nhưng không tải gì khi menu hiện.
+- Một mục lỗi: dòng tiến độ báo lỗi, mục đó có nút **Thử lại**. Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: `retryModule` gọi lại `import()` cho cả chunk game và chunk cảnh. Trình duyệt có thể giữ lỗi của module cũ. Vì vậy, nếu vẫn lỗi mà trang trả lời được, code tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
+- Khi đang chơi, quán, mở rộng, khu mới và hình theo bậc đều dựng bằng code. Chỉ hai thứ tải giữa game, không có chỉ báo tải. Thứ nhất là chunk confetti, khi Daily Report đầu tiên có lên cấp. Thứ hai là atlas `tiers`, khi mở bảng Nâng cấp lần đầu. Cả hai lỗi thì bỏ qua: không confetti, icon giữ bậc 1.
+- Main Menu không tải thêm file nào cho phần lên cấp và bậc. `equipment.ts`, `upgradeFx.ts` nằm trong chunk `src/render`. Confetti và atlas `tiers` chỉ tải như trên. `fresh.ts` và phần atlas bậc của `icons.ts` nằm trong chunk chính nhưng không tải gì khi menu hiện.
 
 Không import `src/render` hay `three` tĩnh từ `main.ts`, `src/ui`, `src/sim`, `src/save`: làm vậy kéo three.js trở lại chunk chính.
 
-Không import tĩnh `src/sim`, `src/ui/hud`, `src/ui/report`, `src/ui/panels`, `src/audio` hay `src/save/save.ts` từ `main.ts` và các màn của menu (`menuShell.ts`, `mainMenu.ts`, `settings.ts`): làm vậy kéo phần game trở lại chunk chính. Chỉ `import type` được phép. `tests/scripts/startup-graph.test.ts` chặn việc này.
+Không import tĩnh `src/sim`, `src/ui/hud`, `src/ui/report`, `src/ui/panels`, `src/audio` hay `src/save/save.ts` từ `main.ts`. Luật này áp cả cho các màn của menu: `menuShell.ts`, `mainMenu.ts`, `settings.ts`. Import tĩnh kéo phần game trở lại chunk chính. Chỉ `import type` được phép. `tests/scripts/startup-graph.test.ts` chặn việc này.
 
-Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo dưới đây theo `npm run build` của v0.44.0 (Vite 7.3, 1 kB = 1000 byte, như Vite in ra); sau mỗi đợt làm to bundle thì đo lại bảng này. Atlas icon ghi theo file nguồn `public/icons3d/…`; `npm run build` chép nguyên tên sang `dist/icons3d/…`, trang tải qua URL tương đối `icons3d/…`.
+Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo dưới đây theo `npm run build` của v0.44.0 (Vite 7.3, 1 kB = 1000 byte, như Vite in ra). Sau mỗi đợt làm to bundle, đo lại bảng này. Atlas icon ghi theo file nguồn `public/icons3d/…`; `npm run build` chép nguyên tên sang `dist/icons3d/…`, trang tải qua URL tương đối `icons3d/…`.
 
 | Chunk (`npm run build`) hoặc file nguồn | Raw | Gzip | Tải khi |
 | --- | --- | --- | --- |
@@ -621,7 +736,7 @@ Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo d�
 | `public/icons3d/atlas@2x.webp` | 294,5 kB | (đã nén) | Sau `cst:world` trên màn 2x, hoặc khi nhãn 3D cần; một lần cho cả hai |
 | `public/icons3d/tiers.json` + `public/icons3d/tiers@1x.webp` hoặc `public/icons3d/tiers@2x.webp` (tải từ `TIER_ATLAS_URLS`) | 10,0 kB + 47,0 kB hoặc 110,7 kB | (ảnh đã nén) | Lần đầu mở bảng Nâng cấp; @2x khi `html.icons-hd` đã có, hoặc thêm @2x khi `icons-hd` bật sau |
 
-Trước khi tách, mọi thứ nằm trong một file `index-*.js` 653,1 kB (180,3 kB gzip), và menu chỉ hiện sau khi dựng cảnh và vẽ xong khung hình 3D đầu tiên. JS cần trước khi thấy menu giảm từ 180,3 kB xuống 44,8 kB gzip (số đo lúc tách).
+Trước khi tách, mọi thứ nằm trong một file `index-*.js` 653,1 kB (180,3 kB gzip). Lúc đó menu chỉ hiện sau khi dựng cảnh và vẽ xong khung hình 3D đầu tiên. JS cần trước khi thấy menu giảm từ 180,3 kB xuống 44,8 kB gzip (số đo lúc tách).
 
 Thời gian tính từ lúc mở trang, bản build qua `vite preview`, Chrome headless không cache trên Apple M2 (ANGLE Metal), trung vị 3 lần:
 
@@ -634,7 +749,7 @@ Thời gian tính từ lúc mở trang, bản build qua `vite preview`, Chrome h
 | Máy bàn, không giới hạn | Tách chunk + giao diện hoạt hình (icon SVG, Nunito) | 52 ms (màn chờ) | 146 ms | 249 ms |
 | Di động: 150 ms RTT, 1,6 Mbps, CPU chậm 4 lần | Tách chunk + giao diện hoạt hình (icon SVG, Nunito) | 624 ms (màn chờ) | 812 ms | 2153 ms |
 
-Trong cùng lượt đo, bản tách chunk trước giao diện hoạt hình (`56ce5ca`) cho Main Menu 101 ms trên máy bàn và 757 ms trên di động.
+Trong cùng lượt đo, bản tách chunk trước giao diện hoạt hình là `56ce5ca`. Bản đó cho Main Menu 101 ms trên máy bàn và 757 ms trên di động.
 
 Số đo thay đổi giữa các lượt đo; chỉ so các bản trong cùng một lượt. Lượt đo bản có mặt tiền, đèn ấm, lưới điều hướng và icon 3D, so với `07439cf`:
 
@@ -647,13 +762,19 @@ Số đo thay đổi giữa các lượt đo; chỉ so các bản trong cùng m�
 
 Số đo thứ tải hiện tại so với v0.4.0 `f720b6f`: [p22-review.md](reports/p22-review.md#4-hiệu-năng).
 
-Đo thời gian tới khi Main Menu hiện, so với một commit cũ (cần Chrome; đặt `CHROME_PATH` nếu Chrome không ở chỗ mặc định):
+Lệnh sau đo thời gian tới khi Main Menu hiện, so với một commit cũ. Lệnh cần Chrome. Nếu Chrome không ở chỗ mặc định, đặt `CHROME_PATH`:
 
 ```sh
 node scripts/measure-startup.mjs --base <git-ref> --runs 3
 ```
 
-Script build cả hai bản, chạy `vite preview`, mở bằng Chrome headless không cache, in bảng kích thước chunk và trung vị thời gian tới first paint, Main Menu và cảnh 3D, ở ba cấu hình: máy bàn không giới hạn, di động (150 ms RTT, 1,6 Mbps, CPU chậm 4 lần) và Phone 390×844 @3x (cùng mạng và CPU, màn hình cảm ứng 390×844, tỉ lệ điểm ảnh 3). Các bản build chạy ở cổng `PORT` (mặc định 4173) trở lên, mỗi bản một cổng; `PORT` rỗng, không phải số nguyên hoặc ngoài 1–65535 thì script báo lỗi và thoát mã 1.
+Script build cả hai bản, chạy `vite preview` và mở bằng Chrome headless không cache. Script in bảng kích thước chunk và trung vị thời gian tới first paint, Main Menu và cảnh 3D. Script đo ở ba cấu hình:
+
+- Máy bàn không giới hạn.
+- Di động: 150 ms RTT, 1,6 Mbps, CPU chậm 4 lần.
+- Phone 390×844 @3x: cùng mạng và CPU, màn hình cảm ứng 390×844, tỉ lệ điểm ảnh 3.
+
+Các bản build chạy ở cổng `PORT` (mặc định 4173) trở lên, mỗi bản một cổng. Nếu `PORT` rỗng, không phải số nguyên hoặc ngoài 1–65535, script báo lỗi và thoát mã 1.
 
 Đo frame time và long task 5 s đầu sau `cst:world`, để kiểm phần warm-up của `world.prepare()` còn chặn giật:
 
@@ -669,9 +790,23 @@ Thêm `--headed` để đo frame time trên cửa sổ có vsync; headless chỉ
 - Bàn, ghế, đồ trang trí trong quán và nhà, cây, đèn ngoài phố dùng `InstancedMesh` với vật liệu dùng chung.
 - Nhân vật dựng từ khối low-poly có khớp, animation viết bằng code, lấy từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.
 - Âm thanh cùng loại lặp lại trong khoảng ngắn bị bỏ qua, nên tốc độ 4x không chồng hàng chục tiếng chuông.
-- Khi `state.paused` (màn Tạm dừng, Cài đặt mở từ Tạm dừng), `world.update` vẫn chạy mỗi khung nhưng chỉ gọi `renderer.render` khi khung hình đổi (`RenderGate` trong `src/render/scene/renderGate.ts`, #111): khung tạm dừng đầu tiên; camera đổi pose quá `POSE_EPSILON`; tường còn đang hạ hay nâng (`ShopView.wallsMoving`); pháo sáng nâng cấp còn bay (`UpgradeFx.active`); quán dựng lại; hoặc `invalidate()` khi resize, đổi chất lượng, Giảm chuyển động, xem thử kiểu trang trí, WebGL context được khôi phục. Giữa các lần đó canvas giữ khung đã vẽ. Đang chơi, Main Menu, Daily Report và Tổng kết tuần không tạm dừng (phố vẫn chạy) nên vẽ mỗi khung. Đồng xu xoay trên bàn đứng yên khi tạm dừng.
-- Tiền bay khi bán (`CoinFx` trong `src/render/actors/fx.ts`): đồng xu nhảy theo cung, xoay quanh trục y rồi vỡ thành xu vụn ở `COIN_BURST`; chip "+X đ" giữ kiểu nổi lên rồi mờ. Tối đa `COIN_POOL` (8) xu cùng lúc, quá thì lấy lại xu cũ nhất. Xu đứng yên khi game tạm dừng. Mức Thấp và Giảm chuyển động giữ kiểu cũ: xu đứng yên, mờ dần, không vỡ.
-- HUD và Daily Report nảy bằng Web Animations (`element.animate`), không thêm CSS: tiền tăng thì số tiền phóng 1 → 1,12 → 1 trong `--duration-base` (200 ms) với easing `--easing-out` của `tokens.css` (đọc không được thì dùng `MONEY_BOUNCE_MS`, `MONEY_BOUNCE_EASING` cùng giá trị), cách nhau ít nhất `MONEY_BOUNCE_GAP_MS` (300 ms) (`src/ui/hud/hud.ts`); thẻ lên cấp rung huy hiệu cấp ±3 px trong `BADGE_SHAKE_MS` (300 ms) sau khi huy hiệu bật lên `BADGE_POP_MS` (400 ms) (`shakeBadge` trong `src/ui/report/report.ts`). Cả hai bỏ qua khi Giảm chuyển động bật (`prefers-reduced-motion` hay class `reduce-motion`).
+- Khi `state.paused` (màn Tạm dừng, Cài đặt mở từ Tạm dừng), `world.update` vẫn chạy mỗi khung. Hàm chỉ gọi `renderer.render` khi khung hình đổi (`RenderGate` trong `src/render/scene/renderGate.ts`, #111). Khung hình đổi trong các trường hợp sau:
+
+  - Khung tạm dừng đầu tiên.
+  - Camera đổi pose quá `POSE_EPSILON`.
+  - Tường còn đang hạ hay nâng (`ShopView.wallsMoving`).
+  - Pháo sáng nâng cấp còn bay (`UpgradeFx.active`).
+  - Quán dựng lại.
+  - `invalidate()` khi resize, đổi chất lượng, Giảm chuyển động, xem thử kiểu trang trí hay WebGL context được khôi phục.
+
+  Giữa các lần đó canvas giữ khung đã vẽ. Đang chơi, Main Menu, Daily Report và Tổng kết tuần không tạm dừng (phố vẫn chạy) nên vẽ mỗi khung. Đồng xu xoay trên bàn đứng yên khi tạm dừng.
+- Tiền bay khi bán (`CoinFx` trong `src/render/actors/fx.ts`): đồng xu nhảy theo cung, xoay quanh trục y rồi vỡ thành xu vụn ở `COIN_BURST`. Chip "+X đ" giữ kiểu nổi lên rồi mờ. Tối đa `COIN_POOL` (8) xu cùng lúc, quá thì lấy lại xu cũ nhất. Xu đứng yên khi game tạm dừng. Mức Thấp và Giảm chuyển động giữ kiểu cũ: xu đứng yên, mờ dần, không vỡ.
+- HUD và Daily Report nảy bằng Web Animations (`element.animate`), không thêm CSS:
+
+  - Tiền tăng thì số tiền phóng 1 → 1,12 → 1 trong `--duration-base` (200 ms), với easing `--easing-out` của `tokens.css`. Nếu không đọc được token, code dùng `MONEY_BOUNCE_MS`, `MONEY_BOUNCE_EASING` cùng giá trị. Hai lần nảy cách nhau ít nhất `MONEY_BOUNCE_GAP_MS` (300 ms) (`src/ui/hud/hud.ts`).
+  - Thẻ lên cấp rung huy hiệu cấp ±3 px trong `BADGE_SHAKE_MS` (300 ms). Rung bắt đầu sau khi huy hiệu bật lên `BADGE_POP_MS` (400 ms) (`shakeBadge` trong `src/ui/report/report.ts`).
+
+  Cả hai bỏ qua khi Giảm chuyển động bật (`prefers-reduced-motion` hay class `reduce-motion`).
 
 Chất lượng đồ họa:
 
@@ -695,30 +830,30 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 
 - Chiếu sáng gồm `HemisphereLight` + `DirectionalLight` tông ấm, cộng `scene.environment` lấy từ `RoomEnvironment` của three qua `PMREMGenerator` (0 byte tải). Env map dựng một lần, dùng lại qua các lần đổi mức; mức Thấp tắt env để bớt một lần lấy mẫu mỗi điểm ảnh.
 - Mỗi mức có một bộ đèn trong `LIGHTING` (Thấp hemi 1,6 + sun 1,8; Vừa và Cao hemi 1 + sun 1,8 + env 0,1). Tổng `totalLightOf` không vượt `LIGHT_BUDGET` (3,4), env tính bằng `ENV_AS_HEMI` (6) lần hemi.
-- Ánh sáng theo giờ (`createDayCycle` trong `dayCycle.ts`, gọi mỗi khung sau `street.update`): `lightingAt(minute, weather)` (`src/render/street/layout.ts`) nội suy 7 mốc 06:00–21:00 ra hệ số tương đối so với trưa nắng (`sunScale`, `fillScale`; trưa nắng là 1), màu nắng, màu trời và `lamps`. `scaleLighting` nhân hệ số với `LIGHTING` của mức: sun × `sunScale`, hemi và env × `fillScale`, nên không giờ nào vượt `LIGHT_BUDGET`.
+- Ánh sáng theo giờ (`createDayCycle` trong `dayCycle.ts`, gọi mỗi khung sau `street.update`): `lightingAt(minute, weather)` (`src/render/street/layout.ts`) nội suy 7 mốc 06:00–21:00. Kết quả là hệ số tương đối so với trưa nắng (`sunScale`, `fillScale`; trưa nắng là 1), màu nắng, màu trời và `lamps`. `scaleLighting` nhân hệ số với `LIGHTING` của mức: sun × `sunScale`, hemi và env × `fillScale`, nên không giờ nào vượt `LIGHT_BUDGET`.
 - Mưa: nắng × 0,72, fill × 0,9, trời pha xám, `lamps` tối thiểu 0,4. Nóng: nắng × 1,08 nhưng fill × 0,9 (tương phản gắt hơn, tổng vẫn trong ngân sách) và tông nắng ấm hơn.
-- Hướng nắng `sunDir`: mặt trời mọc ở đông (+x) lúc 06:00, cao nhất 62° lúc trưa, lặn ở tây (−x) lúc 21:00, thấp nhất 22°, luôn nghiêng về phía phố (+z) để mặt tiền có nắng. `DirectionalLight` đặt cách tâm quán `SUN_DISTANCE` (20) theo hướng đó, nên bóng đổ (mức Cao) đổi theo giờ; shadow camera giữ nguyên.
-- Đồ trong quán và ngoài phố dùng chung một `MeshStandardMaterial` phẳng (flatShading, roughness cao) để bắt ánh sáng môi trường mà vẫn giữ nét hoạt hình; một `CanvasTexture` vân nhỏ (≤ 128 px) vẽ lúc chạy, lát lên mọi mặt làm map màu.
+- Hướng nắng `sunDir`: mặt trời mọc ở đông (+x) lúc 06:00, cao nhất 62° lúc trưa, lặn ở tây (−x) lúc 21:00. Góc thấp nhất là 22°. Nắng luôn nghiêng về phía phố (+z) để mặt tiền có nắng. `DirectionalLight` đặt cách tâm quán `SUN_DISTANCE` (20) theo hướng đó, nên bóng đổ (mức Cao) đổi theo giờ; shadow camera giữ nguyên.
+- Đồ trong quán và ngoài phố dùng chung một `MeshStandardMaterial` phẳng (flatShading, roughness cao). Vật liệu này bắt ánh sáng môi trường mà vẫn giữ nét hoạt hình. Một `CanvasTexture` vân nhỏ (≤ 128 px) vẽ lúc chạy, lát lên mọi mặt làm map màu.
 - Mỗi máy và dụng cụ (`espresso`, `fast`, `grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`) là một mesh gộp (`machineGeometry` trong `equipment.ts`), một draw call. Quầy (`counterGeometry`) cũng vậy.
-- Máy và quầy đổi hình theo bậc `upgradeTier` (0..3, `getShopLayout` ghi vào `tier`): bậc 0 và 1 là hình gốc; bậc 2 thêm chi tiết chức năng và đế thép; bậc 3 có đế vàng và huy hiệu sao vàng. Số tam giác bậc 3 không quá 1,6 lần bậc 1. Bàn ghế, dù và trang trí cũng đổi hình theo bậc ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
+- Máy và quầy đổi hình theo bậc `upgradeTier` (0..3, `getShopLayout` ghi vào `tier`). Bậc 0 và 1 là hình gốc. Bậc 2 thêm chi tiết chức năng và đế thép. Bậc 3 có đế vàng và huy hiệu sao vàng. Số tam giác bậc 3 không quá 1,6 lần bậc 1. Bàn ghế, dù và trang trí cũng đổi hình theo bậc ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
 
 Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 
-- `facadePlan(layout, quality)` đặt cửa sổ, cửa kính, mái hiên, biển tên quán (`state.shopName` vẽ lên canvas), chậu cây, bậc thềm, kệ lọ hạt, bảng menu, đèn thả, thảm cửa, quạt trần. Cửa sổ bỏ chỗ có tranh hay kệ sách. Quạt trần: một ở phòng chính, khu mở rộng cứ khoảng 4,5 đơn vị một quạt (một quạt ở cấp 1–2, hai ở cấp 3–4).
+- `facadePlan(layout, quality)` đặt cửa sổ, cửa kính, mái hiên và biển tên quán (`state.shopName` vẽ lên canvas). Hàm còn đặt chậu cây, bậc thềm, kệ lọ hạt, bảng menu, đèn thả, thảm cửa và quạt trần. Cửa sổ bỏ chỗ có tranh hay kệ sách. Quạt trần: một ở phòng chính, khu mở rộng cứ khoảng 4,5 đơn vị một quạt (một quạt ở cấp 1–2, hai ở cấp 3–4).
 - Tường, sàn và cửa sổ theo `buildingArea`, nên nối liền tới mép khu mở rộng ở mọi cấp (cấp 4 tới x = 13,5). Nhà bên phía quán ngoài phố đứng từ |x| ≥ `NEAR_BUILDINGS_MIN_X` (15), không đè quán cấp 4.
 - `FacadeView` gộp thành vài mesh, chỉ dựng lại khi `layoutKey` hoặc mức đồ họa đổi.
-- Đồ gắn tường co và ẩn theo tường khi tường hạ; khung cửa, mái hiên và biển đứng riêng nên vẫn thấy khi tường trước hạ.
+- Đồ gắn tường co và ẩn theo tường khi tường hạ. Khung cửa, mái hiên và biển đứng riêng, nên vẫn thấy khi tường trước hạ.
 
 Đèn ấm và chuyển động (`src/render/scene/ambient.ts`):
 
 - `shopLightsOn(minute, weather)`: đèn quán bật từ chiều, khi `lamps` của `lightingAt` đạt `LIGHTS_ON_LAMPS` (0,44, khoảng 17:45 ngày nắng). Trời mưa bật sớm hơn `RAIN_LEAD` (45 phút game).
 - `warmGlow(minute, weather)`: 0 trước lúc bật, tăng mượt lên 1 trong `LIGHTS_ON_RAMP` (20 phút game) sau lúc bật. Trời mưa giữ tối thiểu 0,4 cả ngày.
 - Hệ số này làm kính cửa sổ, cửa và ống biển neon phát sáng (`GLASS_MATERIAL` emissive), bóng đèn sáng hơn và biển hiệu ấm lên.
-- Mức Vừa và Cao thêm 2 vùng sáng ấm trên sàn (quầy dưới đèn thả, khu ghế ngồi): mesh phẳng blending cộng, chỉ đổi opacity theo hệ số, ban ngày opacity 0. Mesh luôn `visible` để `compileAsync` trong `world.prepare()` biên dịch sẵn shader. Mức Thấp không có.
+- Mức Vừa và Cao thêm 2 vùng sáng ấm trên sàn: quầy dưới đèn thả và khu ghế ngồi. Mỗi vùng là mesh phẳng blending cộng, chỉ đổi opacity theo hệ số. Ban ngày opacity là 0. Mesh luôn `visible` để `compileAsync` trong `world.prepare()` biên dịch sẵn shader. Mức Thấp không có.
 - Mức Cao thêm 2 `PointLight` ấm không đổ bóng. Đèn và vùng sáng tạo theo mức đồ họa chứ không theo giờ.
-- Chuyển động (quạt trần quay, chậu cây và cây cửa rung lệch pha, diềm mái hiên phấp phới, hơi nước trên máy pha khi có đơn `brewing`) chỉ xoay mesh có sẵn.
-- Chuyển động dừng khi game tạm dừng, tắt ở mức Thấp và khi Giảm chuyển động bật — do cài đặt `reducedMotion` là `reduce` (`world.setReducedMotion`) hay trình duyệt bật `prefers-reduced-motion`.
-- Hơi nước máy pha và cốc nóng dùng chung `Steam` của `src/render/actors/fx.ts`: mỗi cột dựng sẵn `STEAM_PUFFS` (5) sprite, `setSteamQuality` chọn số sprite hiện theo mức (Vừa 3, Cao 5).
+- Chuyển động chỉ xoay mesh có sẵn. Chuyển động gồm quạt trần quay, chậu cây và cây cửa rung lệch pha, diềm mái hiên phấp phới. Hơi nước trên máy pha khi có đơn `brewing` cũng là chuyển động.
+- Chuyển động dừng khi game tạm dừng. Chuyển động tắt ở mức Thấp và khi Giảm chuyển động bật. Giảm chuyển động bật khi cài đặt `reducedMotion` là `reduce` (`world.setReducedMotion`) hay trình duyệt bật `prefers-reduced-motion`.
+- Hơi nước máy pha và cốc nóng dùng chung `Steam` của `src/render/actors/fx.ts`. Mỗi cột dựng sẵn `STEAM_PUFFS` (5) sprite. `setSteamQuality` chọn số sprite hiện theo mức (Vừa 3, Cao 5).
 
 Mưa (`src/render/street/rain.ts`):
 

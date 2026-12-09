@@ -4,6 +4,7 @@ import { HISTORY_DAYS } from '../sim/clock';
 import { WEEK_CHALLENGE_IDS } from '../sim/data/challenges';
 import { levelForXp, xpToReach } from '../sim/data/levels';
 import { MENU } from '../sim/data/menu';
+import { clampItemPrice, isValidItemPrice } from '../sim/menuPrice';
 import { e18MilestonesReached } from '../sim/data/regularMilestones';
 import { REGULARS, isFirstRegular, regularById } from '../sim/data/regulars';
 import { STYLE_SLOTS, styleById } from '../sim/data/styles';
@@ -297,7 +298,8 @@ function isFiniteNumber(v: unknown): v is number {
  * lists that are not objects are dropped; a menu price that is not a finite
  * number goes back to the item's default (a text price would turn money into
  * NaN at the first sale, and the next autosave into a save that no longer
- * loads), an `enabled` that is not true/false becomes false; any field of
+ * loads), a known item's price off its band or steps is moved to the nearest
+ * valid one (clampItemPrice, #131), an `enabled` that is not true/false becomes false; any field of
  * today that is missing or of the wrong kind is taken from a fresh day. Saves
  * the game wrote itself pass through unchanged.
  */
@@ -310,8 +312,12 @@ function repairValues(state: GameState): void {
   const defaults = new Map<unknown, number>(MENU.map((m) => [m.id, m.price]));
   state.menu = state.menu.filter(isObject).map((m) => {
     const entry: Raw = m as unknown as Raw;
-    if (isFiniteNumber(entry.price) && typeof entry.enabled === 'boolean') return m;
-    return { ...m, price: isFiniteNumber(entry.price) ? entry.price : (defaults.get(entry.id) ?? 0), enabled: entry.enabled === true };
+    // #131: a known item's price is held to its band and steps (an edited or future save); a game-written one passes.
+    const known = defaults.has(entry.id);
+    const priceOk = isFiniteNumber(entry.price) && (!known || isValidItemPrice(m.id, entry.price));
+    if (priceOk && typeof entry.enabled === 'boolean') return m;
+    const price = isFiniteNumber(entry.price) ? (known ? clampItemPrice(m.id, entry.price) : entry.price) : (defaults.get(entry.id) ?? 0);
+    return { ...m, price, enabled: entry.enabled === true };
   });
   const fresh = createDayStats(state.day, state.rating) as unknown as Raw;
   const today: Raw = { ...(state.today as unknown as Raw) };

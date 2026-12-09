@@ -9,6 +9,7 @@ import { WEEK_LENGTH, dayUnlockDay } from '../../src/sim/data/week';
 import { dailyRent, totalWages } from '../../src/sim/economy';
 import { dispatch, nextUpgradeCost } from '../../src/sim/index';
 import { autoRestockSuggestion } from '../../src/sim/inventory';
+import { clampItemPrice } from '../../src/sim/menuPrice';
 import { isUnlocked, weekDay, weekIndex } from '../../src/sim/progression';
 import { policyLevel } from '../../src/sim/policies';
 import { createNewGame } from '../../src/sim/state';
@@ -73,6 +74,8 @@ interface Strategy {
   train?: boolean;
   /** E-29: never buy a decor upgrade. */
   noDecor?: boolean;
+  /** #131: every item's price set to this share of its base price (clampItemPrice) each morning from week 1; unset keeps base prices. */
+  itemPriceRatio?: number;
 }
 
 /** Bots by name; a new bot is one more entry here (the flags above), StrategyName follows. */
@@ -98,6 +101,12 @@ export const STRATEGIES = {
   b2_nodecor: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2, noDecor: true },
   /** PO v0.47.1 việc 1: two staff, standard prices, buys every upgrade it can afford (decor included) and trains; nothing to do each week. */
   b2_spend_train: { hireDay: 2, spend: true, steady: false, chase: 'relaxed', staff: 2, train: true },
+  /** #131: b_steady2 with every item at 130% of its base price (the walk-out starts above it). */
+  b2_price130: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2, itemPriceRatio: 1.3 },
+  /** #131: b_steady2 with every item at the top of its band (150%). */
+  b2_price150: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2, itemPriceRatio: 1.5 },
+  /** #131: b_steady2 with every item at the bottom of its band (70%). */
+  b2_price70: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2, itemPriceRatio: 0.7 },
   /** E-29: c_spend with 4 staff that keeps High price and High wage from week 9 (set again every 7 days) and trains its staff. */
   c4_set: { hireDay: 1, spend: true, steady: false, chase: 'eager', staff: 4, highPriceFromWeek: 9, highPrice: 'renew', highWageFromWeek: 9, highWage: 'renew', train: true },
 } satisfies Record<string, Strategy>;
@@ -241,6 +250,12 @@ export function playWeeks(difficulty: Difficulty, seed: number, s: Strategy, wee
       stylesBought = 0;
     }
     enableUnlocked();
+    if (s.itemPriceRatio !== undefined) {
+      for (const m of state.menu) {
+        const price = clampItemPrice(m.id, getMenuItem(m.id).price * s.itemPriceRatio);
+        if (m.price !== price) expect(dispatch(state, { type: 'set_item_price', itemId: m.id, price })).toBe(true);
+      }
+    }
     const challenge = state.week?.challenge;
     const active = challenge && challenge.status === 'active';
     if (active && challenge.id === 'sell_item' && challenge.itemId && (s.chase === 'eager' || state.day % STEADY_VISIT_EVERY === 0)) narrowMenu(challenge.itemId);
