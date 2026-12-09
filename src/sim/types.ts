@@ -683,9 +683,10 @@ export interface DayPlan {
 
 /**
  * #133: running tally of today's day event, in DayStats.dayEvent. `money` is
- * the đồng it moved (prepaid group share, stall fee as a negative, bulk
- * saving), `stars` the change to today's day score (dayScore). The group
- * fields are set while a booked group comes in.
+ * set at closing for an accepted decision: about how much more (or, negative,
+ * less) profit the day made than declining would have (closeDayEvent). `stars`
+ * is the change to today's day score (dayScore). The group and bulk fields
+ * are set on the day those were accepted.
  */
 export interface DayEventRun {
   money: number;
@@ -698,6 +699,35 @@ export interface DayEventRun {
   groupLeft?: number;
   /** Group members served. */
   groupServed?: number;
+  /** What one member prepaid at accept (the group price), refunded as it was if the shop fails them. */
+  groupUnit?: number;
+  /** Servings held for the group still out of stock: GROUP_SIZE at accept, less those given back. */
+  groupHeld?: number;
+  /** Members the shop failed (left angry or never got in), each refunded with the penalty. */
+  groupFailed?: number;
+  /** Hour of each member's arrival, so "first arrival from an hour" (VIP, KOL) skips the group. */
+  groupInHours?: number[];
+  /** Walk-ins who came in, and who left angry, while the group was in the shop or still due. */
+  walkInArrived?: number;
+  walkInLost?: number;
+  /** Walk-ins turned away at a full door while the group was in the shop or still due (fractions add up). */
+  walkInTurnedAway?: number;
+  /** Festival stall: fee paid, the drink it sells, the staff member working it, cups it sells over the day, cups it tried to sell so far, cups sold and their takings, and whether it ran out. */
+  stallFee?: number;
+  stallItem?: MenuItemId;
+  stallStaffId?: number;
+  stallCups?: number;
+  stallTried?: number;
+  stallSold?: number;
+  stallRevenue?: number;
+  stallOut?: true;
+  /** Bulk lot: the ingredient, its units, the units not used yet and the đồng paid for it. */
+  bulkItem?: IngredientId;
+  bulkQty?: number;
+  bulkLeft?: number;
+  bulkPaid?: number;
+  /** Set once closeDayEvent settled the day's estimate into `money`. */
+  settled?: true;
   /** Set once the KOL was served or lost, so the result counts once. */
   influencerDone?: true;
   /** Set once the inspection ran. */
@@ -1017,6 +1047,8 @@ export type GameEvent =
    * moves to keys.
    */
   | { type: 'notify'; level: NotifyLevel; key: MessageKey; params?: MessageParams; text: string }
+  /** #133: today's decision event was answered (answer_event), or start_day found it unanswered ('missed', counted as declined). */
+  | { type: 'event_answered'; answer: DayEventDecision | 'missed' }
   /** Money left the till for a purchase; `moneyLeft` is the balance after it. */
   | { type: 'spend'; kind: SpendKind; label: string; amount: number; moneyLeft: number }
   | { type: 'angry'; customerId: number }

@@ -126,8 +126,36 @@ describe('play log from the shell', () => {
     const raw = JSON.parse(storage.getItem('cst3d:playlog')!) as { entries: Record<string, unknown>[] };
     expect(raw.entries.length).toBeGreaterThan(0);
     for (const e of raw.entries) {
-      expect(Object.keys(e).sort()).toEqual([...PLAYLOG_FIELDS].sort());
+      // `answer` is only on 'event_answer' lines.
+      expect(Object.keys(e).sort()).toEqual(PLAYLOG_FIELDS.filter((f) => f !== 'answer').sort());
     }
+  });
+
+  it('logs the answer to a decision event, and "missed" when the shop opens without one (#133)', () => {
+    const answered = createMemoryStorage();
+    const a = boot(answered);
+    const game = createNewGame('Quán Số Liệu', 'normal', 7);
+    game.week!.plan[0] = { day: 1, weather: 'rainy', event: 'bulk_offer' };
+    a.startGame(game);
+    expect(a.dispatch({ type: 'answer_event', accept: false })).toBe(true);
+    a.handleEvents(a.state!.events);
+    a.state!.events = [];
+    expect(a.dispatch({ type: 'start_day' })).toBe(true);
+    a.handleEvents(a.state!.events);
+    expect(readPlayLog(answered).filter((e) => e.kind === 'event_answer')).toEqual([expect.objectContaining({ day: 1, phase: 'preparation', answer: 'declined' })]);
+    a.dispose();
+    shell = null;
+
+    const missed = createMemoryStorage();
+    const m = boot(missed);
+    const other = createNewGame('Quán Số Liệu', 'normal', 7);
+    other.week!.plan[0] = { day: 1, weather: 'rainy', event: 'group_booking' };
+    m.startGame(other);
+    expect(m.dispatch({ type: 'start_day' })).toBe(true);
+    m.handleEvents(m.state!.events);
+    const log = readPlayLog(missed);
+    expect(log.filter((e) => e.kind === 'event_answer')).toEqual([expect.objectContaining({ day: 1, answer: 'missed' })]);
+    expect(Object.keys(log.find((e) => e.kind === 'event_answer')!).sort()).toEqual([...PLAYLOG_FIELDS].sort());
   });
 });
 

@@ -14,7 +14,12 @@ export type PlayLogKind =
   | 'hidden'
   | 'visible'
   | 'quit_to_menu'
-  | 'replay';
+  | 'replay'
+  /** #133: the day's decision event was answered, or opening found it unanswered ('missed'). */
+  | 'event_answer';
+
+/** What an 'event_answer' line records: the answer, or 'missed' when the shop opened without one. */
+export type PlayLogAnswer = 'accepted' | 'declined' | 'missed';
 
 export type PlayLogPhase = Phase | 'menu' | 'week_end';
 
@@ -33,6 +38,8 @@ export interface PlayLogEntry {
   minute: number;
   /** Epoch ms. */
   at: number;
+  /** Only on 'event_answer' lines. */
+  answer?: PlayLogAnswer;
 }
 
 /** Last line of one run: where and when the player stopped. */
@@ -45,7 +52,7 @@ export interface PlayLogStop {
   at: number;
 }
 
-export const PLAYLOG_FIELDS: readonly (keyof PlayLogEntry)[] = ['v', 'run', 'kind', 'day', 'phase', 'minute', 'at'];
+export const PLAYLOG_FIELDS: readonly (keyof PlayLogEntry)[] = ['v', 'run', 'kind', 'day', 'phase', 'minute', 'at', 'answer'];
 
 const KINDS: readonly PlayLogKind[] = [
   'run_start',
@@ -56,7 +63,9 @@ const KINDS: readonly PlayLogKind[] = [
   'visible',
   'quit_to_menu',
   'replay',
+  'event_answer',
 ];
+const ANSWERS: readonly PlayLogAnswer[] = ['accepted', 'declined', 'missed'];
 const PHASES: readonly PlayLogPhase[] = ['preparation', 'opening', 'peak', 'closing', 'report', 'menu', 'week_end'];
 /** Run ids are UUIDs or base36; anything else (a shop name, say) drops the line. */
 const RUN_ID = /^[a-z0-9-]{1,40}$/i;
@@ -83,6 +92,8 @@ export function sanitizePlayLogEntry(raw: unknown, now?: number): PlayLogEntry |
   const minute = num(r.minute);
   const at = num(r.at) ?? (now !== undefined ? num(now) : null);
   if (day === null || day < 0 || minute === null || minute < 0 || at === null || at < 0) return null;
+  // An answer line without a known answer says nothing: drop it. Other kinds never carry one.
+  if (r.kind === 'event_answer' && !ANSWERS.includes(r.answer as PlayLogAnswer)) return null;
   return {
     v: 1,
     run,
@@ -91,6 +102,7 @@ export function sanitizePlayLogEntry(raw: unknown, now?: number): PlayLogEntry |
     phase: r.phase as PlayLogPhase,
     minute,
     at: Math.floor(at),
+    ...(r.kind === 'event_answer' ? { answer: r.answer as PlayLogAnswer } : {}),
   };
 }
 
