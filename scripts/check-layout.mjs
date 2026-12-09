@@ -1614,7 +1614,10 @@ async function checkContinuePreparing(browser, viewport, save, results) {
     await page.locator('nav.w-menu .menu-list .btn.is-preparing > .btn-prep').waitFor();
     await settle(page);
     const m = await page.evaluate(preparingProbe, { eps: EPS });
-    results.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục lúc đang tải 3D', pass: m.fails.length === 0, detail: m.detail, fails: m.fails });
+    // #142 review (lỗi lặp #4): the narrower detail column beside the note wrapped "· Ngày 1" onto a line of its own.
+    const dots = await page.evaluate(dotLineStarts, { root: 'nav.w-menu .menu-list .btn.is-preparing > .btn-sm-text' });
+    const fails = [...m.fails, ...dots];
+    results.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục lúc đang tải 3D', pass: fails.length === 0, detail: m.detail, fails });
   } finally {
     release();
     await context.close();

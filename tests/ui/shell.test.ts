@@ -235,7 +235,7 @@ describe('Main Menu', () => {
     expect(onLoad).toHaveBeenCalledOnce();
     const cont = button(menu.el, 'Tiếp tục');
     expect(cont.hidden).toBe(false);
-    expect(cont.textContent).toContain('Gió Mùa · Ngày 1');
+    expect(cont.textContent).toContain('Gió Mùa\u00a0· Ngày 1');
     cont.click();
     expect(onContinue).toHaveBeenCalledWith('2');
   });

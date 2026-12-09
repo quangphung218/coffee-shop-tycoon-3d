@@ -87,11 +87,13 @@ const OPEN_PHASES: ReadonlySet<string> = new Set(['opening', 'peak', 'closing'])
 /**
  * Under "Tiếp tục": "Quán · Ngày 3", or "Quán · Ngày 3 · 12:30 · đang mở cửa"
  * for a save made with the doors open, so the player knows they land mid-day (UX-215).
+ * A no-break space goes before each "·", so a wrapped line never starts with
+ * it (the column narrows beside "Đang chuẩn bị", #140).
  */
 export function continueDetailText(slot: Pick<SlotInfo, 'shopName' | 'day'>, moment: { phase: string; minute: number } | null = null): string {
-  const base = `${slot.shopName ?? ''} · Ngày ${slot.day ?? 1}`;
-  if (!moment || !OPEN_PHASES.has(moment.phase)) return base;
-  return `${base} · ${formatClock(moment.minute)} · đang mở cửa`;
+  const parts = [slot.shopName ?? '', `Ngày ${slot.day ?? 1}`];
+  if (moment && OPEN_PHASES.has(moment.phase)) parts.push(formatClock(moment.minute), 'đang mở cửa');
+  return parts.join('\u00a0· ');
 }
 
 /**
