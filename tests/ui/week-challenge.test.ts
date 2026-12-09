@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createMemoryStorage } from '../../src/save/storage';
 import { rollWeekChallenge } from '../../src/sim/challenges';
-import { CHALLENGE_FIRST_WEEK, WEEK_CHALLENGES } from '../../src/sim/data/challenges';
+import { CHALLENGE_FIRST_WEEK } from '../../src/sim/data/challenges';
 import { WEEK_LENGTH, weekGoal } from '../../src/sim/data/week';
 import { dispatch as simDispatch } from '../../src/sim';
 import { createDayStats, createNewGame } from '../../src/sim/state';
@@ -12,6 +12,7 @@ import { toastForEvent } from '../../src/ui/hud/events';
 import type { PanelContext } from '../../src/ui/hud/panels';
 import { renderTasksPanel } from '../../src/ui/panels/tasks';
 import { createShell } from '../../src/ui/screens/shell';
+import { viText } from '../../src/sim/messageNames';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 
@@ -64,7 +65,7 @@ describe('Mục tiêu tuần challenge block (E-16)', () => {
     expect(el).not.toBeNull();
     expect(el.parentElement!.hidden).toBe(false);
     expect(el.dataset.state).toBe('active');
-    expect(part(body, 'name')).toBe(`Thử thách: ${WEEK_CHALLENGES.served_week.name}`);
+    expect(part(body, 'name')).toBe(`Thử thách: ${viText('data.challenge.served_week.name')}`);
     expect(part(body, 'description')).toBe('Phục vụ 400 khách trong tuần.');
     expect(part(body, 'value')).toBe('150/400');
     expect(part(body, 'reward')).toBe('Thưởng +7 Tem');
@@ -117,7 +118,7 @@ describe('challenge completion toast (E-16)', () => {
     const state = servedWeek(400, 'completed');
     const t = toastForEvent(completed(state), state)!;
     expect(t.level).toBe('success');
-    expect(t.title).toBe(`Xong thử thách: ${WEEK_CHALLENGES.served_week.name}`);
+    expect(t.title).toBe(`Xong thử thách: ${viText('data.challenge.served_week.name')}`);
     expect(t.text).toBe('+7 Tem');
     expect(EMOJI.test(`${t.title}${t.text}`)).toBe(false);
   });
@@ -132,7 +133,7 @@ describe('challenge completion toast (E-16)', () => {
       const dialogs = root.querySelectorAll('[role="dialog"]:not([hidden])').length;
       shell.handleEvents([completed(state), { type: 'tickets_earned', amount: 7, total: 7, reason: 'challenge' }]);
       const titles = [...root.querySelectorAll('.toast-title')].map((p) => p.textContent ?? '');
-      expect(titles).toEqual([`Xong thử thách: ${WEEK_CHALLENGES.served_week.name}`]);
+      expect(titles).toEqual([`Xong thử thách: ${viText('data.challenge.served_week.name')}`]);
       expect(root.querySelectorAll('[role="dialog"]:not([hidden])').length).toBe(dialogs);
     } finally {
       shell.dispose();

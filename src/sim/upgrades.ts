@@ -2,7 +2,6 @@ import { isSandbox, ticketPrice } from './custom';
 import { DOOR_POS, PICKUP_POS, totalSeats } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
 import { MAX_SHOP_LEVEL, maxLevelBonus } from './data/levels';
-import { getMenuItem } from './data/menu';
 import { UPGRADES, getUpgrade, levelEffect, upgradeCost, upgradeLevelsKey, upgradeTier } from './data/upgrades';
 import { BOOKSHELF_SIZE, CHAIR_OFFSET, PIANO_SIZE, SOFA_SIZE } from './nav/footprints';
 import { upgradePriceMult } from './policies';
@@ -351,7 +350,7 @@ export function nextTicketUpgrade(state: GameState): { id: UpgradeId; tickets: n
 export function upgradeBlockedMessage(state: GameState, id: UpgradeId): Message | null {
   const need = UPGRADE_REQUIRES[id];
   if (!need || upgradeLevel(state, need.id) >= need.level) return null;
-  return msg('upgrade.needsFirst', { need: getUpgrade(need.id).name, name: getUpgrade(id).name });
+  return msg('upgrade.needsFirst', { need: need.id, upgrade: id });
 }
 
 /** upgradeBlockedMessage as Vietnamese text. */
@@ -363,7 +362,7 @@ export function upgradeBlockedReason(state: GameState, id: UpgradeId): string | 
 export function menuBlockedMessage(state: GameState, itemId: MenuItemId): Message | null {
   const need = MENU_REQUIRES[itemId];
   if (!need || upgradeLevel(state, need.id) >= need.level) return null;
-  return msg('menu.needsTool', { tool: getUpgrade(need.id).name });
+  return msg('menu.needsTool', { upgrade: need.id });
 }
 
 /** menuBlockedMessage as Vietnamese text. */
@@ -378,7 +377,7 @@ function enableMadePossible(state: GameState, id: UpgradeId, level: number): voi
     const entry = state.menu.find((m) => m.id === itemId);
     if (!entry || entry.enabled) continue;
     entry.enabled = true;
-    notify(state, 'info', msg('menu.newItem', { item: getMenuItem(itemId).name }));
+    notify(state, 'info', msg('menu.newItem', { item: itemId }));
   }
 }
 
@@ -409,12 +408,11 @@ function refuse(state: GameState, reason: Message): UpgradeResult {
  * its menu item on the menu when the shop has unlocked it.
  */
 export function buyUpgrade(state: GameState, id: UpgradeId): UpgradeResult {
-  const def = getUpgrade(id);
   const cost = nextUpgradeCost(state, id);
-  if (cost === null) return refuse(state, msg('upgrade.maxLevel', { name: def.name }));
+  if (cost === null) return refuse(state, msg('upgrade.maxLevel', { upgrade: id }));
   const blocked = upgradeBlockedMessage(state, id);
   if (blocked) return refuse(state, blocked);
-  if (state.money < cost) return refuse(state, msg('buy.noMoney', { name: def.name }));
+  if (state.money < cost) return refuse(state, msg('buy.noMoney', { upgrade: id }));
   const tickets = nextUpgradeTicketCost(state, id) ?? 0;
   if (tickets > 0) {
     // Only upgrades priced in tickets create the retention state of an older save.
@@ -425,7 +423,7 @@ export function buyUpgrade(state: GameState, id: UpgradeId): UpgradeResult {
   state.money -= cost;
   state.today.upgradeCost += cost;
   const level = grantUpgradeLevel(state, id);
-  state.events.push({ type: 'spend', kind: 'upgrade', label: `${def.name} lên cấp ${level}`, amount: cost, moneyLeft: state.money });
+  state.events.push({ type: 'spend', kind: 'upgrade', label: messageText(msg('spend.upgradeLevel', { upgrade: id, level })), amount: cost, moneyLeft: state.money, id, level });
   enableMadePossible(state, id, level);
   return { ok: true, cost, level };
 }
@@ -447,10 +445,9 @@ export type RemoveDecorResult = { ok: true; refund: number; level: number } | { 
  * Refused for other upgrades or when none is owned.
  */
 export function removeDecor(state: GameState, id: UpgradeId): RemoveDecorResult {
-  const def = getUpgrade(id);
   const level = upgradeLevel(state, id);
   if (!isRemovableDecor(id) || level <= 0) {
-    const reason = msg(!isRemovableDecor(id) ? 'decor.cannotRemove' : 'decor.noneToRemove', { name: def.name });
+    const reason = msg(!isRemovableDecor(id) ? 'decor.cannotRemove' : 'decor.noneToRemove', { upgrade: id });
     notify(state, 'error', reason);
     return { ok: false, reason: messageText(reason) };
   }
@@ -458,7 +455,7 @@ export function removeDecor(state: GameState, id: UpgradeId): RemoveDecorResult 
   const refund = Math.round(paid * DECOR_REFUND_SHARE);
   state.upgrades[id] = level - 1;
   state.money += refund;
-  notify(state, 'info', msg('decor.removed', { name: def.name, level: level - 1 }));
+  notify(state, 'info', msg('decor.removed', { upgrade: id, level: level - 1 }));
   return { ok: true, refund, level: level - 1 };
 }
 

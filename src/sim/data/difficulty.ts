@@ -10,7 +10,6 @@ export const ASSIST_PATIENCE_MULT = 1.5;
 export const DIFFICULTIES: Readonly<Record<Difficulty, DifficultyDef>> = {
   easy: {
     id: 'easy',
-    name: 'Dễ',
     startMoney: 3000000,
     customerMult: 1.2,
     patienceMult: 1.3,
@@ -20,7 +19,6 @@ export const DIFFICULTIES: Readonly<Record<Difficulty, DifficultyDef>> = {
   },
   normal: {
     id: 'normal',
-    name: 'Thường',
     startMoney: 2000000,
     customerMult: 1,
     patienceMult: 1,
@@ -30,7 +28,6 @@ export const DIFFICULTIES: Readonly<Record<Difficulty, DifficultyDef>> = {
   },
   hard: {
     id: 'hard',
-    name: 'Khó',
     startMoney: 1200000,
     customerMult: 0.8,
     patienceMult: 0.75,

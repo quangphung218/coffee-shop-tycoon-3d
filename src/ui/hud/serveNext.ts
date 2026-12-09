@@ -1,8 +1,8 @@
-import { getMenuItem } from '../../sim/data/menu';
 import { isClaimed } from '../../sim/orders';
 import type { Command, GameState, StaffTaskKind } from '../../sim/types';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
+import { itemName as menuItemName } from '../core/names';
 import { icon } from '../core/icons';
 import { commandForCustomer, commandForHit } from '../core/serveCommands';
 
@@ -56,7 +56,7 @@ function free(state: GameState, cmd: Command | null): cmd is Command {
 
 function itemName(state: GameState, orderId: number): string {
   const order = state.orders.find((o) => o.id === orderId);
-  return order ? getMenuItem(order.itemId).name : t('hud.serveNext.itemFallback');
+  return order ? menuItemName(order.itemId) : t('hud.serveNext.itemFallback');
 }
 
 /** The job F would queue now, or null when the shop is closed or there is nothing to do. */

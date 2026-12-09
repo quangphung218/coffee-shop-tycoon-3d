@@ -19,6 +19,7 @@ import { renderMenuPanel } from '../../src/ui/panels/menu';
 import { renderStaffPanel } from '../../src/ui/panels/staff';
 import { dayTasks, renderTasksPanel } from '../../src/ui/panels/tasks';
 import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
+import { viName } from '../../src/sim/messageNames';
 
 // The project has no Node types: read panels.css through a dynamically named
 // node:fs import, from the project root (jsdom's URL is rejected by node:fs).
@@ -113,7 +114,7 @@ describe('menu panel', () => {
     expect(sw.getAttribute('aria-disabled')).not.toBe('true');
     // The amounts stay in the switch's description (after the full line), off screen.
     const why = q(document, `#${sw.getAttribute('aria-describedby')!.split(' ').pop()}`);
-    expect(why.textContent).toContain(getIngredient('cacao').name);
+    expect(why.textContent).toContain(viName('ingredient', 'cacao'));
     expect(why.classList.contains('sr-only')).toBe(true);
     expect(why.querySelector('.ic')).toBeNull();
     expect(useOf(q(mocha, '.item-icon'))).toBe('i-mocha');
@@ -122,7 +123,7 @@ describe('menu panel', () => {
     const label = q<HTMLButtonElement>(mocha, '[data-lock="stock"]');
     expect(label.tagName).toBe('BUTTON');
     expect(label.hidden).toBe(false);
-    expect(label.textContent).toBe(`Thiếu ${getIngredient('cacao').name}`);
+    expect(label.textContent).toBe(`Thiếu ${viName('ingredient', 'cacao')}`);
     expect(useOf(label)).toBe('i-warning');
     expect(label.getAttribute('aria-describedby')).toBe(why.id);
     expect(q(mocha, '[data-lock="level"]').hidden).toBe(true);
@@ -142,16 +143,16 @@ describe('menu panel', () => {
     const { body, handle } = mount(renderMenuPanel, state);
     const row = q(body, '[data-item="lemon_tea"]');
     expect(q(row, '[role="switch"]').getAttribute('aria-checked')).toBe('true');
-    expect(q(row, '[data-lock="stock"]').textContent).toBe(`Thiếu ${getIngredient('lemon').name}`);
+    expect(q(row, '[data-lock="stock"]').textContent).toBe(`Thiếu ${viName('ingredient', 'lemon')}`);
     expect(q(row, '[data-lock="stock"]').hidden).toBe(false);
 
     // Two missing: the label stays short, the reason line names both.
     state.inventory.find((i) => i.id === 'tea')!.qty = 0;
     (handle as PanelHandle).update!(state);
-    expect(q(row, '[data-lock="stock"]').textContent).toBe(`Thiếu ${getIngredient('tea').name} +1`);
+    expect(q(row, '[data-lock="stock"]').textContent).toBe(`Thiếu ${viName('ingredient', 'tea')} +1`);
     const why = q(document, `#${q(row, '[role="switch"]').getAttribute('aria-describedby')!.split(' ').pop()}`);
-    expect(why.textContent).toContain(getIngredient('tea').name);
-    expect(why.textContent).toContain(getIngredient('lemon').name);
+    expect(why.textContent).toContain(viName('ingredient', 'tea'));
+    expect(why.textContent).toContain(viName('ingredient', 'lemon'));
 
     state.inventory.find((i) => i.id === 'lemon')!.qty = 1000;
     state.inventory.find((i) => i.id === 'tea')!.qty = 1000;
@@ -276,7 +277,7 @@ describe('inventory panel', () => {
     expect(buy.getAttribute('aria-disabled')).toBe('true');
     const pack = ingredientPrice(state, 'coffee_beans', getIngredient('coffee_beans').packSize);
     const hint = q(document, `#${buy.getAttribute('aria-describedby')}`);
-    expect(hint.textContent).toBe(`Thiếu ${formatMoney(pack - 1000)}. Bớt ${getIngredient('coffee_beans').name} để vừa tiền.`);
+    expect(hint.textContent).toBe(`Thiếu ${formatMoney(pack - 1000)}. Bớt ${viName('ingredient', 'coffee_beans')} để vừa tiền.`);
     buy.click();
     expect(sent).toHaveLength(0);
 
@@ -284,7 +285,7 @@ describe('inventory panel', () => {
     for (let i = 0; i < 3; i++) q<HTMLButtonElement>(body, '.stepper[data-ingredient="milk"] button[aria-label^="Thêm"]').click();
     const milk = ingredientPrice(state, 'milk', 3 * getIngredient('milk').packSize);
     const top = milk > pack ? 'milk' : 'coffee_beans';
-    expect(hint.textContent).toBe(`Thiếu ${formatMoney(pack + milk - 1000)}. Bớt ${getIngredient(top).name} để vừa tiền.`);
+    expect(hint.textContent).toBe(`Thiếu ${formatMoney(pack + milk - 1000)}. Bớt ${viName('ingredient', top)} để vừa tiền.`);
   });
 
   it('lets a broke shop buy one pack on credit of an ingredient that ran low', () => {
@@ -342,7 +343,7 @@ describe('inventory panel', () => {
     const buy = q<HTMLButtonElement>(body, '[data-action="buy"]');
     const hint = q(document, `#${buy.getAttribute('aria-describedby')}`);
     expect(buy.getAttribute('aria-disabled')).toBe('true');
-    expect(hint.textContent).toContain(`Bớt ${getIngredient('milk').name}`);
+    expect(hint.textContent).toContain(`Bớt ${viName('ingredient', 'milk')}`);
 
     for (let i = 0; i < packs; i++) q<HTMLButtonElement>(body, '.stepper[data-ingredient="milk"] button[aria-label^="Bớt"]').click();
     expect(buy.getAttribute('aria-disabled')).toBeNull();
@@ -445,7 +446,7 @@ describe('inventory panel', () => {
     const state = game();
     const { body } = mount(renderInventoryPanel, state);
     expect(useOf(q(body, 'li[data-ingredient="milk"] .item-icon'))).toBe('i-milk');
-    const name = getIngredient('milk').name;
+    const name = viName('ingredient', 'milk');
     const buttons = [...body.querySelectorAll('.stepper[data-ingredient="milk"] .step-btn')].map((b) => b.getAttribute('aria-label'));
     expect(buttons).toEqual([`Bớt 1 gói ${name}`, `Thêm 1 gói ${name}`]);
     expect(q(body, '.stepper[data-ingredient="milk"] .step-input').id).toBeTruthy();

@@ -8,6 +8,7 @@ import type { Command, GameState } from '../../src/sim/types';
 import type { PanelContext, PanelHandle } from '../../src/ui/hud/panels';
 import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
 import { TEM_SOURCES_TEXT } from '../../src/ui/panels/widgets';
+import { viName } from '../../src/sim/messageNames';
 
 function game(level: number): GameState {
   const s = createNewGame('Quán E13', 'normal', 5);
@@ -40,11 +41,11 @@ describe('E-13 Nâng cấp: Tem goal and price bonus lines', () => {
     const next = nextTicketUpgrade(state)!;
     expect(next).not.toBeNull();
     const { body, handle } = mount(state);
-    expect(line(body, 'tickets')).toBe(`Tem: 3 · ${getUpgrade(next.id).name} cần ${next.tickets} · ${TEM_SOURCES_TEXT}`);
+    expect(line(body, 'tickets')).toBe(`Tem: 3 · ${viName('upgrade', next.id)} cần ${next.tickets} · ${TEM_SOURCES_TEXT}`);
 
     state.retention!.tickets = 9;
     handle.update?.(state);
-    expect(line(body, 'tickets')).toBe(`Tem: 9 · ${getUpgrade(next.id).name} cần ${next.tickets} · ${TEM_SOURCES_TEXT}`);
+    expect(line(body, 'tickets')).toBe(`Tem: 9 · ${viName('upgrade', next.id)} cần ${next.tickets} · ${TEM_SOURCES_TEXT}`);
   });
 
   it('shows just "Tem: X" when no open level costs Tem', () => {

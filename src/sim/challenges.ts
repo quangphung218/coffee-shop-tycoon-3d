@@ -12,7 +12,8 @@ import {
   isScaledChallenge,
   scaledChallengeTarget,
 } from './data/challenges';
-import { getMenuItem, MENU } from './data/menu';
+import { MENU } from './data/menu';
+import { viName, viText } from './messageNames';
 import { WEEK_LENGTH, dayUnlockDay } from './data/week';
 import { weekDay, weekIndex } from './progression';
 import { addTickets } from './retention';
@@ -149,13 +150,14 @@ export function ensureWeekChallenge(state: GameState): void {
 /** What the challenge text says: name and description with its numbers filled in. */
 export function describeChallenge(challenge: WeekChallenge): { name: string; description: string } {
   const def = WEEK_CHALLENGES[challenge.id];
-  const item = challenge.itemId ? getMenuItem(challenge.itemId).name : '';
-  const description = def.description
+  const item = challenge.itemId ? viName('menu', challenge.itemId) : '';
+  // The vi catalogue string with its placeholders left in (no params given).
+  const description = (viText(`data.challenge.${challenge.id}.desc`) ?? '')
     .replace('{n}', String(challenge.target))
     .replace('{item}', item)
     .replace('{stars}', (def.minStars ?? 0).toLocaleString('vi-VN'))
     .replace('{min}', String(challenge.minServed ?? def.minServed ?? 0));
-  return { name: def.name, description };
+  return { name: viText(`data.challenge.${challenge.id}.name`) ?? challenge.id, description };
 }
 
 /** Value a day adds to an additive challenge; null for the challenges counted per day at the close. */

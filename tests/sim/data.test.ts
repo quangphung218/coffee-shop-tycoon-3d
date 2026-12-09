@@ -5,6 +5,7 @@ import { MARKETING } from '../../src/sim/data/marketing';
 import { MENU, ingredientCost } from '../../src/sim/data/menu';
 import { STAFF_NAMES } from '../../src/sim/data/staffNames';
 import { UPGRADES, totalUpgradeEffect, upgradeCost } from '../../src/sim/data/upgrades';
+import { viName } from '../../src/sim/messageNames';
 
 describe('menu', () => {
   it('has the 11 required items and the 2 P31 items with unique ids', () => {
@@ -55,7 +56,7 @@ describe('menu', () => {
       expect(m.prepMinutes).toBeGreaterThan(0);
       expect(m.popularity).toBeGreaterThan(0);
       expect(m.popularity).toBeLessThanOrEqual(1);
-      expect(m.name).not.toBe('');
+      expect(viName('menu', m.id)).toBeDefined();
       expect(m.icon).not.toBe('');
       expect(['hot', 'cold']).toContain(m.temperature);
     }

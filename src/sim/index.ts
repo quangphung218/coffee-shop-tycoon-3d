@@ -12,8 +12,6 @@ import { buildNavGrid, nearestFree } from './nav';
 import { buyUpgrade, getShopLayout, menuBlockedMessage, removeDecor } from './upgrades';
 import { setPolicy } from './policies';
 import { setItemPrice } from './menuPrice';
-import { getMenuItem } from './data/menu';
-import { getUpgrade } from './data/upgrades';
 import { claimDailyGift } from './retention';
 import { startDaySpecialOrder, tickSpecialOrders } from './specialOrders';
 import { answerEvent, startDayEvent, tickDayEvent } from './dayEvents';
@@ -136,7 +134,7 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       const entry = state.menu.find((m) => m.id === cmd.itemId);
       if (!entry) return false;
       if (cmd.enabled && !isUnlocked(state, 'menu', cmd.itemId)) {
-        notify(state, 'error', msg('unlock.notAtLevel', { name: getMenuItem(cmd.itemId).name }));
+        notify(state, 'error', msg('unlock.notAtLevel', { item: cmd.itemId }));
         return false;
       }
       const blocked = cmd.enabled ? menuBlockedMessage(state, cmd.itemId) : null;
@@ -160,7 +158,7 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       return true;
     case 'buy_upgrade':
       if (!isUnlocked(state, 'upgrade', cmd.upgradeId)) {
-        notify(state, 'error', msg('unlock.notAtLevel', { name: getUpgrade(cmd.upgradeId).name }));
+        notify(state, 'error', msg('unlock.upgradeNotAtLevel', { upgrade: cmd.upgradeId }));
         return false;
       }
       return buyUpgrade(state, cmd.upgradeId).ok;
@@ -185,7 +183,7 @@ export function dispatch(state: GameState, cmd: Command): boolean {
         return false;
       }
       if (state.shopLevel < uniform.unlockLevel) {
-        notify(state, 'error', msg('uniform.atLevel', { name: uniform.name, level: uniform.unlockLevel }));
+        notify(state, 'error', msg('uniform.atLevel', { uniform: uniform.id, level: uniform.unlockLevel }));
         return false;
       }
       if (uniformOf(state).id === uniform.id) return true;

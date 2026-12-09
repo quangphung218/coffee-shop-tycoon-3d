@@ -49,6 +49,7 @@ import { createNewGame } from '../../src/sim/state';
 import type { DayEventId, GameEvent, GameState, IngredientId, StaffRole } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
 import { playDay, runOpenDay } from '../integration/helpers';
+import { viText } from '../../src/sim/messageNames';
 
 /** A fresh Normal game whose day 1 has `event` (rainy, so the day is not plain), with plenty of stock. */
 function gameOn(event: DayEventId, seed = 42): GameState {
@@ -101,8 +102,8 @@ describe('#133 event data', () => {
     const fresh: DayEventId[] = ['power_cut', 'influencer', 'health_inspection', 'group_booking', 'street_festival_stall', 'bulk_offer'];
     for (const id of fresh) {
       const def = DAY_EVENTS[id];
-      expect(def.name.length, id).toBeGreaterThan(0);
-      expect(def.effect, id).toMatch(/\S/);
+      expect(viText(`data.event.${id}.name`)?.length, id).toBeGreaterThan(0);
+      expect(viText(`data.event.${id}.effect`), id).toMatch(/\S/);
       expect(def.kind, id).toBeDefined();
       expect(def.arrivalMult, id).toBe(1);
       expect(def.ingredientPriceMult, id).toBe(1);

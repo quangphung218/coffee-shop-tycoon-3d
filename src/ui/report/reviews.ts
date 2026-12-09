@@ -2,6 +2,7 @@ import type { GameState, Review, ReviewReason } from '../../sim/types';
 import type { MessageKey } from '../../i18n/vi';
 import { h, setChildren, Watcher } from '../core/dom';
 import { t } from '../core/i18n';
+import { reviewText } from '../core/names';
 import { rating } from '../core/l10n';
 import { avatarIcon, REVIEW_REASON_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
@@ -65,7 +66,7 @@ export function reviewItem(review: Review): HTMLLIElement {
     { class: 'rpt-review', attrs: { 'data-stars': review.stars } },
     avatarIcon(authorLook(review.author), { size: 32, class: 'rpt-review-av' }),
     h('div', { class: 'rpt-review-head' }, h('span', { class: 'rpt-review-name', text: reviewAuthorName(review.author) }), starsEl(review.stars), h('span', { class: 'rpt-review-time', text: t('report.review.day', { day: review.day }) })),
-    h('p', { text: `"${review.text}"` }),
+    h('p', { text: `"${reviewText(review)}"` }),
     review.reason ? h('div', { class: 'rpt-chips' }, reasonChip(review.reason)) : null,
   );
 }

@@ -1,5 +1,5 @@
 import { CHALLENGE_FIRST_WEEK } from '../../sim/data/challenges';
-import { SANDBOX_RULES_TEXT, isSandbox } from '../../sim/custom';
+import { isSandbox } from '../../sim/custom';
 import { LEVELS, MAX_SHOP_LEVEL, unlocksBetween, xpToReach } from '../../sim/data/levels';
 import { UPGRADES } from '../../sim/data/upgrades';
 import { goalProfitTarget, upgradeAmortizeWeeks, WEEK_REWARD_MIN_CUPS, weekGoal, weekReward } from '../../sim/data/week';
@@ -16,7 +16,7 @@ import { h, setChildren, uid } from '../core/dom';
 import { formatSavedAt } from '../core/format';
 import { currentLocale, t } from '../core/i18n';
 import { money as formatMoney, rating as formatRating } from '../core/l10n';
-import { levelName, runName, upgradeName } from '../core/names';
+import { levelName, runName, sandboxRulesText, upgradeName } from '../core/names';
 import { DAY_EVENT_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
@@ -421,8 +421,10 @@ function nextLevelLine(state: GameState): HTMLElement {
   const def = LEVELS[level]!;
   const names = unlockNames(unlocksBetween(level, level + 1));
   const bonus = Object.keys(def.maxLevelBonus ?? {}).map((id) => upgradeName(id as UpgradeId)).join(', ');
-  // "mở Mở rộng diện tích" reads twice: a name that itself starts with "Mở" takes "có thêm" instead (UX-214).
-  const verb: MessageKey = /(^|, )Mở /.test(names) ? 'report.wk.opensMore' : 'report.wk.opens';
+  // "mở Mở rộng diện tích" reads twice: a name that itself starts with the verb of report.wk.opens takes report.wk.opensMore instead (UX-214).
+  const opensWord = `${t('report.wk.opens', { names: '' }).trim()} `.toLocaleLowerCase();
+  const doubled = `, ${names}`.toLocaleLowerCase().includes(`, ${opensWord}`);
+  const verb: MessageKey = doubled ? 'report.wk.opensMore' : 'report.wk.opens';
   const opens = names ? t(verb, { names }) : bonus ? t('report.wk.bonusLevel', { names: bonus }) : t('report.wk.bigger');
   const xpLeft = Math.max(0, xpToReach(level + 1) - state.xp);
   return h(
@@ -876,7 +878,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
         const compare = weekCompare(state);
         setChildren(
           body,
-          h('p', { class: 'intro intro-icon', attrs: { 'data-week-sandbox': '' } }, icon('i-info', { size: 16 }), h('span', { text: SANDBOX_RULES_TEXT })),
+          h('p', { class: 'intro intro-icon', attrs: { 'data-week-sandbox': '' } }, icon('i-info', { size: 16 }), h('span', { text: sandboxRulesText() })),
           compare && compare.current.index === index ? compareBlock(compare) : null,
           daysBlock(result, bestDay(state)?.weekDay ?? null, start),
         );

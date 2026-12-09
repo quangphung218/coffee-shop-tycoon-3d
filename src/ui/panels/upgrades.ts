@@ -19,6 +19,7 @@ import type { GameState, UpgradeDef, UpgradeEffect, UpgradeId } from '../../sim/
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatNumber } from '../../i18n/format';
 import { currentLocale, t } from '../core/i18n';
+import { upgradeName } from '../core/names';
 import { moneyShort, moneyTitle } from '../core/l10n';
 import { fresh } from '../core/fresh';
 import { UPGRADE_ICONS } from '../core/iconMap';
@@ -141,7 +142,7 @@ export function ticketGoalText(state: GameState): string {
   const have = state.retention?.tickets ?? 0;
   const next = nextTicketUpgrade(state);
   return next
-    ? t('panels.upgrades.ticketGoalNext', { have, name: getUpgrade(next.id).name, need: next.tickets, sources: temSourcesText() })
+    ? t('panels.upgrades.ticketGoalNext', { have, name: upgradeName(next.id), need: next.tickets, sources: temSourcesText() })
     : t('panels.upgrades.ticketGoal', { have, sources: temSourcesText() });
 }
 
@@ -239,7 +240,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
       'li',
       { class: 'item item-row', attrs: { 'data-upgrade': id } },
       iconBox,
-      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: def.name }), meta),
+      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: upgradeName(def.id) }), meta),
       h('span', { class: 'item-status' }, badge, newBadge),
       buy,
       more,
@@ -258,7 +259,7 @@ export function renderUpgradesPanel(body: HTMLElement, ctx: PanelContext): Panel
       showBuy(false);
       li.append(
         inlineConfirm(
-          t('panels.upgrades.confirm', { name: def.name, level: upgradeLevel(s, id) + 1, price: priceText(cost, nextUpgradeTicketCost(s, id) ?? 0), left: moneyShort(s.money - cost) }),
+          t('panels.upgrades.confirm', { name: upgradeName(def.id), level: upgradeLevel(s, id) + 1, price: priceText(cost, nextUpgradeTicketCost(s, id) ?? 0), left: moneyShort(s.money - cost) }),
           t('panels.upgrades.buy'),
           'btn-primary',
           () => {

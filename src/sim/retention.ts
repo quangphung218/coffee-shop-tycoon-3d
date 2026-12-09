@@ -184,7 +184,6 @@ function tierFor(id: AchievementId, value: number): number {
 
 export interface AchievementProgress {
   id: AchievementId;
-  name: string;
   /** Tier reached, 0..3. */
   tier: number;
   value: number;
@@ -200,7 +199,6 @@ export function achievementProgress(state: GameState): AchievementProgress[] {
     const tier = retention.achievements[id] ?? 0;
     return {
       id,
-      name: def.name,
       tier,
       value: achievementValue(state, retention, id),
       next: def.tiers[tier]?.target ?? null,

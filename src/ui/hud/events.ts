@@ -1,13 +1,9 @@
-import { describeChallenge, nextChallengeStyle } from '../../sim/challenges';
-import { getIngredient } from '../../sim/data/ingredients';
-import { levelDef } from '../../sim/data/levels';
-import { getMenuItem } from '../../sim/data/menu';
+import { nextChallengeStyle } from '../../sim/challenges';
 import { styleById } from '../../sim/data/styles';
 import { milestoneVisits, milestonesReached } from '../../sim/data/regularMilestones';
 import { regularById } from '../../sim/data/regulars';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { UNIFORMS } from '../../sim/data/uniforms';
-import { getUpgrade } from '../../sim/data/upgrades';
 import { stockOutlook } from '../../sim/inventory';
 import { weekDay, weekIndex } from '../../sim/progression';
 import { VIP_TICKETS } from '../../sim/specialOrders';
@@ -15,6 +11,7 @@ import type { GameEvent, GameState, SpendKind, Unlocks } from '../../sim/types';
 import { t } from '../core/i18n';
 import { personName } from '../core/personName';
 import { regularName } from '../core/regularNames';
+import { achievementName, challengeText, ingredientName, ingredientUnit, itemName, levelName, localMessage, spendLabel, styleName, uniformName, upgradeName } from '../core/names';
 import { INGREDIENT_ICONS, LEVEL_ICON, MENU_ICONS } from '../core/iconMap';
 import type { IconId } from '../core/icons';
 import type { ToastInput } from '../core/toast';
@@ -38,7 +35,7 @@ function unlockSummary(u: Unlocks): string {
 
 /** "Cappuccino, Máy xay hạt" — names of what a calendar day opens: menu items, then upgrades and tools. */
 export function unlockNames(u: Unlocks): string {
-  return [...u.menu.map((id) => getMenuItem(id).name), ...[...u.upgrades, ...u.tools].map((id) => getUpgrade(id).name)].join(', ');
+  return [...u.menu.map((id) => itemName(id)), ...[...u.upgrades, ...u.tools].map((id) => upgradeName(id))].join(', ');
 }
 
 /** Second toast of a level-up that opens a uniform ("Mở khoá đồng phục Áo latte, mũ nồi"), or null. */
@@ -49,7 +46,7 @@ export function uniformUnlockToast(event: GameEvent): ToastInput | null {
   return {
     level: 'success',
     icon: 'i-sparkle',
-    title: t('hud.toast.uniform', { names: opened.map((u) => u.name).join(', ') }),
+    title: t('hud.toast.uniform', { names: opened.map((u) => uniformName(u.id)).join(', ') }),
     text: t('hud.toast.uniformText'),
     key: 'uniform_unlocked',
   };
@@ -99,14 +96,14 @@ function milestoneToast(event: Extract<GameEvent, { type: 'regular_milestone' }>
 /** Name of the shop style a challenge opens: the one it unlocked, or else the next one a completed challenge would. */
 export function challengeStyleName(state: Pick<GameState, 'styles'>, unlock?: { id: string }): string | null {
   const id = unlock?.id ?? nextChallengeStyle(state);
-  return id ? (styleById(id)?.name ?? null) : null;
+  return id && styleById(id) ? styleName(id) : null;
 }
 
 /** Morning of a week with a side challenge: "Tuần 5 có thử thách: …", what to do and the style it opens; null otherwise. */
 export function weekChallengeToast(state: GameState): ToastInput | null {
   const challenge = state.week?.challenge;
   if (!challenge || challenge.status !== 'active' || weekDay(state) !== 1) return null;
-  const { name, description } = describeChallenge(challenge);
+  const { name, description } = challengeText(challenge);
   const style = challengeStyleName(state);
   return {
     level: 'info',
@@ -167,7 +164,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
       if (state.phase === 'report' && event.key === 'day.ended') return null;
       // No toast `key` from the message key: two refusals with one key and other
       // names ("Không đủ tiền mua Sữa", "… Cà phê") stay two toasts.
-      return { level: event.level, title: t(event.key, event.params) };
+      return { level: event.level, title: localMessage(event) ?? event.text };
     case 'angry':
       return { level: 'error', icon: 'i-face-angry', title: t('hud.toast.angry'), text: t('hud.toast.angryText'), key: 'angry' };
     case 'level_up': {
@@ -175,7 +172,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
       return {
         level: 'success',
         icon: LEVEL_ICON,
-        title: t('hud.toast.levelUp', { level: event.level, name: levelDef(event.level).name }),
+        title: t('hud.toast.levelUp', { level: event.level, name: levelName(event.level) }),
         text: unlocks ? t('hud.toast.levelUnlocks', { unlocks }) : t('hud.toast.levelGrow'),
         key: 'level_up',
       };
@@ -201,14 +198,13 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
       };
     }
     case 'low_stock': {
-      const def = getIngredient(event.ingredientId);
       // Same level as the Kho badge and the dock count.
       const { qty, level } = stockOutlook(state)[event.ingredientId];
       return {
         level: 'warning',
         icon: INGREDIENT_ICONS[event.ingredientId],
-        title: t(level === 'out' ? 'hud.toast.stockOut' : 'hud.toast.stockLow', { name: def.name }),
-        text: t('hud.toast.stockText', { qty, unit: def.unit }),
+        title: t(level === 'out' ? 'hud.toast.stockOut' : 'hud.toast.stockLow', { name: ingredientName(event.ingredientId) }),
+        text: t('hud.toast.stockText', { qty, unit: ingredientUnit(event.ingredientId) }),
         key: `low:${event.ingredientId}`,
       };
     }
@@ -220,7 +216,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
         icon,
         title,
         key: `spend:${event.kind}`,
-        merge: { verb: title, label: event.label, amount: event.amount, moneyLeft: event.moneyLeft },
+        merge: { verb: title, label: spendLabel(event), amount: event.amount, moneyLeft: event.moneyLeft },
       };
     }
     case 'gift_claimed':
@@ -237,13 +233,13 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
       return {
         level: 'success',
         icon: 'i-trophy',
-        title: t('hud.toast.achievement', { name: def.name, tier: event.tier }),
+        title: t('hud.toast.achievement', { name: achievementName(event.id), tier: event.tier }),
         text: tickets > 0 ? t('hud.toast.tickets', { tickets }) : undefined,
         key: `achievement:${event.id}:${event.tier}`,
       };
     }
     case 'special_order': {
-      const name = getMenuItem(event.itemId).name;
+      const name = itemName(event.itemId);
       if (event.status === 'failed') {
         return { level: 'info', icon: MENU_ICONS[event.itemId], title: t('hud.toast.specialMissed', { name }), text: t('hud.toast.specialMissedText'), key: 'special_order' };
       }
@@ -262,7 +258,7 @@ export function toastForEvent(event: GameEvent, state: GameState, now = performa
       return {
         level: 'success',
         icon: 'i-trophy',
-        title: t('hud.toast.challengeDone', { name: describeChallenge(event.challenge).name }),
+        title: t('hud.toast.challengeDone', { name: challengeText(event.challenge).name }),
         text: style
           ? t('hud.toast.ticketsStyle', { tickets: event.challenge.reward.tickets, style })
           : t('hud.toast.tickets', { tickets: event.challenge.reward.tickets }),

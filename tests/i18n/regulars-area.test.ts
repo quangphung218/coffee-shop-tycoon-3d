@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAFF_NAMES } from '../../src/i18n/personNames';
-import { MENU } from '../../src/sim/data/menu';
 import { BEAT_VARIANTS, TEMPLATE_IDS, generatedId, generatedProfile, generatedVisits } from '../../src/sim/data/regularChain';
 import { MILESTONE_COUNT, MILESTONE_VISITS } from '../../src/sim/data/regularMilestones';
 import { NEW_REGULARS, REGULARS, regularById } from '../../src/sim/data/regulars';
@@ -198,9 +197,9 @@ function bookText(state: GameState): string {
   return lines.join('\n');
 }
 
-/** Drink names come from the menu table (another area); take them out. */
+/** Drink names come from the catalogue now (#134 stream B), so nothing is taken out: an untranslated drink fails too. */
 function withoutMenu(text: string): string {
-  return [...MENU.map((m) => m.name)].sort((a, b) => b.length - a.length).reduce((s, n) => s.split(n).join(' '), text);
+  return text;
 }
 
 describe('#134 the regulars book, report milestones and reviews on screen', () => {

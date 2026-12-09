@@ -5,14 +5,15 @@ import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
 import { isOpen } from '../../sim/clock';
-import { skipBlockedReason, skipFrame } from '../../sim/skip';
-import { isSandbox, runSetupLabel } from '../../sim/custom';
+import { skipBlockedMessage, skipFrame } from '../../sim/skip';
+import { isSandbox } from '../../sim/custom';
 import { createNewGame as createGameState } from '../../sim/state';
 import type { Command, GameEvent, GameState } from '../../sim/types';
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
 import { formatMessage } from '../../i18n/format';
 import { h, isTyping } from '../core/dom';
 import { t } from '../core/i18n';
+import { messageLine, runSetupName } from '../core/names';
 import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
 import { MAX_TOASTS, Toasts } from '../core/toast';
@@ -186,7 +187,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   skipOverlay.hidden = true;
   function startSkip(): boolean {
     if (!state || skipping) return false;
-    const reason = skipBlockedReason(state);
+    const reason = messageLine(skipBlockedMessage(state));
     if (reason) {
       toasts.show({ key: 'skip', replace: true, level: 'info', icon: 'i-forward', title: reason });
       return false;
@@ -428,7 +429,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       onMenu: quitToMenu,
       // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
       subtitle: () => (state ? [state.shopName, t('screens.common.day', { day: state.day }), formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
-      run: () => (state ? { seed: state.seed, label: runSetupLabel(state), sandbox: isSandbox(state) } : null),
+      run: () => (state ? { seed: state.seed, label: runSetupName(state), sandbox: isSandbox(state) } : null),
       onAddMoney: () => {
         if (!state || !dispatch({ type: 'sandbox_money' })) return false;
         hud.update(state);

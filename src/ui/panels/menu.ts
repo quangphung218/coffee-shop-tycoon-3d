@@ -1,4 +1,3 @@
-import { getIngredient } from '../../sim/data/ingredients';
 import { menuUnlockLevel, upgradeUnlockLevel } from '../../sim/data/levels';
 import { MENU } from '../../sim/data/menu';
 import { dayUnlockDay } from '../../sim/data/week';
@@ -13,6 +12,7 @@ import { MENU_REQUIRES, menuBlockedMessage } from '../../sim/upgrades';
 import { formatMessage, formatNumber, type Message } from '../../i18n/format';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
 import { currentLocale, t } from '../core/i18n';
+import { ingredientName, ingredientUnit, itemName, messageLine } from '../core/names';
 import { money } from '../core/l10n';
 import { fresh } from '../core/fresh';
 import { MENU_ICONS } from '../core/iconMap';
@@ -25,8 +25,8 @@ const PRICE_LEVELS: readonly PolicyLevel[] = ['low', 'standard', 'high'];
 /** The Mức giá choices, labelled in the current locale. */
 const priceOptions = (): { value: PolicyLevel; label: string }[] => PRICE_LEVELS.map((value) => ({ value, label: t(`panels.menu.price.${value}`) }));
 
-/** A catalogue text of a sim Message (a blocked reason), or null. */
-export const messageText = (m: Message | null): string | null => (m ? t(m.key, m.params) : null);
+/** A catalogue text of a sim Message (a blocked reason), its id params as names in the current locale, or null. */
+export const messageText = (m: Message | null): string | null => messageLine(m);
 
 const signedPct = (v: number): string => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
 const signedDec = (v: number): string => `${v > 0 ? '+' : '−'}${formatNumber(currentLocale(), Math.round(Math.abs(v) * 100) / 100)}`;
@@ -110,9 +110,8 @@ export function lockReason(state: GameState, item: MenuItemDef): string | null {
   const missing = missingFor(state, item);
   if (missing.length === 0) return null;
   const parts = missing.map((need) => {
-    const def = getIngredient(need.id);
     // Quantities as String(), as before #134: never regrouped or re-rounded.
-    return t('panels.menu.lackPart', { name: def.name, need: String(need.qty), unit: def.unit, have: String(stockOf(state, need.id)) });
+    return t('panels.menu.lackPart', { name: ingredientName(need.id), need: String(need.qty), unit: ingredientUnit(need.id), have: String(stockOf(state, need.id)) });
   });
   return t('panels.menu.lackReason', { parts: parts.join('; ') });
 }
@@ -125,7 +124,7 @@ export function lockReason(state: GameState, item: MenuItemDef): string | null {
 export function missingLabel(state: GameState, item: MenuItemDef): string | null {
   const [first, ...rest] = missingFor(state, item);
   if (!first) return null;
-  const name = getIngredient(first.id).name;
+  const name = ingredientName(first.id);
   return rest.length > 0 ? t('panels.menu.missingMore', { name, more: rest.length }) : t('panels.menu.missing', { name });
 }
 
@@ -164,8 +163,8 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
     const meta = h('p', { class: 'item-meta' });
     const dear = h('span', { class: 'badge badge-warn', hidden: true, attrs: { 'data-badge': 'dear' } });
     const value = h('output', { class: 'step-input step-value', attrs: { 'aria-live': 'polite' } });
-    const dec = h('button', { class: 'step-btn', attrs: { type: 'button', 'data-step': 'down', 'aria-label': t('panels.menu.priceDown', { item: item.name, step: ITEM_PRICE_STEP }) }, text: '−' });
-    const inc = h('button', { class: 'step-btn', attrs: { type: 'button', 'data-step': 'up', 'aria-label': t('panels.menu.priceUp', { item: item.name, step: ITEM_PRICE_STEP }) }, text: '+' });
+    const dec = h('button', { class: 'step-btn', attrs: { type: 'button', 'data-step': 'down', 'aria-label': t('panels.menu.priceDown', { item: itemName(item.id), step: ITEM_PRICE_STEP }) }, text: '−' });
+    const inc = h('button', { class: 'step-btn', attrs: { type: 'button', 'data-step': 'up', 'aria-label': t('panels.menu.priceUp', { item: itemName(item.id), step: ITEM_PRICE_STEP }) }, text: '+' });
     const stepBy = (delta: number) => (e: Event) => {
       if (isAriaDisabled(e.currentTarget as HTMLElement)) return;
       const s = getState();
@@ -173,13 +172,13 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
     };
     dec.addEventListener('click', stepBy(-ITEM_PRICE_STEP));
     inc.addEventListener('click', stepBy(ITEM_PRICE_STEP));
-    const stepper = h('div', { class: 'stepper price-step', attrs: { role: 'group', 'aria-label': t('panels.menu.priceGroup', { item: item.name }) } }, dec, value, inc);
+    const stepper = h('div', { class: 'stepper price-step', attrs: { role: 'group', 'aria-label': t('panels.menu.priceGroup', { item: itemName(item.id) }) } }, dec, value, inc);
     const li = h(
       'li',
       // data-price-item, not data-item: the switch rows above own [data-item] (tests and scripts/check-layout.mjs select by it).
       { class: 'item item-row price-row', hidden: true, attrs: { 'data-price-item': item.id } },
       h('span', { class: 'item-icon' }, icon(MENU_ICONS[item.id], { size: 32 })),
-      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: item.name }), meta),
+      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: itemName(item.id) }), meta),
       h('span', { class: 'item-status' }, dear),
       stepper,
     );
@@ -208,7 +207,7 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
         }
         dear.hidden = price / band.base <= ITEM_WALKOUT_FROM_RATIO;
         dear.textContent = dear.hidden ? '' : t('panels.menu.dear');
-        li.title = t('panels.menu.priceTitle', { item: item.name, price, base: band.base, min: band.min, max: band.max, parts: parts.join(' · ') });
+        li.title = t('panels.menu.priceTitle', { item: itemName(item.id), price, base: band.base, min: band.min, max: band.max, parts: parts.join(' · ') });
       },
     );
     return li;
@@ -303,7 +302,7 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
   const rows = MENU.map((item) => {
     const why = reasonLine();
     why.classList.add('sr-only');
-    const sw = toggle(t('panels.menu.sellItem', { item: item.name }), t('panels.menu.sellOn'), t('panels.menu.sellOff'), (next) => send({ type: 'set_menu_item', itemId: item.id, enabled: next }), { compact: true });
+    const sw = toggle(t('panels.menu.sellItem', { item: itemName(item.id) }), t('panels.menu.sellOn'), t('panels.menu.sellOff'), (next) => send({ type: 'set_menu_item', itemId: item.id, enabled: next }), { compact: true });
     // One flat label slot (design/p20 §5): "Mở ngày N" / "Mở ở cấp N", "Cần <công cụ>" or "Thiếu Cam", never two; empty while sellable.
     // "Thiếu Cam" is itself the way to Kho, so the row needs no link line.
     const missBadge = h('button', {
@@ -331,7 +330,7 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
       'li',
       { class: 'item item-row menu-row', attrs: { 'data-item': item.id } },
       h('span', { class: 'item-icon' }, icon(MENU_ICONS[item.id], { size: 32 })),
-      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: item.name }), meta, detail, why),
+      h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: itemName(item.id) }), meta, detail, why),
       h('span', { class: 'item-status' }, missBadge, levelBadge, toolBadge, newBadge),
       sw.el,
     );

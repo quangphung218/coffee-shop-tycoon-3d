@@ -2,6 +2,7 @@ import { MARKETING } from '../../sim/data/marketing';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, Watcher } from '../core/dom';
 import { t } from '../core/i18n';
+import { campaignName } from '../core/names';
 import { money } from '../core/l10n';
 import { MARKETING_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
@@ -53,7 +54,7 @@ export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): Pane
       h(
         'div',
         { class: 'item-text' },
-        h('p', { class: 'item-title', text: def.name }),
+        h('p', { class: 'item-title', text: campaignName(def.id) }),
         h('p', { class: 'item-meta', text: t('panels.marketing.meta', { cost: money(def.cost), pct: Math.round((def.customerMult - 1) * 100), days }) }),
       ),
       h('span', { class: 'item-status' }, badge),

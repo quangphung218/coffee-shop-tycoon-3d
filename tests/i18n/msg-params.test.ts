@@ -34,5 +34,9 @@ describe('msg() params by key', () => {
     msg('event.powerCut');
     // @ts-expect-error the string has no placeholder
     msg('shop.opened', { day: 1 });
+    // @ts-expect-error #134 stream B: the param carries the upgrade id now, under its kind's name
+    msg('buy.noMoney', { name: 'Cây xanh' });
+    // @ts-expect-error a staff name goes in person
+    msg('staff.hired', { name: 'Lan' });
   });
 });

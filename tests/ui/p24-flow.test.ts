@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
-import { getIngredient } from '../../src/sim/data/ingredients';
 import { menuUnlockLevel } from '../../src/sim/data/levels';
 import { dispatch as simDispatch } from '../../src/sim/index';
 import { autoRestockSuggestion, stockOf } from '../../src/sim/inventory';
@@ -13,6 +12,7 @@ import { MERGE_NAMES } from '../../src/ui/core/toast';
 import { registerPrepPanels } from '../../src/ui/panels';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { playDay, runOpenDay } from '../integration/helpers';
+import { viName } from '../../src/sim/messageNames';
 
 /**
  * P24 through the real shell and sim: Kho → Gợi ý → Nhập hàng reports the
@@ -101,7 +101,7 @@ describe('P24 Kho: Gợi ý then Nhập hàng', () => {
     expect(state.money).toBe(before - plan.totalCost);
     expect(s.toasts.count).toBe(1);
     expect(s.toasts.el.querySelectorAll('.toast-success')).toHaveLength(1);
-    expect(toastTitles(s)).toEqual([mergedTitle(plan.items.map((i) => getIngredient(i.id).name))]);
+    expect(toastTitles(s)).toEqual([mergedTitle(plan.items.map((i) => viName('ingredient', i.id)))]);
     expect(toastTexts(s)).toEqual([`${formatMoney(-plan.totalCost)} · Còn ${formatMoney(state.money)}`]);
     expect(panel.textContent).not.toContain('Đã nhập');
     expect(s.hud.el.textContent).not.toContain('Đã nhập');

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { rollWeekChallenge } from '../../src/sim/challenges';
-import { CHALLENGE_FIRST_WEEK, WEEK_CHALLENGES } from '../../src/sim/data/challenges';
+import { CHALLENGE_FIRST_WEEK } from '../../src/sim/data/challenges';
 import { WEEK_LENGTH, weekGoal } from '../../src/sim/data/week';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { DailyReport, GameEvent, GameState } from '../../src/sim/types';
@@ -14,6 +14,7 @@ import { renderSummary, reportMilestones } from '../../src/ui/report/report';
 import { SPEED_HINT, SPEED_HINT_ACTION } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { challengeBlock, challengeView } from '../../src/ui/weekGoal';
+import { viText } from '../../src/sim/messageNames';
 
 // Vitest stubs .css imports, so read the stylesheet through node:fs (see css-order.test.ts).
 const FS_MODULE = 'node:fs';
@@ -92,14 +93,14 @@ describe('UX-205/206 challenge surfacing', () => {
   it('the completion toast names the unlocked style', () => {
     const state = servedWeek(400, 'completed');
     const t = toastForEvent({ type: 'challenge_completed', challenge: state.week!.challenge! }, state)!;
-    expect(t.title).toBe(`Xong thử thách: ${WEEK_CHALLENGES.served_week.name}`);
+    expect(t.title).toBe(`Xong thử thách: ${viText('data.challenge.served_week.name')}`);
     expect(t.text).toBe('+7 Tem · Mở kiểu Biển neon');
     expect(EMOJI.test(`${t.title}${t.text}`)).toBe(false);
   });
 
   it('toasts a new week with a challenge, and not a week without one', () => {
     const t = weekChallengeToast(servedWeek(0, 'active', 1))!;
-    expect(t.title).toBe(`Tuần ${CHALLENGE_FIRST_WEEK} có thử thách: ${WEEK_CHALLENGES.served_week.name}`);
+    expect(t.title).toBe(`Tuần ${CHALLENGE_FIRST_WEEK} có thử thách: ${viText('data.challenge.served_week.name')}`);
     expect(t.text).toBe('Phục vụ 400 khách trong tuần. Thưởng +7 Tem, mở kiểu Biển neon.');
     expect(weekChallengeToast(gameInWeek(CHALLENGE_FIRST_WEEK - 1, 1))).toBeNull();
     expect(weekChallengeToast(servedWeek(0, 'active', 2))).toBeNull();
@@ -115,7 +116,7 @@ describe('UX-205/206 challenge surfacing', () => {
     const root = document.createElement('div');
     root.append(...renderSummary(report(), false, { deltas: null, week: null, challenge: challengeView(state) }));
     const line = root.querySelector('[data-block="challenge"]')!;
-    expect(line.textContent).toBe(`Thử thách: ${WEEK_CHALLENGES.served_week.name} · 150/400 · Thưởng +7 Tem · Mở kiểu Biển neon`);
+    expect(line.textContent).toBe(`Thử thách: ${viText('data.challenge.served_week.name')} · 150/400 · Thưởng +7 Tem · Mở kiểu Biển neon`);
     root.replaceChildren(...renderSummary(report(), false, { deltas: null, week: null, challenge: null }));
     expect(root.querySelector('[data-block="challenge"]')).toBeNull();
   });
@@ -140,7 +141,7 @@ describe('UX-205/206 challenge surfacing', () => {
     s.toasts.clear();
     screen.querySelector<HTMLButtonElement>('[data-action="next-week"]')!.click();
     expect(s.state!.week!.index).toBe(CHALLENGE_FIRST_WEEK + 1);
-    const name = WEEK_CHALLENGES[s.state!.week!.challenge!.id].name;
+    const name = viText(`data.challenge.${s.state!.week!.challenge!.id}.name`);
     expect(titles(root)).toContain(`Tuần ${CHALLENGE_FIRST_WEEK + 1} có thử thách: ${name}`);
   });
 

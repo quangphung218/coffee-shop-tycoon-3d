@@ -1,4 +1,4 @@
-import { challengeProgress, describeChallenge, nextChallengeStyle } from '../sim/challenges';
+import { challengeProgress, nextChallengeStyle } from '../sim/challenges';
 import { WEEK_CHALLENGES } from '../sim/data/challenges';
 import { styleById } from '../sim/data/styles';
 import { highPriceDaysLeft } from '../sim/policies';
@@ -10,6 +10,7 @@ import { formatMessage } from '../i18n/format';
 import type { MessageKey } from '../i18n/vi';
 import { h } from './core/dom';
 import { t } from './core/i18n';
+import { challengeText, styleName } from './core/names';
 import { icon, type IconId } from './core/icons';
 import { money, rating } from './core/l10n';
 
@@ -257,9 +258,9 @@ export function challengeView(state: GameState): ChallengeView | null {
   const challenge = state.week?.challenge;
   const p = challengeProgress(state);
   if (!challenge || !p) return null;
-  const { name, description } = describeChallenge(challenge);
+  const { name, description } = challengeText(challenge);
   const styleId = p.done ? challenge.reward.unlock?.id : nextChallengeStyle(state);
-  const style = (styleId && styleById(styleId)?.name) || null;
+  const style = styleId && styleById(styleId) ? styleName(styleId) : null;
   const best = challengeBestText(challenge);
   return { name, description, value: p.value, target: p.target, done: p.done, failed: p.failed, tickets: challenge.reward.tickets, style, best };
 }

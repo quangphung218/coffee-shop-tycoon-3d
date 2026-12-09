@@ -8,6 +8,7 @@ import type { Command, GameState, Staff } from '../../src/sim/types';
 import { formatMoney } from '../../src/ui/core/format';
 import type { PanelContext, PanelHandle } from '../../src/ui/hud/panels';
 import { renderStaffPanel } from '../../src/ui/panels/staff';
+import { viText } from '../../src/sim/messageNames';
 
 interface Mounted {
   body: HTMLElement;
@@ -58,12 +59,12 @@ describe('P27 staff panel', () => {
     const { body } = mount(state);
     const trait = STAFF_TRAITS[staffTraitOf(state, member)];
     const chip = q(body, `li[data-staff="${member.id}"] [data-trait]`);
-    expect(chip.textContent).toBe(trait.name);
-    expect(chip.getAttribute('title')).toBe(trait.description);
+    expect(chip.textContent).toBe(viText(`data.trait.${trait.id}.name`));
+    expect(chip.getAttribute('title')).toBe(viText(`data.trait.${trait.id}.desc`));
     const cand = state.candidates[0]!;
     const cchip = q(body, `li[data-candidate="${cand.id}"] [data-trait]`);
     expect(cchip.getAttribute('data-trait')).toBe(cand.trait);
-    expect(cchip.textContent).toBe(STAFF_TRAITS[cand.trait!].name);
+    expect(cchip.textContent).toBe(viText(`data.trait.${cand.trait!}.name`));
   });
 
   it('gives staff from an old save the hashed trait without writing it', () => {

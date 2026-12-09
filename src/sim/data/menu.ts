@@ -11,7 +11,6 @@ export function ingredientCost(ingredients: readonly IngredientAmount[]): number
 const SPECS: MenuItemSpec[] = [
   {
     id: 'espresso',
-    name: 'Espresso',
     icon: '☕',
     category: 'drink',
     price: 25000,
@@ -25,7 +24,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'americano',
-    name: 'Americano',
     icon: '☕',
     category: 'drink',
     price: 30000,
@@ -40,7 +38,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'latte',
-    name: 'Latte',
     icon: '🥛',
     category: 'drink',
     price: 40000,
@@ -55,7 +52,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'cappuccino',
-    name: 'Cappuccino',
     icon: '☕',
     category: 'drink',
     price: 40000,
@@ -71,7 +67,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'mocha',
-    name: 'Mocha',
     icon: '🍫',
     category: 'drink',
     price: 45000,
@@ -88,7 +83,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'frappe',
-    name: 'Cà phê đá xay',
     icon: '🥤',
     category: 'drink',
     price: 45000,
@@ -104,7 +98,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'milk_tea',
-    name: 'Trà sữa',
     icon: '🧋',
     category: 'drink',
     price: 35000,
@@ -122,7 +115,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'lemon_tea',
-    name: 'Trà chanh',
     icon: '🍋',
     category: 'drink',
     price: 20000,
@@ -139,7 +131,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'orange_juice',
-    name: 'Nước cam',
     icon: '🍊',
     category: 'drink',
     price: 35000,
@@ -155,7 +146,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'croissant',
-    name: 'Bánh croissant',
     icon: '🥐',
     category: 'food',
     price: 30000,
@@ -170,7 +160,6 @@ const SPECS: MenuItemSpec[] = [
   },
   {
     id: 'cake',
-    name: 'Bánh ngọt',
     icon: '🍰',
     category: 'food',
     price: 35000,
@@ -188,7 +177,6 @@ const SPECS: MenuItemSpec[] = [
   {
     // Steeped ahead in the cold brew tower (MENU_REQUIRES), so it is only poured: the shortest prep, like espresso.
     id: 'cold_brew',
-    name: 'Cold brew',
     icon: '🧊',
     category: 'drink',
     price: 40000,
@@ -204,7 +192,6 @@ const SPECS: MenuItemSpec[] = [
   {
     // Baked in the oven (MENU_REQUIRES).
     id: 'cookie',
-    name: 'Bánh quy sô-cô-la',
     icon: '🍪',
     category: 'food',
     price: 30000,

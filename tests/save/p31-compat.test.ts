@@ -136,7 +136,7 @@ describe('P31 save compatibility', { timeout: 120_000 }, () => {
       s.events = [];
       expect(dispatch(s, { type: 'set_menu_item', itemId: 'cold_brew', enabled: true })).toBe(false);
       expect(s.menu.find((m) => m.id === 'cold_brew')!.enabled).toBe(false);
-      expect(s.events.at(-1)).toEqual({ type: 'notify', level: 'error', key: 'menu.needsTool', params: { tool: 'Tháp cold brew' }, text: 'Cần Tháp cold brew' });
+      expect(s.events.at(-1)).toEqual({ type: 'notify', level: 'error', key: 'menu.needsTool', params: { upgrade: 'cold_brew_tower' }, text: 'Cần Tháp cold brew' });
     });
   }
 });

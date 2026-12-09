@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMessage } from '../../src/i18n/format';
-import { getIngredient } from '../../src/sim/data/ingredients';
-import { getMenuItem } from '../../src/sim/data/menu';
-import { getUpgrade } from '../../src/sim/data/upgrades';
 import { dailyRent } from '../../src/sim/economy';
 import { buildInsights } from '../../src/sim/insights';
 import { autoRestockSuggestion } from '../../src/sim/inventory';
@@ -14,6 +11,7 @@ import { setLocale } from '../../src/ui/core/i18n';
 import { localMessage } from '../../src/ui/core/names';
 import { adviceText } from '../../src/ui/report/insights';
 import { suggestionText } from '../../src/ui/report/report';
+import { viName } from '../../src/sim/messageNames';
 
 // #134: the tips of src/sim/report.ts and the advice of src/sim/insights.ts
 // carry a catalogue key whose name params hold data ids. Their Vietnamese
@@ -51,11 +49,11 @@ describe('#134 report tips: the Vietnamese text is the text of before', () => {
   it('restock, one item and two items', () => {
     const s = quietGoodDay();
     s.today.outOfStock = { latte: 4 };
-    expect(tips(s)[0]!.text).toBe(`Nhập thêm nguyên liệu cho: ${[getMenuItem('latte').name].join(', ')}`);
+    expect(tips(s)[0]!.text).toBe(`Nhập thêm nguyên liệu cho: ${[viName('menu', 'latte')].join(', ')}`);
     s.today.outOfStock = { latte: 4, cold_brew: 1 };
     const out = buildDailyReport(s).outOfStock;
     expect(out.length).toBeGreaterThanOrEqual(2);
-    expect(tips(s)[0]!.text).toBe(`Nhập thêm nguyên liệu cho: ${out.map((id) => getMenuItem(id).name).join(', ')}`);
+    expect(tips(s)[0]!.text).toBe(`Nhập thêm nguyên liệu cho: ${out.map((id) => viName('menu', id)).join(', ')}`);
     expect(tips(s)[0]!.message).toEqual({ key: 'report.tip.restockItems', params: { items: out.join(',') } });
   });
 
@@ -68,7 +66,7 @@ describe('#134 report tips: the Vietnamese text is the text of before', () => {
     const want = autoRestockSuggestion(s).items.map((i) => i.id);
     const tip = tips(s).find((x) => x.kind === 'restock')!;
     const report = buildDailyReport(s);
-    const names = report.outOfStock.length > 0 ? report.outOfStock.map((id) => getMenuItem(id).name) : want.map((id) => getIngredient(id).name);
+    const names = report.outOfStock.length > 0 ? report.outOfStock.map((id) => viName('menu', id)) : want.map((id) => viName('ingredient', id));
     expect(tip.text).toBe(`Nhập thêm nguyên liệu cho: ${names.join(', ')}`);
   });
 
@@ -90,11 +88,11 @@ describe('#134 report tips: the Vietnamese text is the text of before', () => {
   it('the cheapest upgrade, and more tables while seats are full', () => {
     const s = quietGoodDay();
     s.money = 300000 + dailyRent(s);
-    expect(tips(s)[0]!.text).toBe(`Đủ tiền nâng cấp: ${getUpgrade('plants').name}`);
+    expect(tips(s)[0]!.text).toBe(`Đủ tiền nâng cấp: ${viName('upgrade', 'plants')}`);
     expect(tips(s)[0]!.message).toEqual({ key: 'report.tip.upgradeAfford', params: { upgrade: 'plants' } });
     s.today.seatMinutesUsed = 100_000;
     s.money = 100_000_000;
-    expect(tips(s).find((x) => x.kind === 'upgrade')!.text).toBe(`Ghế hay kín chỗ: nâng cấp ${getUpgrade('tables').name}`);
+    expect(tips(s).find((x) => x.kind === 'upgrade')!.text).toBe(`Ghế hay kín chỗ: nâng cấp ${viName('upgrade', 'tables')}`);
   });
 });
 
@@ -177,7 +175,7 @@ describe('#134 insight advice', () => {
     const stats = stressed();
     const food = metric(s, stats, 'food_cost');
     const worst = buildInsights(s, stats).itemMargins.reduce((w, m) => (m.marginPct < w.marginPct ? m : w));
-    expect(food.advice).toBe(`Chi phí nguyên liệu cao: tăng giá hoặc tắt ${getMenuItem(worst.id).name} (biên ${Math.round(worst.marginPct)}%).`);
+    expect(food.advice).toBe(`Chi phí nguyên liệu cao: tăng giá hoặc tắt ${viName('menu', worst.id)} (biên ${Math.round(worst.marginPct)}%).`);
     expect(food.adviceMessage).toEqual({ key: 'report.advice.foodCostItem', params: { item: worst.id, margin: Math.round(worst.marginPct) } });
     expect(metric(s, stats, 'labor_cost').advice).toBe('Chi phí lương cao so với doanh thu: cân đối số nhân viên theo lượng khách.');
     expect(metric(s, stats, 'prime_cost').advice).toBe('Prime cost cao: siết cả chi phí nguyên liệu lẫn nhân công.');

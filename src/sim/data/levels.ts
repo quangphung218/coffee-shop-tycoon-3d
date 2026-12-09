@@ -31,7 +31,6 @@ export type ShopLevelDef = LevelDef & { maxLevelBonus?: Partial<Record<UpgradeId
 const LEVEL_DEFS: readonly LevelDef[] = [
   {
     level: 1,
-    name: 'Quán nhỏ',
     xpToReach: 0,
     unlocks: {
       menu: ['espresso', 'americano', 'latte', 'milk_tea', 'lemon_tea', 'croissant'],
@@ -41,55 +40,46 @@ const LEVEL_DEFS: readonly LevelDef[] = [
   },
   {
     level: 2,
-    name: 'Quán quen',
     xpToReach: 1100,
     unlocks: { menu: ['cappuccino'], upgrades: ['fast_machine'], tools: ['grinder'] },
   },
   {
     level: 3,
-    name: 'Quán đông khách',
     xpToReach: 3500,
     unlocks: { menu: ['orange_juice'], upgrades: ['better_machine', 'big_counter', 'neon_sign'], tools: ['pastry_case'] },
   },
   {
     level: 4,
-    name: 'Thương hiệu khu phố',
     xpToReach: 7000,
     unlocks: { menu: ['mocha', 'frappe'], upgrades: ['paintings', 'lights', 'bookshelf'], tools: ['blender'] },
   },
   {
     level: 5,
-    name: 'Quán nổi tiếng',
     xpToReach: 12000,
     unlocks: { menu: ['cake'], upgrades: ['window_bar', 'outdoor_seating'], tools: ['ice_maker'] },
   },
   {
     level: 6,
-    name: 'Chuỗi nổi tiếng',
     xpToReach: 19000,
     unlocks: { menu: [], upgrades: ['expand_area', 'record_player'], tools: ['dishwasher'] },
   },
   {
     level: 7,
-    name: 'Điểm hẹn của quận',
     xpToReach: 27000,
     unlocks: { menu: ['cold_brew'], upgrades: ['chandelier'], tools: ['cold_brew_tower'] },
   },
   {
     level: 8,
-    name: 'Thương hiệu được săn đón',
     xpToReach: 37000,
     unlocks: { menu: ['cookie'], upgrades: ['sofa_corner', 'marble_tables'], tools: ['oven'] },
   },
   {
     level: 9,
-    name: 'Biểu tượng cà phê phố',
     xpToReach: 49000,
     unlocks: { menu: [], upgrades: ['art_gallery'], tools: [] },
   },
   {
     level: 10,
-    name: 'Huyền thoại thành phố',
     xpToReach: 63000,
     unlocks: { menu: [], upgrades: ['grand_piano'], tools: [] },
   },
