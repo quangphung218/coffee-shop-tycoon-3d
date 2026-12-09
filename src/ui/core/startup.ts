@@ -100,6 +100,45 @@ export function runEvents(queue: unknown[], steps: readonly (() => void)[]): voi
   if (failed) throw error;
 }
 
+/** What one in-game frame of main.ts drives. Kept free of sim and render types (this file is in the main chunk). */
+export interface GameFrameParts<E> {
+  /** The running game's state: its event queue is read when each step runs, as the steps may replace it. */
+  state: { events: E[] };
+  game: {
+    /** "Tua đến lúc đóng cửa" is running (#132). */
+    readonly skipping: boolean;
+    skipFrame(): void;
+    update(): void;
+    handleEvents(events: readonly E[]): void;
+  };
+  /** Advances the sim by this frame's game minutes. */
+  step(): void;
+  /** Draws the 3D world at the state's tick fraction. */
+  drawWorld(): void;
+  /** Audio and the "Mới" marks, in that order, before the game's own handler. */
+  handlers: readonly ((events: readonly E[]) => void)[];
+}
+
+/**
+ * One in-game frame: the sim, the world, the game UI, then each handler of
+ * the frame's events, all through runEvents (one throwing step skips no other
+ * and the events go out once). While a skip runs (#132) the frame calls
+ * skipFrame (a time budget of sim work) in place of the frame's minutes and
+ * leaves the world alone: the overlay hides it and it catches up afterwards.
+ * `skipping` is read once, so the frame whose skipFrame ends the skip still
+ * draws no world; the next one does.
+ */
+export function gameFrame<E>(p: GameFrameParts<E>): void {
+  const skipping = p.game.skipping;
+  runEvents(p.state.events, [
+    () => (skipping ? p.game.skipFrame() : p.step()),
+    () => (skipping ? undefined : p.drawWorld()),
+    () => p.game.update(),
+    ...p.handlers.map((handle) => () => handle(p.state.events)),
+    () => p.game.handleEvents(p.state.events),
+  ]);
+}
+
 /**
  * Imports a lazy chunk again after a failure. Browsers may keep a failed
  * module fetch for the life of the page (whatwg/html#6768), so when the

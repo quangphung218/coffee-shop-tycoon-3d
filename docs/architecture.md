@@ -104,7 +104,9 @@ Font chữ:
 
 Thân khung bọc trong `guardFrame` (`src/ui/core/startup.ts`). Nếu một bước throw, console ghi lỗi đầu tiên của chuỗi khung lỗi. Khung sau vẫn được hẹn, nên game không đứng hình.
 
-Bước 1 (`step`) và các bước 3–5 chạy qua `runEvents`, mỗi bước chạy riêng. Sau đó `game.events` luôn được xoá, kể cả khi một bước throw. Vì vậy khung sau không xử lý lại event nào: không autosave, toast hay âm thanh lặp.
+Khung trong ván chạy qua `gameFrame` (`src/ui/core/startup.ts`, test ở `tests/ui/startup.test.ts`). Bước 1 (`step`) và các bước 3–5 chạy qua `runEvents`, mỗi bước chạy riêng. Sau đó `game.events` luôn được xoá, kể cả khi một bước throw. Vì vậy khung sau không xử lý lại event nào: không autosave, toast hay âm thanh lặp.
+
+Khi đang tua (#132, `game.skipping`), bước 1 là `game.skipFrame()`: sim chạy khoảng `SKIP_FRAME_MS` = 8 ms. Bước 3 bị bỏ vì lớp phủ "Đang tua…" che thế giới 3D. `gameFrame` đọc `skipping` một lần ở đầu khung. Khung có `skipFrame` kết thúc lượt tua vẫn không vẽ thế giới; khung sau mới vẽ.
 
 Thứ tự trong một tick:
 
