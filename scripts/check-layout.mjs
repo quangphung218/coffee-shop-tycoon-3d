@@ -109,7 +109,7 @@ import { chromium } from 'playwright';
 import { BROWSER_ARGS, launchBrowser } from './lib/browser.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
-import { catalogueRegex, loadCatalogue } from './lib/i18n.mjs';
+import { catalogueRegex, loadCatalogue, matchesCatalogue } from './lib/i18n.mjs';
 import { clockOf, loadSim, newGame, playDay, playFirstDay, playToReport, saveText } from './lib/saves.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -164,6 +164,8 @@ let i18n = null;
 const L = (key, params) => i18n.formatMessage(LOCALE, key, params);
 /** A RegExp of catalogue string `key` in LOCALE, params as RegExp sources (`{ n: '\\d+' }`). */
 const LR = (key, params, flags) => new RegExp(catalogueRegex(i18n.formatMessage, LOCALE, key, params), flags);
+/** True when `text` is catalogue string `key` in LOCALE for whole numbers in `ranges` (`{ n: [0, 60] }`); plural strings included. */
+const LM = (key, text, ranges, fixed) => matchesCatalogue(i18n.formatMessage, LOCALE, key, text ?? '', ranges, fixed);
 if (!['small', 'medium', 'large'].includes(TEXT_SIZE)) throw new Error(`LAYOUT_TEXT_SIZE must be small, medium or large, not ${TEXT_SIZE}`);
 const TEXT_SIZE_LABEL = { small: 'Nhỏ 100 %', medium: 'Vừa 115 %', large: 'Lớn 130 %' }[TEXT_SIZE];
 /** --font-scale of LAYOUT_TEXT_SIZE (src/save/settings.ts TEXT_SCALES). */
@@ -1240,7 +1242,9 @@ async function checkP27Panels(browser, viewport, saves, results) {
       await openPanel(page, 'upgrades');
       await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'center' }), `${panel} li[data-upgrade="record_player"]`);
       await checkScreen(page, results, size, 'Nâng cấp P27: giá Tem', PANEL_FRAME);
-      const tem = await page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => /\d+ Tem/.test(e.textContent ?? '')).length, `${panel} li[data-upgrade] .item-meta`);
+      // "Tem" in vi, "Stamp(s)" in en: the word of panels.styles.temOnly.
+      const temWord = L('panels.styles.temOnly', { tickets: 7 }).replace('7', '').trim().replace(/s$/, '');
+      const tem = await page.evaluate(({ sel, word }) => [...document.querySelectorAll(sel)].filter((e) => new RegExp(`\\d+ ${word}`).test(e.textContent ?? '')).length, { sel: `${panel} li[data-upgrade] .item-meta`, word: temWord });
       await buttons(page, 'Nâng cấp P27: nút', { fails: tem >= 2 ? [] : [`${tem} rows priced in Tem, want ≥ 2`], detail: `${tem} dòng giá có Tem` });
     } finally {
       await context.close();
@@ -1285,7 +1289,7 @@ async function checkSeasonBlock(browser, viewport, save, results) {
     await checkScreen(page, results, size, 'Phong cách quán: Mùa này', PANEL_FRAME);
     const fails = [];
     const left = await page.locator(`${panel} [data-summary="season-weeks"]`).textContent();
-    if (!new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'panels.styles.seasonLeft', { n: '\\d+' })}$`).test(left ?? '')) fails.push(`weeks left "${left}"`);
+    if (!LM('panels.styles.seasonLeft', left, { n: [0, 60] })) fails.push(`weeks left "${left}"`);
     const rows = await page.locator(`${panel} [data-block="season"] li[data-style]:not([hidden])`).count();
     if (rows < 3) fails.push(`${rows} season rows shown`);
     const id = 'wall_peach';
@@ -1333,8 +1337,8 @@ async function checkSeasonVariants(browser, viewport, save, results) {
     const fails = [];
     const metas = await page.locator(`${panel} [data-block="season"] li[data-style$="_c1"]:not([hidden]) .item-meta`).allTextContents();
     if (metas.length < 3) fails.push(`${metas.length} variant rows shown`);
-    const variantPrice = new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'panels.styles.price', { price: catalogueRegex(i18n.formatMessage, LOCALE, 'panels.styles.temOnly', { tickets: '\\d+' }) })}$`);
-    fails.push(...metas.filter((t) => !variantPrice.test(t)).map((t) => `variant price "${t}"`));
+    const variantPrice = (t) => [...Array(1001).keys()].some((n) => t === L('panels.styles.price', { price: L('panels.styles.temOnly', { tickets: n }) }));
+    fails.push(...metas.filter((t) => !variantPrice(t)).map((t) => `variant price "${t}"`));
     const id = 'wall_peach_c1';
     await page.locator(`${panel} li[data-style="${id}"]`).scrollIntoViewIfNeeded();
     await checkScreen(page, results, size, 'Phong cách quán: Mùa này, bản màu', PANEL_FRAME);
@@ -1465,7 +1469,7 @@ async function checkStylesPanel(browser, viewport, save, results) {
     await checkScreen(page, results, size, 'Phong cách quán: Tường, kiểu khoá xem thử', PANEL_FRAME);
     const locked = await needs(page, [`${panel} li[data-style="wall_wood"] .reason`, `${panel} li[data-style="wall_wood"] [data-action="buy"][aria-disabled="true"]`]);
     const lockText = await page.locator(`${panel} li[data-style="wall_wood"] .reason`).textContent();
-    if (!LR('panels.styles.lockedText', { n: '\\d+', week: '\\d+' }).test(lockText ?? '')) locked.push(`locked reason "${lockText}" does not name the challenge`);
+    if (!LM('panels.styles.lockedText', lockText, { n: [0, 30], week: [0, 60] })) locked.push(`locked reason "${lockText}" does not name the challenge`);
     await targets(page, 'Phong cách quán: Tường khoá, nút', { fails: locked, detail: 'lý do mở khoá hiện' });
 
     await preview(page, 'wall_mint');
@@ -2005,8 +2009,8 @@ async function checkLoadScreen(browser, viewport, save, results) {
 
 /** UX-410: the reset buttons of the High-expiry toasts (src/ui/highExpiry.ts), each on one line. */
 const RESET_BUTTONS = [
-  ['toast-price-high-again', 'Đặt lại giá Cao'],
-  ['toast-wage-high-again', 'Đặt lại lương Cao'],
+  ['toast-price-high-again', 'panels.menu.highReset'],
+  ['toast-wage-high-again', 'panels.staff.highReset'],
 ];
 
 /**
@@ -2068,7 +2072,7 @@ async function checkResetButtons(browser, viewport, save, results) {
         found.push(`${Math.round(r.width)} px`);
       }
       return { fails, found };
-    }, { actions: RESET_BUTTONS, target, eps: EPS });
+    }, { actions: RESET_BUTTONS.map(([a, key]) => [a, L(key)]), target, eps: EPS });
     const fails = [...m.fails, ...wrapped.out];
     results.push({ viewport: size, screen: 'Toast hết Cao: nút Đặt lại một dòng', pass: fails.length === 0, detail: `${wrapped.count} nút một dòng (${m.found.join(', ')}); ≥ ${target} px`, fails });
   } finally {

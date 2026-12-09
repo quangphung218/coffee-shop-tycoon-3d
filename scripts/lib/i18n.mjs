@@ -31,3 +31,26 @@ export function catalogueRegex(formatMessage, locale, key, params = {}) {
   for (const [mark, source] of marks) out = out.split(mark).join(source);
   return out;
 }
+
+/**
+ * True when `text` is catalogue string `key` in `locale` for some whole
+ * numbers of the params named in `ranges` (`{ n: [0, 60] }`), the other
+ * params given in `fixed`. Works for plural strings, which catalogueRegex
+ * cannot turn into a RegExp.
+ */
+export function matchesCatalogue(formatMessage, locale, key, text, ranges, fixed = {}) {
+  const names = Object.keys(ranges);
+  const tryFrom = (i, params) => {
+    if (i === names.length) return formatMessage(locale, key, params) === text;
+    const [lo, hi] = ranges[names[i]];
+    for (let v = lo; v <= hi; v++) if (tryFrom(i + 1, { ...params, [names[i]]: v })) return true;
+    return false;
+  };
+  return tryFrom(0, { ...fixed });
+}
+
+/** The number in `text`'s first run of digits, or null. */
+export function firstNumber(text) {
+  const m = /\d+/.exec(text ?? '');
+  return m ? Number(m[0]) : null;
+}
