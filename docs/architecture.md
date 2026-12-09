@@ -157,6 +157,7 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | `set_policy` | Đặt quyết định giá hay lương (`low` / `standard` / `high`). Chỉ trong pha `preparation`; pha khác trả `false` kèm `notify`. |
 | `set_speed`, `set_paused` | Nhịp game. |
 | `take_order`, `brew`, `deliver`, `collect_cash`, `clean_table` | Người chơi tự phục vụ (từ cảnh 3D). |
+| `answer_event` | Trả lời sự kiện có lựa chọn của hôm nay (#133): `accept: true` là Nhận, `false` là Bỏ qua. Chỉ trong pha `preparation`, chỉ ngày có sự kiện `kind: 'decision'`, mỗi ngày một lần. Nhận mà thiếu tiền hay nguyên liệu thì trả `false` kèm `notify`, ngày vẫn chưa trả lời. Mở cửa khi chưa trả lời thì `start_day` ghi `declined`. Xem [Sự kiện ngày (#133)](#sự-kiện-ngày-133). |
 
 | GameEvent | Ai dùng |
 | --- | --- |
@@ -170,7 +171,7 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | `week_ended` | Ngày 7 của tuần vừa đóng, ngay sau `dayEnded`; kèm `result` (cũng nằm trong `state.week.result`). |
 | `staff_promoted` | `train_staff` thành công; kèm `staffId` và `level` mới. Toast. |
 | `gift_claimed` | `claim_daily_gift` thành công; kèm `streak` (ngày 1–7 của chuỗi), `money`, `tickets`. Toast. |
-| `tickets_earned` | Mỗi lần cộng Tem; kèm `amount`, `total` (số dư sau khi cộng) và `reason` (`gift`, `achievement`, `special_order`, `vip`, `challenge`). Không có toast riêng: toast của quà, thành tựu, đơn đặc biệt và VIP cùng khung đã ghi số Tem. |
+| `tickets_earned` | Mỗi lần cộng Tem; kèm `amount`, `total` (số dư sau khi cộng) và `reason` (`gift`, `achievement`, `special_order`, `vip`, `challenge`, `regular_milestone`, `inspection`). Không có toast riêng: toast của quà, thành tựu, đơn đặc biệt và VIP cùng khung đã ghi số Tem. |
 | `achievement_unlocked` | Lúc `closeDay`, mỗi mốc thành tựu mới đạt; kèm `id` và `tier` (1–3). Toast. |
 | `challenge_completed` | Lúc `closeDay`, khi thử thách tuần đạt mục tiêu (một lần mỗi tuần); kèm bản sao `challenge`. Ngay sau là `tickets_earned` với `reason: 'challenge'`. Dành cho toast. |
 | `special_order` | Đơn đặc biệt xong (`status: 'completed'`, lúc giao đủ) hoặc hụt (`failed`, quá hạn hay hết ngày); kèm `itemId`. Toast. |
@@ -244,7 +245,7 @@ Mọi ván mới chơi liên tục từng tuần 7 ngày. Mỗi tuần có sự 
 | Phần | Chi tiết |
 | --- | --- |
 | `state.week` (`WeekState`) | `length` (7), `index` (tuần thứ mấy, từ 1; `weekIndex(state)` coi thiếu là 1), `startedDay`, `plan` (7 `DayPlan`: `day`, `weather`, `event`), `goal` (`WeekGoal`: `revenue`, `stars`), `result?` (`WeekResult` của tuần vừa xong), `archive?` (`WeekSummary[]`, một dòng mỗi tuần đã xong), `challenge?` (`WeekChallenge`, thử thách phụ từ tuần 5). `createNewGame` điền tuần 1, chưa có `result` và `archive`. Ngày trong tuần `weekDay(state)` = `state.day − startedDay + 1`. |
-| Lịch sự kiện | `rollWeekPlan(seed, weekIndex)` rút từng ngày từ hash(`seed`, tuần, ngày, lần rút), không đọc hay đổi `state.rngState`: cùng seed luôn ra cùng lịch cho từng tuần, dù người chơi làm gì. Tuần 1 dùng thẳng `seed` nên giữ lịch cũ. Tuần sai luật (`isValidWeekPlan(plan, weekIndex)`) rút lại; 64 lần không được thì dùng `FALLBACK_PLAN`. |
+| Lịch sự kiện | `rollWeekPlan(seed, weekIndex)` rút từng ngày từ hash(`seed`, tuần, ngày, lần rút), không đọc hay đổi `state.rngState`: cùng seed luôn ra cùng lịch cho từng tuần, dù người chơi làm gì. Tuần 1 dùng thẳng `seed` nên giữ lịch cũ. Tuần sai luật (`isValidWeekPlan(plan, weekIndex, prev?)`) rút lại; 64 lần không được thì dùng `FALLBACK_PLAN`. Tuần 1–2 rút theo `EVENT_WEIGHTS` cũ, nên lịch không đổi (`tests/sim/fixtures/week12-plans.json`). Từ `NEW_EVENTS_FIRST_WEEK` (3) rút theo `LATE_EVENT_WEIGHTS` và so với tuần trước: hàm rút lần lượt tuần 2 tới tuần cần tìm, nên lịch vẫn chỉ phụ thuộc seed và số tuần. Không ra được thì dùng `lateFallback` (hai tuần dựng sẵn, đổi theo chẵn lẻ). |
 | Mục tiêu | `weekGoal(difficulty, index)`: tuần 1 là `WEEK_GOALS`, sau đó doanh thu +60%/tuần, trần ×3. |
 | Thưởng cúp | Tuần được ≥ 2 cúp: `closeDay` gọi `grantWeekReward` cộng `weekReward(difficulty, cups)` (`WEEK_REWARDS`) vào tiền, phát `notify` và ghi lại `money` của báo cáo ngày. |
 | Sang tuần mới | `next_day` khi có `result`: tạo tuần `index + 1` bắt đầu từ ngày mới, `plan`, `goal` và `challenge` theo index mới, giữ `archive`. |
@@ -423,6 +424,22 @@ Code ở `src/sim/specialOrders.ts`. Món, giờ hạn và ngày có VIP chọn 
 | Tiến độ | `onServed` (gọi từ `serveCustomer`) cộng 1 cho đồ uống trùng món và 1 cho món kèm (`extraItem`) trùng món, khi chưa quá hạn. Đủ thì `completed`, cộng tiền và Tem, phát `special_order`. |
 | Hụt | `tickSpecialOrders` mỗi tick, và `endOfDaySpecialOrder` lúc `closeDay`, đổi đơn `active` quá hạn thành `failed` và phát `special_order`. |
 | VIP | `isVipDay(seed, day)`: từ ngày `VIP_FROM_DAY` (3), khoảng `VIP_DAY_CHANCE` (35%) số ngày. Ngày có VIP, khách đầu tiên vào cửa từ 10:00 (`isNextArrivalVip`, đọc `today.arrivalsByHour`) có `vip: true`, kiên nhẫn × `VIP_PATIENCE_MULT`; `spawnCustomer` phát `vip_arrived`. Phục vụ khách VIP cộng `VIP_TICKETS` Tem. Cảnh 3D vẽ ngôi sao `VIP_ICON` trên đầu khách. |
+
+### Sự kiện ngày (#133)
+
+Code ở `src/sim/dayEvents.ts`; mục dữ liệu ở `DAY_EVENTS` (`src/sim/data/week.ts`, trường `kind` và `effect`). Giờ, món của đoàn và nguyên liệu chào hàng chọn bằng hash(`seed`, `day`, salt riêng), không rút từ `rngState`. Người chơi không trả lời thì ngày chạy y như khi chưa có lệnh `answer_event`. Luật và con số ở [spec/week-7-days.md](spec/week-7-days.md#sự-kiện-và-thời-tiết).
+
+| Phần | Chi tiết |
+| --- | --- |
+| Trạng thái | Câu trả lời nằm ở `DayPlan.decision` trong `state.week.plan`. Kết quả trong ngày nằm ở `today.dayEvent` (`DayEventRun`): `money` (đồng sự kiện làm đổi), `stars` (cộng vào `dayScore`), `tickets`, các trường của khách đoàn và cờ chạy một lần (`influencerDone`, `inspected`). Hai trường đều tuỳ chọn; thiếu thì đọc là 0. |
+| Cúp điện | `isPowerOut` đúng trong `POWER_CUT_MINUTES` (60) phút từ `powerCutStart` (13:00–15:00). Trong khoảng đó `findJob` không giao việc pha, nhân viên đang pha thì trả đơn về `pending` (`releaseTask`). Hàng việc của người chơi để việc pha đứng chờ và làm việc kế tiếp (`updatePlayerTasks`). `tickDayEvent` báo trước 30 phút, lúc cúp và lúc có điện lại. |
+| KOL | Khách đầu tiên vào cửa từ `influencerHour` (12–15 giờ), không phải VIP hay khách đoàn, có `influencer: true`. Phục vụ trong `INFLUENCER_SERVE_MINUTES` (15) phút từ lúc vào: `stars` +0,3. Chậm hơn hay khách bỏ về: −0,3. Chỉ tính một lần. |
+| Kiểm tra vệ sinh | Ở `inspectionMinute` (đầu giờ, 10–17 giờ): mỗi bàn có `trash > 0` trừ 0,1 vào `stars`, tối đa 0,5. Không bàn bẩn thì cộng `INSPECTION_TICKETS` (2) Tem, `reason: 'inspection'`. |
+| Khách đoàn | Nhận: kiểm đủ nguyên liệu cho `GROUP_SIZE` (12) ly món `groupOfferItem`, trừ kho ngay (giữ kho), thu trước 80% vào doanh thu. Từ 09:00 tới 10:30, mỗi phút một khách đoàn vào cửa khi hàng còn chỗ (`spawnArrivals`). Khách đoàn gọi đúng món đó, không trừ kho lần nữa, không bỏ về vì giá, trả 20% khi phục vụ. Khách đoàn bỏ về trước khi gọi, hay chưa vào lúc 10:30, thì phần nguyên liệu trở về kho. |
+| Quầy lễ hội | Nhận: trả `stallFee` (200.000 đ × hệ số giá độ khó), cộng vào `marketingCost`. Cả ngày lượt ghé × 1,25 (`eventArrivalMult`), kiên nhẫn × 0,85 (`eventPatienceMult`, nên `maxPatience` và sao tốc độ cũng tính trên số đã giảm). |
+| Chào hàng | Nhận: mua ngay `BULK_PACKS` (5) gói nguyên liệu `bulkOfferIngredient`, giảm 30%. Tiền tiết kiệm ghi vào `money`. |
+| Báo cáo | `buildDailyReport` thêm `event` (`reportEvent`) cho 6 sự kiện mới. Báo cáo ngày hiện "Sự kiện: <tên> (Đã nhận/Bỏ qua) → +X đ / −Y★". |
+| UI | Bảng Việc có khối `[data-block="event-decision"]` với nút Nhận/Bỏ qua trong giờ chuẩn bị, sau đó hiện "Đã nhận" hay "Bỏ qua" (`eventDecisionView`). Chip sự kiện ở HUD và dòng "Hôm nay" dùng `DAY_EVENT_LABELS`, `DAY_EVENT_ICONS` và `effect`. |
 
 ### Trạng thái kho
 

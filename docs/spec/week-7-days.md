@@ -60,14 +60,33 @@ Mỗi ngày trong tuần có một thời tiết và một sự kiện, lập s�
 | Nhà cung cấp tăng giá | ×1 | ×1,25 |
 | Ngày thường (không sự kiện) | ×1 | ×1 |
 
+Từ tuần 3 có thêm 6 sự kiện (#133). Ba sự kiện chạy tự động. Ba sự kiện hỏi người chơi Nhận hay Bỏ qua trong giờ chuẩn bị (lệnh `answer_event`). Không trả lời thì tính là Bỏ qua.
+
+| Sự kiện | Loại | Tác dụng |
+| --- | --- | --- |
+| Cúp điện | Tự động | Máy pha dừng 60 phút, bắt đầu trong 13:00–15:00. Game báo trước 30 phút. Việc khác vẫn chạy. |
+| KOL ghé quán | Tự động | Khách đầu tiên từ một giờ trong 12–15 giờ là KOL. Phục vụ trong 15 phút: điểm ngày +0,3 sao. Chậm hay KOL bỏ về: −0,3 sao. |
+| Kiểm tra vệ sinh | Tự động | Kiểm một lần, đầu một giờ trong 10–17 giờ. Mỗi bàn bẩn: điểm ngày −0,1 sao, tối đa −0,5. Không bàn bẩn: +2 Tem. |
+| Khách đoàn | Chọn | Nhận: giữ kho 12 ly một đồ uống trên menu, thu trước 80%. Đoàn vào từ 09:00 tới 10:30, mỗi khách trả 20% khi được phục vụ. Khách chưa vào lúc 10:30 hay bỏ về trước khi gọi thì nguyên liệu trở về kho; tiền trả trước giữ nguyên. |
+| Quầy lễ hội | Chọn | Nhận: trả phí 200.000 đ (× hệ số giá độ khó), tính vào Marketing. Cả ngày lượt ghé +25%, kiên nhẫn −15%. |
+| Nhà cung cấp chào hàng | Chọn | Nhận: mua ngay 5 gói một nguyên liệu menu đang dùng, giảm 30%. |
+
+"Điểm ngày" là điểm sao của riêng hôm nay (`dayScore`). Sao của quán đi nửa đường tới điểm này lúc đóng cửa, nên +0,3 điểm ngày thành khoảng +0,15 sao.
+
 Hệ số thời tiết và sự kiện nhân với nhau, rồi nhân vào tốc độ khách tới (`arrivalRate`). Giá nguyên liệu tăng áp dụng cho cả giá mua gói và giá vốn các phần làm ra trong ngày đó.
 
 Luật sinh lịch:
 
 - Tuần 1: ngày 1 luôn nắng và khai trương. Từ tuần 2 không có khai trương; ngày 1 rút như các ngày khác.
-- Các ngày còn lại rút thời tiết (nắng 50%, mưa 25%, nóng 25%) và sự kiện (ngày thường 40%, hội chợ 30%, tăng giá 30%); rút lại khi ra nắng và ngày thường.
+- Các ngày còn lại rút thời tiết (nắng 50%, mưa 25%, nóng 25%) và sự kiện; rút lại khi ra nắng và ngày thường.
+- Tuần 1–2 rút sự kiện theo tỉ lệ ngày thường 40%, hội chợ 30%, tăng giá 30%.
+- Từ tuần 3, sự kiện cũ rút theo tỉ lệ ngày thường 4%, hội chợ 37%, tăng giá 37%.
+- Từ tuần 3, cúp điện, KOL và kiểm tra vệ sinh mỗi loại 5%.
+- Từ tuần 3, khách đoàn 3%, quầy lễ hội 2%, chào hàng 2%.
+- Hội chợ và tăng giá giữ khoảng 2,4 ngày mỗi tuần (tuần 1–2 là 2,7), nên doanh thu và chi phí tuần gần như cũ. Sự kiện mới thay phần lớn ngày thường, khoảng 2 ngày mỗi tuần.
 - Hai ngày liền nhau không cùng cặp thời tiết và sự kiện.
-- Tuần có ít nhất một ngày mưa, một hội chợ và một ngày tăng giá.
+- Tuần có ít nhất một ngày mưa.
+- Tuần 1–2 có ít nhất một hội chợ và một ngày tăng giá. Từ tuần 3, tuần có ít nhất một sự kiện mới, và tập sự kiện (bỏ ngày thường) khác tuần trước.
 - Tuần sai luật thì rút lại cả tuần. Mỗi lần rút dùng hash của seed, số tuần và ngày, không dùng `rngState`, nên cùng seed luôn ra cùng lịch cho từng tuần.
 
 Sáng mỗi ngày, thời tiết lấy theo lịch. Save cũ không có `week` vẫn rút thời tiết ngẫu nhiên và không có sự kiện.
