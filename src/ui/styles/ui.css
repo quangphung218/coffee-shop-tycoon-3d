@@ -1042,6 +1042,29 @@ legend {
 #ui p.app-version {
   margin-top: var(--space-4);
 }
+/* Seed (#136): the Tuỳ chỉnh field and the pause line, text then "Chép". */
+.seed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.seed-row .input {
+  flex: 1 1 12ch;
+  min-width: 0;
+}
+.pause-run {
+  margin-top: var(--space-2);
+}
+.pause-run > span {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+/* Việc in Chơi tự do (#136): sections that give nothing there stay hidden,
+   whatever their own watchers set on [hidden]. */
+.is-sandbox-off {
+  display: none !important;
+}
 /* Số liệu chơi: summary line, the JSON tucked in a details, then the actions. */
 .playlog-summary {
   margin-top: var(--space-2);

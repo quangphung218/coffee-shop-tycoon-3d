@@ -21,6 +21,15 @@
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
+/**
+ * Values a custom game (#136, Tuỳ chỉnh on the new-game screen) changed from
+ * its difficulty: `startMoney` replaces the difficulty's. Kept within
+ * CUSTOM_LIMITS (src/sim/custom.ts).
+ */
+export interface CustomGame {
+  startMoney: number;
+}
+
 export type Phase = 'preparation' | 'opening' | 'peak' | 'closing' | 'report';
 
 /** Rolled once per day; shifts arrivals and the hot/cold drink mix. */
@@ -798,6 +807,13 @@ export interface GameState {
   difficulty: Difficulty;
   /** Original seed the game started from; daily missions hash from it, never from rngState. */
   seed: number;
+  /**
+   * 'sandbox' for Chơi tự do (#136): everything unlocked, no bankruptcy, no
+   * week reward, challenge, achievement or Tem. Absent in a normal game.
+   */
+  mode?: 'sandbox';
+  /** Set when the game started with values of its own (Tuỳ chỉnh, #136); absent for the difficulty's values. */
+  custom?: CustomGame;
   /** mulberry32 state, advanced by every random draw. */
   rngState: number;
   /** Shop level, 1..MAX_SHOP_LEVEL; gates which menu items and upgrades are available. */
@@ -902,7 +918,9 @@ export type Command =
   /** Any phase; wears a style already owned (or a default). */
   | { type: 'select_style'; styleId: string }
   /** `dateKey` is the player's local date 'YYYY-MM-DD'; the sim only compares keys. */
-  | { type: 'claim_daily_gift'; dateKey: string };
+  | { type: 'claim_daily_gift'; dateKey: string }
+  /** Chơi tự do only (#136): adds SANDBOX_MONEY. Refused in a normal game. */
+  | { type: 'sandbox_money' };
 
 export type NotifyLevel = 'info' | 'success' | 'warning' | 'error';
 

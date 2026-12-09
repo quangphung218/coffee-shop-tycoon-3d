@@ -1,3 +1,4 @@
+import { isSandbox } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
 import {
   ACHIEVEMENTS,
@@ -79,9 +80,9 @@ function notify(state: GameState, level: 'info' | 'success' | 'error', text: str
   state.events.push({ type: 'notify', level, text });
 }
 
-/** Adds tickets ('Tem') and emits 'tickets_earned'; amounts of 0 or less do nothing. */
+/** Adds tickets ('Tem') and emits 'tickets_earned'; amounts of 0 or less, and any in Chơi tự do (#136), do nothing. */
 export function addTickets(state: GameState, amount: number, reason: TicketReason): void {
-  if (amount <= 0) return;
+  if (amount <= 0 || isSandbox(state)) return;
   const retention = ensureRetention(state);
   retention.tickets += amount;
   state.events.push({ type: 'tickets_earned', amount, total: retention.tickets, reason });
@@ -112,6 +113,9 @@ export interface GiftPreview {
   reward: GiftReward;
 }
 
+/** Why Chơi tự do has no daily gift (#136): it is a reward, and the mode has none. */
+export const SANDBOX_NO_GIFT = 'Chơi tự do không có quà hằng ngày';
+
 /** What claiming on `dateKey` would do, without changing the state. */
 export function giftPreview(state: GameState, dateKey: string): GiftPreview {
   const login = readRetention(state).login;
@@ -119,7 +123,8 @@ export function giftPreview(state: GameState, dateKey: string): GiftPreview {
   const last = login.lastDate === null ? null : parseDateKey(login.lastDate);
   let reason: string | null = null;
   let nextStreak = 1;
-  if (today === null) reason = 'Ngày không hợp lệ, không nhận được quà';
+  if (isSandbox(state)) reason = SANDBOX_NO_GIFT;
+  else if (today === null) reason = 'Ngày không hợp lệ, không nhận được quà';
   else if (last !== null && today === last) reason = 'Hôm nay đã nhận quà';
   else if (last !== null && today < last) reason = 'Ngày trên máy lùi lại, không nhận được quà';
   else if (last !== null && today === last + 1) nextStreak = (login.streak % GIFT_REWARDS.length) + 1;
@@ -216,7 +221,9 @@ export function endOfDayRetention(state: GameState, report: DailyReport): void {
   l.fiveStar += state.reviews.filter((r) => r.day === report.day && r.stars === 5).length;
   const missions = report.missions ?? [];
   if (missions.length > 0 && missions.every((m) => m.status === 'completed')) l.perfectDays += 1;
-  if (isLastWeekDay(state) && state.week?.result?.cups === 3) l.threeCupWeeks += 1;
+  if (isLastWeekDay(state) && state.week?.result?.cups === 3 && !isSandbox(state)) l.threeCupWeeks += 1;
+  // Chơi tự do counts the lifetime numbers but reaches no achievement (#136).
+  if (isSandbox(state)) return;
 
   const unlocked: { id: AchievementId; tier: number }[] = [];
   for (const id of ACHIEVEMENT_IDS) {

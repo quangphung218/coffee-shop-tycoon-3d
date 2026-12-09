@@ -1,5 +1,6 @@
 import { advanceClock, closeUp, endOfDay, isOpen, openShop, startNextDay } from './clock';
 import { spawnArrivals, updateCustomers } from './customers';
+import { SANDBOX_MONEY, isSandbox } from './custom';
 import { getIngredient } from './data/ingredients';
 import { applyRestockSuggestion, buyIngredient, toggleMenuItem } from './inventory';
 import { advanceCampaigns, runCampaign } from './marketing';
@@ -166,6 +167,10 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       return trainStaff(state, cmd.staffId);
     case 'claim_daily_gift':
       return claimDailyGift(state, cmd.dateKey);
+    case 'sandbox_money':
+      if (!isSandbox(state)) return false;
+      state.money += SANDBOX_MONEY;
+      return true;
     case 'set_uniform': {
       const uniform = uniformById(cmd.uniformId);
       if (!uniform) {

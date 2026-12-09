@@ -1,3 +1,4 @@
+import { isSandbox } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
 import { canMake } from './inventory';
 import { ensureRetention } from './retention';
@@ -34,7 +35,9 @@ function dayHash(seed: number, day: number, salt: number): number {
   return h >>> 0;
 }
 
+/** Like retention's addTickets: Chơi tự do earns no Tem (#136). */
 function addTickets(state: GameState, amount: number, reason: 'special_order' | 'vip'): void {
+  if (isSandbox(state)) return;
   const retention = ensureRetention(state);
   retention.tickets += amount;
   state.events.push({ type: 'tickets_earned', amount, total: retention.tickets, reason });

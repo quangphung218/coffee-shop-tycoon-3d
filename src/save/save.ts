@@ -1,4 +1,5 @@
 import { ensureWeekChallenge } from '../sim/challenges';
+import { normalizeCustom } from '../sim/custom';
 import { HISTORY_DAYS } from '../sim/clock';
 import { WEEK_CHALLENGE_IDS } from '../sim/data/challenges';
 import { levelForXp, xpToReach } from '../sim/data/levels';
@@ -235,6 +236,7 @@ export function migrate(raw: unknown): Result<SaveFile> {
   // Every copy of a run saved before runId existed shares its seed and name.
   if (typeof file.state.runId !== 'string') file.state.runId = `legacy:${file.state.seed}:${file.state.shopName}`;
   cleanLine(file.state);
+  cleanMode(file.state);
   try {
     relayoutTables(file.state);
   } catch {
@@ -265,6 +267,21 @@ function cleanLine(state: GameState): void {
   const raw = state as unknown as Raw;
   if (raw.branchId !== undefined && typeof raw.branchId !== 'string') delete raw.branchId;
   delete raw.lineage;
+}
+
+/**
+ * Keeps Chơi tự do and custom values readable (#136): a `mode` other than
+ * 'sandbox' is dropped (the game loads as a normal one, as a save from before
+ * #136 does), and `custom` is brought within CUSTOM_LIMITS, or dropped when
+ * it cannot be read.
+ */
+function cleanMode(state: GameState): void {
+  const raw = state as unknown as Raw;
+  if (raw.mode !== undefined && raw.mode !== 'sandbox') delete raw.mode;
+  if (raw.custom === undefined) return;
+  const custom = normalizeCustom(raw.custom);
+  if (custom) state.custom = custom;
+  else delete raw.custom;
 }
 
 /** Lists of records: an entry that is not an object (null, a number) would throw wherever the game reads it. */
@@ -601,7 +618,7 @@ export function slotInfo(slot: SaveSlot, storage: StorageLike = defaultStorage()
   const r = readSlot(slot, storage);
   if (r.ok) {
     const { state, savedAt } = r.value;
-    return { slot, empty: false, shopName: state.shopName, day: state.day, money: state.money, savedAt };
+    return { slot, empty: false, shopName: state.shopName, day: state.day, money: state.money, savedAt, ...(state.mode === 'sandbox' ? { sandbox: true as const } : {}) };
   }
   if (r.error.kind === 'not_found') return { slot, empty: true };
   return { slot, empty: false, error: r.error.kind };

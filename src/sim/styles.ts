@@ -1,3 +1,4 @@
+import { isSandbox, ticketPrice } from './custom';
 import { nextStyleSaleWeek, styleOnSale } from './data/seasons';
 import { STYLE_SLOTS, defaultStyle, styleById, type StyleDef } from './data/styles';
 import { weekIndex } from './progression';
@@ -34,11 +35,16 @@ export function ownsStyle(state: Pick<GameState, 'styles'>, id: string): boolean
   return style.price === 0 && style.tickets === 0 ? true : (state.styles?.owned.includes(id) ?? false);
 }
 
-/** False only for a challenge-gated style no completed challenge unlocked yet. */
-export function isStyleUnlocked(state: Pick<GameState, 'styles'>, id: string): boolean {
+/** Tem a style costs in this game: its own price, none in Chơi tự do (#136). */
+export function styleTickets(state: Pick<GameState, 'mode'>, style: { tickets: number }): number {
+  return ticketPrice(state, style.tickets);
+}
+
+/** False only for a challenge-gated style no completed challenge unlocked yet; Chơi tự do, which has no challenge, opens them all (#136). */
+export function isStyleUnlocked(state: Pick<GameState, 'styles' | 'mode'>, id: string): boolean {
   const style = styleById(id);
   if (!style) return false;
-  return !style.challenge || (state.styles?.unlocked.includes(id) ?? false);
+  return !style.challenge || isSandbox(state) || (state.styles?.unlocked.includes(id) ?? false);
 }
 
 /** Why the style cannot be bought now, or null when it can. */
@@ -50,7 +56,8 @@ export function styleBlockedReason(state: GameState, id: string): string | null 
   if (!styleOnSale(style, weekIndex(state))) return `Mua ${style.name} từ tuần ${nextStyleSaleWeek(style, weekIndex(state))}`;
   if (state.money < style.price) return `Không đủ tiền mua ${style.name}`;
   const tickets = state.retention?.tickets ?? 0;
-  if (tickets < style.tickets) return `Thiếu ${style.tickets - tickets} Tem`;
+  const need = styleTickets(state, style);
+  if (tickets < need) return `Thiếu ${need - tickets} Tem`;
   return null;
 }
 
@@ -80,10 +87,11 @@ export function buyStyle(state: GameState, id: string): boolean {
   const reason = styleBlockedReason(state, id);
   if (reason) return refuse(state, reason);
   const style = styleById(id)!;
-  if (style.tickets > 0) ensureRetention(state).tickets -= style.tickets;
+  const tickets = styleTickets(state, style);
+  if (tickets > 0) ensureRetention(state).tickets -= tickets;
   state.money -= style.price;
   ensureStyles(state).owned.push(id);
-  state.events.push({ type: 'style_bought', styleId: id, slot: style.slot, money: style.price, tickets: style.tickets });
+  state.events.push({ type: 'style_bought', styleId: id, slot: style.slot, money: style.price, tickets });
   return selectStyle(state, id);
 }
 
