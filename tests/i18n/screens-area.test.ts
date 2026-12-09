@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { en } from '../../src/i18n/en';
 import { saveGame } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { saveKey } from '../../src/save/slots';
@@ -132,7 +133,8 @@ describe('#134 screens area in English', () => {
     });
     screen.onShow?.();
     expect(screen.el.textContent).toContain('Graphics quality');
-    expectEnglish(allText(screen.el));
+    // The language picker names Vietnamese in Vietnamese (#134): its title and that option are the one exception.
+    expectEnglish(allText(screen.el), [en['screens.settings.language'], en['screens.settings.languageVi']]);
   });
 
   it('Pause, with the run line, the sandbox money and the overwrite question', () => {

@@ -26,7 +26,7 @@ function builtLike(): string {
   return fs
     .readFileSync('index.html', 'utf8')
     .replace('/*CST_ASSETS*/ { boot: [], scene: [] }', '{"boot":[["assets/index-x.js",1000]],"scene":[]}')
-    .replace('/*CST_TIPS*/ []', '["Mẹo một","Mẹo hai"]')
+    .replace('/*CST_BOOT*/ {}', '{"vi":{"opening":"Đang mở quán…","tips":["Mẹo: một"]},"en":{"opening":"Opening the shop…","tips":["Tip: one"]}}')
     .replace('<script type="module" src="/src/main.ts"></script>', '<script type="module" crossorigin src="./assets/index-x.js"></script>');
 }
 
@@ -72,7 +72,7 @@ describe('Content-Security-Policy of the built page (#93)', () => {
 
   it('a changed boot script gets a new hash, so a stale policy cannot ship', async () => {
     const a = await contentSecurityPolicy(builtLike());
-    const b = await contentSecurityPolicy(builtLike().replace('Mẹo một', 'Mẹo khác'));
+    const b = await contentSecurityPolicy(builtLike().replace('Mẹo: một', 'Mẹo: khác'));
     expect(a).not.toBe(b);
   });
 });

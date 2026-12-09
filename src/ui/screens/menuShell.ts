@@ -1,10 +1,11 @@
-import { TEXT_SCALES, loadSettings, type Settings } from '../../save/settings';
+import { TEXT_SCALES, loadSettings, type Language, type Settings } from '../../save/settings';
 import { migrateLayout } from '../../save/lines';
 import type { SaveSlot } from '../../save/slots';
 import { defaultStorage, type StorageLike } from '../../save/storage';
 import type { GameState, StyleSlot } from '../../sim/types';
 import { analytics as sharedAnalytics, type Analytics } from '../analytics';
 import { setAnalyticsConsent } from '../analyticsEvents';
+import { setLocale } from '../core/i18n';
 import { SceneGate } from '../core/sceneGate';
 import type { LocateHint } from '../hud/serveHints';
 import { ScreenManager } from '../core/screens';
@@ -55,6 +56,11 @@ export interface GameMount {
   assist(): boolean | null;
   /** Turns the patience assist of the running game on or off (a `set_assist` command). */
   setAssist(on: boolean): void;
+  /**
+   * The language changed in Settings (#134): rebuild every part of the game's
+   * UI in the new locale, keeping the running game and what its screens hold.
+   */
+  relocalize(): void;
   /** Keys the menu shell did not handle (every key except an Esc a screen took). */
   onKeyDown(e: KeyboardEvent): void;
   onKeyUp(e: KeyboardEvent): void;
@@ -120,6 +126,13 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     }
   }
   applyTextSize(settings);
+  // "Ngôn ngữ / Language" (#134): the locale and <html lang>, before the
+  // first screen is built below, as the text size.
+  function applyLanguage(lang: Language): void {
+    setLocale(lang);
+    root.ownerDocument.documentElement.lang = lang;
+  }
+  applyLanguage(settings.language);
 
   function openGameScreen(name: 'newGame' | 'load'): void {
     if (game) screens.show(name);
@@ -132,37 +145,59 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     screens.show('settings');
   }
 
-  screens.add(
-    'menu',
+  const buildMenu = (): ReturnType<typeof createMainMenu> =>
     createMainMenu(storage, {
       // The scene gate keeps "Tiếp tục" locked until the game part is in.
       onContinue: (slot) => game?.continueGame(slot),
       onNewGame: () => openGameScreen('newGame'),
       onLoad: () => openGameScreen('load'),
       onSettings: () => openSettings(),
-    }, scene),
-  );
-  const settingsScreen = createSettings(storage, settings, {
-    onChange: (next) => {
-      settings = next;
-      game?.onSettingsChange(next);
-      applyReducedMotion(next);
-      applyTextSize(next);
-      options.onSettingsChange?.(next);
-    },
-    onBack: () => screens.show(settingsReturn),
-    // The patience assist belongs to the running game: no row while there is none.
-    assist: {
-      get: () => game?.assist() ?? null,
-      set: (on) => game?.setAssist(on),
-    },
-    // Before the game part is in, the choice applies to this session and is saved with the next save.
-    consent: {
-      get: () => (options.analytics ?? sharedAnalytics).consent(),
-      set: (c) => (game ? game.setConsent(c) : setAnalyticsConsent(c, options.analytics ?? sharedAnalytics)),
-    },
-  });
+    }, scene);
+  screens.add('menu', buildMenu());
+  const buildSettings = (): ReturnType<typeof createSettings> =>
+    createSettings(storage, settings, {
+      onChange: (next) => {
+        const relocalizing = next.language !== settings.language;
+        settings = next;
+        game?.onSettingsChange(next);
+        applyReducedMotion(next);
+        applyTextSize(next);
+        options.onSettingsChange?.(next);
+        if (relocalizing) relocalize(next.language);
+      },
+      onBack: () => screens.show(settingsReturn),
+      // The patience assist belongs to the running game: no row while there is none.
+      assist: {
+        get: () => game?.assist() ?? null,
+        set: (on) => game?.setAssist(on),
+      },
+      // Before the game part is in, the choice applies to this session and is saved with the next save.
+      consent: {
+        get: () => (options.analytics ?? sharedAnalytics).consent(),
+        set: (c) => (game ? game.setConsent(c) : setAnalyticsConsent(c, options.analytics ?? sharedAnalytics)),
+      },
+    });
+  let settingsScreen = buildSettings();
   screens.add('settings', settingsScreen);
+
+  /**
+   * A new language (#134), applied at once without a reload: the menu and
+   * Settings are built again in their places, then the game part rebuilds
+   * its own. Settings stays open, its focus on the language just picked.
+   */
+  function relocalize(lang: Language): void {
+    applyLanguage(lang);
+    screens.replace('menu', buildMenu());
+    const saved = settingsScreen.lastSaved;
+    settingsScreen = buildSettings();
+    screens.replace('settings', settingsScreen);
+    game?.relocalize();
+    if (screens.current === 'settings') {
+      screens.show('settings');
+      settingsScreen.showSaved(saved);
+      settingsScreen.el.querySelector<HTMLInputElement>('input[data-setting="language"]:checked')?.focus();
+    } else if (screens.current === 'menu') screens.show('menu');
+  }
 
   function onKeyDown(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

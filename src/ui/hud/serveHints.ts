@@ -91,6 +91,8 @@ export interface ServeHints {
   start(state: GameState): void;
   /** Stops showing hints (back to the menu). */
   stop(): void;
+  /** Writes the shown label and the walkout counter again in the current locale (#134). */
+  relabel(): void;
   /** An accepted command: a matching tap finishes its step. */
   onCommand(cmd: Command): void;
   /** A customer left angry: true when it gets a toast, false when it only counts up the label (day 1 after the first). */
@@ -191,6 +193,11 @@ export function createServeHints(
       if (walkouts === 1) return true;
       walkoutEl.textContent = t('hud.serveHint.walkouts', { n: walkouts });
       return false;
+    },
+    relabel() {
+      // The next update writes the label again, in the new language (#134).
+      if (shown !== null) text.textContent = SERVE_HINT_TEXT[shown];
+      if (walkouts >= 2) walkoutEl.textContent = t('hud.serveHint.walkouts', { n: walkouts });
     },
     update(state, covered) {
       walkoutEl.hidden = walkouts < 2 || !state || covered || state.day !== 1;

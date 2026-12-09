@@ -46,6 +46,25 @@ export class ScreenManager<Name extends string> {
     this.root.append(screen.el);
   }
 
+  /**
+   * Swaps a registered screen for a new one in the same place among the
+   * root's children (lookups such as the first form under the root depend on
+   * the order), keeping it shown when it was (#134: a new language).
+   * A screen not registered yet is added.
+   */
+  replace(name: Name, screen: Screen): void {
+    const old = this.screens.get(name);
+    this.screens.set(name, screen);
+    if (!old) {
+      screen.el.hidden = true;
+      this.root.append(screen.el);
+      return;
+    }
+    screen.el.hidden = old.el.hidden;
+    if (old.el.parentNode) old.el.replaceWith(screen.el);
+    else this.root.append(screen.el);
+  }
+
   get current(): Name | null {
     return this.active;
   }

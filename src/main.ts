@@ -10,7 +10,7 @@ import './ui/styles/tokens.css';
 import './ui/styles/ui.css';
 import './ui/styles/scrollbar.css';
 import type { World } from './render/scene';
-import { loadSettings } from './save/settings';
+import { browserLanguages, detectLanguage, loadSettings, storedLanguage } from './save/settings';
 import { defaultStorage } from './save/storage';
 import { fresh } from './ui/core/fresh';
 import { t } from './ui/core/i18n';
@@ -84,6 +84,9 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
   const assets = readAssets();
   const storage = defaultStorage();
   const settings = loadSettings(storage);
+  // First run (no language saved yet): the browser's language, as index.html's boot screen chose (#134).
+  // createMenuShell applies it before the menu is built, like the text size.
+  if (storedLanguage(storage) === null) settings.language = detectLanguage(browserLanguages());
   let world: World | null = null;
   // Set once the game chunk is in.
   let sim: GameModule | null = null;

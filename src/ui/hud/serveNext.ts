@@ -98,10 +98,13 @@ export interface ServeNext {
   run(): boolean;
   /** Per frame: names the next job on the button; hidden while the shop is closed or under a screen. */
   update(state: GameState | null, covered: boolean): void;
+  /** Writes the button text again in the current locale; the next update names the job anew (#134). */
+  relabel(): void;
 }
 
 export function createServeNext(getState: () => GameState | null, dispatch: (cmd: Command) => boolean): ServeNext {
   const live = h('span', { class: 'sr-only', attrs: { 'aria-live': 'polite', 'data-live': 'serve-next' } });
+  const buttonText = h('span', { text: t('hud.serveNext.button') });
   const button = h(
     'button',
     {
@@ -110,7 +113,7 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
       on: { click: () => void run() },
     },
     icon('i-role-server'),
-    h('span', { text: t('hud.serveNext.button') }),
+    buttonText,
     h('kbd', { text: SERVE_NEXT_KEY_LABEL }),
   );
   const el = h('div', { class: 'serve-next', hidden: true }, button, live);
@@ -139,6 +142,10 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
   return {
     el,
     run,
+    relabel() {
+      buttonText.textContent = t('hud.serveNext.button');
+      shownText = undefined;
+    },
     update(state, covered) {
       const open = !!state && !covered && OPEN.has(state.phase);
       el.hidden = !open;

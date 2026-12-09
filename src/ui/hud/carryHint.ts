@@ -41,6 +41,8 @@ export interface CarryHint {
   update(state: GameState | null, covered: boolean): void;
   /** A new or loaded run: forgets the waits and the day it showed. */
   reset(): void;
+  /** Writes the label again in the current locale (#134). */
+  relabel(): void;
 }
 
 export function createCarryHint(dispatch: (cmd: Command) => boolean): CarryHint {
@@ -51,6 +53,7 @@ export function createCarryHint(dispatch: (cmd: Command) => boolean): CarryHint 
   /** Ready order id → game minute it was first seen ready and not carried. */
   const since = new Map<number, number>();
 
+  const label = h('span', { text: t('hud.carryHint') });
   const el = h(
     'button',
     {
@@ -64,7 +67,7 @@ export function createCarryHint(dispatch: (cmd: Command) => boolean): CarryHint 
         },
       },
     },
-    h('span', { text: t('hud.carryHint') }),
+    label,
   );
 
   function hide(): void {
@@ -76,6 +79,9 @@ export function createCarryHint(dispatch: (cmd: Command) => boolean): CarryHint 
     el,
     get orderId() {
       return orderId;
+    },
+    relabel() {
+      label.textContent = t('hud.carryHint');
     },
     reset() {
       since.clear();

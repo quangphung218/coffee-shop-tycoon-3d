@@ -90,6 +90,18 @@ export interface DailyReportView {
   showTab(tab: ReportTab): void;
   readonly tab: ReportTab;
   readonly visible: boolean;
+  /** What this overlay holds that a rebuilt one (a new language, #134) must keep. */
+  carry(): ReportCarry;
+  /** Takes over `carry` of the overlay this one replaces: the save line, the open tab, the report already celebrated. */
+  restore(carry: ReportCarry): void;
+}
+
+/** DailyReportView state that is not in the game state (#134 relocalize). */
+export interface ReportCarry {
+  tab: ReportTab;
+  saveStatus: SaveStatus | null;
+  /** The report whose level-up confetti already ran: it does not run again. */
+  celebrated: DailyReport | null;
 }
 
 /** What the summary compares the day against (src/sim/stats.ts); null draws no comparison. */
@@ -714,6 +726,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   let celebrated: DailyReport | null = null;
   let stopConfetti: (() => void) | null = null;
   let fxGen = 0;
+  // A tab carried over from the overlay this one replaced; shown after the first render, which opens Tổng kết.
+  let carriedTab: ReportTab | null = null;
 
   const title = h('h3', { id: 'rpt-title' });
   const sub = h('p', { class: 'rpt-sub' });
@@ -930,6 +944,10 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     update(state, want) {
       const visible = want && state !== null;
       if (visible && state) w.run(state);
+      if (visible && carriedTab !== null) {
+        showTab(carriedTab);
+        carriedTab = null;
+      }
       if (visible !== shown) {
         shown = visible;
         el.hidden = !visible;
@@ -949,6 +967,13 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     },
     get visible() {
       return shown;
+    },
+    carry: () => ({ tab, saveStatus, celebrated }),
+    restore(carry) {
+      saveStatus = carry.saveStatus;
+      celebrated = carry.celebrated;
+      carriedTab = carry.tab;
+      renderSave();
     },
   };
 }

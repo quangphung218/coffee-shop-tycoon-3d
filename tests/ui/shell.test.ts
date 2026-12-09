@@ -347,6 +347,7 @@ describe('Settings', () => {
       cameraRotateSpeed: 'slow',
       reducedMotion: 'system',
       textSize: 'small',
+      language: 'vi',
     });
     expect(q(screen.el, '[role="status"]').textContent).toContain('Đã lưu');
 

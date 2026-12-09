@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { en } from '../../src/i18n/en';
-import { formatLocaleMoney, formatMessage, placeholders, type MessageParams } from '../../src/i18n/format';
+import { CATALOGUES, formatLocaleMoney, formatMessage, placeholders, type MessageParams } from '../../src/i18n/format';
 import { VI_AREAS, vi, type MessageKey } from '../../src/i18n/vi';
 import { currentLocale, setLocale, t } from '../../src/ui/core/i18n';
 import { formatClock, formatMoney } from '../../src/ui/core/format';
@@ -94,6 +94,12 @@ const OLD: [MessageKey, MessageParams, string][] = [
   ['event.powerBack', {}, 'Có điện lại, máy pha chạy tiếp'],
 ];
 
+/**
+ * The language picker (#134) names Vietnamese in Vietnamese on the English
+ * screen too, as language pickers do; nothing else in en may.
+ */
+const OWN_LANGUAGE_KEYS: ReadonlySet<string> = new Set(['screens.settings.language', 'screens.settings.languageVi']);
+
 describe('#134 catalogue', () => {
   afterEach(() => setLocale('vi'));
 
@@ -121,7 +127,16 @@ describe('#134 catalogue', () => {
   });
 
   it('writes no Vietnamese in the English catalogue', () => {
-    for (const key of KEYS) expect(en[key], key).not.toMatch(VIETNAMESE);
+    for (const key of KEYS) if (!OWN_LANGUAGE_KEYS.has(key)) expect(en[key], key).not.toMatch(VIETNAMESE);
+  });
+
+  it('names each language in itself on the language picker, the same in both catalogues', () => {
+    expect(en['screens.settings.languageVi']).toBe('Tiếng Việt');
+    expect(vi['screens.settings.languageVi']).toBe('Tiếng Việt');
+    expect(en['screens.settings.languageEn']).toBe('English');
+    expect(vi['screens.settings.languageEn']).toBe('English');
+    // The group title carries both names, so either reader finds it.
+    for (const l of ['vi', 'en'] as const) expect(CATALOGUES[l]['screens.settings.language']).toMatch(/Ngôn ngữ.*Language|Language.*Ngôn ngữ/);
   });
 
   it('plurals, numbers and money follow the locale', () => {

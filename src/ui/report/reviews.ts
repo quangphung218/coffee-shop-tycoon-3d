@@ -147,5 +147,5 @@ export const REVIEWS_DOCK_GROUP = 'feedback';
 
 /** Adds the Reviews button to the dock. Returns a function that removes it. */
 export function registerReviewsPanel(): () => void {
-  return registerPanel(REVIEWS_PANEL_ID, t('report.reviews.panel'), 'i-reviews', renderReviewsPanel, undefined, REVIEWS_DOCK_GROUP);
+  return registerPanel(REVIEWS_PANEL_ID, () => t('report.reviews.panel'), 'i-reviews', renderReviewsPanel, undefined, REVIEWS_DOCK_GROUP);
 }

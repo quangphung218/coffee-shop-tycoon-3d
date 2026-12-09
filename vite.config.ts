@@ -2,7 +2,7 @@ import type { Plugin, Rollup } from 'vite';
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json';
 import { GOATCOUNTER_ENDPOINT, GOATCOUNTER_SCRIPT } from './src/ui/analytics';
-import { LOADING_TIPS } from './src/ui/core/tips';
+import { bootTexts } from './src/ui/core/tips';
 
 type AssetList = [string, number][];
 
@@ -11,7 +11,7 @@ const hostEnv = (globalThis as { process?: { env: Record<string, string | undefi
 
 /** Placeholders in the boot script of index.html. */
 const ASSETS_SLOT = '/*CST_ASSETS*/ { boot: [], scene: [] }';
-const TIPS_SLOT = '/*CST_TIPS*/ []';
+const BOOT_SLOT = '/*CST_BOOT*/ {}';
 
 /**
  * [file, bytes] for what the Main Menu needs (the entry chunk, its static
@@ -105,7 +105,7 @@ function loadingScreen(): Plugin {
     name: 'cst-loading-screen',
     // After vite:build-html, so generateBundle sees the emitted index.html.
     enforce: 'post',
-    transformIndexHtml: (html) => html.replace(TIPS_SLOT, JSON.stringify(LOADING_TIPS)),
+    transformIndexHtml: (html) => html.replace(BOOT_SLOT, JSON.stringify(bootTexts())),
     async generateBundle(_options, bundle) {
       const page = bundle['index.html'];
       if (!page || page.type !== 'asset' || typeof page.source !== 'string') return;

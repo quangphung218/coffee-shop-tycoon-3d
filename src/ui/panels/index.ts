@@ -64,6 +64,6 @@ function guarded(render: PanelRender): PanelRender {
 
 /** Adds the seven panels to the dock. Returns a function that removes them. */
 export function registerPrepPanels(): () => void {
-  const offs = PREP_PANELS.map((p) => registerPanel(p.id, p.label, p.icon, guarded(p.render), p.badge, p.group, p.isNew));
+  const offs = PREP_PANELS.map((p) => registerPanel(p.id, () => p.label, p.icon, guarded(p.render), p.badge, p.group, p.isNew));
   return () => offs.forEach((off) => off());
 }
