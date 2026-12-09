@@ -3,7 +3,7 @@ import { getIngredient } from '../../sim/data/ingredients';
 import { getCampaign } from '../../sim/data/marketing';
 import { getMenuItem } from '../../sim/data/menu';
 import { DAY_EVENTS, isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
-import { BULK_PACKS, GROUP_SIZE, bulkOfferIngredient, bulkOfferPrice, groupOfferItem, groupPrepaid, stallFee } from '../../sim/dayEvents';
+import { GROUP_FROM_MINUTE, GROUP_SIZE, GROUP_UNTIL_MINUTE, RECENT_DAYS, STALL_FEE_SHARE, bulkOfferIngredient, bulkOfferPrice, bulkOfferServings, groupOfferItem, groupRefund, groupUnitPrice, stallCups, stallFee, stallOfferItem, stallWorker } from '../../sim/dayEvents';
 import { autoRestockSuggestion, canMake } from '../../sim/inventory';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
@@ -21,14 +21,14 @@ import { unlockNames } from '../hud/events';
 import { DAY_EVENT_LABELS, WEATHER_LABELS, dayEventEffect, weatherEffect, weekDayLabel } from '../hud/hud';
 import type { PanelContext, PanelHandle } from '../hud/panels';
 import { challengeBlock, challengeView, weekGoalBlock, weekGoalView, type ChallengeView } from '../weekGoal';
-import { guardStartDay } from '../openGuard';
+import { focusEventDecision, guardStartDay, unansweredEvent } from '../openGuard';
 import { HIGH_PRICE_TASK_TITLE, HIGH_WAGE_TASK_TITLE, highEndedNow } from '../highExpiry';
 import { HIGH_PRICE_ENDED_TEXT } from './menu';
 import { HIGH_WAGE_ENDED_TEXT } from './staff';
 import { dotJoin, linkBtn, reasonLine, sender, setReason, withIcon } from './widgets';
 
 export interface DayTask {
-  id: 'menu' | 'restock' | 'staff' | 'marketing' | 'price-ended' | 'wage-ended';
+  id: 'menu' | 'restock' | 'staff' | 'marketing' | 'price-ended' | 'wage-ended' | 'event';
   title: string;
   done: boolean;
   /** Something is wrong, not just unfinished (locked items, empty stock). */
@@ -55,7 +55,12 @@ export function dayTasks(state: GameState): DayTask[] {
   // UX-501: day 1 is self-service; hiring is a task from day 2.
   const selfServe = state.staff.length === 0 && state.day === 1;
 
+  // #133: an unanswered decision is a task (and +1 on the Việc badge): opening without an answer declines it.
+  const event = unansweredEvent(state);
   return [
+    ...(event
+      ? [{ id: 'event' as const, title: `Trả lời ${event}`, done: false, warn: false, detail: 'Nhận hay Bỏ qua trước khi mở cửa; không trả lời là Bỏ qua.', panel: 'tasks', link: 'Trả lời' }]
+      : []),
     {
       id: 'menu',
       title: 'Chọn menu hôm nay',
@@ -533,13 +538,21 @@ function eventOffer(state: GameState, id: DayEventId): string {
   if (id === 'group_booking') {
     const item = groupOfferItem(state);
     if (!item) return 'Bật ít nhất một đồ uống để nhận đoàn.';
-    return `Đoàn gọi ${GROUP_SIZE} ly ${getMenuItem(item).name}, thu trước ${formatMoney(groupPrepaid(state, item))}, giữ kho ${GROUP_SIZE} ly, đoàn tới 09:00–10:30.`;
+    const unit = groupUnitPrice(state, item);
+    return `Đoàn gọi ${GROUP_SIZE} ly ${getMenuItem(item).name}, thu trước ${formatMoney(GROUP_SIZE * unit)}, giữ kho ${GROUP_SIZE} ly. Đoàn tới ${formatClock(GROUP_FROM_MINUTE)}–${formatClock(GROUP_UNTIL_MINUTE)}; khách đoàn bỏ về hay không vào được thì hoàn ${formatMoney(groupRefund(unit))} mỗi người.`;
   }
-  if (id === 'street_festival_stall') return `Phí ${formatMoney(stallFee(state))}: lượt ghé +25%, khách kém kiên nhẫn 15% cả ngày.`;
+  if (id === 'street_festival_stall') {
+    const item = stallOfferItem(state);
+    const worker = stallWorker(state);
+    if (!item) return 'Bật ít nhất một đồ uống để bán ở quầy.';
+    if (!worker) return 'Cần một nhân viên đứng quầy cả ngày.';
+    return `Quầy bán khoảng ${stallCups(state)} ly ${getMenuItem(item).name} từ kho của quán. ${worker.name} đứng quầy cả ngày, không làm trong quán. Phí ${formatMoney(stallFee(state))} (${Math.round(STALL_FEE_SHARE * 100)}% doanh thu trung bình ${RECENT_DAYS} ngày).`;
+  }
   const ingredient = bulkOfferIngredient(state);
   if (!ingredient) return 'Thực đơn chưa có món nào dùng nguyên liệu.';
-  const { full, price } = bulkOfferPrice(state, ingredient);
-  return `${BULK_PACKS} gói ${getIngredient(ingredient).name}: ${formatMoney(price)} thay vì ${formatMoney(full)}.`;
+  const def = getIngredient(ingredient);
+  const { qty, full, price } = bulkOfferPrice(state, ingredient);
+  return `${qty.toLocaleString('vi-VN')} ${def.unit} ${def.name} (đủ ${bulkOfferServings(state)} ly): ${formatMoney(price)} thay vì ${formatMoney(full)}. Lô dùng trước hàng trong kho; cuối ngày phần dư bỏ đi.`;
 }
 
 /**
@@ -555,6 +568,11 @@ export function eventDecisionView(state: GameState): EventDecisionView | null {
 }
 
 const DECISION_LABEL: Record<DayEventDecision, string> = { accepted: 'Đã nhận', declined: 'Bỏ qua' };
+
+/** The event task's link: the decision is in this panel, so it goes to the Nhận button instead of opening a panel. */
+function eventLink(text: string): HTMLButtonElement {
+  return h('button', { class: 'link-btn', attrs: { type: 'button', 'data-goto': 'event-decision' }, on: { click: focusEventDecision } }, text, icon('i-forward', { size: 16 }));
+}
 
 /**
  * Task Board: the daily gift card, today's week lines, the checklist with
@@ -706,7 +724,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
               h('p', { class: 'item-meta', text: t.detail }),
             ),
             h('span', { class: 'item-status' }, !t.done && t.warn ? h('span', { class: 'badge badge-warn' }, ...withIcon('i-warning', 'Cần chú ý')) : null),
-            t.done ? null : linkBtn(t.link, t.panel),
+            t.done ? null : t.id === 'event' ? eventLink(t.link) : linkBtn(t.link, t.panel),
           ),
         ),
       );

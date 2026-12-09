@@ -1,10 +1,12 @@
+import { DAY_EVENTS, isDecisionEvent } from '../sim/data/week';
 import { canMake } from '../sim/inventory';
 import type { GameState } from '../sim/types';
+import { todayPlan } from '../sim/week';
 import { h } from './core/dom';
 import { inlineConfirm, openOtherPanel } from './panels/widgets';
 
 export interface OpenWarning {
-  id: 'stock' | 'staff';
+  id: 'stock' | 'staff' | 'event';
   text: string;
   panel: string;
   link: string;
@@ -21,8 +23,27 @@ export function stockMakesNoDish(state: GameState): boolean {
  * Day 1 is self-service (the serving lessons only teach it then), so no staff
  * is not a warning that day (UX-501).
  */
+/**
+ * Today's decision event (#133) while preparation still waits for an answer,
+ * else null. Read from the sim, not from the Việc panel, which imports this file.
+ */
+export function unansweredEvent(state: GameState): string | null {
+  const plan = todayPlan(state);
+  if (state.phase !== 'preparation' || !plan || !isDecisionEvent(plan.event) || plan.decision) return null;
+  return DAY_EVENTS[plan.event].name;
+}
+
+/** The Nhận button of today's decision, in the Việc panel: opens the panel first when it is not open. */
+export function focusEventDecision(): void {
+  const selector = '[data-block="event-decision"] [data-action="event-accept"]';
+  if (!document.querySelector(selector)) openOtherPanel('tasks');
+  document.querySelector<HTMLElement>(selector)?.focus();
+}
+
 export function openWarnings(state: GameState): OpenWarning[] {
   const out: OpenWarning[] = [];
+  const event = unansweredEvent(state);
+  if (event) out.push({ id: 'event', text: `Chưa trả lời ${event}: mở cửa là Bỏ qua`, panel: 'tasks', link: 'Trả lời' });
   if (stockMakesNoDish(state)) out.push({ id: 'stock', text: 'Kho trống: không bán được món nào', panel: 'inventory', link: 'Mở Kho' });
   if (state.staff.length === 0 && state.day > 1) out.push({ id: 'staff', text: 'Chưa có nhân viên: tự nhận order, pha và bưng', panel: 'staff', link: 'Mở Nhân viên' });
   return out;
@@ -69,7 +90,9 @@ export function guardStartDay(g: StartDayGuard): void {
     const link = h('button', { class: 'btn btn-primary btn-sm', attrs: { type: 'button', 'data-goto': w.panel }, text: w.link });
     link.addEventListener('click', () => {
       ask.remove();
-      openOtherPanel(w.panel);
+      // The decision sits in the Việc panel, which may be the one asking: go to its button, never toggle the panel shut.
+      if (w.id === 'event') focusEventDecision();
+      else openOtherPanel(w.panel);
     });
     ok.before(link);
   }

@@ -499,12 +499,15 @@ function milestonesLine(list: readonly ReportMilestone[]): HTMLElement {
 }
 
 /**
- * #133: "Sự kiện: Khách đoàn (Đã nhận) → +1.200.000 đ / -0,3★" for today's new
- * day event: the đồng it moved, the day-score stars and any Tem, joined by " / ".
+ * #133: "Sự kiện: Khách đoàn (Đã nhận) → khoảng +320.000 đ so với Bỏ qua" for
+ * today's new day event. An accepted decision always reads as about how much
+ * more profit the day made than declining (closeDayEvent's estimate), never a
+ * fee or takings on their own; a declined one moved nothing. A passive event
+ * shows its day-score stars and any Tem, joined by " / ".
  */
 export function eventResultText(e: NonNullable<DailyReport['event']>): string {
+  if (e.decision === 'accepted') return `khoảng ${signedMoney(e.money)} lợi nhuận so với Bỏ qua`;
   const parts: string[] = [];
-  if (e.money !== 0) parts.push(signedMoney(e.money));
   // The minus sign of formatMoney (U+2212), so money and stars read alike.
   if (e.stars !== 0) parts.push(`${e.stars > 0 ? '+' : '\u2212'}${String(Math.abs(e.stars)).replace('.', ',')}★`);
   if (e.tickets) parts.push(`+${e.tickets} Tem`);
