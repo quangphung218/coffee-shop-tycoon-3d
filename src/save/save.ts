@@ -211,8 +211,20 @@ function archivedWeek(state: Raw, week: Raw, result: Raw): WeekSummary {
   };
 }
 
-/** Brings a parsed save of any known version up to SAVE_VERSION. */
+/**
+ * Brings a parsed save of any known version up to SAVE_VERSION. A save whose
+ * shape a step cannot read (an old menu of `[null]`) is 'invalid', never a
+ * throw: an imported file and a stored slot both come through here (#130).
+ */
 export function migrate(raw: unknown): Result<SaveFile> {
+  try {
+    return migrateSteps(raw);
+  } catch (e) {
+    return fail('invalid', `Save data cannot be read: ${String(e)}`);
+  }
+}
+
+function migrateSteps(raw: unknown): Result<SaveFile> {
   if (!isObject(raw)) return fail('invalid', 'Save data is not an object');
   let file: Raw = raw;
   let version = typeof file.version === 'number' ? file.version : 0;
