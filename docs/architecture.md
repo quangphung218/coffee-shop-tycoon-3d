@@ -402,6 +402,17 @@ Code ở `src/sim/retention.ts` và `src/sim/data/retention.ts`; mọi thứ n�
 | Tạo state | `ensureRetention(state)` tạo `retention` khi cần lần đầu (nhận quà, cộng hay tiêu Tem, `closeDay`). Đọc mà không tạo: `giftPreview`, `achievementProgress`. |
 | UI | Bảng Việc (`src/ui/panels/tasks.ts`): thẻ **Quà hằng ngày** (`giftView`), khối Đơn đặc biệt, danh sách Thành tựu thu gọn (`achievementProgress`). HUD có chip Tem cạnh tiền (`retention?.tickets ?? 0`). Main Menu ghi "Quà ngày N đang chờ" dưới **Tiếp tục** ([Khởi động](#khởi-động)). |
 
+### Chơi tự do và ván tuỳ chỉnh (#136)
+
+Code ở `src/sim/custom.ts`. Cả hai chốt lúc tạo ván (`createNewGame(name, difficulty, seed, { sandbox, custom })`) và lưu theo ván.
+
+| Phần | Chi tiết |
+| --- | --- |
+| Seed | Màn Ván mới điền sẵn seed ngẫu nhiên (`randomSeed`: hook `seed` của shell, không có thì `Date.now()`) vào ô Seed của phần **Tuỳ chỉnh** (đóng sẵn). Người chơi sửa được (số nguyên 0…4294967295, `parseSeed`; sai thì báo lỗi, mở Tuỳ chỉnh, không bắt đầu) và bấm **Chép**. Ô đã sửa giữ nguyên khi quay lại màn, tới khi bắt đầu ván. Tạm dừng hiện "Seed N · <độ khó / Chơi tự do / Ván tuỳ chỉnh>" kèm nút Chép. Cùng seed, độ khó và `custom` cho state giống hệt (`tests/integration/custom-seed.test.ts`). Chép lỗi (trình duyệt không có `navigator.clipboard` hay từ chối) thì báo "Không chép được. Seed: N". |
+| Ván tuỳ chỉnh (`state.custom`) | Hiện chỉ có `startMoney` (chọn trong `START_MONEY_CHOICES`, kẹp trong `CUSTOM_LIMITS`). Chỉ ghi khi khác vốn của độ khó (`customFromChoice`). Báo cáo ngày, tổng kết tuần, Tạm dừng ghi "· Ván tuỳ chỉnh" (`runLabel`). Hệ số khách và kiên nhẫn của issue chưa làm: chỉ `src/sim/customers.ts` đọc hai hệ số này. |
+| Chơi tự do (`state.mode = 'sandbox'`) | Lựa chọn thứ tư ở Độ khó, chạy số của `SANDBOX_DIFFICULTY` (Thường). `isUnlocked` luôn đúng, `maxUpgradeLevel` tính như cấp quán 10, kiểu quán khoá theo thử thách mở sẵn. `isOverDebtLimit` luôn sai nên không có ngày nợ, không phá sản, HUD không hiện chip nợ. Không thưởng tuần (`grantWeekReward` trả 0), không rút thử thách (`startNextWeek`, `ensureWeekChallenge`, `endOfDayChallenge` bỏ qua), không thành tựu (`endOfDayRetention` vẫn cộng `lifetime`, trừ `threeCupWeeks`), không quà ngày, không Tem (cả hai hàm `addTickets`). Phần Tem của giá kiểu quán, đào tạo, nâng cấp là 0 (`ticketPrice`), nên những thứ đó vẫn mua được bằng tiền; panel Kiểu quán (`pricedFor`) và nút Đào tạo (`trainLabel(member, state)`) hiện giá theo đó. Tạm dừng có nút "+1 tr đ" (lệnh `sandbox_money`, ván thường bị từ chối). Bảng Việc ẩn Quà, Mục tiêu tuần, Thử thách, Thành tựu và hiện `SANDBOX_RULES_TEXT`; Tổng kết tuần chỉ hiện so sánh và các ngày, không điểm, cúp hay thưởng. Chơi lại giữ `mode` và `custom`, seed mới. |
+| Dòng lưu | Mỗi ván là một dòng riêng như mọi lần bắt đầu (#120), nên ván tự do không ghi đè ván thường. Tải game ghi "Tự lưu · Chơi tự do · Ngày N" (`SlotInfo.sandbox`). |
+
 ### Đơn đặc biệt và khách VIP
 
 Code ở `src/sim/specialOrders.ts`. Món, giờ hạn và ngày có VIP chọn bằng `dayHash(seed, day, salt)`, không rút từ `rngState`. Vì vậy chuỗi ngẫu nhiên của ngày (khách, thời tiết, ứng viên) giữ như khi chưa có tính năng này. Con số ở [spec/p27-retention.md](spec/p27-retention.md#đơn-đặc-biệt).
@@ -618,6 +629,8 @@ Mỗi slot là JSON:
   | `DayStats.regularsServed` | 0 khách quen được phục vụ hôm đó. |
   | `GameState.assist` (#137) | Tắt. Giá trị hỏng (không phải `{ patience: boolean }`) cũng thành tắt (`cleanAssist`). |
   | `Customer.assisted`, `DayStats.assisted`, `DailyReport.assisted`, `WeekResult.assisted` (#137) | Không có hỗ trợ; giá trị khác `true` bị bỏ khi nạp. |
+  | `GameState.mode` (#136) | Ván thường. Giá trị khác `'sandbox'` bị `migrate` bỏ (`cleanMode`). |
+  | `GameState.custom` (#136) | Ván theo số của độ khó. `startMoney` ngoài `CUSTOM_LIMITS` được kẹp lại; `custom` đọc không được (không phải object, số không hợp lệ) bị bỏ. |
   | `DayStats.moneyStart`, `DailyReport.moneyStart` (UX-509) | Báo cáo ngày ghi "Tiền hiện có: B" thay cho "Tiền: A → B" và không có dòng "Chênh". Ngày kế tiếp ghi lại từ `state.money` lúc sang ngày. |
 
   `retention.lifetime` của save cũ được điền khi tạo (`backfillLifetime`). `served` và `revenue` cộng từ các tuần đã xong trong `week.archive`. Sau đó cộng các ngày trong `history` không thuộc tuần đó, và hôm nay nếu đang ở pha `report`. `fiveStar`, `perfectDays`, `threeCupWeeks` bắt đầu từ 0. Mốc thành tựu đã đủ nhờ phần điền này được trả Tem ở `closeDay` đầu tiên.

@@ -2,7 +2,7 @@ import { challengesToUnlock } from '../../sim/challenges';
 import { CHALLENGE_FIRST_WEEK } from '../../sim/data/challenges';
 import { SEASONAL_STYLES, seasonFor, seasonalVariantsFor } from '../../sim/data/seasons';
 import { STYLE_SLOTS, stylesOf, styleById, type StyleDef } from '../../sim/data/styles';
-import { isStyleUnlocked, ownsStyle, styleBlockedReason, styleOf } from '../../sim/styles';
+import { isStyleUnlocked, ownsStyle, styleBlockedReason, styleOf, styleTickets } from '../../sim/styles';
 import type { GameState, StyleSlot } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatMoneyShort, fullMoneyTitle } from '../core/format';
@@ -20,8 +20,15 @@ export function stylePriceText(style: StyleDef, fmt: (n: number) => string = for
   return style.price > 0 ? `${fmt(style.price)} + ${style.tickets} Tem` : `${style.tickets} Tem`;
 }
 
+/** The style at this game's price: no Tem in Chơi tự do (#136, styleTickets). */
+function pricedFor(state: Pick<GameState, 'mode'>, style: StyleDef): StyleDef {
+  const tickets = styleTickets(state, style);
+  return tickets === style.tickets ? style : { ...style, tickets };
+}
+
 /** Purchase confirm: the price and what is left after it, Tem and money each when the style costs them (UX-404). */
-export function styleConfirmText(state: Pick<GameState, 'money' | 'retention'>, style: StyleDef): string {
+export function styleConfirmText(state: Pick<GameState, 'money' | 'retention' | 'mode'>, base: StyleDef): string {
+  const style = pricedFor(state, base);
   const left: string[] = [];
   if (style.price > 0 || style.tickets <= 0) left.push(formatMoneyShort(state.money - style.price));
   if (style.tickets > 0) left.push(`${(state.retention?.tickets ?? 0) - style.tickets} Tem`);
@@ -45,7 +52,8 @@ export function lockedStyleText(state: Pick<GameState, 'styles'>, id: string): s
 }
 
 /** Why "Mua" is dimmed, as something the player can do; null when the style can be bought now. */
-export function styleBuyReason(state: GameState, style: StyleDef): string | null {
+export function styleBuyReason(state: GameState, base: StyleDef): string | null {
+  const style = pricedFor(state, base);
   if (!isStyleUnlocked(state, style.id)) return lockedStyleText(state, style.id);
   const have = state.retention?.tickets ?? 0;
   const noMoney = state.money < style.price;
@@ -73,7 +81,8 @@ function swatch(style: StyleDef): HTMLElement {
 export const PREVIEW_BAR_MEDIA = '(max-width: 480px)';
 
 /** The row's price line: what the style costs, or that it is owned. */
-function styleMetaText(state: GameState, style: StyleDef): string {
+function styleMetaText(state: GameState, base: StyleDef): string {
+  const style = pricedFor(state, base);
   if (styleOf(state, style.slot).id === style.id) return style.price > 0 || style.tickets > 0 ? 'Đã có' : 'Kiểu gốc';
   return ownsStyle(state, style.id) ? 'Đã có · đổi miễn phí' : `Giá ${stylePriceText(style)}`;
 }

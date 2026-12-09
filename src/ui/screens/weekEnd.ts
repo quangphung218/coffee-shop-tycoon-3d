@@ -1,5 +1,5 @@
 import { CHALLENGE_FIRST_WEEK } from '../../sim/data/challenges';
-import { DIFFICULTIES } from '../../sim/data/difficulty';
+import { SANDBOX_RULES_TEXT, isSandbox, runLabel } from '../../sim/custom';
 import { LEVELS, MAX_SHOP_LEVEL, unlocksBetween, xpToReach } from '../../sim/data/levels';
 import { getUpgrade, UPGRADES } from '../../sim/data/upgrades';
 import { goalProfitTarget, upgradeAmortizeWeeks, WEEK_REWARD_MIN_CUPS, weekGoal, weekReward } from '../../sim/data/week';
@@ -663,11 +663,20 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
       nextLabel.textContent = `Sang tuần ${index + 1}`;
       const start = state?.week?.startedDay;
       sub.textContent = state
-        ? `${state.shopName} · ${DIFFICULTIES[state.difficulty].name}${start !== undefined ? ` · Ngày ${start}–${start + state.week!.length - 1}` : ''}`
+        ? `${state.shopName} · ${runLabel(state)}${start !== undefined ? ` · Ngày ${start}–${start + state.week!.length - 1}` : ''}`
         : '';
       assisted.show(result?.assisted === true);
       if (!state || !result) {
         setChildren(body);
+      } else if (isSandbox(state)) {
+        // Chơi tự do (#136): no goal, cups or reward, only how the week went.
+        const compare = weekCompare(state);
+        setChildren(
+          body,
+          h('p', { class: 'intro intro-icon', attrs: { 'data-week-sandbox': '' } }, icon('i-info', { size: 16 }), h('span', { text: SANDBOX_RULES_TEXT })),
+          compare && compare.current.index === index ? compareBlock(compare) : null,
+          daysBlock(result, bestDay(state)?.weekDay ?? null, start),
+        );
       } else {
         // The archive's last row is this week once it is scored; week 1 has nothing to compare with.
         const compare = weekCompare(state);

@@ -1,3 +1,4 @@
+import { isSandbox } from './custom';
 import { challengeSize, rollWeekChallenge } from './challenges';
 import { rollWeather } from './customers';
 import { weekUnlockDay } from './data/week';
@@ -137,7 +138,8 @@ function startNextWeek(state: GameState, week: WeekState): void {
     ...(scaled ? { goalScaled: true as const } : {}),
     ...(week.archive ? { archive: week.archive } : {}),
   };
-  const challenge = rollWeekChallenge(state.seed, index, state.history, challengeSize(state, index));
+  // Chơi tự do has no weekly challenge (#136).
+  const challenge = isSandbox(state) ? null : rollWeekChallenge(state.seed, index, state.history, challengeSize(state, index));
   if (challenge) state.week.challenge = challenge;
 }
 

@@ -6,6 +6,7 @@ import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
 import { isOpen } from '../../sim/clock';
 import { skipBlockedReason, skipFrame } from '../../sim/skip';
+import { isSandbox, runLabel } from '../../sim/custom';
 import { createNewGame as createGameState } from '../../sim/state';
 import type { Command, GameEvent, GameState } from '../../sim/types';
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
@@ -378,13 +379,17 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     hud.el.querySelector<HTMLElement>('[data-action="pause"]')?.focus();
   }
 
+  /** Seed of a new run when the player picks none: the test hook, else the clock. */
+  const randomSeed = (): number => options.seed?.() ?? (Date.now() >>> 0);
   // Same screen order as before the split (menu, new game, load, settings…):
   // lookups such as the first form under the root depend on it.
   const settingsEl = screens.get('settings')?.el ?? null;
   const newGame = createNewGame({
-    onStart: (name, difficulty) => startGame(createGameState(name, difficulty, options.seed?.() ?? (Date.now() >>> 0))),
+    // The seed comes from the form: the random one it showed, or the one typed in Tuỳ chỉnh (#136).
+    onStart: (name, difficulty, start) => startGame(createGameState(name, difficulty, start.seed, { sandbox: start.sandbox, custom: start.custom })),
     onBack: () => screens.show('menu'),
     storageBlocked: () => !isPersistentStorage(storage),
+    randomSeed,
   }, scene);
   screens.add('newGame', newGame);
   root.insertBefore(newGame.el, settingsEl);
@@ -406,6 +411,12 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       onMenu: quitToMenu,
       // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
       subtitle: () => (state ? [state.shopName, `Ngày ${state.day}`, formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
+      run: () => (state ? { seed: state.seed, label: runLabel(state), sandbox: isSandbox(state) } : null),
+      onAddMoney: () => {
+        if (!state || !dispatch({ type: 'sandbox_money' })) return false;
+        hud.update(state);
+        return true;
+      },
     }),
   );
   /**
@@ -435,13 +446,13 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     // The in-memory fallback "saves" but loses it with the tab (#85).
     return isPersistentStorage(storage) ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
   }
-  // A new game for the same shop name and difficulty, on a fresh seed.
+  // A new game for the same shop name, difficulty, mode and custom values (#136), on a fresh seed.
   function replay(): void {
     if (!state) return;
     const finished = state;
     logPlay('replay');
     options.onReplay?.(finished);
-    startGame(createGameState(finished.shopName, finished.difficulty, options.seed?.() ?? (Date.now() >>> 0)));
+    startGame(createGameState(finished.shopName, finished.difficulty, randomSeed(), { sandbox: isSandbox(finished), custom: finished.custom ?? null }));
   }
   const weekEnd = createWeekEnd({
     getState: () => state,

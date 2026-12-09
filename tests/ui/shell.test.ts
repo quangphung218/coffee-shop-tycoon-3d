@@ -156,7 +156,8 @@ describe('New Game', () => {
     q<HTMLInputElement>(screen.el, 'input[type="text"]').value = '  Cà Phê Sáng  ';
     q<HTMLInputElement>(screen.el, 'input[value="hard"]').checked = true;
     submit(q<HTMLFormElement>(screen.el, 'form'));
-    expect(onStart).toHaveBeenCalledWith('Cà Phê Sáng', 'hard');
+    // Tuỳ chỉnh left closed (#136): the random seed it showed, no sandbox, no custom values.
+    expect(onStart).toHaveBeenCalledWith('Cà Phê Sáng', 'hard', { seed: expect.any(Number), sandbox: false, custom: null });
   });
 });
 

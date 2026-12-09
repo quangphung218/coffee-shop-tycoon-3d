@@ -37,6 +37,8 @@ export interface SlotInfo {
   giftStreak?: number;
   /** Set when the slot holds data that cannot be loaded. */
   error?: SaveErrorKind;
+  /** Set when the slot holds a Chơi tự do game (#136), so Tải game can tell it from a normal one. */
+  sandbox?: true;
 }
 
 export function saveKey(slot: SaveSlot): string {
@@ -204,6 +206,7 @@ function summarize(slot: SaveSlot, storage: StorageLike): SlotInfo {
   if (!state || !hasRequiredFields(state, version)) return { slot, empty: false, error: 'invalid' };
   const savedAt = typeof file.savedAt === 'number' ? file.savedAt : 0;
   const info: SlotInfo = { slot, empty: false, shopName: state.shopName as string, day: state.day as number, money: state.money as number, savedAt };
+  if (state.mode === 'sandbox') info.sandbox = true;
   const login = isObject(state.retention) ? state.retention.login : undefined;
   if (isObject(login)) {
     if (typeof login.lastDate === 'string') info.giftLastDate = login.lastDate;

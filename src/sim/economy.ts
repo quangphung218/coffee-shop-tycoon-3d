@@ -1,3 +1,4 @@
+import { isSandbox } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
 import { RENT } from './data/rent';
 import { wageMult } from './policies';
@@ -14,8 +15,9 @@ export function debtLimit(state: GameState): number {
   return DEBT_LIMIT[state.difficulty];
 }
 
+/** Past the debt limit; never in Chơi tự do, where debt has no consequence (#136). */
 export function isOverDebtLimit(state: GameState): boolean {
-  return state.money < -debtLimit(state);
+  return !isSandbox(state) && state.money < -debtLimit(state);
 }
 
 /** Consecutive days ending past the debt limit that make the shop bankrupt. */
@@ -24,7 +26,7 @@ export const BANKRUPT_DAYS = 3;
 /**
  * End-of-day bankruptcy check: a day closing past the debt limit adds one to
  * `debtDays`, one closing within it resets the count. Reaching BANKRUPT_DAYS
- * sets `bankrupt`, which never clears.
+ * sets `bankrupt`, which never clears. Chơi tự do never counts a day (isOverDebtLimit).
  */
 export function updateBankruptcy(state: GameState): void {
   state.debtDays = isOverDebtLimit(state) ? (state.debtDays ?? 0) + 1 : 0;

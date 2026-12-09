@@ -1,3 +1,4 @@
+import { SANDBOX_RULES_TEXT, isSandbox } from '../../sim/custom';
 import { getIngredient } from '../../sim/data/ingredients';
 import { getCampaign } from '../../sim/data/marketing';
 import { getMenuItem } from '../../sim/data/menu';
@@ -800,12 +801,25 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     },
   );
 
+  // Chơi tự do (#136): the gift, week goal, challenge and achievements give
+  // nothing there, so they hide and one line says why.
+  const sandboxNote = h('p', { class: 'intro intro-icon', hidden: true, attrs: { 'data-sandbox-note': '' } }, icon('i-info', { size: 16 }), h('span', { text: SANDBOX_RULES_TEXT }));
+  const sandboxHidden = [giftTitle, gift, goalTitle, goalBox, challengeBox, achBtn, achList];
+  w.watch(
+    (s) => isSandbox(s),
+    (sandbox) => {
+      sandboxNote.hidden = !sandbox;
+      for (const el of sandboxHidden) el.classList.toggle('is-sandbox-off', sandbox);
+    },
+  );
+
   const progress = h('div', { class: 'stack' }, h('div', { class: 'foot-sum' }, summary), h('div', { class: 'progress', attrs: { 'aria-hidden': 'true' } }, bar));
   const prep = h(
     'div',
     { class: 'prep' },
     giftTitle,
     gift,
+    sandboxNote,
     weekTitle,
     weekList,
     goalTitle,

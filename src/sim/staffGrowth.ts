@@ -1,3 +1,4 @@
+import { ticketPrice } from './custom';
 import { STAFF_TRAITS, staffTrait } from './data/staffTraits';
 import { ensureRetention } from './retention';
 import type { GameState, Staff, StaffTaskKind, StaffTraitId } from './types';
@@ -38,12 +39,16 @@ export function growthSpeedMult(state: GameState, member: Staff, kind: StaffTask
   return levelMult * (STAFF_TRAITS[staffTraitOf(state, member)].taskMult[kind] ?? 1);
 }
 
-/** Price of training the member to the next level: money (rounded to 10.000 đ) and tickets. */
-export function trainCost(member: Staff): { money: number; tickets: number } {
+/**
+ * Price of training the member to the next level: money (rounded to 10.000 đ)
+ * and tickets; no tickets in Chơi tự do, which earns none (#136).
+ */
+export function trainCost(member: Staff, state?: Pick<GameState, 'mode'>): { money: number; tickets: number } {
   const level = staffLevel(member);
+  const tickets = TRAIN_TICKETS[level + 1] ?? 0;
   return {
     money: Math.round((2 * member.wagePerDay * level) / 10000) * 10000,
-    tickets: TRAIN_TICKETS[level + 1] ?? 0,
+    tickets: state ? ticketPrice(state, tickets) : tickets,
   };
 }
 
@@ -55,7 +60,7 @@ export function canTrain(state: GameState, staffId: number): string | null {
   if (level >= MAX_STAFF_LEVEL) return `${member.name} đã đạt cấp tối đa`;
   if (state.phase !== 'preparation') return 'Chỉ đào tạo nhân viên lúc chuẩn bị';
   if (staffExp(member) < STAFF_LEVEL_EXP[level]!) return `${member.name} chưa đủ kinh nghiệm lên cấp ${level + 1}`;
-  const cost = trainCost(member);
+  const cost = trainCost(member, state);
   if (state.money < cost.money) return 'Không đủ tiền đào tạo';
   if (ensureRetention(state).tickets < cost.tickets) return `Cần ${cost.tickets} Tem để đào tạo lên cấp ${level + 1}`;
   return null;
@@ -72,7 +77,7 @@ export function trainStaff(state: GameState, staffId: number): boolean {
     return false;
   }
   const member = state.staff.find((s) => s.id === staffId)!;
-  const cost = trainCost(member);
+  const cost = trainCost(member, state);
   const level = staffLevel(member) + 1;
   state.money -= cost.money;
   ensureRetention(state).tickets -= cost.tickets;

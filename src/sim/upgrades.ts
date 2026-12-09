@@ -1,6 +1,7 @@
+import { isSandbox, ticketPrice } from './custom';
 import { DOOR_POS, PICKUP_POS, totalSeats } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
-import { maxLevelBonus } from './data/levels';
+import { MAX_SHOP_LEVEL, maxLevelBonus } from './data/levels';
 import { getMenuItem } from './data/menu';
 import { UPGRADES, getUpgrade, levelEffect, upgradeCost, upgradeLevelsKey, upgradeTier } from './data/upgrades';
 import { BOOKSHELF_SIZE, CHAIR_OFFSET, PIANO_SIZE, SOFA_SIZE } from './nav/footprints';
@@ -284,9 +285,12 @@ export function upgradeLevel(state: GameState, id: UpgradeId): number {
   return state.upgrades[id] ?? 0;
 }
 
-/** Highest level of an upgrade at the shop's level: its maxLevel plus the bonus of shop levels 7..10. */
+/**
+ * Highest level of an upgrade at the shop's level: its maxLevel plus the bonus
+ * of shop levels 7..10. Chơi tự do has every level open from day 1 (#136).
+ */
 export function maxUpgradeLevel(state: GameState, id: UpgradeId): number {
-  return getUpgrade(id).maxLevel + maxLevelBonus(state.shopLevel, id);
+  return getUpgrade(id).maxLevel + maxLevelBonus(isSandbox(state) ? MAX_SHOP_LEVEL : state.shopLevel, id);
 }
 
 /**
@@ -308,13 +312,13 @@ export function nextUpgradeCost(state: GameState, id: UpgradeId): number | null 
   return level >= maxUpgradeLevel(state, id) ? null : upgradeLevelPrice(state, id, level + 1);
 }
 
-/** Tickets ('Tem') the next level costs on top of the money (0 when none); null at max level. */
+/** Tickets ('Tem') the next level costs on top of the money (0 when none, and in Chơi tự do); null at max level. */
 export function nextUpgradeTicketCost(state: GameState, id: UpgradeId): number | null {
   const level = upgradeLevel(state, id);
   if (level >= maxUpgradeLevel(state, id)) return null;
   const def = getUpgrade(id);
-  if (level >= def.maxLevel) return def.extraLevels?.[level - def.maxLevel]?.tickets ?? 0;
-  return def.ticketCost?.[level] ?? 0;
+  if (level >= def.maxLevel) return ticketPrice(state, def.extraLevels?.[level - def.maxLevel]?.tickets ?? 0);
+  return ticketPrice(state, def.ticketCost?.[level] ?? 0);
 }
 
 /**
