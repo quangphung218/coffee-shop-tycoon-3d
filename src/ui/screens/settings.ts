@@ -12,11 +12,13 @@ import {
 import { clearPlayLog, exportPlayLog, readPlayLogStatus, type PlayLogPhase } from '../../save/playlog';
 import type { AnalyticsConsent } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
+import { formatMessage } from '../../i18n/format';
 import { VERSION_LABEL } from '../../version';
 import { assistRow } from '../core/assist';
 import { h, setChildren, uid } from '../core/dom';
 import { dateStamp, downloadText } from '../core/download';
 import { formatClock, formatSavedAt } from '../core/format';
+import { t } from '../core/i18n';
 import { icon, type IconId } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
 import { phaseLabel } from '../core/phase';
@@ -48,10 +50,11 @@ export interface SettingsScreen extends Screen {
   apply(patch: Partial<Settings>): void;
 }
 
-const QUALITY_OPTIONS: readonly { value: Quality; label: string }[] = [
-  { value: 'low', label: 'Thấp' },
-  { value: 'medium', label: 'Vừa' },
-  { value: 'high', label: 'Cao' },
+// The option lists are built when the form is, so their labels follow the locale.
+const QUALITY_OPTIONS = (): readonly { value: Quality; label: string }[] => [
+  { value: 'low', label: t('screens.settings.low') },
+  { value: 'medium', label: t('screens.settings.medium') },
+  { value: 'high', label: t('screens.settings.high') },
 ];
 const SPEED_OPTIONS: readonly { value: GameSpeed; label: string }[] = [
   { value: 1, label: '1x' },
@@ -59,44 +62,44 @@ const SPEED_OPTIONS: readonly { value: GameSpeed; label: string }[] = [
   { value: 4, label: '4x' },
   { value: 8, label: '8x' },
 ];
-const ROTATE_OPTIONS: readonly { value: CameraRotateSpeed; label: string }[] = [
-  { value: 'slow', label: 'Chậm' },
-  { value: 'normal', label: 'Vừa' },
-  { value: 'fast', label: 'Nhanh' },
+const ROTATE_OPTIONS = (): readonly { value: CameraRotateSpeed; label: string }[] => [
+  { value: 'slow', label: t('screens.settings.slow') },
+  { value: 'normal', label: t('screens.settings.medium') },
+  { value: 'fast', label: t('screens.settings.fast') },
 ];
-const MOTION_OPTIONS: readonly { value: ReducedMotion; label: string }[] = [
-  { value: 'system', label: 'Theo máy' },
-  { value: 'reduce', label: 'Luôn giảm' },
+const MOTION_OPTIONS = (): readonly { value: ReducedMotion; label: string }[] => [
+  { value: 'system', label: t('screens.settings.motionSystem') },
+  { value: 'reduce', label: t('screens.settings.motionReduce') },
 ];
-const TEXT_SIZE_OPTIONS: readonly { value: TextSize; label: string }[] = [
-  { value: 'small', label: 'Nhỏ' },
-  { value: 'medium', label: 'Vừa' },
-  { value: 'large', label: 'Lớn' },
+const TEXT_SIZE_OPTIONS = (): readonly { value: TextSize; label: string }[] => [
+  { value: 'small', label: t('screens.settings.small') },
+  { value: 'medium', label: t('screens.settings.medium') },
+  { value: 'large', label: t('screens.settings.large') },
 ];
-const CONSENT_OPTIONS: readonly { value: 'yes' | 'no'; label: string }[] = [
-  { value: 'yes', label: 'Gửi' },
-  { value: 'no', label: 'Không gửi' },
+const CONSENT_OPTIONS = (): readonly { value: 'yes' | 'no'; label: string }[] => [
+  { value: 'yes', label: t('screens.settings.consentYes') },
+  { value: 'no', label: t('screens.settings.consentNo') },
 ];
-/** The Settings row for anonymous counts (E-23). */
-export const CONSENT_LABEL = 'Số liệu ẩn danh';
-export const CONSENT_HINT = 'Chỉ gửi tên các mốc chơi, không cookie, không tên quán hay tên người chơi. Đổi lại lúc nào cũng được.';
+/** The Settings row for anonymous counts (E-23), in Vietnamese for tests; the row calls t(). */
+export const CONSENT_LABEL = formatMessage('vi', 'screens.settings.consent');
+export const CONSENT_HINT = formatMessage('vi', 'screens.settings.consentHint');
 /** UX-407: the status line after a change of the Số liệu ẩn danh row. */
 export const CONSENT_SAVED: Record<'yes' | 'no', string> = {
-  yes: 'Đã bật gửi số liệu ẩn danh',
-  no: 'Đã tắt gửi số liệu ẩn danh',
+  yes: formatMessage('vi', 'screens.settings.consentOn'),
+  no: formatMessage('vi', 'screens.settings.consentOff'),
 };
 // A no-break space before "·" keeps the dot off the start of a wrapped line.
-const CAMERA_KEY_OPTIONS: readonly { value: CameraKeys; label: string }[] = [
-  { value: 'qe-wasd', label: 'WASD di chuyển\u00a0· Q/E xoay' },
-  { value: 'qa-arrows', label: 'Mũi tên di chuyển\u00a0· Q/A xoay' },
+const CAMERA_KEY_OPTIONS = (): readonly { value: CameraKeys; label: string }[] => [
+  { value: 'qe-wasd', label: t('screens.settings.keysWasd') },
+  { value: 'qa-arrows', label: t('screens.settings.keysArrows') },
 ];
 
 /** How long "Về mặc định" and "Xoá" stay armed waiting for a second click, ms. */
 const RESET_CONFIRM_MS = 3000;
 
 function playLogPhaseLabel(phase: PlayLogPhase): string {
-  if (phase === 'menu') return 'Màn hình chính';
-  if (phase === 'week_end') return 'Kết tuần';
+  if (phase === 'menu') return t('screens.menu.title');
+  if (phase === 'week_end') return t('screens.settings.weekEnd');
   return phaseLabel(phase);
 }
 
@@ -118,7 +121,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     setChildren(
       status,
       icon(saved ? 'i-ok' : 'i-warning', { size: 16 }),
-      saved ? 'Đã lưu cài đặt' : 'Không lưu được, chỉ áp dụng cho lần chơi này',
+      t(saved ? 'screens.settings.saved' : 'screens.settings.notSaved'),
     );
     actions.onChange({ ...value });
   }
@@ -130,7 +133,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     const sync = (): void => {
       const pct = Math.round(value[key] * 100);
       input.value = String(pct);
-      input.setAttribute('aria-valuetext', `${pct} phần trăm`);
+      input.setAttribute('aria-valuetext', t('screens.settings.percent', { pct }));
       out.textContent = `${pct}%`;
     };
     input.addEventListener('input', () => {
@@ -176,41 +179,41 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     return { row, sync };
   }
 
-  const music = range('i-music', 'Nhạc nền', 'Nhạc nền trong quán.', 'musicVolume');
-  const sfx = range('i-sound', 'Hiệu ứng', 'Chuông cửa, máy pha, tiếng tiền.', 'sfxVolume');
+  const music = range('i-music', t('screens.settings.music'), t('screens.settings.musicHint'), 'musicVolume');
+  const sfx = range('i-sound', t('screens.settings.sfx'), t('screens.settings.sfxHint'), 'sfxVolume');
   const quality = seg(
     'i-quality',
-    'Chất lượng đồ hoạ',
-    'Thấp: không bóng đổ, phố thưa. Cao: bóng đổ, phố đông xe và người.',
+    t('screens.settings.quality'),
+    t('screens.settings.qualityHint'),
     'quality',
-    QUALITY_OPTIONS,
+    QUALITY_OPTIONS(),
     () => value.quality,
     (q) => commit({ quality: q }),
   );
   const motion = seg(
     'i-rest',
-    'Giảm chuyển động',
-    'Tắt bớt hoạt hoạ. "Theo máy" dùng cài đặt của hệ điều hành.',
+    t('screens.settings.motion'),
+    t('screens.settings.motionHint'),
     'reducedMotion',
-    MOTION_OPTIONS,
+    MOTION_OPTIONS(),
     () => value.reducedMotion,
     (m) => commit({ reducedMotion: m }),
   );
   const textSize = seg(
     'i-expand',
-    'Cỡ chữ',
-    'Chữ trong menu, HUD và các bảng: Nhỏ 100 %, Vừa 115 %, Lớn 130 %.',
+    t('screens.settings.textSize'),
+    t('screens.settings.textSizeHint'),
     'textSize',
-    TEXT_SIZE_OPTIONS,
+    TEXT_SIZE_OPTIONS(),
     () => value.textSize,
-    (t) => commit({ textSize: t }),
+    (size) => commit({ textSize: size }),
   );
   const assistActions = actions.assist;
   const assist = assistActions
     ? assistRow((on) => {
         assistActions.set(on);
         status.classList.remove('is-error');
-        setChildren(status, icon('i-ok', { size: 16 }), on ? 'Đã bật khách kiên nhẫn hơn' : 'Đã tắt khách kiên nhẫn hơn');
+        setChildren(status, icon('i-ok', { size: 16 }), t(on ? 'screens.pause.assistOn' : 'screens.pause.assistOff'));
       })
     : null;
   /** Shows the assist row only while a game runs, with that game's value. */
@@ -222,10 +225,10 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   }
   const cameraKeys = seg(
     'i-camera',
-    'Kiểu phím camera',
-    'Chọn cụm phím di chuyển và xoay camera.',
+    t('screens.settings.cameraKeys'),
+    t('screens.settings.cameraKeysHint'),
     'cameraKeys',
-    CAMERA_KEY_OPTIONS,
+    CAMERA_KEY_OPTIONS(),
     () => value.cameraKeys,
     (k) => {
       commit({ cameraKeys: k });
@@ -234,17 +237,17 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   );
   const rotate = seg(
     'i-camera',
-    'Tốc độ xoay camera',
-    'Khi kéo chuột và giữ phím xoay.',
+    t('screens.settings.rotate'),
+    t('screens.settings.rotateHint'),
     'cameraRotateSpeed',
-    ROTATE_OPTIONS,
+    ROTATE_OPTIONS(),
     () => value.cameraRotateSpeed,
     (r) => commit({ cameraRotateSpeed: r }),
   );
   const speed = seg(
     'i-speed-2',
-    'Tốc độ mặc định khi mở cửa',
-    'Đổi nhanh bằng phím 1 / 2 / 3 / 4 trên HUD.',
+    t('screens.settings.speed'),
+    t('screens.settings.speedHint'),
     'speed',
     SPEED_OPTIONS,
     () => value.gameSpeed,
@@ -258,15 +261,15 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   const consent = consentActions
     ? seg(
         'i-chart',
-        CONSENT_LABEL,
-        CONSENT_HINT,
+        t('screens.settings.consent'),
+        t('screens.settings.consentHint'),
         'analyticsConsent',
-        CONSENT_OPTIONS,
+        CONSENT_OPTIONS(),
         () => consentActions.get() as 'yes' | 'no',
         (c) => {
           consentActions.set(c);
           status.classList.remove('is-error');
-          setChildren(status, icon('i-ok', { size: 16 }), CONSENT_SAVED[c]);
+          setChildren(status, icon('i-ok', { size: 16 }), t(c === 'yes' ? 'screens.settings.consentOn' : 'screens.settings.consentOff'));
         },
       )
     : null;
@@ -276,12 +279,12 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   function syncKeys(): void {
     const wasd = value.cameraKeys === 'qe-wasd';
     keysList.replaceChildren(
-      h('span', { text: wasd ? 'W A S D / mũi tên: di chuyển camera' : 'Mũi tên: di chuyển camera' }),
-      h('span', { text: wasd ? 'Q E: xoay camera' : 'Q A (hoặc E): xoay camera' }),
-      h('span', { text: 'Kéo chuột trái: xoay\u00a0· Cuộn: thu phóng' }),
-      h('span', { text: 'Space: tạm dừng · 1 2 3: tốc độ 1x 2x 4x' }),
-      h('span', { text: 'Home: đặt lại camera' }),
-      h('span', { text: 'Esc: đóng panel / mở Tạm dừng' }),
+      h('span', { text: t(wasd ? 'screens.settings.keyMoveWasd' : 'screens.settings.keyMoveArrows') }),
+      h('span', { text: t(wasd ? 'screens.settings.keyRotateQe' : 'screens.settings.keyRotateQa') }),
+      h('span', { text: t('screens.settings.keyMouse') }),
+      h('span', { text: t('screens.settings.keySpace') }),
+      h('span', { text: t('screens.settings.keyHome') }),
+      h('span', { text: t('screens.settings.keyEsc') }),
     );
   }
 
@@ -305,7 +308,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
   const resetBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } });
   function paintReset(): void {
-    setChildren(resetBtn, icon('i-reset'), resetArmed ? 'Bấm lần nữa để đặt lại' : 'Về mặc định');
+    setChildren(resetBtn, icon('i-reset'), t(resetArmed ? 'screens.settings.resetArmed' : 'screens.settings.reset'));
   }
   function disarmReset(): void {
     resetArmed = false;
@@ -345,14 +348,14 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       setChildren(
         playLogSummary,
         icon('i-warning', { size: 16 }),
-        'Không đọc được số liệu chơi: trình duyệt chặn bộ nhớ hoặc dữ liệu hỏng. Thử tắt chế độ ẩn danh hoặc bấm Xoá để ghi lại từ đầu.',
+        t('screens.settings.playLogUnreadable'),
       );
     } else {
       playLogSummary.removeAttribute('role');
       const last = read.entries.at(-1);
       playLogSummary.textContent = last
-        ? `Lần dừng gần nhất: Ngày ${last.day}\u00a0· ${playLogPhaseLabel(last.phase)}\u00a0· ${formatClock(last.minute)} (giờ game)\u00a0· ${formatSavedAt(last.at)}`
-        : 'Chưa có dữ liệu';
+        ? t('screens.settings.playLogLast', { day: last.day, phase: playLogPhaseLabel(last.phase), clock: formatClock(last.minute), at: formatSavedAt(last.at) })
+        : t('screens.settings.playLogNone');
     }
     playLogPre.textContent = exportPlayLog(storage);
   }
@@ -361,13 +364,13 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   // the JSON is still readable in "Xem JSON".
   function downloadPlayLog(): void {
     if (downloadText(exportPlayLog(storage), `playlog-${dateStamp(Date.now())}.json`, form)) setChildren(playLogNote);
-    else notePlayLog(false, 'Không tải được file, hãy chép JSON trong mục Xem JSON');
+    else notePlayLog(false, t('screens.settings.playLogNoDownload'));
   }
   const exportBtn = h(
     'button',
     { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: downloadPlayLog } },
     icon('i-save'),
-    'Xuất JSON',
+    t('screens.settings.exportJson'),
   );
 
   // "Xoá" confirms in place like "Về mặc định".
@@ -375,7 +378,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
   const clearBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } });
   function paintClear(): void {
-    setChildren(clearBtn, icon('i-delete'), clearArmed ? 'Bấm lần nữa để xoá' : 'Xoá');
+    setChildren(clearBtn, icon('i-delete'), t(clearArmed ? 'screens.settings.clearArmed' : 'screens.load.delete'));
   }
   function disarmClear(): void {
     clearArmed = false;
@@ -395,8 +398,8 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     notePlayLog(
       cleared,
       cleared
-        ? 'Đã xoá số liệu chơi'
-        : 'Không xoá được số liệu chơi: trình duyệt chặn bộ nhớ. Thử tắt chế độ ẩn danh hoặc cho phép trang lưu dữ liệu, rồi bấm Xoá lại.',
+        ? t('screens.settings.playLogCleared')
+        : t('screens.settings.playLogNotCleared'),
     );
     syncPlayLog();
   });
@@ -405,10 +408,10 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   const playLogGroup = h(
     'section',
     { class: 'set-group playlog', attrs: { 'aria-labelledby': playLogTitleId } },
-    h('p', { class: 'playlog-title', id: playLogTitleId, text: 'Số liệu chơi' }),
+    h('p', { class: 'playlog-title', id: playLogTitleId, text: t('screens.settings.playLog') }),
     playLogSummary,
-    h('p', { class: 'hint', text: 'Chỉ lưu trên máy này, không có thông tin cá nhân.' }),
-    h('details', { class: 'keys-details playlog-details' }, h('summary', {}, icon('i-chevron-down', { size: 16 }), 'Xem JSON'), playLogPre),
+    h('p', { class: 'hint', text: t('screens.settings.playLogHint') }),
+    h('details', { class: 'keys-details playlog-details' }, h('summary', {}, icon('i-chevron-down', { size: 16 }), t('screens.settings.viewJson')), playLogPre),
     h('div', { class: 'playlog-actions' }, exportBtn, clearBtn),
     playLogNote,
   );
@@ -419,35 +422,35 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   }
   // UX-412: camera keys, mouse rotate speed and shortcuts mean nothing on a touch screen; ui.css hides the group there.
   const controls = group(
-    'Điều khiển',
+    t('screens.settings.controls'),
     cameraKeys.row,
     rotate.row,
-    h('details', { class: 'keys-details' }, h('summary', {}, icon('i-chevron-down', { size: 16 }), 'Phím tắt'), keysList),
+    h('details', { class: 'keys-details' }, h('summary', {}, icon('i-chevron-down', { size: 16 }), t('screens.settings.shortcuts')), keysList),
   );
   controls.classList.add('set-group-keys');
 
   // Title and footer stay put; only .settings-body scrolls (see ui.css).
-  const done = h('button', { class: 'btn btn-primary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, 'Xong');
+  const done = h('button', { class: 'btn btn-primary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, t('screens.settings.done'));
   const form = h(
     'form',
     { class: 'card w-wide settings-sheet', attrs: { 'aria-labelledby': titleId } },
-    h('div', { class: 'settings-head' }, h('h2', { id: titleId }, icon('i-settings', { size: 32 }), 'Cài đặt')),
+    h('div', { class: 'settings-head' }, h('h2', { id: titleId }, icon('i-settings', { size: 32 }), t('screens.menu.settings'))),
     h(
       'div',
       { class: 'settings-body' },
-      group('Âm thanh', music.row, sfx.row),
-      group('Hiển thị', quality.row, motion.row),
-      group('Trợ năng', textSize.row, ...(assist ? [assist.row] : [])),
+      group(t('screens.settings.sound'), music.row, sfx.row),
+      group(t('screens.settings.display'), quality.row, motion.row),
+      group(t('screens.settings.access'), textSize.row, ...(assist ? [assist.row] : [])),
       controls,
-      group('Trò chơi', speed.row, ...(consent ? [consent.row] : [])),
+      group(t('screens.settings.game'), speed.row, ...(consent ? [consent.row] : [])),
       playLogGroup,
-      h('p', { class: 'hint app-version', text: `Phiên bản ${VERSION_LABEL}` }),
+      h('p', { class: 'hint app-version', text: t('screens.settings.version', { version: VERSION_LABEL }) }),
     ),
     h('div', { class: 'foot settings-foot' }, status, resetBtn, done),
   );
   form.addEventListener('submit', (e) => e.preventDefault());
 
-  const el = screenLayer(form, { variant: 'scrim', label: 'Cài đặt', modal: true });
+  const el = screenLayer(form, { variant: 'scrim', label: t('screens.menu.settings'), modal: true });
   el.classList.add('is-sheet');
   return {
     el,

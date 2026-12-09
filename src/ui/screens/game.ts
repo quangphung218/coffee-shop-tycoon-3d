@@ -10,7 +10,9 @@ import { isSandbox, runSetupLabel } from '../../sim/custom';
 import { createNewGame as createGameState } from '../../sim/state';
 import type { Command, GameEvent, GameState } from '../../sim/types';
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
+import { formatMessage } from '../../i18n/format';
 import { h, isTyping } from '../core/dom';
+import { t } from '../core/i18n';
 import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
 import { MAX_TOASTS, Toasts } from '../core/toast';
@@ -65,26 +67,30 @@ export interface Shell {
 
 /** Sim work per frame during a skip, ms: leaves room for the HUD and the browser in a 16 ms frame on a slow phone. */
 export const SKIP_FRAME_MS = 8;
-export const SKIP_OVERLAY_TEXT = 'Đang tua…';
+// The exported texts below are Vietnamese, for tests; the game calls t() with their keys.
+export const SKIP_OVERLAY_TEXT = formatMessage('vi', 'screens.game.skipping');
 
 const SPEEDS: readonly GameSpeed[] = [1, 2, 4, 8];
 /** Set once the day-2 speed hint was shown. */
 export const SPEED_HINT_KEY = 'cst3d:hint:speed';
-export const SPEED_HINT = 'Bấm 2x để một ngày còn 3,5 phút';
+export const SPEED_HINT = formatMessage('vi', 'screens.game.speedHint');
 /** The speed hint's button: switches to 2x at once. */
-export const SPEED_HINT_ACTION = 'Chuyển 2x';
+export const SPEED_HINT_ACTION = formatMessage('vi', 'screens.game.speedHintAction');
 /** Added once per run to the first "Khách bỏ đi" toast. */
-export const ANGRY_HINT = 'Chạm vào khách đang chờ, hoặc thuê pha chế.';
+export const ANGRY_HINT = formatMessage('vi', 'screens.game.angryHint');
 /** The same line on day 1, which teaches self-service: no hiring yet (UX-501). */
-export const ANGRY_HINT_DAY1 = 'Chạm vào khách đang chờ để nhận order.';
+export const ANGRY_HINT_DAY1 = formatMessage('vi', 'screens.game.angryHintDay1');
 /** Day 1: the "Khách bỏ đi" toast hides by itself after this long (UX-306). */
 export const DAY1_WALKOUT_TOAST_MS = 6000;
 /** A save refused because the running game holds values a save cannot (#86); the slot keeps its last good save. */
-export const INVALID_SAVE = 'Dữ liệu ván đang lỗi nên chưa lưu, bản lưu trước được giữ nguyên';
+export const INVALID_SAVE = formatMessage('vi', 'screens.game.invalidSave');
 /** An autosave the browser refused for lack of room (#120): every key stays as it was. */
-export const QUOTA_SAVE = 'Bộ nhớ trình duyệt đầy, chưa tự lưu. Xoá bớt bản trong Tải game.';
+export const QUOTA_SAVE = formatMessage('vi', 'screens.game.quotaSave');
 /** The regular milestone toast's button (UX-310). */
-export const MILESTONE_ACTION = 'Xem chuyện';
+export const MILESTONE_ACTION = formatMessage('vi', 'screens.game.milestoneAction');
+
+/** "Bộ nhớ…" → "bộ nhớ…", for a reason placed after a colon. */
+const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 
 /**
  * The game part of the overlay UI on top of the menu shell: new game, load,
@@ -131,7 +137,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     } catch {
       return;
     }
-    toasts.show({ level: 'info', icon: 'i-speed-2', title: SPEED_HINT, action: { label: SPEED_HINT_ACTION, run: () => dispatch({ type: 'set_speed', speed: 2 }) } });
+    toasts.show({ level: 'info', icon: 'i-speed-2', title: t('screens.game.speedHint'), action: { label: t('screens.game.speedHintAction'), run: () => dispatch({ type: 'set_speed', speed: 2 }) } });
   }
 
   // UX-310: Việc panel with the regular's book page open, focus on its row (which scrolls it into view).
@@ -171,7 +177,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   const skipOverlay = h(
     'div',
     { class: 'skip-overlay', attrs: { 'data-skip-overlay': '', role: 'status', 'aria-live': 'polite' } },
-    h('div', { class: 'skip-card' }, icon('i-forward', { size: 32 }), h('span', { text: SKIP_OVERLAY_TEXT }), skipClock),
+    h('div', { class: 'skip-card' }, icon('i-forward', { size: 32 }), h('span', { text: t('screens.game.skipping') }), skipClock),
   );
   skipOverlay.hidden = true;
   function startSkip(): boolean {
@@ -226,9 +232,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   }
   /** Why an autosave that did not go through failed, as a toast's text. */
   function faultText(): string {
-    if (autosaveFault === 'invalid') return `${INVALID_SAVE}.`;
-    if (autosaveFault === 'quota') return QUOTA_SAVE;
-    return 'Bộ nhớ trình duyệt đầy hoặc bị chặn. Thử lưu tay trong Tạm dừng.';
+    if (autosaveFault === 'invalid') return `${t('screens.game.invalidSave')}.`;
+    if (autosaveFault === 'quota') return t('screens.game.quotaSave');
+    return t('screens.game.storageFault');
   }
   function runAutosave(game: GameState, day: number): SaveStatus {
     return writeAutosave(game, day).status;
@@ -410,7 +416,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       setAssist,
       onMenu: quitToMenu,
       // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
-      subtitle: () => (state ? [state.shopName, `Ngày ${state.day}`, formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
+      subtitle: () => (state ? [state.shopName, t('screens.common.day', { day: state.day }), formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
       run: () => (state ? { seed: state.seed, label: runSetupLabel(state), sandbox: isSandbox(state) } : null),
       onAddMoney: () => {
         if (!state || !dispatch({ type: 'sandbox_money' })) return false;
@@ -438,13 +444,13 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   }
   /** Lưu vào Ô lưu N; null on success, else why it was not kept. */
   function saveToSlot(slot: ManualSlot): string | null {
-    if (!state) return 'Chưa có ván nào đang chơi';
+    if (!state) return t('screens.game.noGame');
     const r = saveGame(state, slot, storage, Date.now(), tracking.saveConsent());
-    if (!r.ok) return r.error.kind === 'invalid' ? INVALID_SAVE : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
+    if (!r.ok) return r.error.kind === 'invalid' ? t('screens.game.invalidSave') : t('screens.game.notKept');
     // The bytes saveGame wrote; set before the #85 check, as the slot holds this line even in memory.
     manualWrites.set(slot, JSON.stringify(r.value));
     // The in-memory fallback "saves" but loses it with the tab (#85).
-    return isPersistentStorage(storage) ? null : 'Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn';
+    return isPersistentStorage(storage) ? null : t('screens.game.notKept');
   }
   // A new game for the same shop name, difficulty, mode and custom values (#136), on a fresh seed.
   function replay(): void {
@@ -487,7 +493,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       onLoadLatest: (slot) => {
         const r = openSave(slot, storage);
         if (r.ok) startGame(r.value.state, slot, r.value.text);
-        else toasts.show({ level: 'error', icon: 'i-load', title: 'Không tải được bản lưu', text: 'Bản lưu bị hỏng hoặc trình duyệt chặn bộ nhớ.' });
+        else toasts.show({ level: 'error', icon: 'i-load', title: t('screens.game.loadFailed'), text: t('screens.game.loadFailedText') });
       },
     }),
   );
@@ -546,7 +552,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     if (!state || state.bankrupt || screens.current === 'bankrupt') return { written: true };
     const r = writeAutosave(state, state.day);
     // Seen when the player comes back to the tab: storage is full, so they know what to free.
-    if (autosaveFault === 'quota') toasts.show({ level: 'error', icon: 'i-save', title: 'Không tự lưu được', text: QUOTA_SAVE });
+    if (autosaveFault === 'quota') toasts.show({ level: 'error', icon: 'i-save', title: t('screens.game.autosaveFailed'), text: t('screens.game.quotaSave') });
     return r;
   }
   // "Về Main Menu" on the pause screen (#84): save the run where it stands, as
@@ -554,9 +560,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // asks first (`force` is its "leave anyway").
   function quitToMenu(force = false): string | null {
     if (!force && !saveOnLeave().written) {
-      if (autosaveFault === 'invalid') return `Chưa lưu được ván này: ${INVALID_SAVE.toLowerCase()}.`;
-      if (autosaveFault === 'quota') return `Chưa lưu được ván này: ${QUOTA_SAVE.charAt(0).toLowerCase()}${QUOTA_SAVE.slice(1)}`;
-      return 'Chưa lưu được ván này: bộ nhớ trình duyệt đầy hoặc bị chặn.';
+      if (autosaveFault === 'invalid') return t('screens.game.notSavedBecause', { reason: `${lowerFirst(t('screens.game.invalidSave'))}.` });
+      if (autosaveFault === 'quota') return t('screens.game.notSavedBecause', { reason: lowerFirst(t('screens.game.quotaSave')) });
+      return t('screens.game.notSavedBecause', { reason: t('screens.game.storageFull') });
     }
     showMenu();
     return null;
@@ -628,16 +634,16 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         }
         if (toast && event.type === 'angry' && state.day === 1) toast = { ...toast, visibleMs: DAY1_WALKOUT_TOAST_MS };
         // UX-501: day 1 gets the tap line without hiring; the hire line waits for a later day.
-        if (toast && event.type === 'angry' && state.day === 1) toast = { ...toast, text: `${toast.text ?? ''} ${ANGRY_HINT_DAY1}`.trim() };
+        if (toast && event.type === 'angry' && state.day === 1) toast = { ...toast, text: `${toast.text ?? ''} ${t('screens.game.angryHintDay1')}`.trim() };
         else if (toast && event.type === 'angry' && !angryHinted) {
           angryHinted = true;
-          toast = { ...toast, text: `${toast.text ?? ''} ${ANGRY_HINT}`.trim() };
+          toast = { ...toast, text: `${toast.text ?? ''} ${t('screens.game.angryHint')}`.trim() };
         }
         // UX-310: the milestone toast opens the Việc panel at that regular's row.
         if (toast && event.type === 'regular_milestone') {
           const { regularId, milestone: reached } = event;
           // UX-414: with the just-reached milestone's cell open, so its story shows.
-          toast = { ...toast, action: { label: MILESTONE_ACTION, run: () => showRegular(regularId, reached) } };
+          toast = { ...toast, action: { label: t('screens.game.milestoneAction'), run: () => showRegular(regularId, reached) } };
         }
         // E-30: the High price / wage expiry notify gets a button that sets High again (same one toast).
         if (event.type === 'phase' && event.phase === 'preparation') prepSeen = true;
@@ -663,7 +669,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           weekEnd.setSaveStatus(r);
           // "Đã tự lưu" is a line in the report's footer, not a toast.
           // Memory-only storage: the footer says the day is not kept, and saving by hand would not help (#85).
-          if (!r.ok && autosaveFault !== 'memory') toasts.show({ level: 'error', icon: 'i-save', title: 'Không tự lưu được', text: faultText() });
+          if (!r.ok && autosaveFault !== 'memory') toasts.show({ level: 'error', icon: 'i-save', title: t('screens.game.autosaveFailed'), text: faultText() });
         }
       }
       // Should the sim's notifies move, the button still shows.

@@ -1,4 +1,7 @@
+import { formatMessage } from '../../i18n/format';
+import type { MessageKey } from '../../i18n/vi';
 import { h } from './dom';
+import { t } from './i18n';
 import { icon, type IconId } from './icons';
 import {
   componentProgress,
@@ -8,7 +11,7 @@ import {
   type LoadComponentId,
   type LoadComponentStatus,
 } from './loadProgress';
-import { currentTipIndex, LOADING_TIPS } from './tips';
+import { currentTipIndex, loadingTip } from './tips';
 
 export type SceneStatus = 'loading' | 'ready' | 'error';
 
@@ -38,16 +41,17 @@ const STATUS_ICON: Record<LoadComponentStatus, IconId> = {
   error: 'i-error',
 };
 
-const STATUS_TEXT: Record<LoadComponentStatus, string> = {
-  waiting: 'đang chờ',
-  loading: 'đang tải',
-  done: 'xong',
-  error: 'lỗi',
+const STATUS_TEXT: Record<LoadComponentStatus, MessageKey> = {
+  waiting: 'screens.load.waiting',
+  loading: 'screens.load.loading',
+  done: 'screens.load.done',
+  error: 'screens.load.error',
 };
 
-export const SCENE_LOADING_TEXT = 'Đang chuẩn bị quán 3D…';
-export const SCENE_SLOW_TEXT = 'Mạng đang chậm, game vẫn đang tải…';
-export const SCENE_ERROR_TEXT = 'Không tải được quán 3D. Kiểm tra mạng rồi bấm Thử lại.';
+/** The status line's messages in Vietnamese, for tests; the line itself calls t(). */
+export const SCENE_LOADING_TEXT = formatMessage('vi', 'screens.load.scene');
+export const SCENE_SLOW_TEXT = formatMessage('vi', 'screens.load.slow');
+export const SCENE_ERROR_TEXT = formatMessage('vi', 'screens.load.sceneError');
 
 /** Whole percent shown for `progress`; 100 only once ready, so a finished download never reads as done. */
 export function progressPercent(state: SceneLoadInit): number {
@@ -115,11 +119,11 @@ export class SceneGate {
     const msg = h('span', { class: 'scene-load-msg', attrs: { role: 'status' } });
     const pct = h('span', { class: 'scene-load-pct', attrs: { 'aria-hidden': 'true' } });
     const fill = h('span');
-    const bar = h('div', { class: 'scene-load-bar', attrs: { role: 'progressbar', 'aria-label': 'Tải quán 3D', 'aria-valuemin': 0, 'aria-valuemax': 100 } }, fill);
-    const list = h('ul', { class: 'scene-load-list', attrs: { 'aria-label': 'Thành phần đang tải' } });
-    const tip = h('p', { class: 'scene-load-tip' }, icon('i-tip', { size: 16 }), `Mẹo: ${LOADING_TIPS[currentTipIndex()] ?? ''}`);
+    const bar = h('div', { class: 'scene-load-bar', attrs: { role: 'progressbar', 'aria-label': t('screens.load.bar'), 'aria-valuemin': 0, 'aria-valuemax': 100 } }, fill);
+    const list = h('ul', { class: 'scene-load-list', attrs: { 'aria-label': t('screens.load.list') } });
+    const tip = h('p', { class: 'scene-load-tip' }, icon('i-tip', { size: 16 }), t('screens.load.tip', { tip: loadingTip(currentTipIndex()) }));
     // Without components (a bare error) the line keeps one Thử lại of its own.
-    const retry = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => this.onRetry?.() } }, icon('i-retry'), 'Thử lại');
+    const retry = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => this.onRetry?.() } }, icon('i-retry'), t('screens.common.retry'));
     const el = h('div', { class: 'scene-load' }, h('div', { class: 'scene-load-head' }, msg, pct), bar, list, tip, retry);
     const rows = new Map<LoadComponentId, (c: LoadComponent) => void>();
     const render = (s: SceneLoadState): void => {
@@ -127,7 +131,7 @@ export class SceneGate {
       const failed = s.status === 'error';
       el.classList.toggle('is-failed', failed);
       el.classList.toggle('is-slow', s.slow && !failed);
-      const text = failed ? (s.message ?? SCENE_ERROR_TEXT) : s.slow ? SCENE_SLOW_TEXT : SCENE_LOADING_TEXT;
+      const text = failed ? (s.message ?? t('screens.load.sceneError')) : t(s.slow ? 'screens.load.slow' : 'screens.load.scene');
       if (msg.textContent !== text) msg.textContent = text;
       const p = progressPercent(s);
       pct.textContent = failed ? '' : `${p}%`;
@@ -157,16 +161,16 @@ export class SceneGate {
       'button',
       { class: 'btn btn-secondary scene-load-retry', attrs: { type: 'button' }, on: { click: () => this.onRetry?.(c.id) } },
       icon('i-retry', { size: 16 }),
-      'Thử lại',
+      t('screens.common.retry'),
     );
-    const row = h('li', { class: 'scene-load-item', attrs: { 'data-component': c.id } }, mark, h('span', { class: 'scene-load-label' }, c.label), state, pct, retry);
+    const row = h('li', { class: 'scene-load-item', attrs: { 'data-component': c.id } }, mark, h('span', { class: 'scene-load-label' }, t(c.label)), state, pct, retry);
     let shown: LoadComponentStatus | null = null;
     rows.set(c.id, (next) => {
       if (shown !== next.status) {
         shown = next.status;
         row.dataset.status = next.status;
         mark.replaceChildren(icon(STATUS_ICON[next.status], { size: 16 }));
-        state.textContent = `: ${STATUS_TEXT[next.status]}`;
+        state.textContent = `: ${t(STATUS_TEXT[next.status])}`;
         retry.hidden = next.status !== 'error';
       }
       pct.textContent = next.status === 'error' ? '' : `${componentPercent(next)}%`;
@@ -212,6 +216,6 @@ function applyButton(btn: HTMLButtonElement, s: SceneLoadState): void {
     note = h('span', { class: 'btn-prep' });
     btn.append(note);
   }
-  const text = s.status === 'error' ? 'Chưa tải được' : `Đang chuẩn bị ${progressPercent(s)}%`;
+  const text = s.status === 'error' ? t('screens.load.notLoaded') : t('screens.load.preparing', { pct: progressPercent(s) });
   if (note.textContent !== text) note.textContent = text;
 }

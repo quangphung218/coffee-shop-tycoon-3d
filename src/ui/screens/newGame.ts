@@ -1,10 +1,13 @@
 import { DIFFICULTIES } from '../../sim/data/difficulty';
 import { MULT_CHOICES, SANDBOX_DIFFICULTY, SEED_MAX, START_MONEY_CHOICES, customFromChoice, multText, parseSeed, type CustomMult } from '../../sim/custom';
+import { formatMessage } from '../../i18n/format';
+import type { MessageKey } from '../../i18n/vi';
 import type { CustomGame, Difficulty } from '../../sim/types';
 import { copyText, seedCopyText } from '../core/clipboard';
 import { h, isAriaDisabled, setChildren, uid, type Child } from '../core/dom';
-import { formatMoney } from '../core/format';
+import { t } from '../core/i18n';
 import { icon, type IconId } from '../core/icons';
+import { money } from '../core/l10n';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
 import { storageBlockedLine } from './mainMenu';
@@ -12,26 +15,25 @@ import { storageBlockedLine } from './mainMenu';
 export const SHOP_NAME_MIN = 1;
 export const SHOP_NAME_MAX = 24;
 
-const NAME_ERROR = `Nhập tên quán, từ ${SHOP_NAME_MIN} đến ${SHOP_NAME_MAX} ký tự`;
+const nameError = (): string => t('screens.newGame.nameError', { min: SHOP_NAME_MIN, max: SHOP_NAME_MAX });
 
 /** Returns the error message for a shop name, or null when it is fine. Spaces at the ends do not count. */
 export function validateShopName(name: string): string | null {
   const length = [...name.trim()].length;
-  return length < SHOP_NAME_MIN || length > SHOP_NAME_MAX ? NAME_ERROR : null;
+  return length < SHOP_NAME_MIN || length > SHOP_NAME_MAX ? nameError() : null;
 }
 
-const DIFFICULTY_TEXT: Record<Difficulty, { icon: IconId; note: string }> = {
-  easy: { icon: 'i-easy', note: 'Khách đông và kiên nhẫn hơn, giá nhập rẻ' },
-  normal: { icon: 'i-cup-hot', note: 'Cân bằng, nên chọn lần đầu' },
-  hard: { icon: 'i-flame', note: 'Khách khó tính, giá nhập cao hơn' },
+const DIFFICULTY_TEXT: Record<Difficulty, { icon: IconId; note: MessageKey }> = {
+  easy: { icon: 'i-easy', note: 'screens.newGame.easyNote' },
+  normal: { icon: 'i-cup-hot', note: 'screens.newGame.normalNote' },
+  hard: { icon: 'i-flame', note: 'screens.newGame.hardNote' },
 };
 
 /** Radio value of the fourth choice, Chơi tự do (#136). */
 export const SANDBOX_CHOICE = 'sandbox';
-export const SANDBOX_TITLE = 'Chơi tự do';
-export const SANDBOX_META = 'Mở hết món, nâng cấp, dụng cụ. Không phá sản';
-export const SANDBOX_NOTE = 'Không có mục tiêu tuần, thử thách, thành tích, Tem';
-export const SEED_ERROR = `Seed là số nguyên từ 0 đến ${SEED_MAX}`;
+/** The seed error in Vietnamese, for tests; the form calls seedError(). */
+export const SEED_ERROR = formatMessage('vi', 'screens.newGame.seedError', { max: String(SEED_MAX) });
+const seedError = (): string => t('screens.newGame.seedError', { max: String(SEED_MAX) });
 
 /** How the new game starts besides its name and difficulty (#136). */
 export interface NewGameStart {
@@ -65,15 +67,15 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     class: 'input',
     id: inputId,
     attrs: { type: 'text', name: 'shop-name', maxlength: SHOP_NAME_MAX, autocomplete: 'off', 'aria-describedby': `${hintId} ${countId}` },
-    props: { value: 'Cà Phê Gió Mùa' },
+    props: { value: t('screens.newGame.defaultName') },
   });
   const count = h('span', { class: 'hint', id: countId });
-  const errMsg = h('span', { class: 'error-msg', id: errId, hidden: true }, icon('i-error', { size: 16 }), `Lỗi: ${NAME_ERROR}`);
+  const errMsg = h('span', { class: 'error-msg', id: errId, hidden: true }, icon('i-error', { size: 16 }), t('screens.newGame.error', { message: nameError() }));
   const field = h(
     'div',
     { class: 'field' },
-    h('label', { class: 'label', attrs: { for: inputId }, text: 'Tên quán' }),
-    h('span', { class: 'hint', id: hintId, text: `${SHOP_NAME_MIN}–${SHOP_NAME_MAX} ký tự. Hiện trên biển hiệu, báo cáo và bản lưu.` }),
+    h('label', { class: 'label', attrs: { for: inputId }, text: t('screens.newGame.name') }),
+    h('span', { class: 'hint', id: hintId, text: t('screens.newGame.nameHint', { min: SHOP_NAME_MIN, max: SHOP_NAME_MAX }) }),
     errMsg,
     input,
     count,
@@ -91,10 +93,10 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   /** Lists the fields still wrong; hidden when none is. */
   function syncSummary(): void {
     const items: HTMLElement[] = [];
-    if (field.classList.contains('field-error')) items.push(summaryLink(NAME_ERROR, input));
-    if (seedField.classList.contains('field-error')) items.push(summaryLink(SEED_ERROR, seedInput));
+    if (field.classList.contains('field-error')) items.push(summaryLink(nameError(), input));
+    if (seedField.classList.contains('field-error')) items.push(summaryLink(seedError(), seedInput));
     summary.hidden = items.length === 0;
-    setChildren(summaryTitle, icon('i-warning'), `Cần sửa ${items.length} mục trước khi bắt đầu`);
+    setChildren(summaryTitle, icon('i-warning'), t('screens.newGame.fixBefore', { n: items.length }));
     setChildren(summaryList, ...items);
   }
 
@@ -102,19 +104,19 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   const choice = (value: string, title: Child[], meta: Child[]): HTMLElement => {
     const radio = h('input', { attrs: { type: 'radio', name: 'difficulty', value }, props: { checked: value === 'normal' } });
     radios.push(radio);
-    return h('label', { class: 'choice' }, radio, h('span', { class: 'choice-title' }, ...title), ...meta, h('span', { class: 'choice-check' }, icon('i-check', { size: 16 }), 'Đang chọn'));
+    return h('label', { class: 'choice' }, radio, h('span', { class: 'choice-title' }, ...title), ...meta, h('span', { class: 'choice-check' }, icon('i-check', { size: 16 }), t('screens.newGame.chosen')));
   };
   const choices = (Object.keys(DIFFICULTIES) as Difficulty[]).map((id) => {
     const def = DIFFICULTIES[id];
     return choice(id, [icon(DIFFICULTY_TEXT[id].icon), def.name], [
-      h('span', { class: 'choice-meta', attrs: { 'data-start-money': def.startMoney }, text: `Vốn ${formatMoney(def.startMoney)}` }),
-      h('span', { class: 'choice-meta', text: DIFFICULTY_TEXT[id].note }),
+      h('span', { class: 'choice-meta', attrs: { 'data-start-money': def.startMoney }, text: t('screens.newGame.startMoney', { money: def.startMoney }) }),
+      h('span', { class: 'choice-meta', text: t(DIFFICULTY_TEXT[id].note) }),
     ]);
   });
   choices.push(
-    choice(SANDBOX_CHOICE, [icon('i-sparkle'), SANDBOX_TITLE], [
-      h('span', { class: 'choice-meta', text: SANDBOX_META }),
-      h('span', { class: 'choice-meta', text: SANDBOX_NOTE }),
+    choice(SANDBOX_CHOICE, [icon('i-sparkle'), t('screens.newGame.sandbox')], [
+      h('span', { class: 'choice-meta', text: t('screens.newGame.sandboxMeta') }),
+      h('span', { class: 'choice-meta', text: t('screens.newGame.sandboxNote') }),
     ]),
   );
   /** The chosen radio: a difficulty, or Chơi tự do on SANDBOX_DIFFICULTY's numbers. */
@@ -134,9 +136,9 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     id: seedId,
     attrs: { type: 'text', name: 'seed', inputmode: 'numeric', maxlength: 10, autocomplete: 'off', spellcheck: 'false', 'aria-describedby': seedHintId },
   });
-  const seedErr = h('span', { class: 'error-msg', id: seedErrId, hidden: true }, icon('i-error', { size: 16 }), `Lỗi: ${SEED_ERROR}`);
+  const seedErr = h('span', { class: 'error-msg', id: seedErrId, hidden: true }, icon('i-error', { size: 16 }), t('screens.newGame.error', { message: seedError() }));
   const copyStatus = h('span', { class: 'hint', attrs: { role: 'status', 'data-seed-status': '' } });
-  const copyBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'copy-seed' } }, 'Chép');
+  const copyBtn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'copy-seed' } }, t('screens.newGame.copy'));
   copyBtn.addEventListener('click', () => {
     const seed = parseSeed(seedInput.value);
     if (seed === null) {
@@ -153,23 +155,23 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     'div',
     { class: 'field' },
     h('label', { class: 'label', attrs: { for: seedId }, text: 'Seed' }),
-    h('span', { class: 'hint', id: seedHintId, text: 'Cùng seed, độ khó, vốn đầu và hệ số thì ván chơi giống hệt. Chép để gửi bạn bè.' }),
+    h('span', { class: 'hint', id: seedHintId, text: t('screens.newGame.seedHint') }),
     seedErr,
     h('div', { class: 'seed-row' }, seedInput, copyBtn),
     copyStatus,
   );
   const moneySelect = h('select', { class: 'input', id: moneyId, attrs: { name: 'start-money' } });
   const moneyDefault = h('option', { attrs: { value: '' } });
-  moneySelect.append(moneyDefault, ...START_MONEY_CHOICES.map((m) => h('option', { attrs: { value: String(m) }, text: formatMoney(m) })));
+  moneySelect.append(moneyDefault, ...START_MONEY_CHOICES.map((m) => h('option', { attrs: { value: String(m) }, text: money(m) })));
   const syncMoneyDefault = (): void => {
-    moneyDefault.textContent = `Theo độ khó (${formatMoney(DIFFICULTIES[chosen().difficulty].startMoney)})`;
+    moneyDefault.textContent = t('screens.newGame.moneyDefault', { money: DIFFICULTIES[chosen().difficulty].startMoney });
   };
   for (const r of radios) r.addEventListener('change', syncMoneyDefault);
-  const moneyField = h('div', { class: 'field' }, h('label', { class: 'label', attrs: { for: moneyId }, text: 'Vốn đầu' }), moneySelect);
+  const moneyField = h('div', { class: 'field' }, h('label', { class: 'label', attrs: { for: moneyId }, text: t('screens.newGame.money') }), moneySelect);
   /** "Lượng khách", "Kiên nhẫn": ×0,5…×2 on top of the difficulty's own, ×1 first (kept). */
   const multSelect = (key: CustomMult): HTMLSelectElement => {
     const select = h('select', { class: 'input', id: uid(`ng-${key}`), attrs: { name: key } });
-    select.append(...MULT_CHOICES.map((m) => h('option', { attrs: { value: String(m) }, text: m === 1 ? `${multText(m)} (theo độ khó)` : multText(m) })));
+    select.append(...MULT_CHOICES.map((m) => h('option', { attrs: { value: String(m) }, text: m === 1 ? t('screens.newGame.multDefault', { mult: multText(m) }) : multText(m) })));
     select.value = '1';
     return select;
   };
@@ -179,14 +181,14 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   const custom = h(
     'details',
     { class: 'keys-details ng-custom' },
-    h('summary', {}, icon('i-chevron-down', { size: 16 }), 'Tuỳ chỉnh'),
+    h('summary', {}, icon('i-chevron-down', { size: 16 }), t('screens.newGame.custom')),
     h(
       'div',
       { class: 'stack', attrs: { style: 'margin-top:var(--space-3);gap:var(--space-4)' } },
       seedField,
       moneyField,
-      multField('customerMult', 'Lượng khách'),
-      multField('patienceMult', 'Kiên nhẫn của khách'),
+      multField('customerMult', t('screens.newGame.customers')),
+      multField('patienceMult', t('screens.newGame.patience')),
     ),
   );
 
@@ -227,7 +229,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   }
 
   function updateCount(): void {
-    count.textContent = `${[...input.value.trim()].length}/${SHOP_NAME_MAX} ký tự`;
+    count.textContent = t('screens.newGame.count', { n: [...input.value.trim()].length, max: SHOP_NAME_MAX });
   }
 
   input.addEventListener('input', () => {
@@ -243,21 +245,21 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   const blocked = storageBlockedLine();
   blocked.hidden = true;
 
-  const startBtn = h('button', { class: 'btn btn-primary', attrs: { type: 'submit' } }, 'Bắt đầu ngày 1', icon('i-forward'));
+  const startBtn = h('button', { class: 'btn btn-primary', attrs: { type: 'submit' } }, t('screens.newGame.start'), icon('i-forward'));
   // Starting drops straight into the shop, so it waits for the 3D scene.
   scene.bind(startBtn);
 
   const form = h(
     'form',
     { class: 'card w-form', attrs: { 'aria-labelledby': titleId, novalidate: true } },
-    h('h2', { id: titleId }, icon('i-sparkle', { size: 32 }), 'Ván mới'),
-    h('p', { class: 'card-sub', text: 'Đặt tên quán và chọn độ khó. Âm lượng, đồ hoạ đổi sau trong Cài đặt.' }),
+    h('h2', { id: titleId }, icon('i-sparkle', { size: 32 }), t('screens.menu.newGame')),
+    h('p', { class: 'card-sub', text: t('screens.newGame.sub') }),
     h(
       'div',
       { class: 'stack', attrs: { style: 'margin-top:var(--space-6);gap:var(--space-6)' } },
       summary,
       field,
-      h('fieldset', {}, h('legend', { text: 'Độ khó' }), h('div', { class: 'choice-grid' }, ...choices)),
+      h('fieldset', {}, h('legend', { text: t('screens.newGame.difficulty') }), h('div', { class: 'choice-grid' }, ...choices)),
       custom,
     ),
     blocked,
@@ -265,7 +267,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     h(
       'div',
       { class: 'foot' },
-      h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, icon('i-back'), 'Quay lại'),
+      h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, icon('i-back'), t('screens.common.back')),
       startBtn,
     ),
   );
@@ -283,17 +285,17 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
       return;
     }
     const { difficulty, sandbox } = chosen();
-    const money = moneySelect.value === '' ? null : Number(moneySelect.value);
+    const startMoney = moneySelect.value === '' ? null : Number(moneySelect.value);
     seedEdited = false;
     const picked = customFromChoice(difficulty, {
-      startMoney: money,
+      startMoney,
       customerMult: Number(multSelects.customerMult.value),
       patienceMult: Number(multSelects.patienceMult.value),
     });
     actions.onStart(input.value.trim(), difficulty, { seed, sandbox, custom: picked });
   });
 
-  const el = screenLayer(form, { label: 'Ván mới' });
+  const el = screenLayer(form, { label: t('screens.menu.newGame') });
   return {
     el,
     onShow: () => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatMessage } from '../../src/i18n/format';
+import { formatMessage, placeholders } from '../../src/i18n/format';
 import { vi, type MessageKey } from '../../src/i18n/vi';
 import { dispatch } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
@@ -57,6 +57,9 @@ describe('#134 sim notify events', () => {
       expect(Object.keys(vi), e.text).toContain(e.key);
       expect(formatMessage('vi', e.key, e.params), e.key).toBe(e.text);
       expect(toastForEvent(e, s, 0)?.title, e.key).toBe(e.text);
+      // The params the sim really sent fill every placeholder (#152 review 🟠1): no "{amount:money}" on screen.
+      expect(Object.keys(e.params ?? {}).sort(), e.key).toEqual(placeholders(vi[e.key]));
+      expect(e.text, e.key).not.toMatch(/[{}]/);
     }
   });
 
