@@ -1,6 +1,7 @@
 import type { Command, GameState } from '../../sim/types';
 import type { StorageLike } from '../../save/storage';
 import { h } from '../core/dom';
+import { t } from '../core/i18n';
 import { SERVE_NEXT_KEY_LABEL } from './serveNext';
 
 /**
@@ -23,17 +24,24 @@ import { SERVE_NEXT_KEY_LABEL } from './serveNext';
 
 export type ServeHintStep = 'order' | 'brew' | 'serve' | 'collect' | 'clean';
 export const SERVE_HINT_STEPS: readonly ServeHintStep[] = ['order', 'brew', 'serve', 'collect', 'clean'];
+/** Each step's label, read from the catalogue in the current locale (#134). */
 export const SERVE_HINT_TEXT: Readonly<Record<ServeHintStep, string>> = {
-  order: 'Chạm để nhận order',
-  brew: 'Chạm để pha',
-  serve: 'Chạm để bưng',
-  collect: 'Chạm để thu tiền',
-  clean: 'Chạm để dọn',
+  get order() {
+    return t('hud.serveHint.order');
+  },
+  get brew() {
+    return t('hud.serveHint.brew');
+  },
+  get serve() {
+    return t('hud.serveHint.serve');
+  },
+  get collect() {
+    return t('hud.serveHint.collect');
+  },
+  get clean() {
+    return t('hud.serveHint.clean');
+  },
 };
-/** Added to the label when the last input was a key (#87). */
-export const SERVE_HINT_KEY_TEXT = `hoặc bấm ${SERVE_NEXT_KEY_LABEL}`;
-/** What the day-1 walkout counter adds after the count (UX-510). */
-export const WALKOUT_FIX_TEXT = 'chạm khách có bong bóng để nhận order';
 /** Game minutes in line after which the order label comes back once (UX-510); half of BASE_PATIENCE (40). */
 export const LONG_QUEUE_MINUTES = 20;
 /** Steps done, comma separated (e.g. "order,brew"). */
@@ -181,7 +189,7 @@ export function createServeHints(
       if (state.day !== 1) return true;
       walkouts += 1;
       if (walkouts === 1) return true;
-      walkoutEl.textContent = `Khách bỏ đi: ${walkouts} · ${WALKOUT_FIX_TEXT}`;
+      walkoutEl.textContent = t('hud.serveHint.walkouts', { n: walkouts });
       return false;
     },
     update(state, covered) {
@@ -201,7 +209,8 @@ export function createServeHints(
       }
       if (!step || !target) return hide();
       if (shown !== step) text.textContent = SERVE_HINT_TEXT[step];
-      const key = keyboard ? ` · ${SERVE_HINT_KEY_TEXT}` : '';
+      // Added to the label when the last input was a key (#87).
+      const key = keyboard ? ` · ${t('hud.serveHint.key', { key: SERVE_NEXT_KEY_LABEL })}` : '';
       if (keyText.textContent !== key) keyText.textContent = key;
       shown = step;
       el.setAttribute('data-step', step);

@@ -6,7 +6,8 @@
  */
 import type { Command, GameState } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid } from '../core/dom';
-import { formatMoney } from '../core/format';
+import { t } from '../core/i18n';
+import { money } from '../core/l10n';
 import { icon, type IconId } from '../core/icons';
 import type { PanelContext } from '../hud/panels';
 
@@ -88,8 +89,8 @@ export interface Stepper {
  */
 export function stepper(label: string, min: number, max: number, onChange: (value: number) => void, name = label): Stepper {
   let value = min;
-  const dec = h('button', { class: 'step-btn', attrs: { type: 'button', 'aria-label': `Bớt 1 gói ${name}` }, text: '−' });
-  const inc = h('button', { class: 'step-btn', attrs: { type: 'button', 'aria-label': `Thêm 1 gói ${name}` }, text: '+' });
+  const dec = h('button', { class: 'step-btn', attrs: { type: 'button', 'aria-label': t('panels.widgets.stepDown', { name }) }, text: '−' });
+  const inc = h('button', { class: 'step-btn', attrs: { type: 'button', 'aria-label': t('panels.widgets.stepUp', { name }) }, text: '+' });
   const id = uid('step');
   const input = h('input', { id, class: 'step-input', attrs: { type: 'text', inputmode: 'numeric', autocomplete: 'off' }, props: { value: String(min) } });
 
@@ -323,7 +324,7 @@ export function dropdown<T extends string>(label: string, options: readonly Drop
  * "Huỷ" first. Returns the element; it removes itself on either choice.
  */
 export function inlineConfirm(question: string, okText: string, okClass: string, onOk: () => void, onCancel: () => void): HTMLElement {
-  const cancel = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'cancel' }, text: 'Huỷ' });
+  const cancel = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'cancel' }, text: t('panels.widgets.cancel') });
   const ok = h('button', { class: `btn ${okClass} btn-sm`, attrs: { type: 'button', 'data-action': 'confirm' }, text: okText });
   const el = h('div', { class: 'confirm', attrs: { role: 'group', 'aria-label': question } }, h('p', { text: question }), cancel, ok);
   cancel.addEventListener('click', () => {
@@ -427,22 +428,36 @@ export function linkBtn(text: string, panel: string): HTMLButtonElement {
 }
 
 /** Where Tem comes from, every source that pays it (addTickets callers): said wherever Tem is short or counted. */
-export const TEM_SOURCES_TEXT = 'kiếm Tem từ thử thách tuần, mốc khách quen, đơn đặc biệt, khách VIP và thành tích';
+export function temSourcesText(): string {
+  return t('panels.widgets.temSources');
+}
 
-/** TEM_SOURCES_TEXT as a sentence after a reason. */
-export const TEM_SOURCES_SENTENCE = `${TEM_SOURCES_TEXT.charAt(0).toUpperCase()}${TEM_SOURCES_TEXT.slice(1)}.`;
+/** temSourcesText() as a sentence after a reason. */
+export function temSourcesSentence(): string {
+  const text = temSourcesText();
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+/**
+ * temSourcesText() and temSourcesSentence() in the locale when this module
+ * loaded (Vietnamese until Settings has a language choice). Kept for code and
+ * tests not moved to the catalogue yet (#134); new code calls the functions.
+ */
+export const TEM_SOURCES_TEXT = temSourcesText();
+export const TEM_SOURCES_SENTENCE = temSourcesSentence();
 
 /**
  * The format for a "Thiếu … (cần …, có …)" line: `fmt`, unless it writes need
  * and have the same ("cần 300 tr, có 300 tr" beside "Thiếu 400.000đ"), then
- * formatMoney for the whole line so the gap shows in all three sums.
+ * full money in the locale (formatMoney in vi) for the whole line so the gap
+ * shows in all three sums.
  */
 export function shortfallFormat(need: number, have: number, fmt: (n: number) => string): (n: number) => string {
-  return fmt(need) === fmt(have) ? formatMoney : fmt;
+  return fmt(need) === fmt(have) ? money : fmt;
 }
 
 /** "Thiếu 110.000đ (cần 1.850.000đ, có 1.740.000đ)."; "Thiếu 50,0 tr (cần 350 tr, có 300 tr)." */
 export function shortOfMoney(need: number, have: number, fmt: (n: number) => string): string {
   const f = shortfallFormat(need, have, fmt);
-  return `Thiếu ${f(need - have)} (cần ${f(need)}, có ${f(have)}).`;
+  return t('panels.widgets.shortOfMoney', { short: f(need - have), need: f(need), have: f(have) });
 }

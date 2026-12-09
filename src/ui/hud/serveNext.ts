@@ -2,6 +2,7 @@ import { getMenuItem } from '../../sim/data/menu';
 import { isClaimed } from '../../sim/orders';
 import type { Command, GameState, StaffTaskKind } from '../../sim/types';
 import { h } from '../core/dom';
+import { t } from '../core/i18n';
 import { icon } from '../core/icons';
 import { commandForCustomer, commandForHit } from '../core/serveCommands';
 
@@ -55,7 +56,7 @@ function free(state: GameState, cmd: Command | null): cmd is Command {
 
 function itemName(state: GameState, orderId: number): string {
   const order = state.orders.find((o) => o.id === orderId);
-  return order ? getMenuItem(order.itemId).name : 'món';
+  return order ? getMenuItem(order.itemId).name : t('hud.serveNext.itemFallback');
 }
 
 /** The job F would queue now, or null when the shop is closed or there is nothing to do. */
@@ -64,28 +65,28 @@ export function nextServeJob(state: GameState): ServeJob | null {
   for (const c of state.customers) {
     if (c.state !== 'waiting') continue;
     const cmd = commandForCustomer(state, c.id);
-    if (free(state, cmd) && cmd.type === 'deliver') return { command: cmd, text: `Bưng ${itemName(state, cmd.orderId)} cho khách` };
+    if (free(state, cmd) && cmd.type === 'deliver') return { command: cmd, text: t('hud.serveNext.carry', { item: itemName(state, cmd.orderId) }) };
   }
   // The machine brews the oldest pending order not queued; step past the ones a staff member has.
   const brew = commandForHit(state, { kind: 'machine' });
-  if (free(state, brew) && brew.type === 'brew') return { command: brew, text: `Pha ${itemName(state, brew.orderId)}` };
+  if (free(state, brew) && brew.type === 'brew') return { command: brew, text: t('hud.serveNext.brew', { item: itemName(state, brew.orderId) }) };
   for (const o of state.orders) {
     if (o.status !== 'pending') continue;
     const cmd: Command = { type: 'brew', orderId: o.id };
-    if (free(state, cmd)) return { command: cmd, text: `Pha ${itemName(state, o.id)}` };
+    if (free(state, cmd)) return { command: cmd, text: t('hud.serveNext.brew', { item: itemName(state, o.id) }) };
   }
   for (const c of state.customers) {
     if (c.state !== 'queueing') continue;
     const cmd = commandForCustomer(state, c.id);
-    if (free(state, cmd)) return { command: cmd, text: 'Nhận order khách đầu hàng' };
+    if (free(state, cmd)) return { command: cmd, text: t('hud.serveNext.order') };
   }
-  for (const [i, t] of state.tables.entries()) {
-    const cmd = t.cash > 0 ? commandForHit(state, { kind: 'cash', tableId: t.id }) : null;
-    if (free(state, cmd)) return { command: cmd, text: `Thu tiền bàn ${i + 1}` };
+  for (const [i, table] of state.tables.entries()) {
+    const cmd = table.cash > 0 ? commandForHit(state, { kind: 'cash', tableId: table.id }) : null;
+    if (free(state, cmd)) return { command: cmd, text: t('hud.serveNext.collect', { table: i + 1 }) };
   }
-  for (const [i, t] of state.tables.entries()) {
-    const cmd = t.trash > 0 ? commandForHit(state, { kind: 'trash', tableId: t.id }) : null;
-    if (free(state, cmd)) return { command: cmd, text: `Dọn bàn ${i + 1}` };
+  for (const [i, table] of state.tables.entries()) {
+    const cmd = table.trash > 0 ? commandForHit(state, { kind: 'trash', tableId: table.id }) : null;
+    if (free(state, cmd)) return { command: cmd, text: t('hud.serveNext.clean', { table: i + 1 }) };
   }
   return null;
 }
@@ -109,7 +110,7 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
       on: { click: () => void run() },
     },
     icon('i-role-server'),
-    h('span', { text: 'Phục vụ việc tiếp theo' }),
+    h('span', { text: t('hud.serveNext.button') }),
     h('kbd', { text: SERVE_NEXT_KEY_LABEL }),
   );
   const el = h('div', { class: 'serve-next', hidden: true }, button, live);
@@ -118,7 +119,7 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
   function name(text: string | null): void {
     if (text === shownText) return;
     shownText = text;
-    button.setAttribute('aria-label', `Phục vụ việc tiếp theo: ${text ?? 'chưa có việc'} (${SERVE_NEXT_KEY_LABEL})`);
+    button.setAttribute('aria-label', t('hud.serveNext.aria', { job: text ?? t('hud.serveNext.noJob'), key: SERVE_NEXT_KEY_LABEL }));
     button.setAttribute('aria-disabled', String(text === null));
   }
 
@@ -126,11 +127,11 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
     const state = getState();
     const job = state ? nextServeJob(state) : null;
     if (!job) {
-      live.textContent = 'Chưa có việc để phục vụ.';
+      live.textContent = t('hud.serveNext.none');
       return false;
     }
     const ok = dispatch(job.command);
-    live.textContent = ok ? `Đã xếp việc: ${job.text}.` : 'Chưa có việc để phục vụ.';
+    live.textContent = ok ? t('hud.serveNext.queued', { job: job.text }) : t('hud.serveNext.none');
     if (state) name(nextServeJob(state)?.text ?? null);
     return ok;
   }
