@@ -1,16 +1,19 @@
-import { runLabel } from '../../sim/custom';
 import { levelDef } from '../../sim/data/levels';
 import { getMenuItem } from '../../sim/data/menu';
 import { milestoneAt, regularBookEntry } from '../../sim/data/regularMilestones';
 import { regularById } from '../../sim/data/regulars';
-import { getUpgrade } from '../../sim/data/upgrades';
 import { WEEK_LENGTH } from '../../sim/data/week';
 import { debtLimit } from '../../sim/economy';
 import { dayCompare, weekToDate, type StatDelta, type WeekToDate } from '../../sim/stats';
-import type { Command, DailyReport, GameState, InsightPanel, Mission, SuggestionKind } from '../../sim/types';
+import type { Command, DailyReport, GameState, InsightPanel, Mission, Suggestion, SuggestionKind } from '../../sim/types';
+import { formatMessage, formatNumber } from '../../i18n/format';
+import type { MessageKey } from '../../i18n/vi';
 import { assistMark } from '../core/assist';
 import { h, setChildren, trapFocus, Watcher, type Child } from '../core/dom';
-import { formatMoney, formatRating, formatSavedAt } from '../core/format';
+import { formatSavedAt } from '../core/format';
+import { currentLocale, t } from '../core/i18n';
+import { money as moneyText, rating } from '../core/l10n';
+import { itemName, levelName, localMessage, regularName, runName, upgradeName } from '../core/names';
 import { DAY_EVENT_ICONS, LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { DAY_EVENT_LABELS, debtHints, debtWarning } from '../hud/hud';
@@ -56,16 +59,26 @@ export interface ReportConsent {
 
 /** The report day whose footer holds the consent strip. */
 export const CONSENT_DAY = 1;
-export const CONSENT_QUESTION = 'Gửi số liệu ẩn danh để cải thiện game?';
-export const CONSENT_YES = 'Đồng ý';
-export const CONSENT_NO = 'Không';
+/** The strip's texts in Vietnamese, for tests; the strip reads report.consent.* with t(). */
+export const CONSENT_QUESTION = formatMessage('vi', 'report.consent.question');
+export const CONSENT_YES = formatMessage('vi', 'report.consent.yes');
+export const CONSENT_NO = formatMessage('vi', 'report.consent.no');
 /** UX-407: what is sent, under the question. Matches docs/reports/e23-goatcounter-optin.md (path and title of an event only). */
-export const CONSENT_DETAIL = 'Chỉ gửi tên các mốc chơi (như hết ngày 1, lên cấp). Không cookie, không tên quán hay tên người chơi.';
-/** UX-407: the short status line that replaces the question once answered, and where to change it. */
-export const CONSENT_DONE: Record<'yes' | 'no', string> = {
-  yes: 'Đã bật gửi số liệu ẩn danh. Đổi trong Cài đặt > Số liệu ẩn danh.',
-  no: 'Không gửi số liệu. Đổi trong Cài đặt > Số liệu ẩn danh.',
-};
+export const CONSENT_DETAIL = formatMessage('vi', 'report.consent.detail');
+/** UX-407: the short status line that replaces the question once answered, and where to change it; read in the current locale. */
+export const CONSENT_DONE: Readonly<Record<'yes' | 'no', string>> = labels({ yes: 'report.consent.doneYes', no: 'report.consent.doneNo' });
+
+/** An object whose properties read catalogue `keys` in the current locale (#134). */
+export function labels<K extends string>(keys: Readonly<Record<K, MessageKey>>): Readonly<Record<K, string>> {
+  const out = {} as Record<K, string>;
+  for (const k of Object.keys(keys) as K[]) Object.defineProperty(out, k, { enumerable: true, get: () => t(keys[k]) });
+  return out;
+}
+
+/** A tip's text in the current locale; a tip saved before #134 keeps its Vietnamese text. */
+export function suggestionText(s: Suggestion): string {
+  return (s.message && localMessage(s.message)) ?? s.text;
+}
 
 export interface DailyReportView {
   /** Full-screen overlay; append it to the #ui root. */
@@ -111,7 +124,7 @@ export function reportMilestones(state: Pick<GameState, 'regulars'>, day: number
     if (seen.lastDay !== day) continue;
     const milestone = milestoneAt(id, seen.visits, seen.keptMilestones);
     const def = milestone ? regularBookEntry(id)?.milestones[milestone - 1] : undefined;
-    const name = regularById(id)?.name;
+    const name = regularById(id) ? regularName(id) : undefined;
     if (def && name) out.push({ name, milestone, tickets: def.tickets });
   }
   return out;
@@ -138,10 +151,10 @@ export type ResultKind = 'profit' | 'loss' | 'even' | 'none';
 /** Headline of the report: profit, loss, break-even, or no customers at all. */
 export function reportResult(r: DailyReport): { kind: ResultKind; label: string; value: string } {
   const value = signedMoney(r.profit);
-  if (r.customersArrived === 0) return { kind: 'none', label: 'Không có khách', value };
-  if (r.profit > 0) return { kind: 'profit', label: 'Lãi', value };
-  if (r.profit < 0) return { kind: 'loss', label: 'Lỗ', value };
-  return { kind: 'even', label: 'Hoà vốn', value };
+  if (r.customersArrived === 0) return { kind: 'none', label: t('report.result.none'), value };
+  if (r.profit > 0) return { kind: 'profit', label: t('report.result.profit'), value };
+  if (r.profit < 0) return { kind: 'loss', label: t('report.result.loss'), value };
+  return { kind: 'even', label: t('report.result.even'), value };
 }
 
 const RESULT_CLASS: Record<ResultKind, string> = { profit: '', loss: ' is-loss', even: ' is-none', none: ' is-none' };
@@ -159,7 +172,7 @@ const TIP_ICON: Record<SuggestionKind, IconId> = {
 };
 
 function signedMoney(amount: number): string {
-  return amount > 0 ? `+${formatMoney(amount)}` : formatMoney(amount);
+  return amount > 0 ? `+${moneyText(amount)}` : moneyText(amount);
 }
 
 function statRow(label: string, value: string, tone: 'pos' | 'neg' | '' = '', total = false): HTMLElement {
@@ -167,7 +180,7 @@ function statRow(label: string, value: string, tone: 'pos' | 'neg' | '' = '', to
 }
 
 function cost(amount: number): string {
-  return amount > 0 ? formatMoney(-amount) : formatMoney(0);
+  return amount > 0 ? moneyText(-amount) : moneyText(0);
 }
 
 /** Small heading of a block in the flat summary. */
@@ -209,7 +222,7 @@ function deltaView(id: FigureId, delta: number): { dir: DeltaDir; text: string }
   const dir: DeltaDir = shown > 0 ? 'up' : 'down';
   const sign = shown > 0 ? '+' : '−';
   if (id === 'profit' || id === 'revenue') return { dir, text: signedMoney(shown) };
-  if (id === 'stars') return { dir, text: `${sign}${formatRating(Math.abs(shown))}` };
+  if (id === 'stars') return { dir, text: `${sign}${rating(Math.abs(shown))}` };
   return { dir, text: `${sign}${Math.abs(shown)}` };
 }
 
@@ -222,7 +235,7 @@ function deltaLine(id: FigureId, delta: number | null, vs: 'yesterday' | 'week')
     { class: `rpt-fig-delta is-${dir}`, attrs: { 'data-vs': vs, 'data-delta': dir } },
     icon(DELTA_ICON[dir], { size: 16 }),
     h('b', { text }),
-    vs === 'yesterday' ? ' so hôm qua' : ' so TB tuần',
+    ` ${t(vs === 'yesterday' ? 'report.vs.yesterday' : 'report.vs.week')}`,
   );
 }
 
@@ -256,14 +269,14 @@ function figures(r: DailyReport, stats: SummaryStats): HTMLElement {
   const result = reportResult(r);
   // A day's profit is no good news while the till is below zero: no green cell then.
   const tone = result.kind === 'profit' && r.money < 0 ? RESULT_CLASS.even : RESULT_CLASS[result.kind];
-  const lost = r.customersLost > 0 ? ` · ${r.customersLost} bỏ đi` : '';
+  const lost = r.customersLost > 0 ? t('report.fig.lost', { n: r.customersLost }) : '';
   return h(
     'div',
     { class: 'rpt-figs', attrs: { 'data-block': 'figures' } },
     figure('profit', [icon(RESULT_ICON[result.kind], { size: 16 }), result.label], result.value, null, stats, { 'data-result': result.kind }, ` is-result${tone}`),
-    figure('revenue', [icon('i-coin', { size: 16 }), 'Doanh thu'], formatMoney(r.revenue), null, stats),
-    figure('customersServed', [icon('i-people', { size: 16 }), 'Khách'], `${r.customersServed}/${r.customersArrived}`, `phục vụ/đến${lost}`, stats, { 'data-block': 'customers' }),
-    figure('stars', [icon('i-star', { size: 16 }), 'Sao'], formatRating(r.ratingEnd), `đầu ngày ${formatRating(r.ratingStart)}`, stats, { 'data-block': 'rating' }),
+    figure('revenue', [icon('i-coin', { size: 16 }), t('report.fig.revenue')], moneyText(r.revenue), null, stats),
+    figure('customersServed', [icon('i-people', { size: 16 }), t('report.fig.customers')], `${r.customersServed}/${r.customersArrived}`, `${t('report.fig.customersSub')}${lost}`, stats, { 'data-block': 'customers' }),
+    figure('stars', [icon('i-star', { size: 16 }), t('report.fig.stars')], rating(r.ratingEnd), t('report.fig.starsStart', { stars: rating(r.ratingStart) }), stats, { 'data-block': 'rating' }),
   );
 }
 
@@ -273,14 +286,14 @@ function debtBlock(d: ReportDebt): HTMLElement {
   return h(
     'section',
     { class: 'rpt-debt', attrs: { 'data-block': 'debt', role: 'alert' } },
-    h('p', { class: 'rpt-debt-head' }, icon('i-warning'), h('b', { text: `Còn ${d.daysLeft} ngày trước khi phá sản` })),
+    h('p', { class: 'rpt-debt-head' }, icon('i-warning'), h('b', { text: t('report.debt.daysLeft', { n: d.daysLeft }) })),
     h(
       'p',
       { class: 'rpt-debt-figs' },
-      'Tiền hiện có: ',
-      h('b', { attrs: { 'data-debt': 'money' }, text: formatMoney(d.money) }),
-      ' · Hạn mức nợ: ',
-      h('b', { attrs: { 'data-debt': 'limit' }, text: formatMoney(-d.limit) }),
+      t('report.debt.money'),
+      h('b', { attrs: { 'data-debt': 'money' }, text: moneyText(d.money) }),
+      t('report.debt.limit'),
+      h('b', { attrs: { 'data-debt': 'limit' }, text: moneyText(-d.limit) }),
     ),
     d.hints.length ? h('ul', { class: 'rpt-debt-hints' }, ...d.hints.map((t) => h('li', { text: t }))) : null,
   );
@@ -294,7 +307,7 @@ function weekStrip(w: WeekToDate, goal?: WeekGoalView | null): HTMLElement {
     return h(
       'div',
       { class: 'rpt-week is-goal', attrs: { 'data-block': 'week' } },
-      h('span', { class: 'rpt-week-label' }, icon('i-trophy', { size: 16 }), h('b', { text: `Tuần ${w.index}` }), ` · ngày ${w.days}/${WEEK_LENGTH}`),
+      h('span', { class: 'rpt-week-label' }, icon('i-trophy', { size: 16 }), h('b', { text: t('report.week.label', { n: w.index }) }), t('report.week.day', { day: w.days, days: WEEK_LENGTH })),
       weekGoalBlock(goal),
     );
   }
@@ -304,28 +317,28 @@ function weekStrip(w: WeekToDate, goal?: WeekGoalView | null): HTMLElement {
   return h(
     'div',
     { class: `rpt-week${pct >= 100 ? ' is-done' : ''}`, attrs: { 'data-block': 'week' } },
-    h('span', { class: 'rpt-week-label' }, icon('i-trophy', { size: 16 }), h('b', { text: `Tuần ${w.index}` }), ` · ngày ${w.days}/${WEEK_LENGTH}`),
+    h('span', { class: 'rpt-week-label' }, icon('i-trophy', { size: 16 }), h('b', { text: t('report.week.label', { n: w.index }) }), t('report.week.day', { day: w.days, days: WEEK_LENGTH })),
     h(
       'span',
       {
         class: 'rpt-bar-track rpt-week-track',
-        attrs: { role: 'progressbar', 'aria-label': 'Doanh thu tuần so mục tiêu', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(100, pct)) },
+        attrs: { role: 'progressbar', 'aria-label': t('report.week.bar'), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(100, pct)) },
       },
       fill,
     ),
-    h('span', { class: 'rpt-week-num' }, h('b', { text: formatMoney(w.totals.revenue) }), ` / ${formatMoney(w.goal.revenue)} · ${pct}%`),
+    h('span', { class: 'rpt-week-num' }, h('b', { text: moneyText(w.totals.revenue) }), t('report.week.goal', { goal: moneyText(w.goal.revenue), pct })),
   );
 }
 
 /** "Thử thách: name · 150/400 · Thưởng +7 Tem · Mở kiểu Biển neon" on one line under the week strip. */
 function challengeLine(v: ChallengeView): HTMLElement {
-  const status = v.done ? 'Đã xong' : v.failed ? 'Đã hụt' : `Thưởng +${v.tickets} Tem`;
+  const status = v.done ? t('report.challenge.done') : v.failed ? t('report.challenge.failed') : t('report.challenge.reward', { n: v.tickets });
   const style = challengeStyleText(v);
   return h(
     'p',
     { class: 'rpt-line rpt-challenge', attrs: { 'data-block': 'challenge', 'data-state': v.done ? 'done' : v.failed ? 'failed' : 'active' } },
     icon('i-sparkle', { size: 16 }),
-    h('b', { text: `Thử thách: ${v.name}` }),
+    h('b', { text: t('report.challenge.name', { name: v.name }) }),
     h('span', { text: ` · ${v.value}/${v.target} · ${status}${style ? ` · ${style}` : ''}` }),
   );
 }
@@ -343,29 +356,28 @@ function missionCash(r: DailyReport): number {
  * bought or used from before, upgrades, other rewards), named with its amount,
  * so the numbers on screen add up (UX-509). Old reports keep "Tiền hiện có".
  */
-/** What the "chênh" on the money line is made of (UX-509). */
-const REST_WHY = 'nhập hàng, nâng cấp, thưởng khác, hàng có sẵn';
-
 function cashLines(r: DailyReport, reward: number): HTMLElement[] {
   if (typeof r.moneyStart !== 'number' || !Number.isFinite(r.moneyStart)) {
-    return [h('p', { class: 'rpt-muted rpt-cash' }, 'Tiền hiện có: ', h('b', { text: formatMoney(r.money) }))];
+    return [h('p', { class: 'rpt-muted rpt-cash' }, t('report.money.now'), h('b', { text: moneyText(r.money) }))];
   }
   const rest = r.money - r.moneyStart - r.profit - reward;
+  // What the "chênh" on the money line is made of (UX-509).
+  const why = t('report.money.restWhy');
   return [
     h(
       'p',
       { class: 'rpt-muted rpt-cash' },
-      'Tiền: ',
-      h('b', { text: `${formatMoney(r.moneyStart)} → ${formatMoney(r.money)}` }),
+      t('report.money.change'),
+      h('b', { text: `${moneyText(r.moneyStart)} → ${moneyText(r.money)}` }),
       // One line with the cash, so a level-up day still fits 1280×720.
       rest === 0
         ? null
         : h(
             'span',
-            { attrs: { 'data-block': 'money-rest', title: REST_WHY } },
-            ` · chênh ${signedMoney(rest)}`,
+            { attrs: { 'data-block': 'money-rest', title: why } },
+            t('report.money.rest', { amount: signedMoney(rest) }),
             // The sources show on a phone, where the summary scrolls; from 1024 px they are the title (report.css).
-            h('span', { class: 'rpt-rest-why', text: ` (${REST_WHY})` }),
+            h('span', { class: 'rpt-rest-why', text: ` (${why})` }),
           ),
     ),
   ];
@@ -376,31 +388,31 @@ function money(r: DailyReport): HTMLElement {
   return h(
     'div',
     { class: 'rpt-col' },
-    cap('i-coin', 'Thu chi'),
+    cap('i-coin', t('report.money.title')),
     h(
       'dl',
       { class: 'rpt-stats', attrs: { 'data-block': 'money' } },
-      statRow('Doanh thu', `+${formatMoney(r.revenue)}`, 'pos'),
+      statRow(t('report.money.revenue'), `+${moneyText(r.revenue)}`, 'pos'),
       // A cost of 0 adds nothing to the sum: its row is left out, so the reward row fits (UX-509).
-      r.ingredientCost > 0 ? statRow('Nguyên liệu đã dùng', cost(r.ingredientCost), 'neg') : null,
-      r.wages > 0 ? statRow('Lương nhân viên', cost(r.wages), 'neg') : null,
-      r.marketingCost > 0 ? statRow('Marketing', cost(r.marketingCost), 'neg') : null,
+      r.ingredientCost > 0 ? statRow(t('report.money.ingredients'), cost(r.ingredientCost), 'neg') : null,
+      r.wages > 0 ? statRow(t('report.money.wages'), cost(r.wages), 'neg') : null,
+      r.marketingCost > 0 ? statRow(t('report.money.marketing'), cost(r.marketingCost), 'neg') : null,
       // Reports saved before rent existed have no rent line.
-      typeof r.rent === 'number' && r.rent > 0 ? statRow('Tiền thuê mặt bằng', cost(r.rent), 'neg') : null,
-      statRow('Lợi nhuận', signedMoney(r.profit), r.profit > 0 ? 'pos' : r.profit < 0 ? 'neg' : '', true),
-      reward > 0 ? statRow('Thưởng nhiệm vụ', `+${formatMoney(reward)}`, 'pos') : null,
+      typeof r.rent === 'number' && r.rent > 0 ? statRow(t('report.money.rent'), cost(r.rent), 'neg') : null,
+      statRow(t('report.money.profit'), signedMoney(r.profit), r.profit > 0 ? 'pos' : r.profit < 0 ? 'neg' : '', true),
+      reward > 0 ? statRow(t('report.money.missionReward'), `+${moneyText(reward)}`, 'pos') : null,
     ),
     ...cashLines(r, reward),
     typeof r.rentNext === 'number'
-      ? h('p', { class: 'rpt-muted rpt-rent', attrs: { 'data-block': 'rent-next' } }, 'Tiền thuê ngày mai (trừ lúc đóng cửa): ', h('b', { text: formatMoney(r.rentNext) }))
+      ? h('p', { class: 'rpt-muted rpt-rent', attrs: { 'data-block': 'rent-next' } }, t('report.money.rentNext'), h('b', { text: moneyText(r.rentNext) }))
       : null,
   );
 }
 
-const MISSION_RESULT: Record<Mission['status'], { label: string; badge: string; icon: IconId }> = {
-  completed: { label: 'Đạt', badge: 'badge-ok', icon: 'i-ok' },
-  failed: { label: 'Hụt', badge: 'badge-warn', icon: 'i-warning' },
-  active: { label: 'Chưa chấm', badge: 'badge-neutral', icon: 'i-clock' },
+const MISSION_RESULT: Record<Mission['status'], { label: MessageKey; badge: string; icon: IconId }> = {
+  completed: { label: 'report.mission.completed', badge: 'badge-ok', icon: 'i-ok' },
+  failed: { label: 'report.mission.failed', badge: 'badge-warn', icon: 'i-warning' },
+  active: { label: 'report.mission.active', badge: 'badge-neutral', icon: 'i-clock' },
 };
 
 /** Today's missions, reached or missed, with their rewards, plus the XP earned. Old saves lack both. */
@@ -414,16 +426,16 @@ function missionsBlock(r: DailyReport): HTMLElement[] {
           'span',
           { class: 'rpt-xp', attrs: { 'data-block': 'xp' } },
           ' · ',
-          h('b', { text: `+${r.xpGained} KN` }),
-          ' (kinh nghiệm',
-          rest > 0 ? h('span', { attrs: { 'data-block': 'xp-rest' }, text: `, +${rest} ngoài nhiệm vụ` }) : null,
+          h('b', { text: t('report.xp.gained', { n: r.xpGained }) }),
+          t('report.xp.open'),
+          rest > 0 ? h('span', { attrs: { 'data-block': 'xp-rest' }, text: t('report.xp.rest', { n: rest }) }) : null,
           ')',
         )
       : null;
-  if (!missions) return [cap(MISSION_ICON, 'Nhiệm vụ ngày', xp), muted('Báo cáo này lưu từ bản cũ, chưa có nhiệm vụ ngày.')];
-  if (missions.length === 0) return [cap(MISSION_ICON, 'Nhiệm vụ ngày', xp), muted('Ngày này chưa có nhiệm vụ.')];
+  if (!missions) return [cap(MISSION_ICON, t('report.missions.title'), xp), muted(t('report.missions.old'))];
+  if (missions.length === 0) return [cap(MISSION_ICON, t('report.missions.title'), xp), muted(t('report.missions.none'))];
   return [
-    cap(MISSION_ICON, `Nhiệm vụ · đạt ${missions.filter((m) => m.status === 'completed').length}/${missions.length}`, xp),
+    cap(MISSION_ICON, t('report.missions.count', { done: missions.filter((m) => m.status === 'completed').length, n: missions.length }), xp),
     h(
       'ul',
       { class: 'rpt-list rpt-missions', attrs: { 'data-block': 'missions' } },
@@ -433,9 +445,9 @@ function missionsBlock(r: DailyReport): HTMLElement[] {
         return h(
           'li',
           { class: 'rpt-mission', attrs: { 'data-mission': m.id, 'data-status': m.status } },
-          h('span', { class: `badge ${st.badge}` }, icon(st.icon, { size: 16 }), st.label),
+          h('span', { class: `badge ${st.badge}` }, icon(st.icon, { size: 16 }), t(st.label)),
           h('span', { class: 'rpt-strong rpt-mission-name', text: meta.title }),
-          h('span', { class: `rpt-mission-reward${m.status === 'completed' ? '' : ' rpt-muted'}`, text: `+${m.rewardXp} KN · +${formatMoney(m.rewardMoney)}` }),
+          h('span', { class: `rpt-mission-reward${m.status === 'completed' ? '' : ' rpt-muted'}`, text: t('report.missions.reward', { xp: m.rewardXp, money: m.rewardMoney }) }),
           h('span', { class: 'rpt-muted rpt-mission-goal', text: m.status === 'active' ? meta.goal(m.target) : `${missionValueText(m.id, m.progress)} · ${meta.goal(m.target)}` }),
         );
       }),
@@ -455,31 +467,37 @@ function xpBeyondMissions(r: DailyReport, missions: readonly Mission[]): number 
 
 function topSellers(r: DailyReport): Child[] {
   const top = r.topSellers.slice(0, REPORT_TOP_SELLERS);
-  if (top.length === 0) return [h('b', { text: 'Bán chạy: ' }), h('span', { class: 'rpt-muted', text: 'chưa có món nào' })];
+  if (top.length === 0) return [h('b', { text: t('report.top.label') }), h('span', { class: 'rpt-muted', text: t('report.top.none') })];
   return [
-    h('b', { text: 'Bán chạy: ' }),
+    h('b', { text: t('report.top.label') }),
     h(
       'ol',
       { class: 'rpt-inline', attrs: { 'data-block': 'top' } },
-      ...top.map((t) => {
-        const item = getMenuItem(t.id);
-        return h('li', { attrs: { 'data-item': t.id } }, icon(MENU_ICONS[t.id], { size: 16 }), `${item.name} `, h('b', { text: `${t.qty} ${item.category === 'food' ? 'cái' : 'ly'}` }));
+      ...top.map((seller) => {
+        const item = getMenuItem(seller.id);
+        return h(
+          'li',
+          { attrs: { 'data-item': seller.id } },
+          icon(MENU_ICONS[seller.id], { size: 16 }),
+          `${itemName(seller.id)} `,
+          h('b', { text: t(item.category === 'food' ? 'report.top.pieces' : 'report.top.cups', { n: seller.qty }) }),
+        );
       }),
     ),
   ];
 }
 
 function outOfStock(r: DailyReport): HTMLElement {
-  if (r.outOfStock.length === 0) return h('span', { class: 'rpt-goods-out' }, h('b', { text: 'Hết nguyên liệu: ' }), h('span', { class: 'rpt-muted', text: 'không' }));
+  if (r.outOfStock.length === 0) return h('span', { class: 'rpt-goods-out' }, h('b', { text: t('report.out.label') }), h('span', { class: 'rpt-muted', text: t('report.out.none') }));
   return h(
     'span',
     { class: 'rpt-goods-out is-warn' },
     icon('i-error', { size: 16 }),
-    h('b', { text: 'Hết nguyên liệu: ' }),
+    h('b', { text: t('report.out.label') }),
     h(
       'ul',
       { class: 'rpt-inline', attrs: { 'data-block': 'out' } },
-      ...r.outOfStock.map((id) => h('li', { class: 'rpt-out', attrs: { 'data-item': id } }, icon(MENU_ICONS[id], { size: 16 }), getMenuItem(id).name)),
+      ...r.outOfStock.map((id) => h('li', { class: 'rpt-out', attrs: { 'data-item': id } }, icon(MENU_ICONS[id], { size: 16 }), itemName(id))),
     ),
   );
 }
@@ -489,11 +507,11 @@ function milestonesLine(list: readonly ReportMilestone[]): HTMLElement {
   return h(
     'p',
     { class: 'rpt-line rpt-milestones', attrs: { 'data-block': 'milestones' } },
-    h('b', { text: 'Sổ khách quen: ' }),
+    h('b', { text: t('report.milestones.label') }),
     h(
       'ul',
       { class: 'rpt-inline' },
-      ...list.map((m) => h('li', { attrs: { 'data-milestone': String(m.milestone) } }, icon('i-face-happy', { size: 16 }), `${m.name} mốc ${m.milestone} `, h('b', { text: `+${m.tickets} Tem` }))),
+      ...list.map((m) => h('li', { attrs: { 'data-milestone': String(m.milestone) } }, icon('i-face-happy', { size: 16 }), t('report.milestones.item', { name: m.name, n: m.milestone }), h('b', { text: t('report.tickets', { n: m.tickets }) }))),
     ),
   );
 }
@@ -506,15 +524,15 @@ function milestonesLine(list: readonly ReportMilestone[]): HTMLElement {
  * shows its day-score stars and any Tem, joined by " / ".
  */
 export function eventResultText(e: NonNullable<DailyReport['event']>): string {
-  if (e.decision === 'accepted') return `khoảng ${signedMoney(e.money)} lợi nhuận so với Bỏ qua`;
+  if (e.decision === 'accepted') return t('report.event.money', { amount: signedMoney(e.money) });
   const parts: string[] = [];
   // The minus sign of formatMoney (U+2212), so money and stars read alike.
-  if (e.stars !== 0) parts.push(`${e.stars > 0 ? '+' : '\u2212'}${String(Math.abs(e.stars)).replace('.', ',')}★`);
-  if (e.tickets) parts.push(`+${e.tickets} Tem`);
-  return parts.length > 0 ? parts.join(' / ') : 'không đổi';
+  if (e.stars !== 0) parts.push(`${e.stars > 0 ? '+' : '\u2212'}${formatNumber(currentLocale(), Math.abs(e.stars))}★`);
+  if (e.tickets) parts.push(t('report.tickets', { n: e.tickets }));
+  return parts.length > 0 ? parts.join(' / ') : t('report.event.none');
 }
 
-const DECISION_TEXT = { accepted: 'Đã nhận', declined: 'Bỏ qua' } as const;
+const DECISION_TEXT = labels({ accepted: 'report.event.accepted', declined: 'report.event.declined' });
 
 function eventLine(e: NonNullable<DailyReport['event']>): HTMLElement {
   const name = e.decision ? `${DAY_EVENT_LABELS[e.id]} (${DECISION_TEXT[e.decision]})` : DAY_EVENT_LABELS[e.id];
@@ -522,7 +540,7 @@ function eventLine(e: NonNullable<DailyReport['event']>): HTMLElement {
     'p',
     { class: 'rpt-line', attrs: { 'data-block': 'event', 'data-event': e.id } },
     icon(DAY_EVENT_ICONS[e.id], { size: 16 }),
-    h('b', { text: ' Sự kiện: ' }),
+    h('b', { text: t('report.event.label') }),
     `${name} → ${eventResultText(e)}`,
   );
 }
@@ -543,13 +561,16 @@ function suggestions(r: DailyReport, weekEnded: boolean): HTMLElement {
   return h(
     'div',
     { class: 'rpt-tips' },
-    cap('i-tip', weekEnded ? 'Gợi ý cho tuần sau:' : `Gợi ý cho ngày ${r.day + 1}:`),
+    cap('i-tip', weekEnded ? t('report.tips.nextWeek') : t('report.tips.nextDay', { day: r.day + 1 })),
     tips.length === 0
-      ? muted('Hôm nay mọi thứ ổn, cứ giữ nhịp này.')
+      ? muted(t('report.tips.none'))
       : h(
           'ol',
           { class: 'rpt-list', attrs: { 'data-block': 'tips' } },
-          ...tips.map((s) => h('li', { class: 'rpt-tip', attrs: { 'data-kind': s.kind, title: s.text } }, icon(TIP_ICON[s.kind], { size: 16 }), h('p', { text: s.text }))),
+          ...tips.map((s) => {
+            const text = suggestionText(s);
+            return h('li', { class: 'rpt-tip', attrs: { 'data-kind': s.kind, title: text } }, icon(TIP_ICON[s.kind], { size: 16 }), h('p', { text }));
+          }),
         ),
   );
 }
@@ -580,9 +601,9 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
   const up = r.levelUp;
   if (!up) return null;
   const groups: [UnlockGroup, string, UnlockChip[]][] = [
-    ['menu', 'Món mới', up.unlocks.menu.map((id) => ({ id, name: getMenuItem(id).name, icon: MENU_ICONS[id] }))],
-    ['upgrades', 'Nâng cấp', up.unlocks.upgrades.map((id) => ({ id, name: getUpgrade(id).name, icon: UPGRADE_ICONS[id] }))],
-    ['tools', 'Dụng cụ', up.unlocks.tools.map((id) => ({ id, name: getUpgrade(id).name, icon: UPGRADE_ICONS[id] }))],
+    ['menu', t('report.levelUp.menu'), up.unlocks.menu.map((id) => ({ id, name: itemName(id), icon: MENU_ICONS[id] }))],
+    ['upgrades', t('report.levelUp.upgrades'), up.unlocks.upgrades.map((id) => ({ id, name: upgradeName(id), icon: UPGRADE_ICONS[id] }))],
+    ['tools', t('report.levelUp.tools'), up.unlocks.tools.map((id) => ({ id, name: upgradeName(id), icon: UPGRADE_ICONS[id] }))],
   ];
   const total = groups.reduce((n, [, , chips]) => n + chips.length, 0);
   let room = LEVELUP_CHIPS;
@@ -617,10 +638,10 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
     h(
       'div',
       { class: 'rpt-levelup-text' },
-      h('p', { class: 'rpt-levelup-title' }, h('b', { text: `Lên cấp ${up.level}` }), ` · ${levelDef(up.level).name}`),
+      h('p', { class: 'rpt-levelup-title' }, h('b', { text: t('report.levelUp.title', { n: up.level }) }), ` · ${levelName(levelDef(up.level).level)}`),
       items.length === 0
-        ? h('span', { class: 'rpt-muted', text: 'Cấp này chưa mở thêm món hay dụng cụ.' })
-        : h('ul', { class: 'rpt-unlocks', attrs: { 'aria-label': 'Mở khoá' } }, ...items),
+        ? h('span', { class: 'rpt-muted', text: t('report.levelUp.nothing') })
+        : h('ul', { class: 'rpt-unlocks', attrs: { 'aria-label': t('report.levelUp.unlocks') } }, ...items),
     ),
   );
 }
@@ -668,7 +689,7 @@ function renderBusy(day: number): HTMLElement {
   return h(
     'div',
     { class: 'rpt-section rpt-busy', attrs: { role: 'status', 'data-block': 'busy' } },
-    h('p', { class: 'rpt-busy-title' }, icon('i-busy'), h('b', { text: `Đang tổng kết ngày ${day}…` })),
+    h('p', { class: 'rpt-busy-title' }, icon('i-busy'), h('b', { text: t('report.busy', { day }) })),
     h('span', { class: 'rpt-skel is-lg', attrs: { 'aria-hidden': 'true' } }),
     h('span', { class: 'rpt-skel', attrs: { 'aria-hidden': 'true' } }),
     h('span', { class: 'rpt-skel is-short', attrs: { 'aria-hidden': 'true' } }),
@@ -697,18 +718,18 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   const title = h('h3', { id: 'rpt-title' });
   const sub = h('p', { class: 'rpt-sub' });
   const assisted = assistMark();
-  const summaryTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-summary', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-summary', 'data-tab': 'summary' } }, ...tabLabel('i-chart', 'Tổng kết'));
-  const insightsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-insights', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-insights', 'data-tab': 'insights' } }, ...tabLabel('i-trend-up', 'Chỉ số'));
+  const summaryTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-summary', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-summary', 'data-tab': 'summary' } }, ...tabLabel('i-chart', t('report.tab.summary')));
+  const insightsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-insights', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-insights', 'data-tab': 'insights' } }, ...tabLabel('i-trend-up', t('report.tab.insights')));
   const reviewsTab = h('button', { class: 'rpt-tab', id: 'rpt-tab-reviews', attrs: { type: 'button', role: 'tab', 'aria-controls': 'rpt-reviews', 'data-tab': 'reviews' } });
-  const summary = h('div', { class: 'rpt-body is-summary', id: 'rpt-summary', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-summary', tabindex: '0', 'aria-label': 'Tổng kết' } });
-  const insights = h('div', { class: 'rpt-body', id: 'rpt-insights', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-insights', tabindex: '0', 'aria-label': 'Chỉ số' } });
-  const reviews = h('div', { class: 'rpt-body', id: 'rpt-reviews', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-reviews', tabindex: '0', 'aria-label': 'Đánh giá' } });
+  const summary = h('div', { class: 'rpt-body is-summary', id: 'rpt-summary', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-summary', tabindex: '0', 'aria-label': t('report.tab.summary') } });
+  const insights = h('div', { class: 'rpt-body', id: 'rpt-insights', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-insights', tabindex: '0', 'aria-label': t('report.tab.insights') } });
+  const reviews = h('div', { class: 'rpt-body', id: 'rpt-reviews', attrs: { role: 'tabpanel', 'aria-labelledby': 'rpt-tab-reviews', tabindex: '0', 'aria-label': t('report.tab.reviews') } });
   const tabButtons: Record<ReportTab, HTMLElement> = { summary: summaryTab, insights: insightsTab, reviews: reviewsTab };
   const tabPanels: Record<ReportTab, HTMLElement> = { summary, insights, reviews };
 
   const save = h('div', { class: 'rpt-save', attrs: { 'data-save': '' } });
   const nextBtn = h('button', { class: 'btn btn-primary btn-lg', attrs: { type: 'button', 'data-action': 'next-day' } });
-  footLabel(nextBtn, 'i-next-day', 'Sang ngày mới');
+  footLabel(nextBtn, 'i-next-day', t('report.nextDay'));
   // E-23 consent strip: a row at the end of Tổng kết (UX-508), not a dialog; "Sang ngày mới" works without an answer.
   const consentQuestionId = 'rpt-consent-q';
   const consentDetailId = 'rpt-consent-d';
@@ -728,12 +749,12 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       hidden: true,
       attrs: { role: 'group', 'aria-labelledby': consentQuestionId, 'aria-describedby': consentDetailId, 'data-consent': '' },
     },
-    h('div', { class: 'rpt-consent-text' }, h('p', { class: 'rpt-consent-q', id: consentQuestionId, text: CONSENT_QUESTION }), h('p', { class: 'rpt-consent-d', id: consentDetailId, text: CONSENT_DETAIL })),
+    h('div', { class: 'rpt-consent-text' }, h('p', { class: 'rpt-consent-q', id: consentQuestionId, text: t('report.consent.question') }), h('p', { class: 'rpt-consent-d', id: consentDetailId, text: t('report.consent.detail') })),
     h(
       'div',
       { class: 'rpt-consent-actions' },
-      h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'consent-yes' }, on: { click: () => chooseConsent('yes') } }, CONSENT_YES),
-      h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'consent-no' }, on: { click: () => chooseConsent('no') } }, CONSENT_NO),
+      h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'consent-yes' }, on: { click: () => chooseConsent('yes') } }, t('report.consent.yes')),
+      h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'consent-no' }, on: { click: () => chooseConsent('no') } }, t('report.consent.no')),
     ),
   );
   function syncConsent(): void {
@@ -741,13 +762,13 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     if (consentStrip.hidden === want) consentStrip.hidden = !want;
     if (!shown && !consentStatus.hidden) consentStatus.hidden = true;
   }
-  const backBtn = (): HTMLElement => h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => showTab('summary') } }, ...labelled('i-chart', 'Về Tổng kết'));
+  const backBtn = (): HTMLElement => h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => showTab('summary') } }, ...labelled('i-chart', t('report.back')));
 
   summaryTab.addEventListener('click', () => showTab('summary'));
   insightsTab.addEventListener('click', () => showTab('insights'));
   reviewsTab.addEventListener('click', () => showTab('reviews'));
   nextBtn.addEventListener('click', () => (weekEnded ? options.onWeekEnd?.() : options.dispatch({ type: 'next_day' })));
-  const tabs = h('div', { class: 'rpt-tabs', attrs: { role: 'tablist', 'aria-label': 'Báo cáo ngày' } }, summaryTab, insightsTab, reviewsTab);
+  const tabs = h('div', { class: 'rpt-tabs', attrs: { role: 'tablist', 'aria-label': t('report.tabs') } }, summaryTab, insightsTab, reviewsTab);
   tabs.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
@@ -789,7 +810,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     if (saveStatus.ok) {
       save.className = 'rpt-save';
       save.setAttribute('role', 'status');
-      setChildren(save, icon('i-ok'), `Đã tự lưu ngày ${day} · ${formatSavedAt(saveStatus.savedAt)}`);
+      setChildren(save, icon('i-ok'), t('report.saved', { day, at: formatSavedAt(saveStatus.savedAt) }));
       return;
     }
     save.className = 'rpt-save is-error';
@@ -797,7 +818,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     const retry = options.onRetrySave;
     setChildren(
       save,
-      h('p', {}, icon('i-warning'), `Chưa tự lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn. Tiến độ ngày ${day} sẽ mất nếu đóng tab.`),
+      h('p', {}, icon('i-warning'), t('report.saveFailed', { day })),
       retry
         ? h(
             'button',
@@ -812,7 +833,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
                 },
               },
             },
-            ...labelled('i-retry', 'Thử lưu lại'),
+            ...labelled('i-retry', t('report.saveRetry')),
           )
         : null,
     );
@@ -874,9 +895,9 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     (r, s) => {
       endConfetti();
       day = r?.day ?? s.day;
-      title.textContent = `Hết ngày ${day} · ${s.shopName}`;
+      title.textContent = t('report.title', { day, shop: s.shopName });
       // Opening hours never change, so the line names only the difficulty, or Chơi tự do / Ván tuỳ chỉnh (#136).
-      sub.textContent = runLabel(s);
+      sub.textContent = runName(s);
       assisted.show(r?.assisted === true);
       renderBodies(s);
       showTab('summary');
@@ -887,7 +908,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   w.watch(
     (s) => s.reviews[s.reviews.length - 1],
     (_, s) => {
-      setChildren(reviewsTab, ...tabLabel('i-reviews', `Đánh giá (${s.reviews.length})`));
+      setChildren(reviewsTab, ...tabLabel('i-reviews', t('report.tab.reviewsCount', { n: s.reviews.length })));
       fillReviews(reviews, s.reviews, backBtn());
     },
   );
@@ -898,8 +919,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       if (ended !== weekEnded) renderBodies(s);
       weekEnded = ended;
       nextBtn.setAttribute('data-action', ended ? 'week-end' : 'next-day');
-      if (ended) footLabel(nextBtn, 'i-trophy', 'Xem tổng kết tuần');
-      else footLabel(nextBtn, 'i-next-day', 'Sang ngày mới');
+      if (ended) footLabel(nextBtn, 'i-trophy', t('report.weekEnd'));
+      else footLabel(nextBtn, 'i-next-day', t('report.nextDay'));
     },
   );
   showTab('summary');

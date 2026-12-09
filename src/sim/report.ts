@@ -1,8 +1,8 @@
-import { getIngredient } from './data/ingredients';
-import { getMenuItem } from './data/menu';
 import { UPGRADES } from './data/upgrades';
 import { dailyRent, profit, settleDay, totalWages, updateBankruptcy } from './economy';
 import { buildInsights } from './insights';
+import { namedText } from './messageNames';
+import { msg, type Message } from './notify';
 import { autoRestockSuggestion, blockedMenuItems } from './inventory';
 import { grantWeekReward, isUnlocked, scoreProgression, type ProgressionResult } from './progression';
 import { updateRating } from './rating';
@@ -11,7 +11,7 @@ import { endOfDayRetention } from './retention';
 import { endOfDaySpecialOrder } from './specialOrders';
 import { closeDayEvent, reportEvent } from './dayEvents';
 import { endOfDayStaffGrowth } from './staffGrowth';
-import type { DailyReport, GameState, Insights, MenuItemId, Suggestion } from './types';
+import type { DailyReport, GameState, Insights, MenuItemId, Suggestion, UpgradeId } from './types';
 import { nextUpgradeCost, nextUpgradeTicketCost } from './upgrades';
 import { isLastWeekDay, scoreWeek, summarizeWeek } from './week';
 
@@ -28,6 +28,11 @@ export const DIRTY_HITS_MIN = 2;
 
 function sum(values: readonly (number | undefined)[]): number {
   return values.reduce<number>((s, v) => s + (v ?? 0), 0);
+}
+
+/** A tip whose text is the Vietnamese of its message. */
+function tip(kind: Suggestion['kind'], m: Message): Suggestion {
+  return { kind, text: namedText(m), message: m };
 }
 
 function hasRole(state: GameState, role: string): boolean {
@@ -48,8 +53,10 @@ export function buildSuggestions(state: GameState, outOfStock: readonly MenuItem
   const restock = autoRestockSuggestion(state);
   let restockTip: Suggestion | null = null;
   if (outOfStock.length > 0 || restock.items.length > 0) {
-    const names = outOfStock.length > 0 ? outOfStock.map((id) => getMenuItem(id).name) : restock.items.map((i) => getIngredient(i.id).name);
-    restockTip = { kind: 'restock', text: `Nhập thêm nguyên liệu cho: ${names.join(', ')}` };
+    restockTip =
+      outOfStock.length > 0
+        ? tip('restock', msg('report.tip.restockItems', { items: outOfStock.join(',') }))
+        : tip('restock', msg('report.tip.restockIngredients', { ingredients: restock.items.map((i) => i.id).join(',') }));
   }
 
   const lostToStock = sum(Object.values(t.outOfStock));
@@ -57,20 +64,20 @@ export function buildSuggestions(state: GameState, outOfStock: readonly MenuItem
   let hireTip: Suggestion | null = null;
   if (lostToWait >= WAIT_LOSS_MIN && lostToWait >= t.customersArrived * WAIT_LOSS_SHARE) {
     hireTip = !hasRole(state, 'barista')
-      ? { kind: 'hire_barista', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển Pha chế để pha nhanh hơn` }
-      : { kind: 'hire_server', text: `${lostToWait} khách bỏ về vì chờ lâu: tuyển thêm phục vụ` };
+      ? tip('hire_barista', msg('report.tip.hireBarista', { n: lostToWait }))
+      : tip('hire_server', msg('report.tip.hireServer', { n: lostToWait }));
   }
   // The report shows only the first tip: the one behind more lost customers goes first (#88).
   const ordered = hireTip && lostToWait >= lostToStock ? [hireTip, restockTip] : [restockTip, hireTip];
   for (const tip of ordered) if (tip) out.push(tip);
 
   if ((t.dirtyTableHits ?? 0) >= DIRTY_HITS_MIN && !hasRole(state, 'cleaner')) {
-    out.push({ kind: 'hire_cleaner', text: `${t.dirtyTableHits} khách không có bàn sạch để ngồi: tuyển nhân viên dọn dẹp` });
+    out.push(tip('hire_cleaner', msg('report.tip.hireCleaner', { n: t.dirtyTableHits ?? 0 })));
   }
 
   const campaignRunning = state.campaigns.some((c) => c.daysLeft > 0);
   if (t.customersArrived < QUIET_DAY_CUSTOMERS && !campaignRunning) {
-    out.push({ kind: 'marketing', text: 'Quán vắng khách: chạy marketing để kéo thêm khách' });
+    out.push(tip('marketing', msg('report.tip.marketing')));
   }
 
   // Keep tomorrow's wages, rent and restock in hand before spending on upgrades.
@@ -81,21 +88,21 @@ export function buildSuggestions(state: GameState, outOfStock: readonly MenuItem
     // nextUpgradeCost: the price the panel asks, past maxLevel too (shop level 7+, Chơi tự do).
     const cost = tablesDef ? nextUpgradeCost(state, 'tables') : null;
     if (tablesDef && cost !== null && state.money - reserve >= cost) {
-      out.push({ kind: 'upgrade', text: `Ghế hay kín chỗ: nâng cấp ${tablesDef.name}` });
+      out.push(tip('upgrade', msg('report.tip.upgradeSeats', { upgrade: tablesDef.id })));
       return out;
     }
   }
-  let best: { name: string; cost: number } | null = null;
+  let best: { id: UpgradeId; cost: number } | null = null;
   const tickets = state.retention?.tickets ?? 0;
   for (const def of UPGRADES) {
     // Only what the player can buy now: open (shop level, week day, Chơi tự do), below its cap, Tem in hand.
     if (!isUnlocked(state, 'upgrade', def.id)) continue;
     const cost = nextUpgradeCost(state, def.id);
     if (cost === null || (nextUpgradeTicketCost(state, def.id) ?? 0) > tickets) continue;
-    if (best === null || cost < best.cost) best = { name: def.name, cost };
+    if (best === null || cost < best.cost) best = { id: def.id, cost };
   }
   if (best && state.money - reserve >= best.cost) {
-    out.push({ kind: 'upgrade', text: `Đủ tiền nâng cấp: ${best.name}` });
+    out.push(tip('upgrade', msg('report.tip.upgradeAfford', { upgrade: best.id })));
   }
   return out;
 }
