@@ -1,6 +1,7 @@
 import { ticketPrice } from './custom';
 import { STAFF_TRAITS, staffTrait } from './data/staffTraits';
 import { ensureRetention } from './retention';
+import { msg, notify, reasonText, type Message } from './notify';
 import type { GameState, Staff, StaffTaskKind, StaffTraitId } from './types';
 
 /** Team size cap before any expansion raises it. */
@@ -53,17 +54,22 @@ export function trainCost(member: Staff, state?: Pick<GameState, 'mode'>): { mon
 }
 
 /** Why the member cannot be trained right now, or null when training is possible. */
-export function canTrain(state: GameState, staffId: number): string | null {
+export function trainBlockedMessage(state: GameState, staffId: number): Message | null {
   const member = state.staff.find((s) => s.id === staffId);
-  if (!member) return 'Không tìm thấy nhân viên';
+  if (!member) return msg('train.notFound');
   const level = staffLevel(member);
-  if (level >= MAX_STAFF_LEVEL) return `${member.name} đã đạt cấp tối đa`;
-  if (state.phase !== 'preparation') return 'Chỉ đào tạo nhân viên lúc chuẩn bị';
-  if (staffExp(member) < STAFF_LEVEL_EXP[level]!) return `${member.name} chưa đủ kinh nghiệm lên cấp ${level + 1}`;
+  if (level >= MAX_STAFF_LEVEL) return msg('train.maxLevel', { name: member.name });
+  if (state.phase !== 'preparation') return msg('train.prepOnly');
+  if (staffExp(member) < STAFF_LEVEL_EXP[level]!) return msg('train.needExp', { name: member.name, level: level + 1 });
   const cost = trainCost(member, state);
-  if (state.money < cost.money) return 'Không đủ tiền đào tạo';
-  if (ensureRetention(state).tickets < cost.tickets) return `Cần ${cost.tickets} Tem để đào tạo lên cấp ${level + 1}`;
+  if (state.money < cost.money) return msg('train.noMoney');
+  if (ensureRetention(state).tickets < cost.tickets) return msg('train.needTickets', { tickets: cost.tickets, level: level + 1 });
   return null;
+}
+
+/** trainBlockedMessage as Vietnamese text. */
+export function canTrain(state: GameState, staffId: number): string | null {
+  return reasonText(trainBlockedMessage(state, staffId));
 }
 
 /**
@@ -71,9 +77,9 @@ export function canTrain(state: GameState, staffId: number): string | null {
  * does not apply (unknown staff, top level, not enough money or tickets…).
  */
 export function trainStaff(state: GameState, staffId: number): boolean {
-  const reason = canTrain(state, staffId);
+  const reason = trainBlockedMessage(state, staffId);
   if (reason) {
-    state.events.push({ type: 'notify', level: 'error', text: reason });
+    notify(state, 'error', reason);
     return false;
   }
   const member = state.staff.find((s) => s.id === staffId)!;

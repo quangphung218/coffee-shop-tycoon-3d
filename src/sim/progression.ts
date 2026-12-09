@@ -11,6 +11,7 @@ import { dayUnlockDay, weekReward } from './data/week';
 import { ingredientCostUsed } from './economy';
 import { nextRating } from './rating';
 import { mulberry32 } from './rng';
+import { msg, notify } from './notify';
 import type { GameState, MenuEntry, MenuItemId, Mission, MissionId, Unlocks, UpgradeId, WeekResult } from './types';
 
 /** XP for each customer served. */
@@ -249,8 +250,7 @@ export function grantWeekReward(state: GameState, result: WeekResult): number {
   const reward = isSandbox(state) ? 0 : weekReward(state.difficulty, result.cups);
   if (reward <= 0) return 0;
   state.money += reward;
-  const amount = String(reward).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  state.events.push({ type: 'notify', level: 'success', text: `Thưởng tuần ${result.cups} cúp: +${amount}đ` });
+  notify(state, 'success', msg('week.reward', { cups: result.cups, amount: reward }));
   return reward;
 }
 

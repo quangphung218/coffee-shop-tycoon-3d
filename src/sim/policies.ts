@@ -1,4 +1,5 @@
 import { totalUpgradeEffect } from './data/upgrades';
+import { msg, notify } from './notify';
 import type { GameState, PolicyId, PolicyLevel, Policies } from './types';
 
 export const POLICY_LEVELS: readonly PolicyLevel[] = ['low', 'standard', 'high'];
@@ -134,7 +135,7 @@ export function canChangePolicy(state: GameState): boolean {
 export function setPolicy(state: GameState, policy: PolicyId, level: PolicyLevel): boolean {
   if (!(policy in DEFAULT_POLICIES) || !POLICY_LEVELS.includes(level)) return false;
   if (!canChangePolicy(state)) {
-    state.events.push({ type: 'notify', level: 'error', text: 'Chỉ đổi mức giá/lương lúc chuẩn bị' });
+    notify(state, 'error', msg('policy.prepOnly'));
     return false;
   }
   state.policies = { ...DEFAULT_POLICIES, ...state.policies, [policy]: level };
@@ -187,7 +188,7 @@ export function expireHighPrice(state: GameState): boolean {
   state.policies = { ...DEFAULT_POLICIES, ...state.policies, price: 'standard' };
   delete state.highPriceSinceDay;
   state.highPriceEndedDay = state.day;
-  state.events.push({ type: 'notify', level: 'info', text: `Giá cao đã hết sau ${HIGH_PRICE_DAYS} ngày, quán về giá thường` });
+  notify(state, 'info', msg('policy.highPriceEnded', { days: HIGH_PRICE_DAYS }));
   return true;
 }
 
@@ -226,6 +227,6 @@ export function expireHighWage(state: GameState): boolean {
   state.policies = { ...DEFAULT_POLICIES, ...state.policies, wage: 'standard' };
   delete state.highWageSinceDay;
   state.highWageEndedDay = state.day;
-  state.events.push({ type: 'notify', level: 'info', text: `Lương cao đã hết sau ${HIGH_WAGE_DAYS} ngày, quán về lương thường` });
+  notify(state, 'info', msg('policy.highWageEnded', { days: HIGH_WAGE_DAYS }));
   return true;
 }

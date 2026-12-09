@@ -1,0 +1,87 @@
+/**
+ * The Vietnamese string catalogue (#134): the source of truth for the keys.
+ * `en.ts` must have the same keys (a type error otherwise).
+ *
+ * Placeholders, filled by formatMessage (src/i18n/format.ts):
+ * - `{name}`: a string as is, a number in the locale without grouping ("0,3").
+ * - `{name:money}`: đồng as formatMoney writes them ("25.000đ").
+ * - `{name:clock}`: game minutes as formatClock writes them ("11:42").
+ * - `{name, plural, one {…} other {…}}`: by Intl.PluralRules; `#` is the number.
+ *
+ * Names from the data tables (menu items, upgrades, staff…) are still passed
+ * as Vietnamese strings; they move into the catalogue in a later step.
+ */
+export const vi = {
+  // clock.ts
+  'shop.opened': 'Quán đã mở cửa!',
+  'day.ended': 'Kết thúc ngày {day}',
+  'shop.expanded': 'Quán mở rộng!',
+
+  // policies.ts, menuPrice.ts
+  'policy.prepOnly': 'Chỉ đổi mức giá/lương lúc chuẩn bị',
+  'policy.highPriceEnded': 'Giá cao đã hết sau {days} ngày, quán về giá thường',
+  'policy.highWageEnded': 'Lương cao đã hết sau {days} ngày, quán về lương thường',
+  'price.prepOnly': 'Chỉ đổi giá món lúc chuẩn bị',
+  'price.offBand': 'Giá {item} đặt từ {min:money} đến {max:money}, mỗi bước {step:money}',
+
+  // shared refusals
+  'buy.noMoney': 'Không đủ tiền mua {name}',
+  'tickets.short': 'Thiếu {n} Tem',
+  'unlock.notAtLevel': '{name} chưa mở khoá ở cấp quán này',
+
+  // inventory.ts, customers.ts, orders.ts
+  'restock.short': 'Thiếu {short:money} để nhập {names}',
+  'stock.outWalkout': 'Hết nguyên liệu làm {item}, khách bỏ đi',
+  'order.notReady': '{item} chưa pha xong',
+
+  // upgrades.ts
+  'menu.newItem': 'Món mới: {item} đã lên Menu',
+  'menu.needsTool': 'Cần {tool}',
+  'upgrade.maxLevel': '{name} đã ở cấp tối đa',
+  'upgrade.needsFirst': 'Cần {need} trước khi mua {name}',
+  'decor.cannotRemove': 'Không gỡ được {name}',
+  'decor.noneToRemove': 'Chưa có {name} để gỡ',
+  'decor.removed': 'Đã gỡ {name}, còn cấp {level}',
+
+  // index.ts
+  'uniform.unknown': 'Không có bộ đồng phục này',
+  'uniform.atLevel': '{name} mở ở cấp quán {level}',
+
+  // marketing.ts
+  'campaign.prepOnly': 'Chỉ chạy marketing được khi chuẩn bị mở cửa',
+  'campaign.running': '{name} đang chạy',
+  'campaign.noMoney': 'Không đủ tiền chạy {name}',
+
+  // economy.ts
+  'debt.overLimit': 'Quán đã vượt ngưỡng nợ cho phép!',
+  'debt.negative': 'Quán đang âm tiền',
+
+  // staff.ts, staffGrowth.ts
+  'staff.full': 'Tối đa {cap} nhân viên',
+  'staff.hired': 'Đã tuyển {name}',
+  'staff.left': '{name} đã nghỉ việc',
+  'train.notFound': 'Không tìm thấy nhân viên',
+  'train.maxLevel': '{name} đã đạt cấp tối đa',
+  'train.prepOnly': 'Chỉ đào tạo nhân viên lúc chuẩn bị',
+  'train.needExp': '{name} chưa đủ kinh nghiệm lên cấp {level}',
+  'train.noMoney': 'Không đủ tiền đào tạo',
+  'train.needTickets': 'Cần {tickets} Tem để đào tạo lên cấp {level}',
+
+  // styles.ts
+  'style.unknown': 'Không có kiểu này',
+  'style.owned': 'Đã có {name}',
+  'style.notOwned': 'Chưa mua {name}',
+  'style.locked': '{name} mở khi hoàn thành thử thách tuần',
+  'style.notOnSale': 'Mua {name} từ tuần {week}',
+
+  // retention.ts
+  'gift.sandbox': 'Chơi tự do không có quà hằng ngày',
+  'gift.badDate': 'Ngày không hợp lệ, không nhận được quà',
+  'gift.claimedToday': 'Hôm nay đã nhận quà',
+  'gift.clockBack': 'Ngày trên máy lùi lại, không nhận được quà',
+
+  // progression.ts
+  'week.reward': 'Thưởng tuần {cups} cúp: +{amount:money}',
+} as const;
+
+export type MessageKey = keyof typeof vi;

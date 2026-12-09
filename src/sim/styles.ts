@@ -3,6 +3,7 @@ import { nextStyleSaleWeek, styleOnSale } from './data/seasons';
 import { STYLE_SLOTS, defaultStyle, styleById, type StyleDef } from './data/styles';
 import { weekIndex } from './progression';
 import { ensureRetention } from './retention';
+import { msg, notify, reasonText, type Message } from './notify';
 import type { GameState, ShopStyles, StyleSlot } from './types';
 
 /**
@@ -48,34 +49,39 @@ export function isStyleUnlocked(state: Pick<GameState, 'styles' | 'mode'>, id: s
 }
 
 /** Why the style cannot be bought now, or null when it can. */
-export function styleBlockedReason(state: GameState, id: string): string | null {
+export function styleBlockedMessage(state: GameState, id: string): Message | null {
   const style = styleById(id);
-  if (!style) return 'Không có kiểu này';
-  if (ownsStyle(state, id)) return `Đã có ${style.name}`;
-  if (!isStyleUnlocked(state, id)) return `${style.name} mở khi hoàn thành thử thách tuần`;
-  if (!styleOnSale(style, weekIndex(state))) return `Mua ${style.name} từ tuần ${nextStyleSaleWeek(style, weekIndex(state))}`;
-  if (state.money < style.price) return `Không đủ tiền mua ${style.name}`;
+  if (!style) return msg('style.unknown');
+  if (ownsStyle(state, id)) return msg('style.owned', { name: style.name });
+  if (!isStyleUnlocked(state, id)) return msg('style.locked', { name: style.name });
+  if (!styleOnSale(style, weekIndex(state))) return msg('style.notOnSale', { name: style.name, week: nextStyleSaleWeek(style, weekIndex(state)) });
+  if (state.money < style.price) return msg('buy.noMoney', { name: style.name });
   const tickets = state.retention?.tickets ?? 0;
   const need = styleTickets(state, style);
-  if (tickets < need) return `Thiếu ${need - tickets} Tem`;
+  if (tickets < need) return msg('tickets.short', { n: need - tickets });
   return null;
+}
+
+/** styleBlockedMessage as Vietnamese text. */
+export function styleBlockedReason(state: GameState, id: string): string | null {
+  return reasonText(styleBlockedMessage(state, id));
 }
 
 /** True when buyStyle would succeed now. */
 export function canAffordStyle(state: GameState, id: string): boolean {
-  return styleBlockedReason(state, id) === null;
+  return styleBlockedMessage(state, id) === null;
 }
 
-function refuse(state: GameState, text: string): false {
-  state.events.push({ type: 'notify', level: 'error', text });
+function refuse(state: GameState, reason: Message): false {
+  notify(state, 'error', reason);
   return false;
 }
 
 /** Wears a style already owned on its slot; refused for unknown or unowned styles. */
 export function selectStyle(state: GameState, id: string): boolean {
   const style = styleById(id);
-  if (!style) return refuse(state, 'Không có kiểu này');
-  if (!ownsStyle(state, id)) return refuse(state, `Chưa mua ${style.name}`);
+  if (!style) return refuse(state, msg('style.unknown'));
+  if (!ownsStyle(state, id)) return refuse(state, msg('style.notOwned', { name: style.name }));
   if (styleOf(state, style.slot).id === id) return true;
   ensureStyles(state).chosen[style.slot] = id;
   state.events.push({ type: 'style_changed', slot: style.slot, styleId: id });
@@ -84,7 +90,7 @@ export function selectStyle(state: GameState, id: string): boolean {
 
 /** Pays a style's money and Tem once, owns it and wears it. Not counted in the day's stats. */
 export function buyStyle(state: GameState, id: string): boolean {
-  const reason = styleBlockedReason(state, id);
+  const reason = styleBlockedMessage(state, id);
   if (reason) return refuse(state, reason);
   const style = styleById(id)!;
   const tickets = styleTickets(state, style);

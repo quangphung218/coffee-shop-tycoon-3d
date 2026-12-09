@@ -186,9 +186,9 @@ describe('UX-102 "Kết thúc ngày N" toast', () => {
   it('is not raised over the Daily Report, whose heading already says "Hết ngày N"', () => {
     const state = createNewGame('Quán Tối', 'normal', 7);
     state.phase = 'report';
-    expect(toastForEvent({ type: 'notify', level: 'info', text: 'Kết thúc ngày 3' }, state, 0)).toBeNull();
+    expect(toastForEvent({ type: 'notify', level: 'info', key: 'day.ended', params: { day: 3 }, text: 'Kết thúc ngày 3' }, state, 0)).toBeNull();
     // Other notices still toast.
-    expect(toastForEvent({ type: 'notify', level: 'info', text: 'Đã lưu' }, state, 0)).not.toBeNull();
+    expect(toastForEvent({ type: 'notify', level: 'info', key: 'shop.opened', text: 'Quán đã mở cửa!' }, state, 0)).not.toBeNull();
   });
 
   it('a real day end raises no toast that could cover the report week strip', () => {

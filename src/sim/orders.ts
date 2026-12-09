@@ -8,6 +8,7 @@ import { canMake, consume } from './inventory';
 import { priceWalkoutChance } from './policies';
 import { combinedWalkout, itemWalkoutChance } from './menuPrice';
 import { chance } from './rng';
+import { msg, notify } from './notify';
 import type { GameState, MenuItemId, Order, StaffTask, StaffTaskKind } from './types';
 
 /**
@@ -164,7 +165,7 @@ function beginTask(state: GameState, task: StaffTask, worker: WorkerId): boolean
       const order = findOrder(state, task.targetId);
       if (!order) return false;
       if (order.status !== 'ready') {
-        state.events.push({ type: 'notify', level: 'warning', text: `${getMenuItem(order.itemId).name} chưa pha xong` });
+        notify(state, 'warning', msg('order.notReady', { item: getMenuItem(order.itemId).name }));
         return false;
       }
       return true;

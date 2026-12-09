@@ -210,7 +210,7 @@ describe('P27 edge cases', { timeout: 120_000 }, () => {
     for (let i = 0; i < 8; i++) expect(dispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role: 'barista' })).toBe(true);
     s.events = [];
     expect(dispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role: 'barista' })).toBe(false);
-    expect(s.events).toContainEqual({ type: 'notify', level: 'error', text: 'Tối đa 8 nhân viên' });
+    expect(s.events).toContainEqual({ type: 'notify', level: 'error', key: 'staff.full', params: { cap: 8 }, text: 'Tối đa 8 nhân viên' });
     expect(s.staff).toHaveLength(8);
 
     dispatch(s, { type: 'apply_restock' });

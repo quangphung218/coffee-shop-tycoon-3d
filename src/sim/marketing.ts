@@ -1,6 +1,7 @@
 import { getCampaign } from './data/marketing';
 import { payMarketing } from './economy';
 import { growthSpeedMult } from './staffGrowth';
+import { messageText, msg, notify, type Message } from './notify';
 import type { GameState, MarketingId } from './types';
 
 /** Extra arrivals each marketer brings in at speed 1 (0.12 = +12%). */
@@ -8,9 +9,9 @@ export const MARKETER_BONUS = 0.12;
 
 export type CampaignResult = { ok: true; cost: number } | { ok: false; reason: string };
 
-function refuse(state: GameState, reason: string): CampaignResult {
-  state.events.push({ type: 'notify', level: 'error', text: reason });
-  return { ok: false, reason };
+function refuse(state: GameState, reason: Message): CampaignResult {
+  notify(state, 'error', reason);
+  return { ok: false, reason: messageText(reason) };
 }
 
 export function isCampaignActive(state: GameState, id: MarketingId): boolean {
@@ -24,9 +25,9 @@ export function isCampaignActive(state: GameState, id: MarketingId): boolean {
  */
 export function runCampaign(state: GameState, id: MarketingId): CampaignResult {
   const def = getCampaign(id);
-  if (state.phase !== 'preparation') return refuse(state, 'Chỉ chạy marketing được khi chuẩn bị mở cửa');
-  if (isCampaignActive(state, id)) return refuse(state, `${def.name} đang chạy`);
-  if (!payMarketing(state, def.cost)) return refuse(state, `Không đủ tiền chạy ${def.name}`);
+  if (state.phase !== 'preparation') return refuse(state, msg('campaign.prepOnly'));
+  if (isCampaignActive(state, id)) return refuse(state, msg('campaign.running', { name: def.name }));
+  if (!payMarketing(state, def.cost)) return refuse(state, msg('campaign.noMoney', { name: def.name }));
   state.campaigns.push({ id, daysLeft: def.days });
   state.events.push({ type: 'spend', kind: 'campaign', label: def.name, amount: def.cost, moneyLeft: state.money });
   return { ok: true, cost: def.cost };

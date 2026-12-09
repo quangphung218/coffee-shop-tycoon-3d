@@ -60,7 +60,7 @@ describe('restock demand for items the last day did not sell', () => {
     expect(r.skipped).toEqual(expect.arrayContaining(['orange', 'flour']));
     const amount = String(shortfall).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     const names = r.skipped.map((id) => getIngredient(id).name).join(', ');
-    expect(s.events).toContainEqual({ type: 'notify', level: 'warning', text: `Thiếu ${amount}đ để nhập ${names}` });
+    expect(s.events).toContainEqual({ type: 'notify', level: 'warning', key: 'restock.short', params: { short: shortfall, names }, text: `Thiếu ${amount}đ để nhập ${names}` });
   });
 
   it('(d2) buys the first line and names only the later lines with what they still lack', () => {
@@ -77,7 +77,15 @@ describe('restock demand for items the last day did not sell', () => {
     expect(s.money).toBe(1000);
     const amount = String(second.cost - 1000).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     const notices = s.events.filter((e) => e.type === 'notify');
-    expect(notices).toEqual([{ type: 'notify', level: 'warning', text: `Thiếu ${amount}đ để nhập ${getIngredient('flour').name}` }]);
+    expect(notices).toEqual([
+      {
+        type: 'notify',
+        level: 'warning',
+        key: 'restock.short',
+        params: { short: second.cost - 1000, names: getIngredient('flour').name },
+        text: `Thiếu ${amount}đ để nhập ${getIngredient('flour').name}`,
+      },
+    ]);
   });
 });
 

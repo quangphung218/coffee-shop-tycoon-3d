@@ -9,7 +9,7 @@ import { isUnlocked } from './progression';
 import { recordExperiencesSince } from './reviews';
 import { assignRole, clearStaffTasks, fireStaff, hireStaff, placeStaff, setAutoAssign, startStaffDay, updateStaff } from './staff';
 import { buildNavGrid, nearestFree } from './nav';
-import { buyUpgrade, getShopLayout, menuBlockedReason, removeDecor } from './upgrades';
+import { buyUpgrade, getShopLayout, menuBlockedMessage, removeDecor } from './upgrades';
 import { setPolicy } from './policies';
 import { setItemPrice } from './menuPrice';
 import { getMenuItem } from './data/menu';
@@ -20,6 +20,7 @@ import { answerEvent, startDayEvent, tickDayEvent } from './dayEvents';
 import { trainStaff } from './staffGrowth';
 import { uniformById, uniformOf } from './data/uniforms';
 import { buyStyle, selectStyle } from './styles';
+import { msg, notify } from './notify';
 import type { Command, GameState } from './types';
 
 /** Upper bound on ticks per step so a long frame hitch cannot freeze the page. */
@@ -135,12 +136,12 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       const entry = state.menu.find((m) => m.id === cmd.itemId);
       if (!entry) return false;
       if (cmd.enabled && !isUnlocked(state, 'menu', cmd.itemId)) {
-        state.events.push({ type: 'notify', level: 'error', text: `${getMenuItem(cmd.itemId).name} chưa mở khoá ở cấp quán này` });
+        notify(state, 'error', msg('unlock.notAtLevel', { name: getMenuItem(cmd.itemId).name }));
         return false;
       }
-      const blocked = cmd.enabled ? menuBlockedReason(state, cmd.itemId) : null;
+      const blocked = cmd.enabled ? menuBlockedMessage(state, cmd.itemId) : null;
       if (blocked) {
-        state.events.push({ type: 'notify', level: 'error', text: blocked });
+        notify(state, 'error', blocked);
         return false;
       }
       if (entry.enabled !== cmd.enabled) toggleMenuItem(state, cmd.itemId);
@@ -159,7 +160,7 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       return true;
     case 'buy_upgrade':
       if (!isUnlocked(state, 'upgrade', cmd.upgradeId)) {
-        state.events.push({ type: 'notify', level: 'error', text: `${getUpgrade(cmd.upgradeId).name} chưa mở khoá ở cấp quán này` });
+        notify(state, 'error', msg('unlock.notAtLevel', { name: getUpgrade(cmd.upgradeId).name }));
         return false;
       }
       return buyUpgrade(state, cmd.upgradeId).ok;
@@ -180,11 +181,11 @@ export function dispatch(state: GameState, cmd: Command): boolean {
     case 'set_uniform': {
       const uniform = uniformById(cmd.uniformId);
       if (!uniform) {
-        state.events.push({ type: 'notify', level: 'error', text: 'Không có bộ đồng phục này' });
+        notify(state, 'error', msg('uniform.unknown'));
         return false;
       }
       if (state.shopLevel < uniform.unlockLevel) {
-        state.events.push({ type: 'notify', level: 'error', text: `${uniform.name} mở ở cấp quán ${uniform.unlockLevel}` });
+        notify(state, 'error', msg('uniform.atLevel', { name: uniform.name, level: uniform.unlockLevel }));
         return false;
       }
       if (uniformOf(state).id === uniform.id) return true;

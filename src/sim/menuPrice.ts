@@ -1,6 +1,6 @@
-import { formatMoney } from '../ui/core/format';
 import { getMenuItem, MENU } from './data/menu';
 import { canChangePolicy, pricePremium } from './policies';
+import { msg, notify, type Message } from './notify';
 import type { GameState, MenuItemId } from './types';
 
 /**
@@ -145,11 +145,11 @@ export function combinedWalkout(policy: number, item: number): number {
 }
 
 /** Why the price cannot be set now (outside preparation, off the band or its steps), or null. */
-export function itemPriceRefusal(state: GameState, id: MenuItemId, price: number): string | null {
-  if (!canChangePolicy(state)) return 'Chỉ đổi giá món lúc chuẩn bị';
+export function itemPriceRefusal(state: GameState, id: MenuItemId, price: number): Message | null {
+  if (!canChangePolicy(state)) return msg('price.prepOnly');
   if (!isValidItemPrice(id, price)) {
     const { min, max } = itemPriceBand(id);
-    return `Giá ${getMenuItem(id).name} đặt từ ${formatMoney(min)} đến ${formatMoney(max)}, mỗi bước ${formatMoney(ITEM_PRICE_STEP)}`;
+    return msg('price.offBand', { item: getMenuItem(id).name, min, max, step: ITEM_PRICE_STEP });
   }
   return null;
 }
@@ -164,7 +164,7 @@ export function setItemPrice(state: GameState, id: MenuItemId, price: number): b
   if (!entry || !MENU.some((m) => m.id === id)) return false;
   const refusal = itemPriceRefusal(state, id, price);
   if (refusal) {
-    state.events.push({ type: 'notify', level: 'error', text: refusal });
+    notify(state, 'error', refusal);
     return false;
   }
   entry.price = price;

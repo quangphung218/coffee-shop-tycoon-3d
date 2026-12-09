@@ -1,5 +1,4 @@
 // Pure string formatting with no imports, so the sim stays free of DOM.
-import { formatMoney } from '../ui/core/format';
 import { CLOSING_MINUTE } from './clock';
 import { DIFFICULTIES } from './data/difficulty';
 import { INGREDIENTS, getIngredient } from './data/ingredients';
@@ -7,6 +6,7 @@ import { getMenuItem } from './data/menu';
 import { itemDemandMult } from './menuPrice';
 import { totalUpgradeEffect } from './data/upgrades';
 import { DAY_START_MINUTE } from './state';
+import { messageText, msg, notify } from './notify';
 import type { DayStats, Difficulty, GameState, IngredientId, MenuItemId } from './types';
 import { dayIngredientPriceMult } from './week';
 
@@ -92,9 +92,9 @@ export function buyIngredient(state: GameState, id: IngredientId, qty: number): 
   const def = getIngredient(id);
   const cost = ingredientPrice(state, id, qty);
   if (state.money < cost && !canBuyOnCredit(state, id, qty)) {
-    const reason = `Không đủ tiền mua ${def.name}`;
-    state.events.push({ type: 'notify', level: 'error', text: reason });
-    return { ok: false, reason };
+    const reason = msg('buy.noMoney', { name: def.name });
+    notify(state, 'error', reason);
+    return { ok: false, reason: messageText(reason) };
   }
   state.money -= cost;
   const item = state.inventory.find((i) => i.id === id);
@@ -352,8 +352,7 @@ export function applyRestockSuggestion(state: GameState): RestockResult {
   }
   if (result.skipped.length > 0) {
     const names = result.skipped.map((id) => getIngredient(id).name).join(', ');
-    const short = formatMoney(Math.max(0, skippedCost - state.money));
-    state.events.push({ type: 'notify', level: 'warning', text: `Thiếu ${short} để nhập ${names}` });
+    notify(state, 'warning', msg('restock.short', { short: Math.max(0, skippedCost - state.money), names }));
   }
   return result;
 }
