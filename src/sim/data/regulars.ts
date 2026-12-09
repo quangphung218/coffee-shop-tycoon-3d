@@ -1,3 +1,4 @@
+import { FORM_WORDS, NAMED_REGULARS, type RegularForm } from '../../i18n/personNames';
 import type { MenuItemId } from '../types';
 import { generatedId, generatedIndex, generatedProfile } from './regularChain';
 
@@ -9,23 +10,33 @@ import { generatedId, generatedIndex, generatedProfile } from './regularChain';
  */
 export interface Regular {
   id: string;
-  /** Vietnamese name with a form of address, shown in toasts and reviews. */
+  /** Vietnamese name with a form of address ("Cô Lan"): what reviews store as their author. The UI shows regularName (src/ui/core/regularNames.ts). */
   name: string;
+  /** Form of address, kept apart so the English UI can leave it out. */
+  form: RegularForm;
+  /** Given name, Vietnamese, from src/i18n/personNames.ts. */
+  given: string;
   /** Drink they are known for; shown only, it does not change what they order. */
   favorite: MenuItemId;
   /** Visual variant for the 3D figure. */
   look: number;
 }
 
+/** A named regular of seasons 1–2; form and given name come from NAMED_REGULARS. */
+function named(id: string, favorite: MenuItemId, look: number): Regular {
+  const { form, given } = NAMED_REGULARS[id]!;
+  return { id, name: `${FORM_WORDS[form]} ${given}`, form, given, favorite, look };
+}
+
 export const REGULARS: readonly Regular[] = [
-  { id: 'co_lan', name: 'Cô Lan', favorite: 'latte', look: 0 },
-  { id: 'anh_minh', name: 'Anh Minh', favorite: 'americano', look: 1 },
-  { id: 'chu_tuan', name: 'Chú Tuấn', favorite: 'espresso', look: 2 },
-  { id: 'chi_hoa', name: 'Chị Hoa', favorite: 'cappuccino', look: 3 },
-  { id: 'em_vy', name: 'Em Vy', favorite: 'milk_tea', look: 4 },
-  { id: 'bac_hung', name: 'Bác Hùng', favorite: 'mocha', look: 5 },
-  { id: 'chi_thao', name: 'Chị Thảo', favorite: 'lemon_tea', look: 6 },
-  { id: 'anh_khoa', name: 'Anh Khoa', favorite: 'frappe', look: 7 },
+  named('co_lan', 'latte', 0),
+  named('anh_minh', 'americano', 1),
+  named('chu_tuan', 'espresso', 2),
+  named('chi_hoa', 'cappuccino', 3),
+  named('em_vy', 'milk_tea', 4),
+  named('bac_hung', 'mocha', 5),
+  named('chi_thao', 'lemon_tea', 6),
+  named('anh_khoa', 'frappe', 7),
 ];
 
 /**
@@ -38,14 +49,14 @@ export const REGULARS: readonly Regular[] = [
  * (rig.ts picks skin, shirt, pants and hair by look), so no draw call is added.
  */
 export const NEW_REGULARS: readonly Regular[] = [
-  { id: 'co_mai', name: 'Cô Mai', favorite: 'cold_brew', look: 8 },
-  { id: 'anh_duc', name: 'Anh Đức', favorite: 'cappuccino', look: 9 },
-  { id: 'chi_ngoc', name: 'Chị Ngọc', favorite: 'orange_juice', look: 10 },
-  { id: 'chu_bay', name: 'Chú Bảy', favorite: 'americano', look: 11 },
-  { id: 'em_nam', name: 'Em Nam', favorite: 'frappe', look: 12 },
-  { id: 'ba_tu', name: 'Bà Tư', favorite: 'latte', look: 13 },
-  { id: 'anh_phong', name: 'Anh Phong', favorite: 'mocha', look: 14 },
-  { id: 'chi_linh', name: 'Chị Linh', favorite: 'lemon_tea', look: 15 },
+  named('co_mai', 'cold_brew', 8),
+  named('anh_duc', 'cappuccino', 9),
+  named('chi_ngoc', 'orange_juice', 10),
+  named('chu_bay', 'americano', 11),
+  named('em_nam', 'frappe', 12),
+  named('ba_tu', 'latte', 13),
+  named('anh_phong', 'mocha', 14),
+  named('chi_linh', 'lemon_tea', 15),
 ];
 
 /** First game day regulars can be recognised; day 1 is everyone's first visit. */
@@ -80,7 +91,7 @@ export function generatedRegular(k: number): Regular {
   let r = generated.get(k);
   if (!r) {
     const p = generatedProfile(k);
-    r = { id: p.id, name: p.name, favorite: p.favorite, look: p.look };
+    r = { id: p.id, name: p.name, form: p.form, given: p.given, favorite: p.favorite, look: p.look };
     generated.set(k, r);
   }
   return r;

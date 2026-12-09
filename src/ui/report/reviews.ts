@@ -5,6 +5,7 @@ import { t } from '../core/i18n';
 import { rating } from '../core/l10n';
 import { avatarIcon, REVIEW_REASON_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
+import { reviewAuthorName } from '../core/regularNames';
 import { registerPanel, type PanelContext, type PanelHandle } from '../hud/panels';
 
 /** A reason chip: its text, read in the current locale, and whether it is the green chip. */
@@ -50,7 +51,7 @@ function reasonChip(reason: ReviewReason): HTMLElement {
   return h('span', { class: `rpt-chip ${info.good ? 'is-good' : 'is-bad'}`, attrs: { 'data-reason': reason } }, icon(REVIEW_REASON_ICONS[reason], { size: 16 }), info.label);
 }
 
-/** Same author → same avatar look. */
+/** Same author → same avatar look; give it the stored (Vietnamese) name, so the avatar is the same in every locale. */
 function authorLook(author: string): number {
   let n = 0;
   for (const ch of author) n = (n * 31 + (ch.codePointAt(0) ?? 0)) % 9973;
@@ -63,7 +64,7 @@ export function reviewItem(review: Review): HTMLLIElement {
     'li',
     { class: 'rpt-review', attrs: { 'data-stars': review.stars } },
     avatarIcon(authorLook(review.author), { size: 32, class: 'rpt-review-av' }),
-    h('div', { class: 'rpt-review-head' }, h('span', { class: 'rpt-review-name', text: review.author }), starsEl(review.stars), h('span', { class: 'rpt-review-time', text: t('report.review.day', { day: review.day }) })),
+    h('div', { class: 'rpt-review-head' }, h('span', { class: 'rpt-review-name', text: reviewAuthorName(review.author) }), starsEl(review.stars), h('span', { class: 'rpt-review-time', text: t('report.review.day', { day: review.day }) })),
     h('p', { text: `"${review.text}"` }),
     review.reason ? h('div', { class: 'rpt-chips' }, reasonChip(review.reason)) : null,
   );

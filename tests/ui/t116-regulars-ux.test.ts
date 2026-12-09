@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { dispatch as simDispatch } from '../../src/sim';
-import { MILESTONE_VISITS, regularBookEntry } from '../../src/sim/data/regularMilestones';
+import { MILESTONE_VISITS } from '../../src/sim/data/regularMilestones';
+import { regularStory } from '../../src/ui/core/regularNames';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
 import { resetRegularToasts } from '../../src/ui/hud/events';
@@ -100,7 +101,7 @@ describe('T-116 Khách quen UX', () => {
     expect(open.map((c) => c.dataset.milestone)).toEqual(['2']);
     const detail = row.querySelector<HTMLElement>('[data-book-detail]')!;
     expect(detail.hidden).toBe(false);
-    expect(detail.textContent).toContain(regularBookEntry('chi_hoa')!.milestones[1]!.story);
+    expect(detail.textContent).toContain(regularStory('chi_hoa', 2));
   });
 
   it('UX-409: a " · " separator stays on the line of the word before it (no stray dot)', () => {

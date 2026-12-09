@@ -4,7 +4,8 @@ import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { dispatch as simDispatch } from '../../src/sim';
 import { getMenuItem } from '../../src/sim/data/menu';
-import { MILESTONE_VISITS, regularBookEntry } from '../../src/sim/data/regularMilestones';
+import { MILESTONE_VISITS } from '../../src/sim/data/regularMilestones';
+import { regularStory } from '../../src/ui/core/regularNames';
 import { NEW_REGULARS, REGULARS } from '../../src/sim/data/regulars';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
@@ -82,7 +83,7 @@ describe('E-27 new regular row in the merged Khách quen list', () => {
     body.querySelector<HTMLElement>('[data-book="co_mai"] [data-milestone="1"]')!.click();
     const detail = body.querySelector<HTMLElement>('[data-book="co_mai"] [data-book-detail]')!;
     expect(detail.hidden).toBe(false);
-    expect(detail.textContent).toContain(regularBookEntry('co_mai')!.milestones[0]!.story);
+    expect(detail.textContent).toContain(regularStory('co_mai', 1));
     expect(body.querySelectorAll('[role="dialog"]')).toHaveLength(0);
     expect(EMOJI.test(body.textContent ?? '')).toBe(false);
   });

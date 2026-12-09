@@ -13,6 +13,7 @@ import { dispatch } from '../../src/sim/index';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent, GameState, RegularVisits } from '../../src/sim/types';
 import { NEW_REGULAR_DAYS, isNewRegular, regularRows } from '../../src/ui/panels/tasks';
+import { regularDish, regularProfession, regularStory } from '../../src/ui/core/regularNames';
 import { playDay } from '../integration/helpers';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
@@ -39,7 +40,7 @@ describe('E-32 season 3+ regulars: data', () => {
   });
 
   it('gives every generated regular a profession of their own, none a season 1–2 job', () => {
-    const professions = profiles.map((p) => p.profession);
+    const professions = profiles.map((p) => regularProfession(p.id));
     expect(new Set(professions).size).toBe(professions.length);
     const old = ['dạy văn', 'lập trình', 'xe ôm', 'bán hoa', 'sinh viên', 'sửa đồng hồ', 'y tá', 'chụp ảnh', 'thủ thư', 'kiến trúc', 'piano', 'sửa xe đạp', 'giao hàng', 'bán xôi', 'đầu bếp', 'ngân hàng'];
     for (const p of professions.slice(0, 16)) for (const o of old) expect(p.includes(o), `${p} / ${o}`).toBe(false);
@@ -47,9 +48,9 @@ describe('E-32 season 3+ regulars: data', () => {
 
   it('composes 2 Vietnamese sentences per milestone from the profession and the beat, no emoji, nothing left unfilled', () => {
     for (const p of profiles.slice(0, 64)) {
-      expect(p.stories).toHaveLength(MILESTONE_COUNT);
-      expect(new Set(p.stories).size).toBe(MILESTONE_COUNT);
-      for (const story of p.stories) {
+      const stories = Array.from({ length: MILESTONE_COUNT }, (_, i) => regularStory(p.id, i + 1));
+      expect(new Set(stories).size).toBe(MILESTONE_COUNT);
+      for (const story of stories) {
         expect(sentences(story), story).toHaveLength(2);
         expect(story.startsWith(p.name), story).toBe(true);
         expect(EMOJI.test(story), story).toBe(false);
@@ -63,7 +64,7 @@ describe('E-32 season 3+ regulars: data', () => {
     for (let k = 0; k < 64; k++) {
       const e = regularBookEntry(generatedId(k))!;
       expect(e.regularId).toBe(generatedId(k));
-      expect(e.favoriteDish.length).toBeGreaterThan(0);
+      expect(regularDish(e.regularId).length).toBeGreaterThan(0);
       expect(e.milestones.map((m) => m.tickets)).toEqual([...MILESTONE_TICKETS]);
       expect(e.milestones.map((m) => m.visits)).toEqual([...generatedVisits(k)]);
       expect(e.milestones[0].visits).toBeGreaterThan(0);

@@ -14,6 +14,7 @@ import { createNewGame } from '../../src/sim/state';
 import { dispatch } from '../../src/sim/index';
 import type { GameEvent, GameState } from '../../src/sim/types';
 import { regularRows } from '../../src/ui/panels/tasks';
+import { regularDish, regularStory } from '../../src/ui/core/regularNames';
 import { playDay } from '../integration/helpers';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
@@ -38,8 +39,8 @@ describe('E-27 season-2 regulars: data', () => {
   it('gives each new regular a book entry: dish, four milestones with the same small Tem', () => {
     expect(NEW_REGULAR_BOOK.map((e) => e.regularId)).toEqual(NEW_REGULARS.map((r) => r.id));
     for (const e of NEW_REGULAR_BOOK) {
-      expect(e.favoriteDish.length).toBeGreaterThan(0);
-      expect(EMOJI.test(e.favoriteDish)).toBe(false);
+      expect(regularDish(e.regularId).length).toBeGreaterThan(0);
+      expect(EMOJI.test(regularDish(e.regularId))).toBe(false);
       expect(e.milestones).toHaveLength(MILESTONE_COUNT);
       expect(e.milestones.map((m) => m.visits)).toEqual(MILESTONE_VISITS[e.regularId]);
       expect(e.milestones.map((m) => m.tickets)).toEqual([...MILESTONE_TICKETS]);
@@ -61,10 +62,11 @@ describe('E-27 season-2 regulars: data', () => {
 
   it('tells a Vietnamese story of exactly 2 sentences per milestone, without emoji', () => {
     for (const e of NEW_REGULAR_BOOK) {
-      for (const m of e.milestones) {
-        expect(m.story.split(/(?<=[.!?])\s+/).filter(Boolean), m.story).toHaveLength(2);
-        expect(EMOJI.test(m.story), m.story).toBe(false);
-        expect(VI.test(m.story), m.story).toBe(true);
+      for (let i = 1; i <= e.milestones.length; i++) {
+        const story = regularStory(e.regularId, i);
+        expect(story.split(/(?<=[.!?])\s+/).filter(Boolean), story).toHaveLength(2);
+        expect(EMOJI.test(story), story).toBe(false);
+        expect(VI.test(story), story).toBe(true);
       }
     }
   });

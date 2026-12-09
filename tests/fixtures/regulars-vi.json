@@ -1,0 +1,1356 @@
+{
+ "staffNames": [
+  "An",
+  "Bình",
+  "Chi",
+  "Dũng",
+  "Giang",
+  "Hà",
+  "Hải",
+  "Hạnh",
+  "Hoa",
+  "Hùng",
+  "Khang",
+  "Lan",
+  "Linh",
+  "Long",
+  "Mai",
+  "Minh",
+  "My",
+  "Nam",
+  "Ngọc",
+  "Nhung",
+  "Phong",
+  "Phúc",
+  "Quân",
+  "Quỳnh",
+  "Sơn",
+  "Tâm",
+  "Thảo",
+  "Thu",
+  "Trang",
+  "Trung",
+  "Tú",
+  "Vy"
+ ],
+ "named": [
+  {
+   "id": "co_lan",
+   "name": "Cô Lan",
+   "favoriteDish": "Bánh bông lan trứng muối",
+   "stories": [
+    "Cô Lan dạy văn ở trường cấp hai đầu phố. Sáng nào cô cũng ghé mua ly latte trước giờ vào lớp.",
+    "Cô kể học trò hay trêu cô là \"cô latte\". Cô cười bảo ly cà phê sữa ở đây giúp cô chấm bài đỡ buồn ngủ.",
+    "Cô Lan mang tới một tấm thiệp học trò vẽ quán mình. Cô dặn cứ treo lên tường, vì quán cũng là một phần buổi sáng của lớp cô.",
+    "Cô Lan sắp nghỉ hưu sau ba mươi năm đứng lớp. Buổi dạy cuối, cô đặt ly latte cho cả lớp và dẫn học trò ghé quán chụp chung một tấm ảnh."
+   ]
+  },
+  {
+   "id": "anh_minh",
+   "name": "Anh Minh",
+   "favoriteDish": "Bánh mì bơ tỏi",
+   "stories": [
+    "Anh Minh làm lập trình viên, hay ngồi góc gần ổ điện. Anh gọi americano và mở máy tính tới tận trưa.",
+    "Anh bảo ở quán viết code nhanh hơn ở công ty. Hôm nay anh vừa sửa xong một lỗi khó và gọi thêm một ly để ăn mừng.",
+    "Anh Minh khoe ứng dụng đầu tiên của mình vừa ra mắt. Trong phần cảm ơn, anh ghi tên quán vì đã cho anh chỗ ngồi yên tĩnh.",
+    "Anh Minh giờ đã có nhóm riêng, cả nhóm họp mỗi sáng thứ Hai ở bàn góc quen. Anh nói công ty lớn đến đâu thì chỗ ngồi gần ổ điện này vẫn để dành cho anh."
+   ]
+  },
+  {
+   "id": "chu_tuan",
+   "name": "Chú Tuấn",
+   "favoriteDish": "Bánh croissant",
+   "stories": [
+    "Chú Tuấn chạy xe ôm ở ngã tư gần quán. Chú uống espresso đứng, nói vài câu chuyện đường phố rồi đi ngay.",
+    "Chú kể ngày trước chú pha cà phê phin cho cả xóm. Chú khen ly espresso ở đây đậm mà không đắng gắt.",
+    "Chú Tuấn dẫn cả mấy anh em xe ôm tới ngồi một buổi chiều mưa. Chú bảo quán này là trạm dừng chân quen của chú rồi.",
+    "Chú Tuấn đã thôi chạy xe, nhưng sáng nào cũng đi bộ ra ngã tư rồi ghé quán. Chú bảo không uống ly espresso ở đây thì chưa thấy ngày mới bắt đầu."
+   ]
+  },
+  {
+   "id": "chi_hoa",
+   "name": "Chị Hoa",
+   "favoriteDish": "Bánh tiramisu",
+   "stories": [
+    "Chị Hoa bán hoa ở chợ bên kia đường. Mỗi lần ghé, chị để lại vài bông cúc nhỏ trên quầy.",
+    "Chị thích cappuccino có lớp bọt thật dày. Chị bảo nhìn bọt sữa mịn là biết người pha có tâm.",
+    "Chị Hoa đặt riêng một lọ hoa tươi cho quán vào mỗi sáng thứ Hai. Chị nói quán đẹp thì khách vui, mà khách vui thì chị cũng vui.",
+    "Chị Hoa mở thêm một sạp hoa nhỏ ngay trước cửa quán. Khách mua hoa thì ghé uống cà phê, khách uống cà phê thì mua bó hoa mang về."
+   ]
+  },
+  {
+   "id": "em_vy",
+   "name": "Em Vy",
+   "favoriteDish": "Bánh flan",
+   "stories": [
+    "Em Vy là sinh viên năm nhất, hay ôm sách vở tới ôn bài. Ly trà sữa luôn được em gọi thêm trân châu.",
+    "Em vừa qua kỳ thi giữa kỳ với điểm cao. Em bảo ngồi học ở quán giúp em tập trung hơn ở ký túc xá.",
+    "Em Vy rủ cả nhóm bạn tới tổ chức sinh nhật nhỏ ở quán. Em nói sau này đi làm rồi vẫn sẽ quay lại đây.",
+    "Em Vy tốt nghiệp và đi làm ở một công ty gần đây. Ngày đầu nhận lương, em quay lại quán gọi trà sữa cho cả đội pha chế."
+   ]
+  },
+  {
+   "id": "bac_hung",
+   "name": "Bác Hùng",
+   "favoriteDish": "Bánh su kem",
+   "stories": [
+    "Bác Hùng đã nghỉ hưu, sáng nào cũng đi bộ một vòng hồ rồi ghé quán. Bác gọi mocha vì thích vị sô cô la.",
+    "Bác kể hồi trẻ bác làm thợ sửa đồng hồ. Bác hay ngồi xem đồng hồ treo tường của quán chạy có đúng giờ không.",
+    "Bác Hùng tặng quán chiếc đồng hồ quả lắc bác tự sửa. Bác dặn cứ để nó điểm giờ mở cửa mỗi sáng.",
+    "Bác Hùng lên chức ông nội và dẫn cháu tới quán khoe. Bác dặn cháu lớn lên nhớ ghé đây, vì chiếc đồng hồ trên tường là của ông sửa."
+   ]
+  },
+  {
+   "id": "chi_thao",
+   "name": "Chị Thảo",
+   "favoriteDish": "Bánh tart chanh",
+   "stories": [
+    "Chị Thảo làm y tá ca đêm ở bệnh viện gần đây. Chị ghé lấy ly trà chanh mát lạnh sau mỗi ca trực.",
+    "Chị bảo vị chua nhẹ giúp chị tỉnh táo trên đường về. Hôm nay chị kể vừa giúp một em bé chào đời bình an.",
+    "Chị Thảo giới thiệu quán cho cả khoa của chị. Giờ cứ sáng sớm là có vài chiếc áo trắng ngồi đợi trà chanh.",
+    "Chị Thảo vừa được làm điều dưỡng trưởng. Chị kể nhiều đêm trực mệt mỏi, chỉ nghĩ tới ly trà chanh buổi sáng là chị thấy đỡ hơn."
+   ]
+  },
+  {
+   "id": "anh_khoa",
+   "name": "Anh Khoa",
+   "favoriteDish": "Bánh waffle",
+   "stories": [
+    "Anh Khoa là thợ chụp ảnh tự do, lúc nào cũng đeo máy ảnh. Anh gọi cà phê đá xay và chụp vài tấm ánh nắng trong quán.",
+    "Anh kể bức ảnh chụp quầy pha chế của quán vừa được đăng báo. Anh bảo ánh sáng buổi chiều ở đây rất đẹp.",
+    "Anh Khoa mở một buổi triển lãm ảnh nhỏ ngay trong quán. Tấm ảnh lớn nhất là cảnh đội pha chế cười trong giờ cao điểm.",
+    "Anh Khoa in một cuốn sách ảnh về những quán quen trong thành phố. Trang bìa là quầy pha chế của quán mình, chụp đúng lúc nắng chiều chiếu qua cửa sổ."
+   ]
+  },
+  {
+   "id": "co_mai",
+   "name": "Cô Mai",
+   "favoriteDish": "Bánh quy yến mạch",
+   "stories": [
+    "Cô Mai là thủ thư ở thư viện quận, vừa chuyển về căn nhà đầu hẻm. Cô gọi ly cold brew rồi ngồi đọc sách tới khi tan nắng.",
+    "Cô bảo quán yên tĩnh y như phòng đọc của cô. Cô để lại trên kệ vài cuốn sách cũ cho khách mượn đọc.",
+    "Kệ sách nhỏ của cô Mai giờ đã kín ba ngăn. Khách mượn một cuốn thì để lại một cuốn khác, cô gọi đó là thư viện cà phê.",
+    "Cô Mai tổ chức buổi đọc truyện cho trẻ con trong xóm mỗi chiều thứ Bảy. Bọn nhỏ nghe xong thì xếp hàng chờ cô ký tên vào cuốn sổ mượn sách."
+   ]
+  },
+  {
+   "id": "anh_duc",
+   "name": "Anh Đức",
+   "favoriteDish": "Bánh mì phô mai",
+   "stories": [
+    "Anh Đức là kiến trúc sư, mới thuê văn phòng ở tầng trên tiệm may gần quán. Anh gọi cappuccino và phác thảo lên khăn giấy.",
+    "Anh khen trần quán cao nên ánh sáng vào đều. Anh hỏi mượn cây bút chì của quầy và quên trả tới tận hôm sau.",
+    "Anh Đức vẽ tặng quán bản phác thảo mặt tiền lúc mới mở cửa. Anh dặn treo cạnh quầy để khách thấy quán đã đổi khác bao nhiêu.",
+    "Công trình đầu tiên anh Đức tự thiết kế vừa khánh thành. Anh bảo ý tưởng ô cửa sổ lớn là lấy từ chỗ ngồi quen của anh ở quán."
+   ]
+  },
+  {
+   "id": "chi_ngoc",
+   "name": "Chị Ngọc",
+   "favoriteDish": "Bánh bông lan cam",
+   "stories": [
+    "Chị Ngọc dạy đàn piano cho trẻ con trong khu phố. Giữa hai buổi học, chị ghé uống ly nước cam cho mát giọng.",
+    "Chị kể có cậu học trò nhỏ tập mãi một bài mà chưa thuộc. Chị bảo dạy đàn cũng như pha cà phê, phải kiên nhẫn từng chút.",
+    "Cậu học trò ấy vừa đàn trọn bài trong buổi biểu diễn của lớp. Chị Ngọc mua bánh cho cả lớp và mang tới quán ăn mừng.",
+    "Chị Ngọc mở lớp nhạc riêng ngay con phố này. Buổi khai giảng, chị dẫn học trò ghé quán đàn một bài tặng đội pha chế."
+   ]
+  },
+  {
+   "id": "chu_bay",
+   "name": "Chú Bảy",
+   "favoriteDish": "Bánh bao nhân thịt",
+   "stories": [
+    "Chú Bảy mở tiệm sửa xe đạp ở góc chợ, tay lúc nào cũng dính dầu. Chú uống americano đen, không đường, đứng ngay quầy.",
+    "Chú kể đã sửa xe cho ba thế hệ trong xóm. Chú bảo cái chuông xe đạp kêu trong là chú nghe ra ngay xe của ai.",
+    "Chú Bảy sửa lại chiếc xe đạp cũ dựng trước cửa quán làm chỗ treo chậu cây. Khách đi ngang ai cũng dừng lại chụp ảnh.",
+    "Chú Bảy truyền nghề cho đứa cháu và chỉ ghé tiệm buổi sáng. Chú nói sáng nào không có ly americano ở đây thì tay chú không vững."
+   ]
+  },
+  {
+   "id": "em_nam",
+   "name": "Em Nam",
+   "favoriteDish": "Bánh sừng bò sô cô la",
+   "stories": [
+    "Em Nam vừa đi học vừa chạy giao hàng buổi tối. Em gọi đá xay và ngồi tranh thủ làm bài tập trước giờ nhận đơn.",
+    "Em bảo quán có ổ cắm sạc điện thoại là cứu em mỗi ngày. Em còn thuộc tên món của quán hơn cả tên các môn học.",
+    "Em Nam mua được chiếc xe máy mới bằng tiền tự để dành. Em chở ly đá xay đầu tiên của ngày về tặng mẹ.",
+    "Em Nam ra trường và nhận việc ở một công ty giao vận. Ngày đầu đi làm, em ghé quán mua cà phê cho cả phòng mới."
+   ]
+  },
+  {
+   "id": "ba_tu",
+   "name": "Bà Tư",
+   "favoriteDish": "Xôi lá dứa",
+   "stories": [
+    "Bà Tư bán xôi ở đầu hẻm đã hơn hai mươi năm. Dọn hàng xong, bà ghé quán gọi ly latte thật nóng.",
+    "Bà bảo trước giờ chỉ uống cà phê phin, giờ mới biết thêm vị latte. Bà hay mang theo một gói xôi nhỏ để mời người pha.",
+    "Bà Tư gửi quán công thức xôi lá dứa của bà. Bà dặn món ngon thì phải làm bằng cái tâm, như ly cà phê bà uống mỗi sáng.",
+    "Con cháu bà Tư tổ chức mừng thọ bà ngay tại quán. Bà cắt bánh xong thì bảo quán này giờ cũng như một góc nhà của bà."
+   ]
+  },
+  {
+   "id": "anh_phong",
+   "name": "Anh Phong",
+   "favoriteDish": "Bánh brownie",
+   "stories": [
+    "Anh Phong là đầu bếp ở nhà hàng hai dãy phố. Trước ca chiều, anh ghé uống ly mocha và hỏi chuyện về hạt cà phê.",
+    "Anh bảo vị sô cô la trong ly mocha ở đây vừa tới. Anh nói nấu ăn hay pha chế thì cũng cần đúng lửa và đúng lúc.",
+    "Anh Phong mời đội pha chế tới nếm thử thực đơn mới của nhà hàng. Món tráng miệng anh làm có chút cà phê của quán.",
+    "Anh Phong mở được nhà hàng riêng, ngay trên con phố này. Anh đặt cà phê của quán cho món tráng miệng cuối bữa."
+   ]
+  },
+  {
+   "id": "chi_linh",
+   "name": "Chị Linh",
+   "favoriteDish": "Bánh tart trứng",
+   "stories": [
+    "Chị Linh làm ở ngân hàng, vừa được chuyển về chi nhánh gần quán. Chị gọi trà chanh mang đi và luôn đi vội.",
+    "Chị kể giờ nghỉ trưa ngắn nên chị chỉ kịp uống một ly. Chị bảo ly trà chanh ở đây là phần thưởng sau buổi sáng đếm tiền.",
+    "Chị Linh rủ cả phòng ghé quán vào chiều thứ Sáu. Từ đó cuối tuần nào cũng có một bàn đông người mặc áo sơ mi trắng.",
+    "Chị Linh lên làm trưởng chi nhánh. Ngày nhận chức, chị đặt trà chanh cho cả chi nhánh và ghé quán cảm ơn."
+   ]
+  }
+ ],
+ "generated": [
+  {
+   "k": 0,
+   "id": "gen_0",
+   "name": "Chị Hằng",
+   "profession": "thợ may áo dài ở một tiệm nhỏ cuối phố",
+   "favoriteDish": "Bánh chuối nướng",
+   "look": 8,
+   "visits": [
+    44,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Chị Hằng may áo dài ở một tiệm nhỏ cuối phố. Chị gọi một ly cappuccino rồi ngồi ở bàn gần cửa sổ.",
+    "Chị Hằng kể mùa cưới năm nay tiệm nhận may gần trăm bộ áo dài. Chị khen ly cappuccino ở đây lúc nào cũng pha vừa miệng.",
+    "Chị Hằng may tặng đội pha chế mỗi người một chiếc tạp dề có thêu tên quán. Chị bảo được góp một chút cho quán là chị vui rồi.",
+    "Chị Hằng vừa có bộ áo dài đầu tiên được trình diễn ở nhà văn hoá quận. Chị bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly cappuccino đã."
+   ]
+  },
+  {
+   "k": 1,
+   "id": "gen_1",
+   "name": "Anh Quân",
+   "profession": "bác sĩ thú y ở phòng khám cuối con dốc",
+   "favoriteDish": "Bánh mì que",
+   "look": 9,
+   "visits": [
+    44,
+    78,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Quân là bác sĩ thú y ở phòng khám cuối con dốc. Lần nào ghé, anh cũng gọi ly americano quen thuộc.",
+    "Anh Quân kể vừa bó bột cho một chú chó nhỏ bị gãy chân. Anh nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Anh Quân dẫn chú chó nhỏ ấy, giờ đã chạy nhảy khoẻ mạnh, tới quán chào đội pha chế. Anh nói quán này giờ đã thành một phần ngày thường của anh.",
+    "Anh Quân mở được phòng khám riêng, có cả một góc nhận nuôi chó mèo bị bỏ rơi. Hôm ấy, anh đặt americano cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 2,
+   "id": "gen_2",
+   "name": "Chị Trang",
+   "profession": "dược sĩ ở hiệu thuốc đầu phố",
+   "favoriteDish": "Bánh bò nướng",
+   "look": 10,
+   "visits": [
+    44,
+    78,
+    122,
+    165
+   ],
+   "stories": [
+    "Chị Trang là dược sĩ ở hiệu thuốc đầu phố. Chị thích ly trà chanh của quán vì uống xong thấy tỉnh cả buổi.",
+    "Chị Trang kể mùa mưa này người tới mua thuốc cảm đông tới mức không kịp ăn trưa. Chị bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Chị Trang mang tới quán một hộp thuốc nhỏ để dành cho lúc đội pha chế lỡ đứt tay. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm chị.",
+    "Chị Trang vừa mở được hiệu thuốc của riêng mình, ngay gần chợ. Chị nói những buổi ngồi ở quán đã giúp chị đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 3,
+   "id": "gen_3",
+   "name": "Anh Tùng",
+   "profession": "hoạ sĩ vẽ tranh tường ở xưởng vẽ trong con hẻm sau chợ",
+   "favoriteDish": "Bánh quế",
+   "look": 11,
+   "visits": [
+    43,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Anh Tùng là hoạ sĩ vẽ tranh tường, làm việc ở xưởng vẽ trong con hẻm sau chợ. Anh gọi một ly cold brew rồi ngồi ở bàn gần cửa sổ.",
+    "Anh Tùng kể bức tranh tường mới nhất của mình dài gần hết một dãy phố. Anh khen ly cold brew ở đây lúc nào cũng pha vừa miệng.",
+    "Anh Tùng vẽ lên bức tường cạnh cửa quán cảnh buổi sáng có người xếp hàng mua cà phê. Anh bảo được góp một chút cho quán là anh vui rồi.",
+    "Anh Tùng vừa được mời vẽ tranh cho nhà ga mới của thành phố. Anh bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly cold brew đã."
+   ]
+  },
+  {
+   "k": 4,
+   "id": "gen_4",
+   "name": "Cô Nhung",
+   "profession": "thợ làm bánh mì ở lò bánh trong hẻm nhỏ",
+   "favoriteDish": "Bánh mì hoa cúc",
+   "look": 12,
+   "visits": [
+    34,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Cô Nhung làm bánh mì ở lò bánh trong hẻm nhỏ, ngày nào cũng dậy từ ba giờ sáng để nhồi bột. Lần nào ghé, cô cũng gọi ly latte quen thuộc.",
+    "Cô Nhung kể bí quyết của ổ bánh giòn là canh lửa lò cho thật đều. Cô nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Cô Nhung mang tới quán một rổ bánh mì vừa ra lò để đội pha chế ăn sáng. Cô nói quán này giờ đã thành một phần ngày thường của cô.",
+    "Cô Nhung vừa truyền lại lò bánh cho con gái và được cả xóm tới chúc mừng. Hôm ấy, cô đặt latte cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 5,
+   "id": "gen_5",
+   "name": "Chú Hải",
+   "profession": "thợ cắt tóc ở tiệm nhỏ cạnh gốc cây bàng",
+   "favoriteDish": "Bánh pía",
+   "look": 13,
+   "visits": [
+    34,
+    78,
+    121,
+    155
+   ],
+   "stories": [
+    "Chú Hải cắt tóc ở tiệm nhỏ cạnh gốc cây bàng đã gần ba mươi năm. Chú thích ly espresso của quán vì uống xong thấy tỉnh cả buổi.",
+    "Chú Hải kể có người đã cắt tóc ở tiệm từ hồi còn đi học, giờ dẫn cả con trai tới. Chú bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Chú Hải mang chiếc ghế cắt tóc cũ bằng gỗ tới tặng quán làm chỗ ngồi chờ. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm chú.",
+    "Chú Hải vừa giao tiệm cho cậu học việc và chỉ cắt cho khách quen vào sáng Chủ nhật. Chú nói những buổi ngồi ở quán đã giúp chú đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 6,
+   "id": "gen_6",
+   "name": "Chị Yến",
+   "profession": "huấn luyện viên yoga ở câu lạc bộ trên tầng ba khu chợ",
+   "favoriteDish": "Bánh yến mạch chuối",
+   "look": 14,
+   "visits": [
+    34,
+    78,
+    112,
+    155
+   ],
+   "stories": [
+    "Chị Yến dạy yoga ở câu lạc bộ trên tầng ba khu chợ. Chị gọi một ly nước cam rồi ngồi ở bàn gần cửa sổ.",
+    "Chị Yến kể lớp sáng sớm của mình toàn các cô các bác ngoài sáu mươi tuổi. Chị khen ly nước cam ở đây lúc nào cũng pha vừa miệng.",
+    "Chị Yến dẫn cả lớp yoga tới quán sau buổi tập ngoài công viên. Chị bảo được góp một chút cho quán là chị vui rồi.",
+    "Chị Yến vừa mở được phòng tập riêng, có cửa sổ nhìn ra hàng cây. Chị bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly nước cam đã."
+   ]
+  },
+  {
+   "k": 7,
+   "id": "gen_7",
+   "name": "Anh Long",
+   "profession": "phóng viên ở ngay ngã ba gần quán",
+   "favoriteDish": "Bánh mì thịt nướng",
+   "look": 15,
+   "visits": [
+    43,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Long là phóng viên, toà soạn ở ngay ngã ba gần quán. Lần nào ghé, anh cũng gọi ly americano quen thuộc.",
+    "Anh Long kể bài phóng sự mới nhất của mình viết về những gánh hàng rong buổi sớm. Anh nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Anh Long viết một bài nhỏ về quán và mang tờ báo tới tặng đội pha chế. Anh nói quán này giờ đã thành một phần ngày thường của anh.",
+    "Anh Long vừa nhận giải báo chí của thành phố cho loạt bài về khu phố này. Hôm ấy, anh đặt americano cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 8,
+   "id": "gen_8",
+   "name": "Cô Hạnh",
+   "profession": "người bán trái cây ở sạp đầu chợ",
+   "favoriteDish": "Bánh flan dừa",
+   "look": 8,
+   "visits": [
+    34,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Cô Hạnh bán trái cây ở sạp đầu chợ. Cô thích ly nước cam của quán vì uống xong thấy tỉnh cả buổi.",
+    "Cô Hạnh kể mùa xoài năm nay ngọt nên sạp bán hết từ trước trưa. Cô bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Cô Hạnh mang tới quán một giỏ cam thật mọng để đội pha chế ép nước. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm cô.",
+    "Cô Hạnh vừa xây xong căn nhà mới bằng tiền dành dụm từ sạp trái cây. Cô nói những buổi ngồi ở quán đã giúp cô đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 9,
+   "id": "gen_9",
+   "name": "Anh Sơn",
+   "profession": "kỹ sư điện ở khu chung cư mới gần quán",
+   "favoriteDish": "Bánh mì bơ đường",
+   "look": 9,
+   "visits": [
+    34,
+    78,
+    121,
+    155
+   ],
+   "stories": [
+    "Anh Sơn là kỹ sư điện, đang làm cho công trình ở khu chung cư mới gần quán. Anh gọi một ly cà phê đá xay rồi ngồi ở bàn gần cửa sổ.",
+    "Anh Sơn kể cả tuần nay đội của mình kéo dây điện cho hai mươi tầng nhà. Anh khen ly cà phê đá xay ở đây lúc nào cũng pha vừa miệng.",
+    "Anh Sơn tranh thủ ngày nghỉ sửa giúp quán dàn đèn trên quầy cho sáng hơn. Anh bảo được góp một chút cho quán là anh vui rồi.",
+    "Anh Sơn vừa được làm trưởng công trình đầu tiên của đời mình. Anh bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly cà phê đá xay đã."
+   ]
+  },
+  {
+   "k": 10,
+   "id": "gen_10",
+   "name": "Chị Thu",
+   "profession": "hướng dẫn viên du lịch có văn phòng gần bến xe",
+   "favoriteDish": "Bánh dừa nướng",
+   "look": 10,
+   "visits": [
+    34,
+    78,
+    112,
+    155
+   ],
+   "stories": [
+    "Chị Thu làm hướng dẫn viên cho một công ty du lịch có văn phòng gần bến xe. Lần nào ghé, chị cũng gọi ly cappuccino quen thuộc.",
+    "Chị Thu kể vừa dẫn một đoàn khách nước ngoài đi hết các con hẻm trong phố cũ. Chị nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Chị Thu dẫn cả đoàn khách ghé quán để họ nếm thử cà phê của phố mình. Chị nói quán này giờ đã thành một phần ngày thường của chị.",
+    "Chị Thu vừa mở công ty du lịch nhỏ của riêng mình, chuyên đưa khách đi các quán quen. Hôm ấy, chị đặt cappuccino cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 11,
+   "id": "gen_11",
+   "name": "Chú Thắng",
+   "profession": "thợ mộc ở xưởng gỗ cuối hẻm",
+   "favoriteDish": "Bánh gai",
+   "look": 11,
+   "visits": [
+    43,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Chú Thắng làm thợ mộc ở xưởng gỗ cuối hẻm, tay áo lúc nào cũng dính mùn cưa. Chú thích ly mocha của quán vì uống xong thấy tỉnh cả buổi.",
+    "Chú Thắng kể vừa đóng xong một chiếc tủ cưới cho cô dâu mới trong xóm. Chú bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Chú Thắng đóng tặng quán một chiếc kệ gỗ nhỏ để bày ly tách. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm chú.",
+    "Chú Thắng vừa nhận lớp học việc đầu tiên ở xưởng và dạy các em từng đường bào. Chú nói những buổi ngồi ở quán đã giúp chú đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 12,
+   "id": "gen_12",
+   "name": "Cô Hương",
+   "profession": "giáo viên mầm non ở trường mẫu giáo cạnh công viên",
+   "favoriteDish": "Bánh bông lan cuộn",
+   "look": 12,
+   "visits": [
+    44,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Cô Hương dạy mầm non ở trường mẫu giáo cạnh công viên. Cô gọi một ly trà sữa rồi ngồi ở bàn gần cửa sổ.",
+    "Cô Hương kể hôm nay cả lớp tập hát mãi mới thuộc một bài. Cô khen ly trà sữa ở đây lúc nào cũng pha vừa miệng.",
+    "Cô Hương mang tới quán xấp tranh các bé vẽ ly cà phê để tặng đội pha chế. Cô bảo được góp một chút cho quán là cô vui rồi.",
+    "Cô Hương vừa được làm hiệu trưởng trường mẫu giáo. Cô bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly trà sữa đã."
+   ]
+  },
+  {
+   "k": 13,
+   "id": "gen_13",
+   "name": "Anh Dũng",
+   "profession": "nhạc công guitar ở phòng trà bên kia sông",
+   "favoriteDish": "Bánh sô-cô-la nóng chảy",
+   "look": 13,
+   "visits": [
+    44,
+    78,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Dũng chơi guitar mỗi tối ở phòng trà bên kia sông. Lần nào ghé, anh cũng gọi ly mocha quen thuộc.",
+    "Anh Dũng kể đêm qua khách xin hát lại một bài tới ba lần. Anh nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Anh Dũng mang đàn tới và chơi vài bài cho quán trong một buổi chiều mưa. Anh nói quán này giờ đã thành một phần ngày thường của anh.",
+    "Anh Dũng vừa ra album đầu tiên, trong đó có một bài viết về quán. Hôm ấy, anh đặt mocha cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 14,
+   "id": "gen_14",
+   "name": "Em Quyên",
+   "profession": "học sinh lớp mười hai nhà ở con hẻm sau quán",
+   "favoriteDish": "Bánh su sầu riêng",
+   "look": 14,
+   "visits": [
+    44,
+    78,
+    122,
+    165
+   ],
+   "stories": [
+    "Em Quyên là học sinh lớp mười hai, nhà ở con hẻm sau quán. Em thích ly trà sữa của quán vì uống xong thấy tỉnh cả buổi.",
+    "Em Quyên kể đang ôn thi đại học và mơ sau này làm bác sĩ. Em bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Em Quyên rủ cả nhóm bạn tới quán ôn bài vào mỗi tối thứ Năm. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm em.",
+    "Em Quyên vừa đỗ đại học y và ghé quán khoe giấy báo nhập học. Em nói những buổi ngồi ở quán đã giúp em đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 15,
+   "id": "gen_15",
+   "name": "Chú Hiếu",
+   "profession": "bưu tá khắp mấy con phố quanh quán",
+   "favoriteDish": "Bánh tiêu",
+   "look": 15,
+   "visits": [
+    43,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Chú Hiếu là bưu tá, ngày nào cũng đạp xe đưa thư khắp mấy con phố quanh quán. Chú gọi một ly latte rồi ngồi ở bàn gần cửa sổ.",
+    "Chú Hiếu kể có lá thư phải đi tìm cả buổi mới đưa được tận tay người nhận. Chú khen ly latte ở đây lúc nào cũng pha vừa miệng.",
+    "Chú Hiếu mang tới quán tấm bưu thiếp một khách quen cũ gửi về chào cả quán. Chú bảo được góp một chút cho quán là chú vui rồi.",
+    "Chú Hiếu vừa nghỉ hưu sau ba mươi năm đưa thư và được cả khu phố tiễn chân. Chú bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly latte đã."
+   ]
+  },
+  {
+   "k": 16,
+   "id": "gen_16",
+   "name": "Chị Diệp",
+   "profession": "thợ may áo dài ở một tiệm may trên đường số 2",
+   "favoriteDish": "Bánh chuối nướng",
+   "look": 8,
+   "visits": [
+    44,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Chị Diệp may áo dài ở một tiệm may trên đường số 2. Lần nào ghé, chị cũng gọi ly cappuccino quen thuộc.",
+    "Chị Diệp kể mùa cưới năm nay tiệm nhận may gần trăm bộ áo dài. Chị nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Chị Diệp may tặng đội pha chế mỗi người một chiếc tạp dề có thêu tên quán. Chị nói quán này giờ đã thành một phần ngày thường của chị.",
+    "Chị Diệp vừa có bộ áo dài đầu tiên được trình diễn ở nhà văn hoá quận. Hôm ấy, chị đặt cappuccino cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 17,
+   "id": "gen_17",
+   "name": "Anh Bình",
+   "profession": "bác sĩ thú y ở một phòng khám trên đường số 2",
+   "favoriteDish": "Bánh mì que",
+   "look": 9,
+   "visits": [
+    44,
+    78,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Bình là bác sĩ thú y ở một phòng khám trên đường số 2. Anh thích ly americano của quán vì uống xong thấy tỉnh cả buổi.",
+    "Anh Bình kể vừa bó bột cho một chú chó nhỏ bị gãy chân. Anh bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Anh Bình dẫn chú chó nhỏ ấy, giờ đã chạy nhảy khoẻ mạnh, tới quán chào đội pha chế. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm anh.",
+    "Anh Bình mở được phòng khám riêng, có cả một góc nhận nuôi chó mèo bị bỏ rơi. Anh nói những buổi ngồi ở quán đã giúp anh đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 18,
+   "id": "gen_18",
+   "name": "Chị Ngân",
+   "profession": "dược sĩ ở một hiệu thuốc trên đường số 2",
+   "favoriteDish": "Bánh bò nướng",
+   "look": 10,
+   "visits": [
+    44,
+    78,
+    122,
+    165
+   ],
+   "stories": [
+    "Chị Ngân là dược sĩ ở một hiệu thuốc trên đường số 2. Chị gọi một ly trà chanh rồi ngồi ở bàn gần cửa sổ.",
+    "Chị Ngân kể mùa mưa này người tới mua thuốc cảm đông tới mức không kịp ăn trưa. Chị khen ly trà chanh ở đây lúc nào cũng pha vừa miệng.",
+    "Chị Ngân mang tới quán một hộp thuốc nhỏ để dành cho lúc đội pha chế lỡ đứt tay. Chị bảo được góp một chút cho quán là chị vui rồi.",
+    "Chị Ngân vừa mở được hiệu thuốc của riêng mình, ngay gần chợ. Chị bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly trà chanh đã."
+   ]
+  },
+  {
+   "k": 19,
+   "id": "gen_19",
+   "name": "Anh Trung",
+   "profession": "hoạ sĩ vẽ tranh tường ở một xưởng vẽ trên đường số 2",
+   "favoriteDish": "Bánh quế",
+   "look": 11,
+   "visits": [
+    43,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Anh Trung là hoạ sĩ vẽ tranh tường, làm việc ở một xưởng vẽ trên đường số 2. Lần nào ghé, anh cũng gọi ly cold brew quen thuộc.",
+    "Anh Trung kể bức tranh tường mới nhất của mình dài gần hết một dãy phố. Anh nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Anh Trung vẽ lên bức tường cạnh cửa quán cảnh buổi sáng có người xếp hàng mua cà phê. Anh nói quán này giờ đã thành một phần ngày thường của anh.",
+    "Anh Trung vừa được mời vẽ tranh cho nhà ga mới của thành phố. Hôm ấy, anh đặt cold brew cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 20,
+   "id": "gen_20",
+   "name": "Cô Hiền",
+   "profession": "thợ làm bánh mì ở một lò bánh trên đường số 2",
+   "favoriteDish": "Bánh mì hoa cúc",
+   "look": 12,
+   "visits": [
+    34,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Cô Hiền làm bánh mì ở một lò bánh trên đường số 2, ngày nào cũng dậy từ ba giờ sáng để nhồi bột. Cô thích ly latte của quán vì uống xong thấy tỉnh cả buổi.",
+    "Cô Hiền kể bí quyết của ổ bánh giòn là canh lửa lò cho thật đều. Cô bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Cô Hiền mang tới quán một rổ bánh mì vừa ra lò để đội pha chế ăn sáng. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm cô.",
+    "Cô Hiền vừa truyền lại lò bánh cho con gái và được cả xóm tới chúc mừng. Cô nói những buổi ngồi ở quán đã giúp cô đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 21,
+   "id": "gen_21",
+   "name": "Chú Toàn",
+   "profession": "thợ cắt tóc ở một tiệm nhỏ trên đường số 2",
+   "favoriteDish": "Bánh pía",
+   "look": 13,
+   "visits": [
+    34,
+    78,
+    121,
+    155
+   ],
+   "stories": [
+    "Chú Toàn cắt tóc ở một tiệm nhỏ trên đường số 2 đã gần ba mươi năm. Chú gọi một ly espresso rồi ngồi ở bàn gần cửa sổ.",
+    "Chú Toàn kể có người đã cắt tóc ở tiệm từ hồi còn đi học, giờ dẫn cả con trai tới. Chú khen ly espresso ở đây lúc nào cũng pha vừa miệng.",
+    "Chú Toàn mang chiếc ghế cắt tóc cũ bằng gỗ tới tặng quán làm chỗ ngồi chờ. Chú bảo được góp một chút cho quán là chú vui rồi.",
+    "Chú Toàn vừa giao tiệm cho cậu học việc và chỉ cắt cho khách quen vào sáng Chủ nhật. Chú bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly espresso đã."
+   ]
+  },
+  {
+   "k": 22,
+   "id": "gen_22",
+   "name": "Chị Loan",
+   "profession": "huấn luyện viên yoga ở một câu lạc bộ trên đường số 2",
+   "favoriteDish": "Bánh yến mạch chuối",
+   "look": 14,
+   "visits": [
+    34,
+    78,
+    112,
+    155
+   ],
+   "stories": [
+    "Chị Loan dạy yoga ở một câu lạc bộ trên đường số 2. Lần nào ghé, chị cũng gọi ly nước cam quen thuộc.",
+    "Chị Loan kể lớp sáng sớm của mình toàn các cô các bác ngoài sáu mươi tuổi. Chị nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Chị Loan dẫn cả lớp yoga tới quán sau buổi tập ngoài công viên. Chị nói quán này giờ đã thành một phần ngày thường của chị.",
+    "Chị Loan vừa mở được phòng tập riêng, có cửa sổ nhìn ra hàng cây. Hôm ấy, chị đặt nước cam cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 23,
+   "id": "gen_23",
+   "name": "Anh Lộc",
+   "profession": "phóng viên ở một toà nhà trên đường số 2",
+   "favoriteDish": "Bánh mì thịt nướng",
+   "look": 15,
+   "visits": [
+    43,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Lộc là phóng viên, toà soạn ở một toà nhà trên đường số 2. Anh thích ly americano của quán vì uống xong thấy tỉnh cả buổi.",
+    "Anh Lộc kể bài phóng sự mới nhất của mình viết về những gánh hàng rong buổi sớm. Anh bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Anh Lộc viết một bài nhỏ về quán và mang tờ báo tới tặng đội pha chế. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm anh.",
+    "Anh Lộc vừa nhận giải báo chí của thành phố cho loạt bài về khu phố này. Anh nói những buổi ngồi ở quán đã giúp anh đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 24,
+   "id": "gen_24",
+   "name": "Cô Oanh",
+   "profession": "người bán trái cây ở một sạp nhỏ trên đường số 2",
+   "favoriteDish": "Bánh flan dừa",
+   "look": 8,
+   "visits": [
+    34,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Cô Oanh bán trái cây ở một sạp nhỏ trên đường số 2. Cô gọi một ly nước cam rồi ngồi ở bàn gần cửa sổ.",
+    "Cô Oanh kể mùa xoài năm nay ngọt nên sạp bán hết từ trước trưa. Cô khen ly nước cam ở đây lúc nào cũng pha vừa miệng.",
+    "Cô Oanh mang tới quán một giỏ cam thật mọng để đội pha chế ép nước. Cô bảo được góp một chút cho quán là cô vui rồi.",
+    "Cô Oanh vừa xây xong căn nhà mới bằng tiền dành dụm từ sạp trái cây. Cô bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly nước cam đã."
+   ]
+  },
+  {
+   "k": 25,
+   "id": "gen_25",
+   "name": "Anh Vinh",
+   "profession": "kỹ sư điện ở một khu nhà trên đường số 2",
+   "favoriteDish": "Bánh mì bơ đường",
+   "look": 9,
+   "visits": [
+    34,
+    78,
+    121,
+    155
+   ],
+   "stories": [
+    "Anh Vinh là kỹ sư điện, đang làm cho công trình ở một khu nhà trên đường số 2. Lần nào ghé, anh cũng gọi ly cà phê đá xay quen thuộc.",
+    "Anh Vinh kể cả tuần nay đội của mình kéo dây điện cho hai mươi tầng nhà. Anh nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Anh Vinh tranh thủ ngày nghỉ sửa giúp quán dàn đèn trên quầy cho sáng hơn. Anh nói quán này giờ đã thành một phần ngày thường của anh.",
+    "Anh Vinh vừa được làm trưởng công trình đầu tiên của đời mình. Hôm ấy, anh đặt cà phê đá xay cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 26,
+   "id": "gen_26",
+   "name": "Chị Phượng",
+   "profession": "hướng dẫn viên du lịch có văn phòng trên đường số 2",
+   "favoriteDish": "Bánh dừa nướng",
+   "look": 10,
+   "visits": [
+    34,
+    78,
+    112,
+    155
+   ],
+   "stories": [
+    "Chị Phượng làm hướng dẫn viên cho một công ty du lịch có văn phòng trên đường số 2. Chị thích ly cappuccino của quán vì uống xong thấy tỉnh cả buổi.",
+    "Chị Phượng kể vừa dẫn một đoàn khách nước ngoài đi hết các con hẻm trong phố cũ. Chị bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Chị Phượng dẫn cả đoàn khách ghé quán để họ nếm thử cà phê của phố mình. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm chị.",
+    "Chị Phượng vừa mở công ty du lịch nhỏ của riêng mình, chuyên đưa khách đi các quán quen. Chị nói những buổi ngồi ở quán đã giúp chị đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 27,
+   "id": "gen_27",
+   "name": "Chú Kiên",
+   "profession": "thợ mộc ở một xưởng gỗ trên đường số 2",
+   "favoriteDish": "Bánh gai",
+   "look": 11,
+   "visits": [
+    43,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Chú Kiên làm thợ mộc ở một xưởng gỗ trên đường số 2, tay áo lúc nào cũng dính mùn cưa. Chú gọi một ly mocha rồi ngồi ở bàn gần cửa sổ.",
+    "Chú Kiên kể vừa đóng xong một chiếc tủ cưới cho cô dâu mới trong xóm. Chú khen ly mocha ở đây lúc nào cũng pha vừa miệng.",
+    "Chú Kiên đóng tặng quán một chiếc kệ gỗ nhỏ để bày ly tách. Chú bảo được góp một chút cho quán là chú vui rồi.",
+    "Chú Kiên vừa nhận lớp học việc đầu tiên ở xưởng và dạy các em từng đường bào. Chú bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly mocha đã."
+   ]
+  },
+  {
+   "k": 28,
+   "id": "gen_28",
+   "name": "Cô Châu",
+   "profession": "giáo viên mầm non ở một trường mẫu giáo trên đường số 2",
+   "favoriteDish": "Bánh bông lan cuộn",
+   "look": 12,
+   "visits": [
+    44,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Cô Châu dạy mầm non ở một trường mẫu giáo trên đường số 2. Lần nào ghé, cô cũng gọi ly trà sữa quen thuộc.",
+    "Cô Châu kể hôm nay cả lớp tập hát mãi mới thuộc một bài. Cô nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Cô Châu mang tới quán xấp tranh các bé vẽ ly cà phê để tặng đội pha chế. Cô nói quán này giờ đã thành một phần ngày thường của cô.",
+    "Cô Châu vừa được làm hiệu trưởng trường mẫu giáo. Hôm ấy, cô đặt trà sữa cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 29,
+   "id": "gen_29",
+   "name": "Anh Thành",
+   "profession": "nhạc công guitar ở một phòng trà trên đường số 2",
+   "favoriteDish": "Bánh sô-cô-la nóng chảy",
+   "look": 13,
+   "visits": [
+    44,
+    78,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Thành chơi guitar mỗi tối ở một phòng trà trên đường số 2. Anh thích ly mocha của quán vì uống xong thấy tỉnh cả buổi.",
+    "Anh Thành kể đêm qua khách xin hát lại một bài tới ba lần. Anh bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Anh Thành mang đàn tới và chơi vài bài cho quán trong một buổi chiều mưa. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm anh.",
+    "Anh Thành vừa ra album đầu tiên, trong đó có một bài viết về quán. Anh nói những buổi ngồi ở quán đã giúp anh đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 30,
+   "id": "gen_30",
+   "name": "Em Uyên",
+   "profession": "học sinh lớp mười hai nhà trên đường số 2",
+   "favoriteDish": "Bánh su sầu riêng",
+   "look": 14,
+   "visits": [
+    44,
+    78,
+    122,
+    165
+   ],
+   "stories": [
+    "Em Uyên là học sinh lớp mười hai, nhà trên đường số 2. Em gọi một ly trà sữa rồi ngồi ở bàn gần cửa sổ.",
+    "Em Uyên kể đang ôn thi đại học và mơ sau này làm bác sĩ. Em khen ly trà sữa ở đây lúc nào cũng pha vừa miệng.",
+    "Em Uyên rủ cả nhóm bạn tới quán ôn bài vào mỗi tối thứ Năm. Em bảo được góp một chút cho quán là em vui rồi.",
+    "Em Uyên vừa đỗ đại học y và ghé quán khoe giấy báo nhập học. Em bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly trà sữa đã."
+   ]
+  },
+  {
+   "k": 31,
+   "id": "gen_31",
+   "name": "Chú Hoàng",
+   "profession": "bưu tá dọc các ngõ trên đường số 2",
+   "favoriteDish": "Bánh tiêu",
+   "look": 15,
+   "visits": [
+    43,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Chú Hoàng là bưu tá, ngày nào cũng đạp xe đưa thư dọc các ngõ trên đường số 2. Lần nào ghé, chú cũng gọi ly latte quen thuộc.",
+    "Chú Hoàng kể có lá thư phải đi tìm cả buổi mới đưa được tận tay người nhận. Chú nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Chú Hoàng mang tới quán tấm bưu thiếp một khách quen cũ gửi về chào cả quán. Chú nói quán này giờ đã thành một phần ngày thường của chú.",
+    "Chú Hoàng vừa nghỉ hưu sau ba mươi năm đưa thư và được cả khu phố tiễn chân. Hôm ấy, chú đặt latte cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 32,
+   "id": "gen_32",
+   "name": "Chị Thư",
+   "profession": "thợ may áo dài ở một tiệm may trên đường số 3",
+   "favoriteDish": "Bánh chuối nướng",
+   "look": 8,
+   "visits": [
+    44,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Chị Thư may áo dài ở một tiệm may trên đường số 3. Chị thích ly cappuccino của quán vì uống xong thấy tỉnh cả buổi.",
+    "Chị Thư kể mùa cưới năm nay tiệm nhận may gần trăm bộ áo dài. Chị bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Chị Thư may tặng đội pha chế mỗi người một chiếc tạp dề có thêu tên quán. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm chị.",
+    "Chị Thư vừa có bộ áo dài đầu tiên được trình diễn ở nhà văn hoá quận. Chị nói những buổi ngồi ở quán đã giúp chị đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 33,
+   "id": "gen_33",
+   "name": "Anh Nghĩa",
+   "profession": "bác sĩ thú y ở một phòng khám trên đường số 3",
+   "favoriteDish": "Bánh mì que",
+   "look": 9,
+   "visits": [
+    44,
+    78,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Nghĩa là bác sĩ thú y ở một phòng khám trên đường số 3. Anh gọi một ly americano rồi ngồi ở bàn gần cửa sổ.",
+    "Anh Nghĩa kể vừa bó bột cho một chú chó nhỏ bị gãy chân. Anh khen ly americano ở đây lúc nào cũng pha vừa miệng.",
+    "Anh Nghĩa dẫn chú chó nhỏ ấy, giờ đã chạy nhảy khoẻ mạnh, tới quán chào đội pha chế. Anh bảo được góp một chút cho quán là anh vui rồi.",
+    "Anh Nghĩa mở được phòng khám riêng, có cả một góc nhận nuôi chó mèo bị bỏ rơi. Anh bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly americano đã."
+   ]
+  },
+  {
+   "k": 34,
+   "id": "gen_34",
+   "name": "Chị Trinh",
+   "profession": "dược sĩ ở một hiệu thuốc trên đường số 3",
+   "favoriteDish": "Bánh bò nướng",
+   "look": 10,
+   "visits": [
+    44,
+    78,
+    122,
+    165
+   ],
+   "stories": [
+    "Chị Trinh là dược sĩ ở một hiệu thuốc trên đường số 3. Lần nào ghé, chị cũng gọi ly trà chanh quen thuộc.",
+    "Chị Trinh kể mùa mưa này người tới mua thuốc cảm đông tới mức không kịp ăn trưa. Chị nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Chị Trinh mang tới quán một hộp thuốc nhỏ để dành cho lúc đội pha chế lỡ đứt tay. Chị nói quán này giờ đã thành một phần ngày thường của chị.",
+    "Chị Trinh vừa mở được hiệu thuốc của riêng mình, ngay gần chợ. Hôm ấy, chị đặt trà chanh cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 35,
+   "id": "gen_35",
+   "name": "Anh Tín",
+   "profession": "hoạ sĩ vẽ tranh tường ở một xưởng vẽ trên đường số 3",
+   "favoriteDish": "Bánh quế",
+   "look": 11,
+   "visits": [
+    43,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Anh Tín là hoạ sĩ vẽ tranh tường, làm việc ở một xưởng vẽ trên đường số 3. Anh thích ly cold brew của quán vì uống xong thấy tỉnh cả buổi.",
+    "Anh Tín kể bức tranh tường mới nhất của mình dài gần hết một dãy phố. Anh bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Anh Tín vẽ lên bức tường cạnh cửa quán cảnh buổi sáng có người xếp hàng mua cà phê. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm anh.",
+    "Anh Tín vừa được mời vẽ tranh cho nhà ga mới của thành phố. Anh nói những buổi ngồi ở quán đã giúp anh đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 36,
+   "id": "gen_36",
+   "name": "Cô Giang",
+   "profession": "thợ làm bánh mì ở một lò bánh trên đường số 3",
+   "favoriteDish": "Bánh mì hoa cúc",
+   "look": 12,
+   "visits": [
+    34,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Cô Giang làm bánh mì ở một lò bánh trên đường số 3, ngày nào cũng dậy từ ba giờ sáng để nhồi bột. Cô gọi một ly latte rồi ngồi ở bàn gần cửa sổ.",
+    "Cô Giang kể bí quyết của ổ bánh giòn là canh lửa lò cho thật đều. Cô khen ly latte ở đây lúc nào cũng pha vừa miệng.",
+    "Cô Giang mang tới quán một rổ bánh mì vừa ra lò để đội pha chế ăn sáng. Cô bảo được góp một chút cho quán là cô vui rồi.",
+    "Cô Giang vừa truyền lại lò bánh cho con gái và được cả xóm tới chúc mừng. Cô bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly latte đã."
+   ]
+  },
+  {
+   "k": 37,
+   "id": "gen_37",
+   "name": "Chú Hậu",
+   "profession": "thợ cắt tóc ở một tiệm nhỏ trên đường số 3",
+   "favoriteDish": "Bánh pía",
+   "look": 13,
+   "visits": [
+    34,
+    78,
+    121,
+    155
+   ],
+   "stories": [
+    "Chú Hậu cắt tóc ở một tiệm nhỏ trên đường số 3 đã gần ba mươi năm. Lần nào ghé, chú cũng gọi ly espresso quen thuộc.",
+    "Chú Hậu kể có người đã cắt tóc ở tiệm từ hồi còn đi học, giờ dẫn cả con trai tới. Chú nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Chú Hậu mang chiếc ghế cắt tóc cũ bằng gỗ tới tặng quán làm chỗ ngồi chờ. Chú nói quán này giờ đã thành một phần ngày thường của chú.",
+    "Chú Hậu vừa giao tiệm cho cậu học việc và chỉ cắt cho khách quen vào sáng Chủ nhật. Hôm ấy, chú đặt espresso cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 38,
+   "id": "gen_38",
+   "name": "Chị Dung",
+   "profession": "huấn luyện viên yoga ở một câu lạc bộ trên đường số 3",
+   "favoriteDish": "Bánh yến mạch chuối",
+   "look": 14,
+   "visits": [
+    34,
+    78,
+    112,
+    155
+   ],
+   "stories": [
+    "Chị Dung dạy yoga ở một câu lạc bộ trên đường số 3. Chị thích ly nước cam của quán vì uống xong thấy tỉnh cả buổi.",
+    "Chị Dung kể lớp sáng sớm của mình toàn các cô các bác ngoài sáu mươi tuổi. Chị bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Chị Dung dẫn cả lớp yoga tới quán sau buổi tập ngoài công viên. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm chị.",
+    "Chị Dung vừa mở được phòng tập riêng, có cửa sổ nhìn ra hàng cây. Chị nói những buổi ngồi ở quán đã giúp chị đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 39,
+   "id": "gen_39",
+   "name": "Anh Quang",
+   "profession": "phóng viên ở một toà nhà trên đường số 3",
+   "favoriteDish": "Bánh mì thịt nướng",
+   "look": 15,
+   "visits": [
+    43,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Quang là phóng viên, toà soạn ở một toà nhà trên đường số 3. Anh gọi một ly americano rồi ngồi ở bàn gần cửa sổ.",
+    "Anh Quang kể bài phóng sự mới nhất của mình viết về những gánh hàng rong buổi sớm. Anh khen ly americano ở đây lúc nào cũng pha vừa miệng.",
+    "Anh Quang viết một bài nhỏ về quán và mang tờ báo tới tặng đội pha chế. Anh bảo được góp một chút cho quán là anh vui rồi.",
+    "Anh Quang vừa nhận giải báo chí của thành phố cho loạt bài về khu phố này. Anh bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly americano đã."
+   ]
+  },
+  {
+   "k": 40,
+   "id": "gen_40",
+   "name": "Cô Nga",
+   "profession": "người bán trái cây ở một sạp nhỏ trên đường số 3",
+   "favoriteDish": "Bánh flan dừa",
+   "look": 8,
+   "visits": [
+    34,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Cô Nga bán trái cây ở một sạp nhỏ trên đường số 3. Lần nào ghé, cô cũng gọi ly nước cam quen thuộc.",
+    "Cô Nga kể mùa xoài năm nay ngọt nên sạp bán hết từ trước trưa. Cô nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Cô Nga mang tới quán một giỏ cam thật mọng để đội pha chế ép nước. Cô nói quán này giờ đã thành một phần ngày thường của cô.",
+    "Cô Nga vừa xây xong căn nhà mới bằng tiền dành dụm từ sạp trái cây. Hôm ấy, cô đặt nước cam cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 41,
+   "id": "gen_41",
+   "name": "Anh Tài",
+   "profession": "kỹ sư điện ở một khu nhà trên đường số 3",
+   "favoriteDish": "Bánh mì bơ đường",
+   "look": 9,
+   "visits": [
+    34,
+    78,
+    121,
+    155
+   ],
+   "stories": [
+    "Anh Tài là kỹ sư điện, đang làm cho công trình ở một khu nhà trên đường số 3. Anh thích ly cà phê đá xay của quán vì uống xong thấy tỉnh cả buổi.",
+    "Anh Tài kể cả tuần nay đội của mình kéo dây điện cho hai mươi tầng nhà. Anh bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Anh Tài tranh thủ ngày nghỉ sửa giúp quán dàn đèn trên quầy cho sáng hơn. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm anh.",
+    "Anh Tài vừa được làm trưởng công trình đầu tiên của đời mình. Anh nói những buổi ngồi ở quán đã giúp anh đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 42,
+   "id": "gen_42",
+   "name": "Chị My",
+   "profession": "hướng dẫn viên du lịch có văn phòng trên đường số 3",
+   "favoriteDish": "Bánh dừa nướng",
+   "look": 10,
+   "visits": [
+    34,
+    78,
+    112,
+    155
+   ],
+   "stories": [
+    "Chị My làm hướng dẫn viên cho một công ty du lịch có văn phòng trên đường số 3. Chị gọi một ly cappuccino rồi ngồi ở bàn gần cửa sổ.",
+    "Chị My kể vừa dẫn một đoàn khách nước ngoài đi hết các con hẻm trong phố cũ. Chị khen ly cappuccino ở đây lúc nào cũng pha vừa miệng.",
+    "Chị My dẫn cả đoàn khách ghé quán để họ nếm thử cà phê của phố mình. Chị bảo được góp một chút cho quán là chị vui rồi.",
+    "Chị My vừa mở công ty du lịch nhỏ của riêng mình, chuyên đưa khách đi các quán quen. Chị bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly cappuccino đã."
+   ]
+  },
+  {
+   "k": 43,
+   "id": "gen_43",
+   "name": "Chú Huy",
+   "profession": "thợ mộc ở một xưởng gỗ trên đường số 3",
+   "favoriteDish": "Bánh gai",
+   "look": 11,
+   "visits": [
+    43,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Chú Huy làm thợ mộc ở một xưởng gỗ trên đường số 3, tay áo lúc nào cũng dính mùn cưa. Lần nào ghé, chú cũng gọi ly mocha quen thuộc.",
+    "Chú Huy kể vừa đóng xong một chiếc tủ cưới cho cô dâu mới trong xóm. Chú nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Chú Huy đóng tặng quán một chiếc kệ gỗ nhỏ để bày ly tách. Chú nói quán này giờ đã thành một phần ngày thường của chú.",
+    "Chú Huy vừa nhận lớp học việc đầu tiên ở xưởng và dạy các em từng đường bào. Hôm ấy, chú đặt mocha cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 44,
+   "id": "gen_44",
+   "name": "Cô Thuỷ",
+   "profession": "giáo viên mầm non ở một trường mẫu giáo trên đường số 3",
+   "favoriteDish": "Bánh bông lan cuộn",
+   "look": 12,
+   "visits": [
+    44,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Cô Thuỷ dạy mầm non ở một trường mẫu giáo trên đường số 3. Cô thích ly trà sữa của quán vì uống xong thấy tỉnh cả buổi.",
+    "Cô Thuỷ kể hôm nay cả lớp tập hát mãi mới thuộc một bài. Cô bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Cô Thuỷ mang tới quán xấp tranh các bé vẽ ly cà phê để tặng đội pha chế. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm cô.",
+    "Cô Thuỷ vừa được làm hiệu trưởng trường mẫu giáo. Cô nói những buổi ngồi ở quán đã giúp cô đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 45,
+   "id": "gen_45",
+   "name": "Anh Lâm",
+   "profession": "nhạc công guitar ở một phòng trà trên đường số 3",
+   "favoriteDish": "Bánh sô-cô-la nóng chảy",
+   "look": 13,
+   "visits": [
+    44,
+    78,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Lâm chơi guitar mỗi tối ở một phòng trà trên đường số 3. Anh gọi một ly mocha rồi ngồi ở bàn gần cửa sổ.",
+    "Anh Lâm kể đêm qua khách xin hát lại một bài tới ba lần. Anh khen ly mocha ở đây lúc nào cũng pha vừa miệng.",
+    "Anh Lâm mang đàn tới và chơi vài bài cho quán trong một buổi chiều mưa. Anh bảo được góp một chút cho quán là anh vui rồi.",
+    "Anh Lâm vừa ra album đầu tiên, trong đó có một bài viết về quán. Anh bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly mocha đã."
+   ]
+  },
+  {
+   "k": 46,
+   "id": "gen_46",
+   "name": "Em Xuân",
+   "profession": "học sinh lớp mười hai nhà trên đường số 3",
+   "favoriteDish": "Bánh su sầu riêng",
+   "look": 14,
+   "visits": [
+    44,
+    78,
+    122,
+    165
+   ],
+   "stories": [
+    "Em Xuân là học sinh lớp mười hai, nhà trên đường số 3. Lần nào ghé, em cũng gọi ly trà sữa quen thuộc.",
+    "Em Xuân kể đang ôn thi đại học và mơ sau này làm bác sĩ. Em nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Em Xuân rủ cả nhóm bạn tới quán ôn bài vào mỗi tối thứ Năm. Em nói quán này giờ đã thành một phần ngày thường của em.",
+    "Em Xuân vừa đỗ đại học y và ghé quán khoe giấy báo nhập học. Hôm ấy, em đặt trà sữa cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 47,
+   "id": "gen_47",
+   "name": "Chú Đạt",
+   "profession": "bưu tá dọc các ngõ trên đường số 3",
+   "favoriteDish": "Bánh tiêu",
+   "look": 15,
+   "visits": [
+    43,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Chú Đạt là bưu tá, ngày nào cũng đạp xe đưa thư dọc các ngõ trên đường số 3. Chú thích ly latte của quán vì uống xong thấy tỉnh cả buổi.",
+    "Chú Đạt kể có lá thư phải đi tìm cả buổi mới đưa được tận tay người nhận. Chú bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Chú Đạt mang tới quán tấm bưu thiếp một khách quen cũ gửi về chào cả quán. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm chú.",
+    "Chú Đạt vừa nghỉ hưu sau ba mươi năm đưa thư và được cả khu phố tiễn chân. Chú nói những buổi ngồi ở quán đã giúp chú đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 60,
+   "id": "gen_60",
+   "name": "Cô Thanh Hằng",
+   "profession": "giáo viên mầm non ở một trường mẫu giáo trên đường số 4",
+   "favoriteDish": "Bánh bông lan cuộn",
+   "look": 12,
+   "visits": [
+    44,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Cô Thanh Hằng dạy mầm non ở một trường mẫu giáo trên đường số 4. Cô gọi một ly trà sữa rồi ngồi ở bàn gần cửa sổ.",
+    "Cô Thanh Hằng kể hôm nay cả lớp tập hát mãi mới thuộc một bài. Cô khen ly trà sữa ở đây lúc nào cũng pha vừa miệng.",
+    "Cô Thanh Hằng mang tới quán xấp tranh các bé vẽ ly cà phê để tặng đội pha chế. Cô bảo được góp một chút cho quán là cô vui rồi.",
+    "Cô Thanh Hằng vừa được làm hiệu trưởng trường mẫu giáo. Cô bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly trà sữa đã."
+   ]
+  },
+  {
+   "k": 61,
+   "id": "gen_61",
+   "name": "Anh Quốc Quân",
+   "profession": "nhạc công guitar ở một phòng trà trên đường số 4",
+   "favoriteDish": "Bánh sô-cô-la nóng chảy",
+   "look": 13,
+   "visits": [
+    44,
+    78,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Quốc Quân chơi guitar mỗi tối ở một phòng trà trên đường số 4. Lần nào ghé, anh cũng gọi ly mocha quen thuộc.",
+    "Anh Quốc Quân kể đêm qua khách xin hát lại một bài tới ba lần. Anh nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Anh Quốc Quân mang đàn tới và chơi vài bài cho quán trong một buổi chiều mưa. Anh nói quán này giờ đã thành một phần ngày thường của anh.",
+    "Anh Quốc Quân vừa ra album đầu tiên, trong đó có một bài viết về quán. Hôm ấy, anh đặt mocha cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 62,
+   "id": "gen_62",
+   "name": "Em Thanh Trang",
+   "profession": "học sinh lớp mười hai nhà trên đường số 4",
+   "favoriteDish": "Bánh su sầu riêng",
+   "look": 14,
+   "visits": [
+    44,
+    78,
+    122,
+    165
+   ],
+   "stories": [
+    "Em Thanh Trang là học sinh lớp mười hai, nhà trên đường số 4. Em thích ly trà sữa của quán vì uống xong thấy tỉnh cả buổi.",
+    "Em Thanh Trang kể đang ôn thi đại học và mơ sau này làm bác sĩ. Em bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Em Thanh Trang rủ cả nhóm bạn tới quán ôn bài vào mỗi tối thứ Năm. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm em.",
+    "Em Thanh Trang vừa đỗ đại học y và ghé quán khoe giấy báo nhập học. Em nói những buổi ngồi ở quán đã giúp em đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 63,
+   "id": "gen_63",
+   "name": "Chú Quốc Tùng",
+   "profession": "bưu tá dọc các ngõ trên đường số 4",
+   "favoriteDish": "Bánh tiêu",
+   "look": 15,
+   "visits": [
+    43,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Chú Quốc Tùng là bưu tá, ngày nào cũng đạp xe đưa thư dọc các ngõ trên đường số 4. Chú gọi một ly latte rồi ngồi ở bàn gần cửa sổ.",
+    "Chú Quốc Tùng kể có lá thư phải đi tìm cả buổi mới đưa được tận tay người nhận. Chú khen ly latte ở đây lúc nào cũng pha vừa miệng.",
+    "Chú Quốc Tùng mang tới quán tấm bưu thiếp một khách quen cũ gửi về chào cả quán. Chú bảo được góp một chút cho quán là chú vui rồi.",
+    "Chú Quốc Tùng vừa nghỉ hưu sau ba mươi năm đưa thư và được cả khu phố tiễn chân. Chú bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly latte đã."
+   ]
+  },
+  {
+   "k": 599,
+   "id": "gen_599",
+   "name": "Anh Minh Việt",
+   "profession": "phóng viên ở một toà nhà trên đường số 38",
+   "favoriteDish": "Bánh mì thịt nướng",
+   "look": 15,
+   "visits": [
+    43,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Minh Việt là phóng viên, toà soạn ở một toà nhà trên đường số 38. Anh thích ly americano của quán vì uống xong thấy tỉnh cả buổi.",
+    "Anh Minh Việt kể bài phóng sự mới nhất của mình viết về những gánh hàng rong buổi sớm. Anh bảo ngồi ở quán một lúc là thấy nhẹ cả người.",
+    "Anh Minh Việt viết một bài nhỏ về quán và mang tờ báo tới tặng đội pha chế. Từ hôm đó, khách quen nào ghé quán cũng hỏi thăm anh.",
+    "Anh Minh Việt vừa nhận giải báo chí của thành phố cho loạt bài về khu phố này. Anh nói những buổi ngồi ở quán đã giúp anh đi được tới hôm nay."
+   ]
+  },
+  {
+   "k": 600,
+   "id": "gen_600",
+   "name": "Cô Khánh Hằng",
+   "profession": "người bán trái cây ở một sạp nhỏ trên đường số 38",
+   "favoriteDish": "Bánh flan dừa",
+   "look": 8,
+   "visits": [
+    34,
+    77,
+    121,
+    155
+   ],
+   "stories": [
+    "Cô Khánh Hằng bán trái cây ở một sạp nhỏ trên đường số 38. Cô gọi một ly nước cam rồi ngồi ở bàn gần cửa sổ.",
+    "Cô Khánh Hằng kể mùa xoài năm nay ngọt nên sạp bán hết từ trước trưa. Cô khen ly nước cam ở đây lúc nào cũng pha vừa miệng.",
+    "Cô Khánh Hằng mang tới quán một giỏ cam thật mọng để đội pha chế ép nước. Cô bảo được góp một chút cho quán là cô vui rồi.",
+    "Cô Khánh Hằng vừa xây xong căn nhà mới bằng tiền dành dụm từ sạp trái cây. Cô bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly nước cam đã."
+   ]
+  },
+  {
+   "k": 601,
+   "id": "gen_601",
+   "name": "Anh Thế Quân",
+   "profession": "kỹ sư điện ở một khu nhà trên đường số 38",
+   "favoriteDish": "Bánh mì bơ đường",
+   "look": 9,
+   "visits": [
+    34,
+    78,
+    121,
+    155
+   ],
+   "stories": [
+    "Anh Thế Quân là kỹ sư điện, đang làm cho công trình ở một khu nhà trên đường số 38. Lần nào ghé, anh cũng gọi ly cà phê đá xay quen thuộc.",
+    "Anh Thế Quân kể cả tuần nay đội của mình kéo dây điện cho hai mươi tầng nhà. Anh nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Anh Thế Quân tranh thủ ngày nghỉ sửa giúp quán dàn đèn trên quầy cho sáng hơn. Anh nói quán này giờ đã thành một phần ngày thường của anh.",
+    "Anh Thế Quân vừa được làm trưởng công trình đầu tiên của đời mình. Hôm ấy, anh đặt cà phê đá xay cho cả đội pha chế để cảm ơn quán."
+   ]
+  },
+  {
+   "k": 6000,
+   "id": "gen_6000",
+   "name": "Chị Ngô Khánh Hằng",
+   "profession": "thợ may áo dài ở một tiệm may trên đường số 376",
+   "favoriteDish": "Bánh chuối nướng",
+   "look": 8,
+   "visits": [
+    44,
+    87,
+    121,
+    165
+   ],
+   "stories": [
+    "Chị Ngô Khánh Hằng may áo dài ở một tiệm may trên đường số 376. Chị gọi một ly cappuccino rồi ngồi ở bàn gần cửa sổ.",
+    "Chị Ngô Khánh Hằng kể mùa cưới năm nay tiệm nhận may gần trăm bộ áo dài. Chị khen ly cappuccino ở đây lúc nào cũng pha vừa miệng.",
+    "Chị Ngô Khánh Hằng may tặng đội pha chế mỗi người một chiếc tạp dề có thêu tên quán. Chị bảo được góp một chút cho quán là chị vui rồi.",
+    "Chị Ngô Khánh Hằng vừa có bộ áo dài đầu tiên được trình diễn ở nhà văn hoá quận. Chị bảo dù bận đến đâu, sáng nào cũng phải ghé quán uống ly cappuccino đã."
+   ]
+  },
+  {
+   "k": 6001,
+   "id": "gen_6001",
+   "name": "Anh Ngô Thế Quân",
+   "profession": "bác sĩ thú y ở một phòng khám trên đường số 376",
+   "favoriteDish": "Bánh mì que",
+   "look": 9,
+   "visits": [
+    44,
+    78,
+    121,
+    165
+   ],
+   "stories": [
+    "Anh Ngô Thế Quân là bác sĩ thú y ở một phòng khám trên đường số 376. Lần nào ghé, anh cũng gọi ly americano quen thuộc.",
+    "Anh Ngô Thế Quân kể vừa bó bột cho một chú chó nhỏ bị gãy chân. Anh nói giờ đã thuộc tên từng người trong đội pha chế.",
+    "Anh Ngô Thế Quân dẫn chú chó nhỏ ấy, giờ đã chạy nhảy khoẻ mạnh, tới quán chào đội pha chế. Anh nói quán này giờ đã thành một phần ngày thường của anh.",
+    "Anh Ngô Thế Quân mở được phòng khám riêng, có cả một góc nhận nuôi chó mèo bị bỏ rơi. Hôm ấy, anh đặt americano cho cả đội pha chế để cảm ơn quán."
+   ]
+  }
+ ]
+}

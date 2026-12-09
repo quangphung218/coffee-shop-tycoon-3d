@@ -3,6 +3,7 @@ import { MILESTONE_COUNT, MILESTONE_TICKETS, MILESTONE_VISITS, REGULAR_BOOK, mil
 import { REGULARS } from '../../src/sim/data/regulars';
 import { createNewGame } from '../../src/sim/state';
 import { toastForEvent } from '../../src/ui/hud/events';
+import { regularDish, regularStory } from '../../src/ui/core/regularNames';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 
@@ -13,7 +14,7 @@ describe('regular milestones data (E-18, E-22)', () => {
 
   it('gives each regular a dish and four rising milestones with small Tem', () => {
     for (const e of REGULAR_BOOK) {
-      expect(e.favoriteDish.length, e.regularId).toBeGreaterThan(0);
+      expect(regularDish(e.regularId).length, e.regularId).toBeGreaterThan(0);
       expect(e.milestones, e.regularId).toHaveLength(MILESTONE_COUNT);
       const visits = e.milestones.map((m) => m.visits);
       expect(visits).toEqual(MILESTONE_VISITS[e.regularId]);
@@ -37,14 +38,15 @@ describe('regular milestones data (E-18, E-22)', () => {
 
   it('tells a Vietnamese story of 2–3 sentences per milestone, without emoji', () => {
     for (const e of REGULAR_BOOK) {
-      for (const m of e.milestones) {
-        const sentences = m.story.split(/(?<=[.!?])\s+/).filter(Boolean);
-        expect(sentences.length, m.story).toBeGreaterThanOrEqual(2);
-        expect(sentences.length, m.story).toBeLessThanOrEqual(3);
-        expect(EMOJI.test(m.story), m.story).toBe(false);
-        expect(/[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(m.story), m.story).toBe(true);
+      for (let i = 1; i <= e.milestones.length; i++) {
+        const story = regularStory(e.regularId, i);
+        const sentences = story.split(/(?<=[.!?])\s+/).filter(Boolean);
+        expect(sentences.length, story).toBeGreaterThanOrEqual(2);
+        expect(sentences.length, story).toBeLessThanOrEqual(3);
+        expect(EMOJI.test(story), story).toBe(false);
+        expect(/[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(story), story).toBe(true);
       }
-      expect(EMOJI.test(e.favoriteDish)).toBe(false);
+      expect(EMOJI.test(regularDish(e.regularId))).toBe(false);
     }
   });
 
