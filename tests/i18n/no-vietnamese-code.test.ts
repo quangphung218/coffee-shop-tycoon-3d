@@ -120,6 +120,33 @@ describe('#134 the guard catches every way of writing Vietnamese text', () => {
     expect(fixedVietnameseCalls('p.ts', "export const TIPS = KEYS.map((k) => formatMessage('vi', k));")).toEqual([{ line: 1, constName: 'TIPS' }]);
     expect(fixedVietnameseCalls('p.ts', "export const f = () => formatMessage('vi', 'a');")).toEqual([{ line: 1, constName: null }]);
     expect(fixedVietnameseCalls('p.ts', "export const A = formatMessage(locale, 'a.b');")).toEqual([]);
+  });
+
+  // #134 review 🟠1: the same call written so a name check misses it.
+  const FM_BYPASS: Record<string, string> = {
+    'alias import': "import { formatMessage as fm } from '../../i18n/format';\nfunction f() { return fm('vi', 'a.b'); }",
+    'locale through a const': "const VI = 'vi';\nfunction f() { return formatMessage(VI, 'a.b'); }",
+    'locale through two consts': "const A = 'vi';\nconst B = A;\nfunction f() { return formatMessage(B, 'a.b'); }",
+    "'vi' as Locale": "function f() { return formatMessage('vi' as Locale, 'a.b'); }",
+    "('vi')": "function f() { return formatMessage(('vi'), 'a.b'); }",
+    'double quotes': 'function f() { return formatMessage("vi", "a.b"); }',
+    'template literal': 'function f() { return formatMessage(`vi`, "a.b"); }',
+    'namespace import': "import * as F from '../../i18n/format';\nfunction f() { return F.formatMessage('vi', 'a.b'); }",
+    'namespace with an alias': "import * as F from '../../i18n/format';\nimport { formatMessage as fm } from '../../i18n/format';\nfunction f() { return F.formatMessage('vi', 'a.b') + fm('vi', 'c'); }",
+  };
+  for (const [name, code] of Object.entries(FM_BYPASS)) {
+    it(`flags formatMessage('vi', …) written as: ${name}`, () => {
+      expect(fixedVietnameseCalls('p.ts', code).length).toBeGreaterThan(0);
+    });
+  }
+
+  it('leaves a locale that is not fixed alone', () => {
+    expect(fixedVietnameseCalls('p.ts', "import { formatMessage as fm } from 'x';\nfunction f(l: Locale) { return fm(l, 'a'); }")).toEqual([]);
+    expect(fixedVietnameseCalls('p.ts', "let VI = 'vi';\nfunction f() { return formatMessage(VI, 'a'); }")).toEqual([]);
+    expect(fixedVietnameseCalls('p.ts', "const EN = 'en';\nfunction f() { return formatMessage(EN, 'a'); }")).toEqual([]);
+  });
+
+  it('reads names a const holds', () => {
     expect(usesName("export const A = formatMessage('vi', 'a');\nh('b', { text: A });", 'A')).toBe(true);
     expect(usesName("export const A = formatMessage('vi', 'a');", 'A')).toBe(false);
     expect(usesName("export { A } from './x';", 'A')).toBe(false);

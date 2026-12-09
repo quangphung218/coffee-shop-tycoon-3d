@@ -63,10 +63,37 @@ export function vietnameseLiterals(file: string, code: string): Hit[] {
 export function fixedVietnameseCalls(file: string, code: string): { line: number; constName: string | null }[] {
   const sf = parse(file, code);
   const out: { line: number; constName: string | null }[] = [];
+  // By symbol, not by name (#134 review 🟠1): `import { formatMessage as fm }`, `import * as F` then
+  // `F.formatMessage`, and any `x.formatMessage` all call it.
+  const callees = new Set(['formatMessage']);
+  const namespaces = new Set<string>();
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !st.importClause?.namedBindings) continue;
+    const b = st.importClause.namedBindings;
+    if (ts.isNamespaceImport(b)) namespaces.add(b.name.text);
+    else for (const el of b.elements) if ((el.propertyName ?? el.name).text === 'formatMessage') callees.add(el.name.text);
+  }
+  // Consts anywhere in the file, so `const VI = 'vi'; formatMessage(VI, …)` reads as 'vi'.
+  const consts = new Map<string, ts.Expression>();
+  const collect = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0) consts.set(node.name.text, node.initializer);
+    ts.forEachChild(node, collect);
+  };
+  collect(sf);
+  /** The string an expression always is: through parentheses, `as`, `satisfies`, `!` and consts; null when it is not fixed. */
+  const fixedString = (e: ts.Expression, seen = new Set<string>()): string | null => {
+    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isNonNullExpression(e) || ts.isTypeAssertionExpression(e)) e = e.expression;
+    if (ts.isStringLiteralLike(e)) return e.text;
+    if (ts.isIdentifier(e) && consts.has(e.text) && !seen.has(e.text)) return fixedString(consts.get(e.text)!, new Set([...seen, e.text]));
+    return null;
+  };
+  const isFormatMessage = (callee: ts.Expression): boolean =>
+    (ts.isIdentifier(callee) && callees.has(callee.text)) ||
+    (ts.isPropertyAccessExpression(callee) && (callee.name.text === 'formatMessage' || (ts.isIdentifier(callee.expression) && namespaces.has(callee.expression.text) && callees.has(callee.name.text))));
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'formatMessage') {
+    if (ts.isCallExpression(node) && isFormatMessage(node.expression)) {
       const first = node.arguments[0];
-      if (first && ts.isStringLiteralLike(first) && first.text === 'vi') {
+      if (first && fixedString(first) === 'vi') {
         // The const whose initializer this call is: directly, inside an object or array literal
         // ({ yes: formatMessage('vi', …) }), or in a callback run while it is built (KEYS.map((k) => formatMessage('vi', k))).
         let at: ts.Node = node.parent;
