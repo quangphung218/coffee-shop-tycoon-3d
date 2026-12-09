@@ -7,11 +7,13 @@ import {
   type Quality,
   type ReducedMotion,
   type Settings,
+  type TextSize,
 } from '../../save/settings';
 import { clearPlayLog, exportPlayLog, readPlayLogStatus, type PlayLogPhase } from '../../save/playlog';
 import type { AnalyticsConsent } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
+import { assistRow } from '../core/assist';
 import { h, setChildren, uid } from '../core/dom';
 import { dateStamp, downloadText } from '../core/download';
 import { formatClock, formatSavedAt } from '../core/format';
@@ -27,6 +29,15 @@ export interface SettingsActions {
   consent?: {
     get(): AnalyticsConsent;
     set(consent: 'yes' | 'no'): void;
+  };
+  /**
+   * "Khách kiên nhẫn hơn" of the running game (#137): `get` is null when no game
+   * is running, and the row hides. Not a setting: it is saved with the game,
+   * and "Về mặc định" leaves it alone.
+   */
+  assist?: {
+    get(): boolean | null;
+    set(on: boolean): void;
   };
 }
 
@@ -57,6 +68,11 @@ const MOTION_OPTIONS: readonly { value: ReducedMotion; label: string }[] = [
   { value: 'system', label: 'Theo máy' },
   { value: 'reduce', label: 'Luôn giảm' },
 ];
+const TEXT_SIZE_OPTIONS: readonly { value: TextSize; label: string }[] = [
+  { value: 'small', label: 'Nhỏ' },
+  { value: 'medium', label: 'Vừa' },
+  { value: 'large', label: 'Lớn' },
+];
 const CONSENT_OPTIONS: readonly { value: 'yes' | 'no'; label: string }[] = [
   { value: 'yes', label: 'Gửi' },
   { value: 'no', label: 'Không gửi' },
@@ -69,9 +85,10 @@ export const CONSENT_SAVED: Record<'yes' | 'no', string> = {
   yes: 'Đã bật gửi số liệu ẩn danh',
   no: 'Đã tắt gửi số liệu ẩn danh',
 };
+// A no-break space before "·" keeps the dot off the start of a wrapped line.
 const CAMERA_KEY_OPTIONS: readonly { value: CameraKeys; label: string }[] = [
-  { value: 'qe-wasd', label: 'WASD di chuyển · Q/E xoay' },
-  { value: 'qa-arrows', label: 'Mũi tên di chuyển · Q/A xoay' },
+  { value: 'qe-wasd', label: 'WASD di chuyển\u00a0· Q/E xoay' },
+  { value: 'qa-arrows', label: 'Mũi tên di chuyển\u00a0· Q/A xoay' },
 ];
 
 /** How long "Về mặc định" and "Xoá" stay armed waiting for a second click, ms. */
@@ -84,7 +101,7 @@ function playLogPhaseLabel(phase: PlayLogPhase): string {
 }
 
 /**
- * Settings grouped into Âm thanh, Hiển thị, Điều khiển and Trò chơi, each item
+ * Settings grouped into Âm thanh, Hiển thị, Trợ năng, Điều khiển and Trò chơi, each item
  * with a one-line purpose, then Số liệu chơi (play log view, export, clear).
  * Every change applies at once and is saved; there is no Save button.
  * "Về mặc định" and "Xoá" confirm in place (no modal).
@@ -179,6 +196,30 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     () => value.reducedMotion,
     (m) => commit({ reducedMotion: m }),
   );
+  const textSize = seg(
+    'i-expand',
+    'Cỡ chữ',
+    'Chữ trong menu, HUD và các bảng: Nhỏ 100 %, Vừa 115 %, Lớn 130 %.',
+    'textSize',
+    TEXT_SIZE_OPTIONS,
+    () => value.textSize,
+    (t) => commit({ textSize: t }),
+  );
+  const assistActions = actions.assist;
+  const assist = assistActions
+    ? assistRow((on) => {
+        assistActions.set(on);
+        status.classList.remove('is-error');
+        setChildren(status, icon('i-ok', { size: 16 }), on ? 'Đã bật khách kiên nhẫn hơn' : 'Đã tắt khách kiên nhẫn hơn');
+      })
+    : null;
+  /** Shows the assist row only while a game runs, with that game's value. */
+  function syncAssist(): void {
+    if (!assist || !assistActions) return;
+    const on = assistActions.get();
+    assist.row.hidden = on === null;
+    if (on !== null) assist.sync(on);
+  }
   const cameraKeys = seg(
     'i-camera',
     'Kiểu phím camera',
@@ -237,7 +278,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     keysList.replaceChildren(
       h('span', { text: wasd ? 'W A S D / mũi tên: di chuyển camera' : 'Mũi tên: di chuyển camera' }),
       h('span', { text: wasd ? 'Q E: xoay camera' : 'Q A (hoặc E): xoay camera' }),
-      h('span', { text: 'Kéo chuột trái: xoay · Cuộn: thu phóng' }),
+      h('span', { text: 'Kéo chuột trái: xoay\u00a0· Cuộn: thu phóng' }),
       h('span', { text: 'Space: tạm dừng · 1 2 3: tốc độ 1x 2x 4x' }),
       h('span', { text: 'Home: đặt lại camera' }),
       h('span', { text: 'Esc: đóng panel / mở Tạm dừng' }),
@@ -249,6 +290,8 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     sfx.sync();
     quality.sync();
     motion.sync();
+    textSize.sync();
+    syncAssist();
     cameraKeys.sync();
     rotate.sync();
     speed.sync();
@@ -308,7 +351,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       playLogSummary.removeAttribute('role');
       const last = read.entries.at(-1);
       playLogSummary.textContent = last
-        ? `Lần dừng gần nhất: Ngày ${last.day} · ${playLogPhaseLabel(last.phase)} · ${formatClock(last.minute)} (giờ game) · ${formatSavedAt(last.at)}`
+        ? `Lần dừng gần nhất: Ngày ${last.day}\u00a0· ${playLogPhaseLabel(last.phase)}\u00a0· ${formatClock(last.minute)} (giờ game)\u00a0· ${formatSavedAt(last.at)}`
         : 'Chưa có dữ liệu';
     }
     playLogPre.textContent = exportPlayLog(storage);
@@ -394,6 +437,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       { class: 'settings-body' },
       group('Âm thanh', music.row, sfx.row),
       group('Hiển thị', quality.row, motion.row),
+      group('Trợ năng', textSize.row, ...(assist ? [assist.row] : [])),
       controls,
       group('Trò chơi', speed.row, ...(consent ? [consent.row] : [])),
       playLogGroup,

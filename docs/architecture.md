@@ -152,6 +152,7 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | `train_staff` | Đào tạo một nhân viên lên cấp kế tiếp (`trainStaff`). Chỉ trong pha `preparation`, cần đủ kinh nghiệm, tiền và Tem; không được thì trả `false` kèm `notify` lý do từ `canTrain` ([Nhân viên: đặc điểm và cấp](#nhân-viên-đặc-điểm-và-cấp)). |
 | `claim_daily_gift` | Nhận quà ngày (`claimDailyGift`), mọi pha. `dateKey` là ngày trên máy `'YYYY-MM-DD'` do UI gửi; đã nhận hôm nay, ngày sai hay lùi lại thì trả `false` kèm `notify` ([Quà ngày, Tem và thành tựu](#quà-ngày-tem-và-thành-tựu)). |
 | `set_uniform` | Đổi đồng phục của cả đội (`state.uniform`), mọi pha. Id lạ hay bộ chưa mở ở cấp quán hiện tại trả `false` kèm `notify`; chọn lại bộ đang mặc trả `true`, không phát sự kiện ([Đồng phục](spec/p30-characters.md#đồng-phục)). |
+| `set_assist` | Bật/tắt "Khách kiên nhẫn hơn" (#137, `state.assist.patience`), mọi pha, luôn trả `true`. Chỉ khách vào sau đó có `maxPatience` × `ASSIST_PATIENCE_MULT` (1,5, nhân sau khi làm tròn, không rút thêm RNG) và cờ `Customer.assisted`; khách đang trong quán giữ nguyên. Sao đánh giá tính `waitShare` theo patience chưa nhân, nên cùng số phút chờ cho cùng số sao. Ngày có khách như vậy ghi `DayStats.assisted`, kéo theo `DailyReport.assisted` và `WeekResult.assisted` ("Có hỗ trợ" trên báo cáo); điểm, cúp, thưởng tính như thường. Gửi từ Cài đặt › Trợ năng (chỉ khi có ván) và menu Tạm dừng. |
 | `buy_upgrade`, `start_campaign` | Nâng cấp, marketing. Mua nâng cấp chưa mở khóa (theo cấp quán hay lịch tuần) trả `false`. |
 | `remove_decor` | Gỡ 1 cấp trang trí không có chỗ ngồi (cây, tranh, đèn, biển neon, kệ sách, máy hát đĩa, góc sofa), hoàn 50% tiền cấp đó; cấp 0 hay món không gỡ được trả `false`. |
 | `set_policy` | Đặt quyết định giá hay lương (`low` / `standard` / `high`). Chỉ trong pha `preparation`; pha khác trả `false` kèm `notify`. |
@@ -644,6 +645,8 @@ Mỗi slot là JSON:
   | `Customer.regularId` | Khách vô danh. |
   | `WeekState.challenge` (E-16) | Tuần đang chơi không có thử thách; nạp đúng sáng ngày 1 của tuần ≥ 5 (pha chuẩn bị) thì `migrate` gọi `ensureWeekChallenge` rút luôn, còn lại tuần kế tiếp tự rút. Thử thách đọc không được (mẫu hay món lạ) bị bỏ. |
   | `DayStats.regularsServed` | 0 khách quen được phục vụ hôm đó. |
+  | `GameState.assist` (#137) | Tắt. Giá trị hỏng (không phải `{ patience: boolean }`) cũng thành tắt (`cleanAssist`). |
+  | `Customer.assisted`, `DayStats.assisted`, `DailyReport.assisted`, `WeekResult.assisted` (#137) | Không có hỗ trợ; giá trị khác `true` bị bỏ khi nạp. |
   | `GameState.mode` (#136) | Ván thường. Giá trị khác `'sandbox'` bị `migrate` bỏ (`cleanMode`). |
   | `GameState.custom` (#136) | Ván theo số của độ khó. `startMoney` ngoài `CUSTOM_LIMITS` được kẹp lại; `custom` đọc không được (không phải object, số không hợp lệ) bị bỏ. |
   | `DayStats.moneyStart`, `DailyReport.moneyStart` (UX-509) | Báo cáo ngày ghi "Tiền hiện có: B" thay cho "Tiền: A → B" và không có dòng "Chênh". Ngày kế tiếp ghi lại từ `state.money` lúc sang ngày. |
@@ -687,6 +690,8 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 1. `index.html` vẽ màn hình chờ `#boot` ngay khi HTML tới, không chờ font. Màn này dùng CSS và SVG inline: linh vật ly, thanh tiến độ, % và một mẹo chơi. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
 2. Script inline dưới `#boot` lấp thanh theo file đã tải xong (Resource Timing), tính theo dung lượng: chunk chính và CSS. Sau 5 s chưa xong thì dòng chữ đổi thành "Mạng đang chậm…". Nếu script hoặc stylesheet tải lỗi, màn chờ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
 3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
+   - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
+   - `--font-scale` là 1, 1,15 hoặc 1,3 theo Cài đặt › Trợ năng › Cỡ chữ. Mọi `--font-size-*` trong `tokens.css` nhân với biến này. `#boot` dùng px cố định, không theo cỡ chữ.
    - Main Menu đọc tóm tắt slot bằng `listSlotSummaries`, không nâng cấp hay ghi save. Tóm tắt có tên quán, ngày, tiền, giờ lưu, ngày nhận quà gần nhất và chuỗi quà trong `retention.login`.
    - Dòng "Quà ngày N đang chờ" dưới **Tiếp tục** so ngày đó với ngày trên máy, không import sim. Hàm dùng là `localDateKey` trong `src/ui/core/today.ts` và `pendingGiftDay` trong `mainMenu.ts`.
    - Phần quà ngày chỉ thêm vào chunk chính hai hàm nhỏ đó và phần đọc `retention.login.lastDate`, `streak` trong `slots.ts`. Bấm **Tiếp tục** mới đọc đầy đủ qua `loadGame`.

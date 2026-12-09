@@ -1,4 +1,4 @@
-import { DIFFICULTIES } from './data/difficulty';
+import { ASSIST_PATIENCE_MULT, DIFFICULTIES } from './data/difficulty';
 import { getMenuItem } from './data/menu';
 import { PERSONAS, addOnPick, addOnRoll, pickPersona, type Persona } from './data/personas';
 import { MILESTONE_COUNT, milestoneAt, milestonesReached, regularBookEntry } from './data/regularMilestones';
@@ -363,14 +363,17 @@ export function spawnCustomer(state: GameState, groupItem?: MenuItemId): Custome
   if (!order) return null;
   const vip = !groupItem && isNextArrivalVip(state);
   const influencer = !groupItem && !vip && isNextArrivalInfluencer(state);
-  const patience = Math.round(
-    BASE_PATIENCE *
-      DIFFICULTIES[state.difficulty].patienceMult *
-      persona.patienceMult *
-      randRange(state, 0.8, 1.2) *
-      (vip ? VIP_PATIENCE_MULT : 1) *
-      eventPatienceMult(state),
-  );
+  // The assist multiplies after the rounding, so maxPatience is exactly 1.5× what the same seed gives without it.
+  const assisted = state.assist?.patience === true;
+  const patience =
+    Math.round(
+      BASE_PATIENCE *
+        DIFFICULTIES[state.difficulty].patienceMult *
+        persona.patienceMult *
+        randRange(state, 0.8, 1.2) *
+        (vip ? VIP_PATIENCE_MULT : 1) *
+        eventPatienceMult(state),
+    ) * (assisted ? ASSIST_PATIENCE_MULT : 1);
   const customer: Customer = {
     id: state.nextId++,
     state: 'entering',
@@ -390,6 +393,10 @@ export function spawnCustomer(state: GameState, groupItem?: MenuItemId): Custome
   if (groupItem) {
     customer.group = true;
     onGroupMemberIn(state);
+  }
+  if (assisted) {
+    customer.assisted = true;
+    state.today.assisted = true;
   }
   const regular = persona.id === 'regular' ? admitRegular(state, customer.id) : null;
   if (regular) {

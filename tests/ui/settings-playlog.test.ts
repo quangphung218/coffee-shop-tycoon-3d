@@ -145,7 +145,7 @@ describe('Settings · Số liệu chơi', () => {
     const minute = s.state!.minute;
     const screen = openSettings(storage);
     const summary = screen.el.querySelector('.playlog-summary')!.textContent!;
-    expect(summary).toMatch(new RegExp(`^Lần dừng gần nhất: Ngày 1 · Mở cửa · ${formatClock(minute)} \\(giờ game\\) · \\d{2}:\\d{2}, \\d{2}/\\d{2}/\\d{4}$`));
+    expect(summary).toMatch(new RegExp(`^Lần dừng gần nhất: Ngày 1\u00a0· Mở cửa\u00a0· ${formatClock(minute)} \\(giờ game\\)\u00a0· \\d{2}:\\d{2}, \\d{2}/\\d{2}/\\d{4}$`));
   });
 
   it('shows valid JSON with day, phase, minute and at inside "Xem JSON"', () => {

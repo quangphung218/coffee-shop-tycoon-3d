@@ -1004,12 +1004,24 @@ export function createHud(actions: HudActions): Hud {
   const clusters = [...bar.querySelectorAll<HTMLElement>(':scope > .hud-cluster')];
   const controls = clusters.find((c) => c.dataset.cluster === 'controls');
   const stackedMq = typeof matchMedia === 'function' ? matchMedia('(max-width: 1023px)') : null;
+  // A larger "Cỡ chữ" (#137) needs more: the short words of .is-compact, then
+  // tighter clusters (.is-narrow), then tighter padding, no coin and the phase
+  // as its icon (.is-narrowest), taken one by one while Hôm nay or Tiến độ
+  // still runs under Điều khiển. No step hides a chip (ui.css).
+  const STACKED_STEPS = ['is-tight', 'is-compact', 'is-narrow', 'is-narrowest'] as const;
   function fitRow(): void {
-    bar.classList.remove('is-compact', 'is-stacked', 'is-tight');
+    bar.classList.remove('is-stacked', ...STACKED_STEPS);
     if (el.hidden || !stackedMq) return;
     if (stackedMq.matches) {
-      const left = controls?.offsetLeft ?? Infinity;
-      if (clusters.some((c) => c !== controls && c.offsetLeft + c.offsetWidth > left)) bar.classList.add('is-tight');
+      const runsUnder = (): boolean => {
+        const left = controls?.offsetLeft ?? Infinity;
+        // scrollWidth: a grid cell narrower than the values lets them run out of the frame.
+        return clusters.some((c) => c !== controls && c.offsetLeft + Math.max(c.offsetWidth, c.scrollWidth) > left);
+      };
+      for (const step of STACKED_STEPS) {
+        if (!runsUnder()) return;
+        bar.classList.add(step);
+      }
       return;
     }
     const oneRow = (): boolean => clusters.every((c) => Math.abs(c.offsetTop - clusters[0]!.offsetTop) < 1);

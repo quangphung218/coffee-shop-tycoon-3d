@@ -140,6 +140,7 @@ export function buildDailyReport(state: GameState, prog?: ProgressionResult): Da
     xpGained: prog?.xpGained ?? 0,
     levelUp: prog?.levelUp,
     ...(event ? { event } : {}),
+    ...(t.assisted ? { assisted: true as const } : {}),
   };
 }
 

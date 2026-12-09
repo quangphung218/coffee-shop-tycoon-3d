@@ -1,3 +1,4 @@
+import { ASSIST_PATIENCE_MULT } from './data/difficulty';
 import { PERSONAS } from './data/personas';
 import { regularById } from './data/regulars';
 import { STAFF_NAMES } from './data/staffNames';
@@ -105,7 +106,11 @@ export function experienceOf(state: GameState, customer: Customer, event: 'serve
       regularId: customer.regularId,
     };
   }
-  const waitShare = customer.maxPatience > 0 ? Math.min(1, Math.max(0, 1 - customer.patience / customer.maxPatience)) : 0;
+  // Measured against the patience the customer would have had without the assist (#137),
+  // so the assist gives time before they leave but never better stars for the same wait.
+  const max = customer.maxPatience;
+  const waitShare =
+    max <= 0 ? 0 : customer.assisted ? Math.min(1, Math.max(0, ((max - customer.patience) * ASSIST_PATIENCE_MULT) / max)) : Math.min(1, Math.max(0, 1 - customer.patience / max));
   // Served without a seat while a table with free seats was waiting to be cleaned.
   const dirtyTable =
     customer.tableId === null && state.tables.some((t) => t.trash > 0 && t.occupants.length < t.seats);

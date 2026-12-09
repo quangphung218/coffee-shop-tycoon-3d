@@ -16,6 +16,11 @@ export type CameraRotateSpeed = 'slow' | 'normal' | 'fast';
  * 'reduce': always cut animations down, whatever the OS says.
  */
 export type ReducedMotion = 'system' | 'reduce';
+/** "Cỡ chữ" (#137): every UI text token is scaled by TEXT_SCALES[textSize]. */
+export type TextSize = 'small' | 'medium' | 'large';
+
+/** Nhỏ 100 %, Vừa 115 %, Lớn 130 %: the --font-scale set on <html>. */
+export const TEXT_SCALES: Readonly<Record<TextSize, number>> = { small: 1, medium: 1.15, large: 1.3 };
 
 export interface Settings {
   /** 0..1 */
@@ -27,6 +32,7 @@ export interface Settings {
   cameraKeys: CameraKeys;
   cameraRotateSpeed: CameraRotateSpeed;
   reducedMotion: ReducedMotion;
+  textSize: TextSize;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -37,6 +43,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   cameraKeys: 'qe-wasd',
   cameraRotateSpeed: 'normal',
   reducedMotion: 'system',
+  textSize: 'small',
 };
 
 const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
@@ -44,6 +51,7 @@ const SPEEDS: readonly GameSpeed[] = [1, 2, 4, 8];
 const CAMERA_KEYS: readonly CameraKeys[] = ['qe-wasd', 'qa-arrows'];
 const ROTATE_SPEEDS: readonly CameraRotateSpeed[] = ['slow', 'normal', 'fast'];
 const REDUCED_MOTIONS: readonly ReducedMotion[] = ['system', 'reduce'];
+const TEXT_SIZES: readonly TextSize[] = ['small', 'medium', 'large'];
 
 function volume(v: unknown, fallback: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
@@ -64,6 +72,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     cameraKeys: oneOf(r.cameraKeys, CAMERA_KEYS, DEFAULT_SETTINGS.cameraKeys),
     cameraRotateSpeed: oneOf(r.cameraRotateSpeed, ROTATE_SPEEDS, DEFAULT_SETTINGS.cameraRotateSpeed),
     reducedMotion: oneOf(r.reducedMotion, REDUCED_MOTIONS, DEFAULT_SETTINGS.reducedMotion),
+    textSize: oneOf(r.textSize, TEXT_SIZES, DEFAULT_SETTINGS.textSize),
   };
 }
 

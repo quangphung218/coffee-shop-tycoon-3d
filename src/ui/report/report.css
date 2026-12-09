@@ -61,6 +61,13 @@
   color: var(--text-muted);
   font-size: var(--font-size-label);
 }
+/* "Có hỗ trợ" (#137): its own line under the title, still shown where .rpt-sub hides. */
+.rpt-assist {
+  margin-top: var(--space-1);
+}
+.rpt-assist[hidden] {
+  display: none;
+}
 
 /* Tabs: ghost buttons; the selected one turns into a honey sticker. Focus is
    the shared inside ring (border + ring inside it), never an outer outline. */
@@ -1225,6 +1232,41 @@
   }
 }
 
+/* A larger "Cỡ chữ" (#137) on a phone, upright or held landscape: the three
+   worded tabs ran into each other at 320–390 px and left the title a 50 px
+   column at 568×320. They show their icon only (the word stays their name,
+   clipped like .sr-only), each a 44 px target. */
+@media (max-width: 480px), (max-height: 500px) {
+  html[data-text-size] .rpt-tab {
+    position: relative;
+    flex: 0 0 auto;
+    justify-content: center;
+    min-width: var(--size-target);
+    padding: 0 var(--space-2);
+  }
+  html[data-text-size] .rpt-tab-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* Week end on a phone at a larger "Cỡ chữ" (#137): "Về màn hình chính" took
+   four lines and left the body a 70 px strip at 320×480; it is its icon only
+   (aria-label names it), as when the phone is held landscape. */
+@media (max-width: 480px) {
+  html[data-text-size] .rpt-foot-actions.wk-foot-actions > [data-action='menu'] {
+    flex: none;
+    min-width: var(--size-target);
+  }
+  html[data-text-size] .rpt-foot-actions.wk-foot-actions > [data-action='menu'] .rpt-btn-text {
+    display: none;
+  }
+}
+
 /* Phone held landscape (#109): the full head (icon, title, sub-line, tabs
    on their own row) and foot left the Daily Report and Tổng kết tuần a
    57–124 px body. Under 500 px of height the head is one line (title and
@@ -1265,6 +1307,7 @@
     padding: 0 var(--space-3);
     white-space: nowrap;
   }
+
   .rpt-body,
   .rpt-body.is-summary {
     padding: var(--space-3);

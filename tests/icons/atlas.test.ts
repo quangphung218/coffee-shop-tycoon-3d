@@ -199,6 +199,8 @@ describe('viewer page', () => {
     for (const [, name, value] of declared) {
       // Hex colours are copies of a palette value; the rest keep the token's name and value.
       if (value!.startsWith('#')) expect(tokens, name).toContain(value);
+      // Font sizes in tokens.css also carry the "Cỡ chữ" scale (#137), which the viewer page does not have.
+      else if (name!.startsWith('--font-size')) expect(tokens, name).toContain(`${name}: calc(${value} * var(--font-scale, 1))`);
       else if (!name!.startsWith('--font-family')) expect(tokens, name).toContain(`${name}: ${value}`);
     }
     // Outside :root, no raw hex colours.
