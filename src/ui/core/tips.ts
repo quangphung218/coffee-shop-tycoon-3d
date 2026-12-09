@@ -61,5 +61,5 @@ export function loadingTip(i: number): string {
 /** Index of the tip the #boot screen picked (window.__cstTip), so the menu keeps showing the same one. */
 export function currentTipIndex(): number {
   const i = (globalThis as { __cstTip?: unknown }).__cstTip;
-  return typeof i === 'number' && i >= 0 && i < LOADING_TIPS.length ? i : 0;
+  return typeof i === 'number' && i >= 0 && i < TIP_KEYS.length ? i : 0;
 }

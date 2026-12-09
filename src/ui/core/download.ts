@@ -1,4 +1,5 @@
 import type { SlotInfo } from '../../save/slots';
+import { latinize } from '../../i18n/format';
 import { h } from './dom';
 
 /** Epoch ms → "20261209" in local time, for file names. */
@@ -9,10 +10,7 @@ export function dateStamp(ms: number): string {
 
 /** `"Cà Phê Đêm!"` → `"ca-phe-dem"`: no accents, nothing a file name may not hold. */
 export function slug(name: string): string {
-  const plain = name
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[đĐ]/g, 'd')
+  const plain = latinize(name)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');

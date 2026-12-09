@@ -25,7 +25,7 @@ import { DAY_EVENT_LABELS, WEATHER_LABELS, dayEventEffect, weatherEffect, weekDa
 import type { PanelContext, PanelHandle } from '../hud/panels';
 import { challengeBlock, challengeView, weekGoalBlock, weekGoalView, type ChallengeView } from '../weekGoal';
 import { focusEventDecision, guardStartDay, unansweredEvent } from '../openGuard';
-import { HIGH_PRICE_TASK_TITLE, HIGH_WAGE_TASK_TITLE, highEndedNow } from '../highExpiry';
+import { highEndedNow } from '../highExpiry';
 import { highPriceEndedText } from './menu';
 import { highWageEndedText } from './staff';
 import { dotJoin, linkBtn, reasonLine, sender, setReason, withIcon } from './widgets';
@@ -119,10 +119,10 @@ export function dayTasks(state: GameState): DayTask[] {
     },
     // E-30: the day High ran out, while it can still be set again (preparation).
     ...(highEndedNow(state, 'price')
-      ? [{ id: 'price-ended' as const, title: HIGH_PRICE_TASK_TITLE, done: false, warn: false, detail: highPriceEndedText(), panel: 'menu', link: t('panels.tasks.openMenu') }]
+      ? [{ id: 'price-ended' as const, title: t('screens.high.priceTask'), done: false, warn: false, detail: highPriceEndedText(), panel: 'menu', link: t('panels.tasks.openMenu') }]
       : []),
     ...(highEndedNow(state, 'wage')
-      ? [{ id: 'wage-ended' as const, title: HIGH_WAGE_TASK_TITLE, done: false, warn: false, detail: highWageEndedText(), panel: 'staff', link: t('panels.tasks.openStaff') }]
+      ? [{ id: 'wage-ended' as const, title: t('screens.high.wageTask'), done: false, warn: false, detail: highWageEndedText(), panel: 'staff', link: t('panels.tasks.openStaff') }]
       : []),
   ];
 }

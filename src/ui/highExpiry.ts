@@ -8,8 +8,8 @@ import type { Command, GameEvent, GameState } from '../sim/types';
 import { formatMessage } from '../i18n/format';
 import { t } from './core/i18n';
 import type { ToastInput } from './core/toast';
-import { HIGH_PRICE_ENDED_TEXT, HIGH_PRICE_RESET_TEXT } from './panels/menu';
-import { HIGH_WAGE_ENDED_TEXT, HIGH_WAGE_RESET_TEXT } from './panels/staff';
+import { highPriceEndedText, highPriceResetText } from './panels/menu';
+import { highWageEndedText, highWageResetText } from './panels/staff';
 
 export type HighPolicy = 'price' | 'wage';
 
@@ -85,11 +85,11 @@ export function highExpiryToast(policy: HighPolicy, send: (cmd: Command) => unkn
     level: 'info',
     icon: price ? 'i-coin' : 'i-people',
     title: price ? t('screens.high.priceToast', { days: HIGH_PRICE_DAYS }) : t('screens.high.wageToast', { days: HIGH_WAGE_DAYS }),
-    text: price ? HIGH_PRICE_ENDED_TEXT : HIGH_WAGE_ENDED_TEXT,
+    text: price ? highPriceEndedText() : highWageEndedText(),
     key: `high-ended:${policy}`,
     visibleMs: 8000,
     action: {
-      label: price ? HIGH_PRICE_RESET_TEXT : HIGH_WAGE_RESET_TEXT,
+      label: price ? highPriceResetText() : highWageResetText(),
       name: price ? HIGH_PRICE_TOAST_ACTION : HIGH_WAGE_TOAST_ACTION,
       run: () => send({ type: 'set_policy', policy, level: 'high' }),
     },

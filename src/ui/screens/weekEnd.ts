@@ -27,7 +27,7 @@ import { starsEl } from '../report/reviews';
 import { highEndsNextWeekLines } from '../highExpiry';
 import { seasonWeekEndLine } from '../seasonHints';
 import type { WeekCardData, WeekCardGoal } from '../share/weekCard';
-import { UPGRADE_CHARGE_LABEL, challengeBlock, challengeView, sizeGoalHint, sizeGoalLineText } from '../weekGoal';
+import { challengeBlock, challengeView, sizeGoalHint, sizeGoalLineText } from '../weekGoal';
 
 export interface WeekEndActions {
   /** Game whose finished week is shown; read each time the screen opens. */
@@ -147,7 +147,7 @@ function scoreDetail(state: GameState, r: WeekResult): HTMLElement | null {
     days !== null
       ? h('p', {
           attrs: { 'data-line': 'profit-formula' },
-          text: t('report.wk.profitFormula', { days: signed(days), charge: lowerFirst(UPGRADE_CHARGE_LABEL), amount: formatMoney(days - r.profit!), profit: signed(r.profit!) }),
+          text: t('report.wk.profitFormula', { days: signed(days), charge: lowerFirst(t('screens.weekGoal.charge')), amount: formatMoney(days - r.profit!), profit: signed(r.profit!) }),
         })
       : null,
     h('p', { class: 'rpt-muted', attrs: { 'data-line': 'cup-rule' }, text: cupRuleText(state) }),
@@ -226,7 +226,7 @@ function revenueBlock(r: WeekResult): HTMLElement {
  * week 1 included, spreads each upgrade over upgradeAmortizeWeeks(difficulty).
  */
 export function weekProfitRule(difficulty: Difficulty): string {
-  return t('report.wk.profitRule', { charge: lowerFirst(UPGRADE_CHARGE_LABEL), weeks: upgradeAmortizeWeeks(difficulty) });
+  return t('report.wk.profitRule', { charge: lowerFirst(t('screens.weekGoal.charge')), weeks: upgradeAmortizeWeeks(difficulty) });
 }
 
 /** Week profit the score counts against its target, with the rule; null for weeks scored before profit counted. */
