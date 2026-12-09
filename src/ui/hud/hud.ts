@@ -799,12 +799,15 @@ export function createHud(actions: HudActions): Hud {
     const label = reachable || panelEl.hidden ? null : `Nội dung bảng ${panelTitle.textContent ?? ''}`.trim();
     // The body keeps focus it already has until the panel closes.
     if (label === null && document.activeElement === panelBody && !panelEl.hidden) return;
+    // A name on a plain div is not allowed (ARIA 1.2, axe aria-prohibited-attr): role, name and tabindex go on and off together.
     if (label === null) {
       panelBody.removeAttribute('tabindex');
       panelBody.removeAttribute('aria-label');
+      panelBody.removeAttribute('role');
       return;
     }
     if (panelBody.getAttribute('tabindex') !== '0') panelBody.setAttribute('tabindex', '0');
+    if (panelBody.getAttribute('role') !== 'region') panelBody.setAttribute('role', 'region');
     if (panelBody.getAttribute('aria-label') !== label) panelBody.setAttribute('aria-label', label);
   }
   const bodyWatch = typeof MutationObserver === 'function' ? new MutationObserver(() => syncBodyFocus()) : null;
