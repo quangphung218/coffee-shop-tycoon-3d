@@ -101,7 +101,9 @@ describe('menu panel', () => {
     state.shopLevel = 6;
     state.inventory.find((i) => i.id === 'cacao')!.qty = 0;
     const { body, sent } = mount(renderMenuPanel, state);
-    expect(body.querySelectorAll('li.item')).toHaveLength(13);
+    // One switch row per item; the Giá từng món rows (#131) are [data-price-item].
+    expect(body.querySelectorAll('li.item[data-item]')).toHaveLength(13);
+    expect(body.querySelectorAll('li.item')).toHaveLength(26);
 
     const mocha = q(body, '[data-item="mocha"]');
     const sw = q<HTMLButtonElement>(mocha, '[role="switch"]');
@@ -164,7 +166,8 @@ describe('menu panel', () => {
     const { body } = mount(renderMenuPanel, game());
     for (const row of body.querySelectorAll('li.item')) {
       expect(row.classList.contains('item-row')).toBe(true);
-      expect(row.classList.contains('menu-row')).toBe(true);
+      // The switch rows are compact menu rows; the Giá từng món rows (#131) keep the default prep row.
+      expect(row.classList.contains(row.hasAttribute('data-price-item') ? 'price-row' : 'menu-row')).toBe(true);
       expect(row.querySelectorAll('.item-meta')).toHaveLength(1);
       expect(row.querySelectorAll('.item-status')).toHaveLength(1);
       expect(row.querySelector('.item-actions')).toBeNull();

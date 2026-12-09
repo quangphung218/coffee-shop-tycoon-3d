@@ -22,7 +22,7 @@ function pct(part: number, whole: number): number | null {
 }
 
 /** Ingredient cost of one serving in đồng at today's prices (ice-maker discount and difficulty price multiplier). */
-function itemCost(state: GameState, id: Parameters<typeof getMenuItem>[0]): number {
+export function itemCost(state: GameState, id: Parameters<typeof getMenuItem>[0]): number {
   return Math.round(servingCost(state, id) * DIFFICULTIES[state.difficulty].priceMult);
 }
 
@@ -54,14 +54,19 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
   const worstMargin = itemMargins.reduce<ItemMargin | null>((w, m) => (w === null || m.marginPct < w.marginPct ? m : w), null);
 
   // Profit per item actually sold today, including any item since switched off.
+  // Revenue is what the till took for the item (soldRevenue: its price that day, the price policy and upgrades);
+  // a day without the tally (older saves) falls back to today's menu price.
   const priceOf = (id: MenuItemId): number => state.menu.find((m) => m.id === id)?.price ?? getMenuItem(id).price;
   const itemProfits: ItemProfit[] = (Object.entries(stats.sold) as [MenuItemId, number][])
     .filter(([, qty]) => qty > 0)
     .map(([id, qty]) => {
-      const price = priceOf(id);
+      const taken = stats.soldRevenue?.[id];
+      const revenue = taken !== undefined && taken > 0 ? taken : priceOf(id) * qty;
+      const price = Math.round(revenue / qty);
       const cost = itemCost(state, id);
-      const marginPct = price > 0 ? ((price - cost) / price) * 100 : 0;
-      return { id, qty, price, cost, marginPct, grossProfit: (price - cost) * qty, status: upperStatus(marginPct, ITEM_MARGIN_PCT) };
+      const grossProfit = revenue - cost * qty;
+      const marginPct = revenue > 0 ? (grossProfit / revenue) * 100 : 0;
+      return { id, qty, price, cost, marginPct, revenue, grossProfit, status: upperStatus(marginPct, ITEM_MARGIN_PCT) };
     })
     .sort((a, b) => b.grossProfit - a.grossProfit || a.id.localeCompare(b.id));
 
@@ -71,7 +76,7 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
   const foodCostStatus = foodCost === null ? null : lowerStatus(foodCost, FOOD_COST_PCT);
   const foodCostHint =
     worstMargin && worstMargin.status !== 'good'
-      ? hint(foodCostStatus, `Chi phí nguyên liệu cao: cân nhắc tắt ${getMenuItem(worstMargin.id).name} (biên ${Math.round(worstMargin.marginPct)}%).`, 'menu')
+      ? hint(foodCostStatus, `Chi phí nguyên liệu cao: tăng giá hoặc tắt ${getMenuItem(worstMargin.id).name} (biên ${Math.round(worstMargin.marginPct)}%).`, 'menu')
       : hint(foodCostStatus, 'Chi phí nguyên liệu cao: mua máy làm đá để giảm giá nguyên liệu đá.', 'upgrades');
   metrics.push({ id: 'food_cost', value: foodCost, status: foodCostStatus, ...foodCostHint });
 

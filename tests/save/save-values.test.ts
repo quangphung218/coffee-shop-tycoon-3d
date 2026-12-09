@@ -61,6 +61,35 @@ describe('#86 values inside a save', () => {
     expect(Number.isFinite(state.money)).toBe(true);
   });
 
+  it('#131 a known item price off its 70-150% band or 1.000đ steps moves to the nearest valid one; the save version stays', () => {
+    const storage = storeAuto((s) => {
+      const menu = s.menu as Record<string, unknown>[];
+      const at = (id: string) => menu.find((m) => m.id === id)!;
+      at('latte').price = 1_000_000;
+      at('espresso').price = 100;
+      at('americano').price = 31_400;
+      at('cappuccino').price = 52_000; // valid: kept
+    });
+    const state = load(storage);
+    const price = (id: string) => state.menu.find((m) => m.id === id)!.price;
+    expect(price('latte')).toBe(60_000);
+    expect(price('espresso')).toBe(18_000);
+    expect(price('americano')).toBe(31_000);
+    expect(price('cappuccino')).toBe(52_000);
+    expect(price('mocha')).toBe(45_000);
+    expect((JSON.parse(storage.getItem(saveKey('1'))!) as { version: number }).version).toBe(SAVE_VERSION);
+  });
+
+  it('#131 prices the player set come back as set', () => {
+    const storage = createMemoryStorage();
+    const state = createNewGame('Quán Giá', 'normal', 7);
+    expect(dispatch(state, { type: 'set_item_price', itemId: 'latte', price: 28_000 })).toBe(true);
+    expect(dispatch(state, { type: 'set_item_price', itemId: 'cake', price: 52_000 })).toBe(true);
+    saveGame(state, '1', storage);
+    const loaded = load(storage);
+    expect(loaded.menu).toEqual(state.menu);
+  });
+
   it('null entries in the lists are dropped', () => {
     const state = load(
       storeAuto((s) => {

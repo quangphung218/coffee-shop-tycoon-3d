@@ -5,6 +5,7 @@ import { getMenuItem, isCoffeeDrink } from './data/menu';
 import { totalUpgradeEffect } from './data/upgrades';
 import { canMake, consume } from './inventory';
 import { priceWalkoutChance } from './policies';
+import { combinedWalkout, itemWalkoutChance } from './menuPrice';
 import { chance } from './rng';
 import type { GameState, MenuItemId, Order, StaffTask, StaffTaskKind } from './types';
 
@@ -185,7 +186,8 @@ export function finishTask(state: GameState, task: StaffTask): void {
         angryLeave(state, customer, 'out_of_stock');
         return;
       }
-      const walkout = priceWalkoutChance(state);
+      // The price policy and the item's own price (#131); a base-priced item rolls exactly as before.
+      const walkout = combinedWalkout(priceWalkoutChance(state), itemWalkoutChance(state, customer.order));
       if (walkout > 0 && chance(state, walkout)) {
         angryLeave(state, customer, 'price');
         return;

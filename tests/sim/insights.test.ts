@@ -94,6 +94,20 @@ describe('buildInsights — hand-computed figures', () => {
     expect(arrivalsByHour?.[12]).toBe(sold.arrivalsByHour?.[12]);
   });
 
+  it('#131 takes the revenue the till booked for the item, not today\'s menu price', () => {
+    // Sold 4 lattes at 52.000đ yesterday; the price was set back to 40.000đ this morning.
+    const sold = day({ sold: { latte: 4 }, soldRevenue: { latte: 4 * 52_000 } });
+    const [latte] = buildInsights(s, sold).itemProfits;
+    expect(latte!.revenue).toBe(208_000);
+    expect(latte!.price).toBe(52_000);
+    expect(latte!.grossProfit).toBe(208_000 - latte!.cost * 4);
+    expect(latte!.marginPct).toBeCloseTo(((52_000 - latte!.cost) / 52_000) * 100, 6);
+    // A day without the tally (older saves) falls back to the menu price.
+    const old = buildInsights(s, day({ sold: { latte: 4 }, soldRevenue: undefined })).itemProfits[0]!;
+    expect(old.revenue).toBe(4 * 40_000);
+    expect(old.price).toBe(40_000);
+  });
+
   it('includes a sold item even after it is switched off the menu', () => {
     const offMenu = game();
     offMenu.menu = offMenu.menu.map((m) => (m.id === 'latte' ? { ...m, enabled: false } : m));
@@ -128,6 +142,8 @@ describe('buildInsights — thresholds and advice on a bad day', () => {
   it('gives an action hint with a panel for watch/bad metrics', () => {
     const food = metric(s, stats, 'food_cost');
     expect(food.advice).toContain('Trà chanh'); // the thinnest-margin starter item
+    // #131: the price is a lever now, so the hint names it before switching the item off.
+    expect(food.advice).toContain('tăng giá hoặc tắt Trà chanh');
     expect(food.panel).toBe('menu');
 
     const wait = metric(s, stats, 'avg_wait');
