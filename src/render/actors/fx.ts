@@ -2,7 +2,7 @@ import { CanvasTexture, Group, SRGBColorSpace, Sprite, SpriteMaterial, type Text
 import type { Quality } from '../../save/settings';
 import { MENU } from '../../sim/data/menu';
 import type { GameState, MenuItemId, StaffTask, Vec2 } from '../../sim/types';
-import { formatMoney } from '../../ui/core/format';
+import { money } from '../../ui/core/l10n';
 import { popScale } from './labels';
 import { Pool } from './pool';
 import { HEAD_TOP_Y } from './rig';
@@ -387,7 +387,7 @@ export class CoinFx {
     c.baseY = COIN_ABOVE;
     c.group.position.set(pos.x, COIN_ABOVE, pos.z);
     c.group.visible = true;
-    c.setText(`+${formatMoney(amount)}`);
+    c.setText(`+${money(amount)}`);
   }
 
   /** Moves the live coins and returns the finished ones to the pool. */

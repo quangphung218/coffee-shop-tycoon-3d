@@ -3,6 +3,7 @@ import { isPersistentStorage, type StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
 import { h, isAriaDisabled, setAriaDisabled, uid } from '../core/dom';
 import { formatClock } from '../core/format';
+import { t } from '../core/i18n';
 import { icon } from '../core/icons';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
@@ -29,11 +30,9 @@ export function mascot(): SVGSVGElement {
 }
 
 /** Shown on the Main Menu and Ván mới when the browser blocks storage and saves live in memory only (#85). */
-export const STORAGE_BLOCKED = 'Trình duyệt đang chặn bộ nhớ: ván chơi sẽ mất khi đóng tab';
-
-/** The storage warning line: a warning icon and STORAGE_BLOCKED. */
+/** The storage warning line: a warning icon and the blocked-storage text. */
 export function storageBlockedLine(): HTMLElement {
-  return h('p', { class: 'hint', attrs: { role: 'note', 'data-storage-warning': '' } }, icon('i-warning', { size: 16 }), STORAGE_BLOCKED);
+  return h('p', { class: 'hint', attrs: { role: 'note', 'data-storage-warning': '' } }, icon('i-warning', { size: 16 }), t('screens.menu.storageBlocked'));
 }
 
 export interface MainMenuActions {
@@ -91,8 +90,8 @@ const OPEN_PHASES: ReadonlySet<string> = new Set(['opening', 'peak', 'closing'])
  * it (the column narrows beside "Đang chuẩn bị", #140).
  */
 export function continueDetailText(slot: Pick<SlotInfo, 'shopName' | 'day'>, moment: { phase: string; minute: number } | null = null): string {
-  const parts = [slot.shopName ?? '', `Ngày ${slot.day ?? 1}`];
-  if (moment && OPEN_PHASES.has(moment.phase)) parts.push(formatClock(moment.minute), 'đang mở cửa');
+  const parts = [slot.shopName ?? '', t('screens.common.day', { day: slot.day ?? 1 })];
+  if (moment && OPEN_PHASES.has(moment.phase)) parts.push(formatClock(moment.minute), t('screens.menu.openNow'));
   return parts.join('\u00a0· ');
 }
 
@@ -115,7 +114,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
       on: { click: () => continueSlot && !isAriaDisabled(continueBtn) && actions.onContinue(continueSlot) },
     },
     icon('i-speed-1'),
-    menuLabel('Tiếp tục'),
+    menuLabel(t('screens.menu.continue')),
     continueDetail,
   );
   // Continuing drops straight into the shop, so it waits for the 3D scene.
@@ -123,7 +122,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   const giftId = uid('r-gift');
   const giftLine = h('p', { class: 'card-sub', id: giftId, attrs: { 'data-menu-line': 'gift' } });
   const continueRow = h('div', {}, continueBtn, giftLine);
-  const newBtn = h('button', { class: 'btn btn-lg btn-block', attrs: { type: 'button' }, on: { click: () => actions.onNewGame() } }, icon('i-sparkle'), menuLabel('Ván mới'));
+  const newBtn = h('button', { class: 'btn btn-lg btn-block', attrs: { type: 'button' }, on: { click: () => actions.onNewGame() } }, icon('i-sparkle'), menuLabel(t('screens.menu.newGame')));
   const loadBtn = h(
     'button',
     {
@@ -132,14 +131,14 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
       on: { click: () => !isAriaDisabled(loadBtn) && actions.onLoad() },
     },
     icon('i-load'),
-    menuLabel('Tải game'),
+    menuLabel(t('screens.menu.load')),
   );
-  const loadReason = h('p', { class: 'reason', id: reasonId }, icon('i-lock', { size: 16 }), 'Chưa có bản lưu nào. Chơi hết ngày 1 để game tự lưu.');
+  const loadReason = h('p', { class: 'reason', id: reasonId }, icon('i-lock', { size: 16 }), t('screens.menu.noSaves'));
   const settingsBtn = h(
     'button',
     { class: 'btn btn-secondary btn-lg btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } },
     icon('i-settings'),
-    menuLabel('Cài đặt'),
+    menuLabel(t('screens.menu.settings')),
   );
 
   const list = h('div', { class: 'menu-list' }, continueRow, newBtn, h('div', {}, loadBtn, loadReason), settingsBtn);
@@ -156,12 +155,12 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   const persistent = isPersistentStorage(storage);
   const card = h(
     'nav',
-    { class: 'card w-menu', attrs: { 'aria-label': 'Màn hình chính' } },
+    { class: 'card w-menu', attrs: { 'aria-label': t('screens.menu.title') } },
     h(
       'div',
       { class: 'logo' },
       mascot(),
-      h('div', {}, h('h1', { class: 'logo-title', text: 'Coffee Shop Tycoon 3D' }), h('p', { class: 'card-sub', text: 'Mở quán cà phê từ con số 0' })),
+      h('div', {}, h('h1', { class: 'logo-title', text: 'Coffee Shop Tycoon 3D' }), h('p', { class: 'card-sub', text: t('screens.menu.tagline') })),
     ),
     list,
     persistent ? null : storageBlockedLine(),
@@ -169,12 +168,12 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     h(
       'div',
       { class: 'menu-foot' },
-      persistent ? h('span', { text: 'Lưu trên trình duyệt này' }) : null,
-      h('span', { class: 'menu-keys' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' di chuyển · ', h('kbd', { text: 'Enter' }), ' chọn'),
+      persistent ? h('span', { text: t('screens.menu.savedHere') }) : null,
+      h('span', { class: 'menu-keys' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ` ${t('screens.menu.keyMove')} · `, h('kbd', { text: 'Enter' }), ` ${t('screens.menu.keySelect')}`),
       h('span', { class: 'app-version', text: VERSION_LABEL }),
     ),
   );
-  const el = screenLayer(card, { variant: 'menu', label: 'Màn hình chính' });
+  const el = screenLayer(card, { variant: 'menu', label: t('screens.menu.title') });
 
   function refresh(): void {
     const slots = listSlotSummaries(storage);
@@ -184,7 +183,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     continueRow.hidden = !latest;
     continueDetail.textContent = latest ? continueDetailText(latest, slotMoment(latest.slot, storage)) : '';
     const gift = latest ? pendingGiftDay(latest, localDateKey()) : null;
-    giftLine.textContent = gift === null ? '' : `Quà ngày ${gift} đang chờ`;
+    giftLine.textContent = gift === null ? '' : t('screens.menu.gift', { day: gift });
     giftLine.hidden = gift === null;
     if (gift === null) continueBtn.removeAttribute('aria-describedby');
     else continueBtn.setAttribute('aria-describedby', giftId);

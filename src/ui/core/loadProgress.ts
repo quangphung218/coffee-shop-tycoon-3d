@@ -12,6 +12,8 @@
  * dev the lists are empty and it goes straight from 0 to done.
  */
 
+import type { MessageKey } from '../../i18n/vi';
+
 /** [path in the build such as "assets/three-abc.js", size in bytes]. */
 export type AssetList = readonly (readonly [string, number])[];
 
@@ -27,8 +29,8 @@ export type LoadComponentStatus = 'waiting' | 'loading' | 'done' | 'error';
 
 export interface LoadComponent {
   id: LoadComponentId;
-  /** Shown on the loading list. */
-  label: string;
+  /** Catalogue key of the name shown on the loading list. */
+  label: MessageKey;
   /** Share of the overall progress, relative to the other weights. */
   weight: number;
   status: LoadComponentStatus;
@@ -42,12 +44,12 @@ export interface LoadComponent {
  * `labels` (label and texture warm-up) is reported by world.prepare's onStep.
  */
 export const LOAD_COMPONENTS: readonly Pick<LoadComponent, 'id' | 'label' | 'weight'>[] = [
-  { id: 'code', label: 'Mã cảnh 3D', weight: 55 },
-  { id: 'fonts', label: 'Font', weight: 5 },
-  { id: 'icons', label: 'Icon', weight: 5 },
-  { id: 'world', label: 'Dựng quán', weight: 10 },
-  { id: 'shaders', label: 'Biên dịch shader', weight: 15 },
-  { id: 'labels', label: 'Nhãn và texture', weight: 10 },
+  { id: 'code', label: 'screens.load.code', weight: 55 },
+  { id: 'fonts', label: 'screens.load.fonts', weight: 5 },
+  { id: 'icons', label: 'screens.load.icons', weight: 5 },
+  { id: 'world', label: 'screens.load.world', weight: 10 },
+  { id: 'shaders', label: 'screens.load.shaders', weight: 15 },
+  { id: 'labels', label: 'screens.load.labels', weight: 10 },
 ];
 
 /** Every component of LOAD_COMPONENTS, waiting at 0. */

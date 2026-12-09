@@ -1,16 +1,19 @@
+import { formatMessage } from '../../i18n/format';
+import type { MessageKey } from '../../i18n/vi';
 import { h, uid } from './dom';
+import { t } from './i18n';
 import { icon } from './icons';
 
-/** The assist row (#137), the same in Settings and on the pause screen. */
-export const ASSIST_LABEL = 'Khách kiên nhẫn hơn';
+/** The assist row (#137), the same in Settings and on the pause screen. Vietnamese text; the UI calls t(). */
+export const ASSIST_LABEL = formatMessage('vi', 'screens.assist.label');
 /** States the choice made in #137: the assist never changes how the week is scored. */
-export const ASSIST_HINT = 'Khách vào sau khi bật chờ lâu gấp rưỡi. Điểm, cúp và thưởng vẫn tính như thường.';
+export const ASSIST_HINT = formatMessage('vi', 'screens.assist.hint');
 /** The mark on the Daily Report and the week-end screen of a day or week played with the assist. */
-export const ASSIST_BADGE = 'Có hỗ trợ';
+export const ASSIST_BADGE = formatMessage('vi', 'screens.assist.badge');
 
-const OPTIONS: readonly { value: boolean; label: string }[] = [
-  { value: false, label: 'Tắt' },
-  { value: true, label: 'Bật' },
+const OPTIONS: readonly { value: boolean; label: MessageKey }[] = [
+  { value: false, label: 'screens.common.off' },
+  { value: true, label: 'screens.common.on' },
 ];
 
 export interface AssistRow {
@@ -33,11 +36,11 @@ export function assistRow(set: (on: boolean) => void): AssistRow {
   const row = h(
     'div',
     { class: 'set-row assist-row' },
-    h('div', { class: 'field' }, h('span', { class: 'label', id: labelId }, icon('i-clock'), ASSIST_LABEL), h('span', { class: 'hint', id: hintId, text: ASSIST_HINT })),
+    h('div', { class: 'field' }, h('span', { class: 'label', id: labelId }, icon('i-clock'), t('screens.assist.label')), h('span', { class: 'hint', id: hintId, text: t('screens.assist.hint') })),
     h(
       'div',
       { class: 'seg', attrs: { role: 'radiogroup', 'aria-labelledby': labelId, 'aria-describedby': hintId } },
-      ...OPTIONS.map((o, i) => h('label', { class: 'seg-opt' }, radios[i]!, h('span', { text: o.label }))),
+      ...OPTIONS.map((o, i) => h('label', { class: 'seg-opt' }, radios[i]!, h('span', { text: t(o.label) }))),
     ),
   );
   return {
@@ -54,7 +57,7 @@ export function assistRow(set: (on: boolean) => void): AssistRow {
  * landscape hides (report.css).
  */
 export function assistMark(): { el: HTMLElement; show(on: boolean): void } {
-  const el = h('p', { class: 'rpt-assist', attrs: { 'data-assist': '' } }, h('span', { class: 'badge badge-neutral' }, icon('i-clock', { size: 16 }), ASSIST_BADGE));
+  const el = h('p', { class: 'rpt-assist', attrs: { 'data-assist': '' } }, h('span', { class: 'badge badge-neutral' }, icon('i-clock', { size: 16 }), t('screens.assist.badge')));
   el.hidden = true;
   return {
     el,
