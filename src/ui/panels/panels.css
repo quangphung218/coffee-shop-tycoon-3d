@@ -484,6 +484,27 @@ html[data-text-size] .prep .panel-foot > .foot-sum {
   border: var(--size-frame-outline) solid var(--border-outline);
   border-radius: var(--radius-lg);
 }
+/* #133: today's decision event, framed like the gift card; Nhận / Bỏ qua side by side, wrapping on a narrow panel. */
+.event-decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-panel-solid);
+  border: var(--size-frame-outline) solid var(--border-outline);
+  border-radius: var(--radius-lg);
+}
+.event-decision[hidden] {
+  display: none;
+}
+.event-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.event-decision-actions > .btn {
+  flex: 1 1 8rem;
+}
 .gift-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

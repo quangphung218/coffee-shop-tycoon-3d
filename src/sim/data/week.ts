@@ -425,6 +425,10 @@ export interface DayEventDef {
   arrivalMult: number;
   /** Multiplier on ingredient prices for the day: buying and the cost of servings made. */
   ingredientPriceMult: number;
+  /** #133: 'decision' asks the player to accept or decline in preparation (answer_event); absent for the first four events. */
+  kind?: 'passive' | 'decision';
+  /** #133: one line on what the event does (and, for a decision, what accepting does); absent where the multipliers say it. */
+  effect?: string;
 }
 
 /** Day events of the week; the plan picks one per day (rollWeekPlan in src/sim/week.ts). */
@@ -445,4 +449,71 @@ export const DAY_EVENTS: Readonly<Record<DayEventId, DayEventDef>> = {
     arrivalMult: 1,
     ingredientPriceMult: 1.25,
   },
+  power_cut: {
+    id: 'power_cut',
+    name: 'Cúp điện',
+    description: 'Khu phố cúp điện một giờ buổi chiều',
+    arrivalMult: 1,
+    ingredientPriceMult: 1,
+    kind: 'passive',
+    effect: 'máy pha dừng 60 phút trong 13:00–16:00, báo trước 30 phút',
+  },
+  influencer: {
+    id: 'influencer',
+    name: 'KOL ghé quán',
+    description: 'Một KOL sẽ ghé quán buổi trưa',
+    arrivalMult: 1,
+    ingredientPriceMult: 1,
+    kind: 'passive',
+    effect: 'phục vụ KOL trong 15 phút: +0,3 sao điểm ngày, chậm: -0,3 sao',
+  },
+  health_inspection: {
+    id: 'health_inspection',
+    name: 'Kiểm tra vệ sinh',
+    description: 'Đoàn kiểm tra ghé quán một lần trong ngày',
+    arrivalMult: 1,
+    ingredientPriceMult: 1,
+    kind: 'passive',
+    effect: 'mỗi bàn bẩn -0,1 sao điểm ngày, quán sạch: +2 Tem',
+  },
+  group_booking: {
+    id: 'group_booking',
+    name: 'Khách đoàn',
+    description: 'Một đoàn 12 khách đặt trước 10:00, trả trước 80%',
+    arrivalMult: 1,
+    ingredientPriceMult: 1,
+    kind: 'decision',
+    effect: 'nhận: giữ kho 12 ly, thu trước 80%, đoàn tới 09:00–10:30',
+  },
+  street_festival_stall: {
+    id: 'street_festival_stall',
+    name: 'Quầy lễ hội',
+    description: 'Ban tổ chức mời đặt quầy bán mang đi trước cửa',
+    arrivalMult: 1,
+    ingredientPriceMult: 1,
+    kind: 'decision',
+    effect: 'nhận: trả phí, lượt ghé +25%, khách kém kiên nhẫn 15%',
+  },
+  bulk_offer: {
+    id: 'bulk_offer',
+    name: 'Nhà cung cấp chào hàng',
+    description: 'Mua 5 gói một nguyên liệu, giảm 30%',
+    arrivalMult: 1,
+    ingredientPriceMult: 1,
+    kind: 'decision',
+    effect: 'nhận: mua ngay 5 gói giá -30%',
+  },
 };
+
+/** #133: first week whose plan may draw the new day events (weeks 1–2 keep the old draw). */
+export const NEW_EVENTS_FIRST_WEEK = 3;
+
+/** True for the #133 events that ask the player to accept or decline. */
+export function isDecisionEvent(id: DayEventId): boolean {
+  return DAY_EVENTS[id]?.kind === 'decision';
+}
+
+/** True for the #133 events (passive or decision), the ones with a line in the daily report. */
+export function isNewDayEvent(id: DayEventId): boolean {
+  return DAY_EVENTS[id]?.kind !== undefined;
+}

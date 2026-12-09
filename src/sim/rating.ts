@@ -40,12 +40,27 @@ export function dayQuality(stats: DayStats): DayQuality {
   };
 }
 
-/** Star score earned by today's service alone, with upgrade, decor, price policy and menu price (#131) bonuses, 1..5. */
+/**
+ * Star score earned by today's service alone, with upgrade, decor, price
+ * policy and menu price (#131) bonuses and today's day event (KOL,
+ * inspection; #133), 1..5.
+ */
 export function dayScore(state: GameState, stats: DayStats = state.today): number {
   const q = dayQuality(stats);
   const quality = WEIGHTS.served * q.serveRate + WEIGHTS.speed * q.speed + WEIGHTS.clean * q.cleanliness + WEIGHTS.calm * q.calm;
-  const bonus = totalUpgradeEffect(state.upgrades ?? {}).ratingBonus + priceStarBonus(state) + menuPriceStars(state);
+  const bonus = totalUpgradeEffect(state.upgrades ?? {}).ratingBonus + priceStarBonus(state) + menuPriceStars(state) + eventStars(stats);
   return clampRating(MIN_RATING + (MAX_RATING - MIN_RATING) * quality + bonus);
+}
+
+/**
+ * Today's day-event change to the day score (DayEventRun.stars, #133); 0
+ * without one, in old saves and for a damaged value. Read here, not imported
+ * from dayEvents.ts: that module pulls in the shop layout, which rating.ts
+ * must not load ahead of (a load-order cycle broke the nav tests).
+ */
+export function eventStars(stats: Pick<DayStats, 'dayEvent'>): number {
+  const stars = stats.dayEvent?.stars;
+  return typeof stars === 'number' && Number.isFinite(stars) ? stars : 0;
 }
 
 export function clampRating(r: number): number {

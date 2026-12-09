@@ -28,6 +28,7 @@ import { VIP_PATIENCE_MULT, isNextArrivalVip, onServed } from './specialOrders';
 import type { Customer, GameState, MenuItemId, Table, Vec2, Weather } from './types';
 import { getShopLayout, type ShopLayout } from './upgrades';
 import { dayArrivalMult } from './week';
+import { eventArrivalMult, eventPatienceMult, groupMemberDue, groupPayAtServe, isNextArrivalInfluencer, onEventLost, onEventServed, onGroupMemberIn, onGroupPaid } from './dayEvents';
 
 /** Customers per game minute at 3 stars, normal difficulty, outside peak hours. */
 export const BASE_ARRIVALS_PER_MINUTE = 0.09;
@@ -228,7 +229,8 @@ function seatPos(state: GameState, table: Table): Vec2 {
 }
 
 /**
- * base × rating × marketing × weather × day event × hour × difficulty × price
+ * base × rating × marketing × weather × day event (× an accepted festival
+ * stall, #133) × hour × difficulty × price
  * policy × menu prices (menuPriceArrivalMult) (× decor appeal plus the +sao past saturation, ratingBonusAppeal)
  * (× day-1 solo), in customers per minute.
  */
@@ -236,7 +238,7 @@ export function arrivalRate(state: GameState): number {
   const rating = Math.max(0.2, state.rating / 3);
   const marketing = customerMultiplier(state);
   const weather = WEATHER_ARRIVALS[state.weather];
-  const event = dayArrivalMult(state);
+  const event = dayArrivalMult(state) * eventArrivalMult(state);
   const hour = state.phase === 'peak' ? PEAK_MULT : 1;
   const difficulty = DIFFICULTIES[state.difficulty].customerMult;
   const price = priceArrivalMult(state) * menuPriceArrivalMult(state);
@@ -350,12 +352,17 @@ export function canAdmit(state: GameState): boolean {
   return present.filter(isInLine).length < MAX_QUEUE && present.length < totalSeats(state) + MAX_QUEUE;
 }
 
-/** Brings one customer through the door. Returns null when the menu is empty. */
-export function spawnCustomer(state: GameState): Customer | null {
+/**
+ * Brings one customer through the door. Returns null when the menu is empty.
+ * `groupItem` brings in a member of today's booked group (#133), who orders
+ * that item and is never the VIP or the KOL.
+ */
+export function spawnCustomer(state: GameState, groupItem?: MenuItemId): Customer | null {
   const persona = PERSONAS[pickPersona(state.seed, state.nextId, state.minute, state.weather)];
-  const order = pickOrder(state, persona);
+  const order = groupItem ?? pickOrder(state, persona);
   if (!order) return null;
-  const vip = isNextArrivalVip(state);
+  const vip = !groupItem && isNextArrivalVip(state);
+  const influencer = !groupItem && !vip && isNextArrivalInfluencer(state);
   // The assist multiplies after the rounding, so maxPatience is exactly 1.5× what the same seed gives without it.
   const assisted = state.assist?.patience === true;
   const patience =
@@ -364,7 +371,8 @@ export function spawnCustomer(state: GameState): Customer | null {
         DIFFICULTIES[state.difficulty].patienceMult *
         persona.patienceMult *
         randRange(state, 0.8, 1.2) *
-        (vip ? VIP_PATIENCE_MULT : 1),
+        (vip ? VIP_PATIENCE_MULT : 1) *
+        eventPatienceMult(state),
     ) * (assisted ? ASSIST_PATIENCE_MULT : 1);
   const customer: Customer = {
     id: state.nextId++,
@@ -381,6 +389,11 @@ export function spawnCustomer(state: GameState): Customer | null {
     arrivedMinute: state.minute,
   };
   if (vip) customer.vip = true;
+  if (influencer) customer.influencer = true;
+  if (groupItem) {
+    customer.group = true;
+    onGroupMemberIn(state);
+  }
   if (assisted) {
     customer.assisted = true;
     state.today.assisted = true;
@@ -467,6 +480,9 @@ function reachMilestone(state: GameState, regularId: string, visits: number): vo
 
 /** Adds this minute's arrivals. Arrivals blocked by a full shop wait outside (at most one). */
 export function spawnArrivals(state: GameState): void {
+  // A booked group (#133) comes in one member a minute while the line has room, besides the walk-ins.
+  const groupItem = groupMemberDue(state);
+  if (groupItem && canAdmit(state)) spawnCustomer(state, groupItem);
   state.spawnAccumulator += arrivalRate(state) * randRange(state, 0.6, 1.4);
   while (state.spawnAccumulator >= 1) {
     if (!canAdmit(state)) {
@@ -513,6 +529,7 @@ function startLeaving(state: GameState, customer: Customer, next: 'leaving' | 'a
 
 /** Customer storms out: drops their orders and the player's tasks for them. */
 export function angryLeave(state: GameState, customer: Customer, reason: 'patience' | 'out_of_stock' | 'price'): void {
+  onEventLost(state, customer, isInLine(customer));
   const theirOrders = state.orders.filter((o) => o.customerId === customer.id);
   // Drinks already brewed for a customer who leaves are wasted ingredients.
   if (state.today.wasteCost !== undefined) {
@@ -540,6 +557,14 @@ export function angryLeave(state: GameState, customer: Customer, reason: 'patien
 /** Menu price of the item times the price policy multiplier, rounded to the đồng. */
 export function sellPrice(state: GameState, itemId: MenuItemId): number {
   return Math.round(itemPrice(state, itemId) * sellPriceMult(state));
+}
+
+/** What the customer pays for the drink: its price, or the rest of it for a prepaid group member (#133). */
+function drinkPay(state: GameState, customer: Customer, itemId: MenuItemId): number {
+  if (!customer.group) return sellPrice(state, itemId);
+  const pay = groupPayAtServe(state, itemId);
+  onGroupPaid(state, pay);
+  return pay;
 }
 
 /** Price of the food the customer ordered alongside the drink, or 0 when there is none. */
@@ -571,13 +596,14 @@ export function serveCustomer(state: GameState, customer: Customer, itemId: Menu
   recordWait(state, customer);
   state.events.push({ type: 'served', customerId: customer.id, itemId });
   onServed(state, itemId, customer.id);
+  onEventServed(state, customer);
   if (seatCustomer(state, customer)) {
     customer.state = 'drinking';
     const sitMult = customer.persona ? PERSONAS[customer.persona].sitMult : 1;
     customer.timer = Math.max(1, Math.round(randInt(state, DRINK_MINUTES[0], DRINK_MINUTES[1]) * sitMult));
     return;
   }
-  const drinkPrice = sellPrice(state, itemId);
+  const drinkPrice = drinkPay(state, customer, itemId);
   const extra = extraPrice(state, customer);
   state.money += drinkPrice + extra;
   recordRevenue(state, drinkPrice + extra);
@@ -591,7 +617,7 @@ export function serveCustomer(state: GameState, customer: Customer, itemId: Menu
 function payAtTable(state: GameState, customer: Customer): void {
   const table = state.tables.find((t) => t.id === customer.tableId);
   if (table && customer.order) {
-    const drinkPrice = sellPrice(state, customer.order);
+    const drinkPrice = drinkPay(state, customer, customer.order);
     const extra = extraPrice(state, customer);
     table.cash += drinkPrice + extra;
     table.trash += 1;

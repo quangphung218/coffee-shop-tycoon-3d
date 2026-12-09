@@ -1,5 +1,6 @@
 import { DOOR_POS, claimSpot } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
+import { isPowerOut } from './dayEvents';
 import { buildNavGrid, cellAt, nearestFree } from './nav';
 import { BARISTA_CARRY_WAIT, BARISTA_SERVE_MINUTES, TASK_MINUTES, cleanMinutes, finishTask, isClaimed, workMinute } from './orders';
 import { staffSpeedMult, wageMult } from './policies';
@@ -42,13 +43,21 @@ const DEFAULT_PLAN: readonly StaffRole[] = ['barista', 'server', 'cleaner', 'bar
  * Where staff stand when they have nothing to do. Several staff of one role
  * spread out from here to the nearest open spots (see staffSpots).
  */
-const STATIONS: Readonly<Record<StaffRole, Vec2>> = {
+const STATIONS: Readonly<Record<Exclude<StaffRole, 'marketer'>, Vec2>> = {
   barista: { x: -1, z: -2.75 },
   server: { x: 2.5, z: -1.8 },
   cleaner: { x: -4, z: 0 },
-  marketer: { x: 1.5, z: DOOR_POS.z + 1 },
   none: { x: 0, z: -4 },
 };
+
+/**
+ * The station of `role`. The marketer's is read from DOOR_POS at call time, not
+ * at module load: vite's SSR loader (scripts/lib/saves.mjs loadSim) can run this
+ * module while customers.ts is still loading, and DOOR_POS is then undefined.
+ */
+function stationOf(role: StaffRole): Vec2 {
+  return role === 'marketer' ? { x: 1.5, z: DOOR_POS.z + 1 } : STATIONS[role];
+}
 /** Staff work this far behind the counter centre, between it and the machines. */
 const COUNTER_BACK = 0.75;
 /** Staff clean a table from this far in front of or behind its centre, where no chair stands. */
@@ -195,6 +204,8 @@ export function findJob(state: GameState, member: Staff): StaffTask | null {
   for (const kind of ROLE_JOBS[member.role]) {
     switch (kind) {
       case 'brew': {
+        // The machines are off during a power cut (#133).
+        if (isPowerOut(state)) break;
         const order = state.orders.find((o) => o.status === 'pending' && free('brew', o.id));
         if (order) return { kind, targetId: order.id, remaining: order.remaining };
         break;
@@ -258,7 +269,7 @@ function wantedSpots(state: GameState, layout: ShopLayout, member: Staff): Vec2[
     default:
       break;
   }
-  return [STATIONS[member.role]];
+  return [stationOf(member.role)];
 }
 
 /**
@@ -296,6 +307,8 @@ export function workSpeed(state: GameState, member: Staff): number {
 
 /** One game minute of work for one staff member, at their speed. */
 function work(state: GameState, member: Staff): void {
+  // A power cut (#133) stops the brew in hand: the order goes back to pending and the member takes other work.
+  if (member.task?.kind === 'brew' && isPowerOut(state)) releaseTask(state, member);
   member.task ??= findJob(state, member);
   const task = member.task;
   const speed = workSpeed(state, member);
