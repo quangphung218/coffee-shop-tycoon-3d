@@ -1,3 +1,4 @@
+import { isSandbox } from '../../sim/custom';
 import { LEVELS, maxLevelBonus, upgradeUnlockLevel } from '../../sim/data/levels';
 import { getUpgrade, levelEffect, totalUpgradeEffect, UPGRADES, upgradeTier } from '../../sim/data/upgrades';
 import { ratingBonusAppeal } from '../../sim/policies';
@@ -79,9 +80,12 @@ export function upgradeProgressText(state: GameState): string {
   return `Đã nâng hết ${UPGRADES.length} món.${tem > 0 ? ` Còn ${tem} Tem: tiêu ở Phong cách.` : ''}`;
 }
 
-/** Not bought and waiting on the shop level: the row goes to "Mở ở cấp sau". */
+/**
+ * Not bought and not open yet (isUnlocked: shop level, week day, Chơi tự do):
+ * the row goes to "Mở ở cấp sau".
+ */
 export function waitsForLevel(state: GameState, id: UpgradeId): boolean {
-  return upgradeLevel(state, id) === 0 && upgradeUnlockLevel(id) > state.shopLevel;
+  return upgradeLevel(state, id) === 0 && !isUnlocked(state, 'upgrade', id);
 }
 
 /** "mỗi cấp …", or "cấp N: …" when the next level (`canBuy`) is an extra one with its own effect. */
@@ -107,8 +111,12 @@ export function effectText(e: UpgradeEffect): string {
   return parts.join(' · ');
 }
 
-/** Next shop level (4..10) that raises the upgrade's cap, or null when none is left. */
+/**
+ * Next shop level (4..10) that raises the upgrade's cap, or null when none is
+ * left; always null in Chơi tự do, whose cap is already the top level's (maxUpgradeLevel).
+ */
 export function nextBonusShopLevel(state: GameState, id: UpgradeId): number | null {
+  if (isSandbox(state)) return null;
   const now = maxLevelBonus(state.shopLevel, id);
   return LEVELS.find((def) => def.level > state.shopLevel && maxLevelBonus(def.level, id) > now)?.level ?? null;
 }

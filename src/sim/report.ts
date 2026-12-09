@@ -1,18 +1,17 @@
-import { DIFFICULTIES } from './data/difficulty';
 import { getIngredient } from './data/ingredients';
-import { upgradeUnlockLevel } from './data/levels';
 import { getMenuItem } from './data/menu';
-import { UPGRADES, upgradeCost } from './data/upgrades';
+import { UPGRADES } from './data/upgrades';
 import { dailyRent, profit, settleDay, totalWages, updateBankruptcy } from './economy';
 import { buildInsights } from './insights';
 import { autoRestockSuggestion, blockedMenuItems } from './inventory';
-import { grantWeekReward, scoreProgression, type ProgressionResult } from './progression';
+import { grantWeekReward, isUnlocked, scoreProgression, type ProgressionResult } from './progression';
 import { updateRating } from './rating';
 import { endOfDayChallenge } from './challenges';
 import { endOfDayRetention } from './retention';
 import { endOfDaySpecialOrder } from './specialOrders';
 import { endOfDayStaffGrowth } from './staffGrowth';
 import type { DailyReport, GameState, Insights, MenuItemId, Suggestion } from './types';
+import { nextUpgradeCost, nextUpgradeTicketCost } from './upgrades';
 import { isLastWeekDay, scoreWeek, summarizeWeek } from './week';
 
 export const TOP_SELLERS = 3;
@@ -75,22 +74,24 @@ export function buildSuggestions(state: GameState, outOfStock: readonly MenuItem
 
   // Keep tomorrow's wages, rent and restock in hand before spending on upgrades.
   const reserve = totalWages(state) + dailyRent(state) + restock.totalCost;
-  const priceMult = DIFFICULTIES[state.difficulty].priceMult;
   const seatFillBad = insights?.metrics.find((m) => m.id === 'seat_fill')?.status === 'bad';
   if (seatFillBad) {
     const tablesDef = UPGRADES.find((u) => u.id === 'tables');
-    const cost = tablesDef ? upgradeCost(tablesDef, state.upgrades.tables ?? 0, priceMult) : null;
+    // nextUpgradeCost: the price the panel asks, past maxLevel too (shop level 7+, Chơi tự do).
+    const cost = tablesDef ? nextUpgradeCost(state, 'tables') : null;
     if (tablesDef && cost !== null && state.money - reserve >= cost) {
       out.push({ kind: 'upgrade', text: `Ghế hay kín chỗ: nâng cấp ${tablesDef.name}` });
       return out;
     }
   }
   let best: { name: string; cost: number } | null = null;
+  const tickets = state.retention?.tickets ?? 0;
   for (const def of UPGRADES) {
-    // Only what the shop level lets the player buy.
-    if (upgradeUnlockLevel(def.id) > state.shopLevel) continue;
-    const cost = upgradeCost(def, state.upgrades[def.id] ?? 0, priceMult);
-    if (cost !== null && (best === null || cost < best.cost)) best = { name: def.name, cost };
+    // Only what the player can buy now: open (shop level, week day, Chơi tự do), below its cap, Tem in hand.
+    if (!isUnlocked(state, 'upgrade', def.id)) continue;
+    const cost = nextUpgradeCost(state, def.id);
+    if (cost === null || (nextUpgradeTicketCost(state, def.id) ?? 0) > tickets) continue;
+    if (best === null || cost < best.cost) best = { name: def.name, cost };
   }
   if (best && state.money - reserve >= best.cost) {
     out.push({ kind: 'upgrade', text: `Đủ tiền nâng cấp: ${best.name}` });
