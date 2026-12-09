@@ -134,7 +134,8 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | --- | --- |
 | `start_day` | Chuẩn bị → mở cửa. |
 | `next_day` | Từ báo cáo sang ngày mới (pha `preparation`). Tuần đã chấm điểm (`week.result`) thì mở luôn tuần tiếp theo. |
-| `set_menu_item` | Bật/tắt món. Giá món cố định theo dữ liệu menu; bật món chưa mở khóa (theo cấp quán hay lịch tuần) trả `false`. |
+| `set_menu_item` | Bật/tắt món; bật món chưa mở khóa (theo cấp quán hay lịch tuần) trả `false`. |
+| `set_item_price` | Đặt giá menu của một món (#131), chỉ lúc `preparation`; giá phải là bội 1.000 đ trong 70–150% giá gốc (`itemPriceBand`, `src/sim/menuPrice.ts`). Sai pha hay ngoài khoảng: `false` kèm `notify` lỗi; id lạ: `false`, không `notify`. |
 | `buy_ingredient`, `apply_restock` | Nhập hàng theo gói, hoặc theo gợi ý nhập tự động. `apply_restock` mua từng dòng gợi ý theo thứ tự danh mục, bỏ dòng không đủ tiền và gửi `notify` "Thiếu X đ để nhập …" kèm tên các nguyên liệu bị bỏ; mỗi dòng mua được phát một `spend`. Không đủ tiền (kể cả đang âm) vẫn mua chịu được 1 gói của nguyên liệu dưới mức cảnh báo (`canBuyOnCredit`); `apply_restock` cắt dòng đó còn 1 gói (`restockPlan`); nút "Gợi ý" của bảng Kho điền số gói theo cùng `restockPlan`, dòng không chịu được giữ nguyên cỡ gợi ý để hint nêu tên. Quán bị lương đẩy xuống âm với kho trống vì vậy vẫn mở bán được. |
 | `hire_staff`, `fire_staff`, `assign_role`, `set_auto_assign` | Nhân viên. `hire_staff` trả `false` khi đội đã đủ `maxStaff(state)`. `fire_staff` sau khi mở cửa (pha `opening`, `peak`, `closing`) vẫn ghi lương ngày đó (đã nhân mức lương) vào `today.firedWages`; `settleDay` trả cùng lương cả đội. |
 | `train_staff` | Đào tạo một nhân viên lên cấp kế tiếp (`trainStaff`). Chỉ trong pha `preparation`, cần đủ kinh nghiệm, tiền và Tem; không được thì trả `false` kèm `notify` lý do từ `canTrain` ([Nhân viên: đặc điểm và cấp](#nhân-viên-đặc-điểm-và-cấp)). |
@@ -314,6 +315,21 @@ Phản hồi khi quán tiến bộ nằm ở render và UI, sim không đổi; s
 | Lương: tốc độ làm × | 0,88 | 1 | 1,12 | `staff.ts` (`workSpeed`) |
 
 Giá bán = giá menu × `PRICE_POLICY` × (1 + `priceBonus` của đồ nâng cấp) × (1 + `ratingBonusPrice`) (`sellPriceMult`).
+
+#### Giá từng món (#131)
+
+`MenuEntry.price` là giá menu người chơi đặt (`set_item_price`, bảng Menu mục "Giá từng món"); mặc định là giá gốc. Code ở `src/sim/menuPrice.ts`. Mọi hệ số dưới đây đúng bằng 1 khi món ở giá gốc và không rút thêm RNG, nên ván không đặt giá chơi y như trước (`tests/integration/item-price-baseline.test.ts`).
+
+| Phần | Luật | Áp ở |
+| --- | --- | --- |
+| Khoảng giá | 70–150% giá gốc, bước 1.000 đ (`itemPriceBand`). Save có giá ngoài khoảng hay lệch bước thì kẹp lúc tải (`repairValues`), không đổi version. | `menuPrice.ts`, `save.ts` |
+| Món được gọi | Trọng số món × `(giá/giá gốc)^-1,5` (`itemDemandMult`). | `customers.ts` (`pickOrder`), `inventory.ts` (`expectedDemand`) |
+| Món ăn gọi kèm | Cơ hội gọi kèm × trung bình `itemDemandMult` của các món ăn; món được chọn theo cùng trọng số, vẫn tất định theo `addOnPick`. | `customers.ts` (`maybeAddOn`) |
+| Lượng khách | × `(tỉ lệ giá bình quân)^-2` (`MENU_PRICE_ARRIVAL_ELASTICITY`), bình quân theo `popularity` của món đang bán (`menuPriceRatio`, `menuPriceArrivalMult`). Tăng đều mọi món thì ít khách đi, không chỉ đổi món được gọi; quán đã kín chỗ ít mất doanh số vì bớt khách, nên hệ số này dốc hơn của từng món. | `customers.ts` (`arrivalRate`) |
+| Sao | Cộng vào bonus của mỗi review và điểm ngày như sao của Mức giá: −0,2 sao cho mỗi +15% giá bình quân, + khi rẻ hơn (`menuPriceStars`). | `reviews.ts`, `rating.ts` |
+| Khách bỏ về | Món trên 130% giá gốc: tới 8% ở 150%, giảm theo `pricePremium` như giá Cao; ghép với giá Cao bằng `1 − (1−a)(1−b)`, món không thêm gì thì giữ nguyên `a` (`combinedWalkout`). | `orders.ts` (`finishTask`) |
+| Báo cáo | `ItemProfit.revenue` lấy từ `today.soldRevenue` (tiền thật đã thu); giá trên bảng là doanh thu/ly; report cũ thiếu `revenue` thì hiện giá × số ly. | `insights.ts`, `ui/report/insights.ts` |
+| Cân bằng | Bot `b2_price130`, `b2_price150`, `b2_price70` (mọi món 130/150/70% từ tuần 1) bị giữ hai chiều trong `sim:long` (`THREE_CUP_MEANS`, `TWO_WAY_MEANS`, `means-price-*.sim.ts`). | `tests/longsim/suite.ts` |
 
 Tổng `ratingBonus` + sao của giá âm thì mỗi review có cơ hội bị trừ 1 sao (tối đa 50%), dương thì cơ hội cộng 1 sao như cũ.
 

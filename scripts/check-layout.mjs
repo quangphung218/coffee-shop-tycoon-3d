@@ -914,14 +914,29 @@ function smallButtons({ root, target, eps }) {
 function menuTextCut() {
   const out = [];
   let count = 0;
-  for (const li of document.querySelectorAll('#ui > .panel:not([hidden]) li[data-item]')) {
+  // The switch rows and (#131) the Giá từng món rows.
+  for (const li of document.querySelectorAll('#ui > .panel:not([hidden]) :is(li[data-item], li[data-price-item])')) {
+    const id = li.dataset.item ?? `giá ${li.dataset.priceItem}`;
     for (const el of li.querySelectorAll('.item-text > .item-title, .item-text > .item-meta')) {
       if (el.getClientRects().length === 0) continue;
       count++;
       const text = (el.textContent ?? '').trim();
       const kind = el.classList.contains('item-title') ? 'name' : 'meta';
-      if (el.scrollWidth > el.clientWidth) out.push(`${li.dataset.item} ${kind} "${text}" scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
-      if (text.includes('…')) out.push(`${li.dataset.item} ${kind} "${text}" shows "…"`);
+      if (el.scrollWidth > el.clientWidth) out.push(`${id} ${kind} "${text}" scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
+      if (text.includes('…')) out.push(`${id} ${kind} "${text}" shows "…"`);
+      // #131: a Giá từng món meta line never starts a line with its " · " (the dot at a line's start).
+      if (li.dataset.priceItem && kind === 'meta') {
+        const left = el.getBoundingClientRect().left;
+        for (const node of el.childNodes) {
+          const at = node.nodeType === 3 ? node.textContent.indexOf('·') : -1;
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + 1);
+          const dot = range.getBoundingClientRect();
+          if (dot.width > 0 && dot.left - left < 4) out.push(`${id} meta "${text}" starts a line with "·"`);
+        }
+      }
     }
   }
   return { out, count };
@@ -1728,11 +1743,12 @@ const LANDSCAPE = [
   { width: 667, height: 375 },
   { width: 568, height: 320 },
 ];
-/** Panels measured in landscape: the longest list (Kho, with its Nhập hàng foot), Việc and Nâng cấp. */
+/** Panels measured in landscape: the longest list (Kho, with its Nhập hàng foot), Việc, Nâng cấp and (#131, Giá từng món steppers) Menu. */
 const LANDSCAPE_PANELS = [
   ['inventory', 'Kho'],
   ['tasks', 'Việc'],
   ['upgrades', 'Nâng cấp'],
+  ['menu', 'Menu'],
 ];
 /** Smallest .panel-body height in landscape, CSS px: room for 4–5 list rows (#78). */
 const PANEL_BODY_MIN = 200;
@@ -1778,6 +1794,15 @@ async function checkLandscapePanels(browser, viewport, results) {
           if (innerWidth > 640) for (const b of document.querySelectorAll('.dock .dock-btn')) if (!onTop(b)) fails.push(`dock button ${b.dataset.panel} is covered`);
           // Over the HUD and the dock by DOM order only: a z-index would also lift it over the report, toasts and screens that follow it.
           if (getComputedStyle(panel).zIndex !== 'auto') fails.push(`panel z-index ${getComputedStyle(panel).zIndex}, expected auto`);
+          // #131: the Giá từng món rows (− price + on a second line) never push the body sideways.
+          if (id === 'menu') {
+            if (body.scrollWidth > body.clientWidth + eps) fails.push(`.panel-body scrollWidth ${body.scrollWidth} > clientWidth ${body.clientWidth}`);
+            if (!body.querySelector('[data-list="item-prices"] li:not([hidden])')) fails.push('no Giá từng món row shown');
+            for (const el of body.querySelectorAll('[data-list="item-prices"] li:not([hidden]) :is(.item-meta, .stepper)')) {
+              const r = el.getBoundingClientRect();
+              if (r.right > body.getBoundingClientRect().right + eps) fails.push(`${el.className} of ${el.closest('li').dataset.priceItem} ends at ${r.right.toFixed(1)}, past the body`);
+            }
+          }
           let buy = null;
           if (id === 'inventory') {
             const b = body.querySelector('[data-action="buy"]');
