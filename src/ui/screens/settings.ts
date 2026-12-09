@@ -13,6 +13,7 @@ import type { AnalyticsConsent } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
 import { h, setChildren, uid } from '../core/dom';
+import { dateStamp, downloadText } from '../core/download';
 import { formatClock, formatSavedAt } from '../core/format';
 import { icon, type IconId } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
@@ -79,12 +80,6 @@ function playLogPhaseLabel(phase: PlayLogPhase): string {
   if (phase === 'menu') return 'Màn hình chính';
   if (phase === 'week_end') return 'Kết tuần';
   return phaseLabel(phase);
-}
-
-/** Epoch ms → "20261016" in local time, for the export file name. */
-function dateStamp(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /**
@@ -321,21 +316,8 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   // Where blob URLs are missing or refuse the Blob (jsdom, locked-down browsers)
   // the JSON is still readable in "Xem JSON".
   function downloadPlayLog(): void {
-    const failed = (): void => notePlayLog(false, 'Không tải được file, hãy chép JSON trong mục Xem JSON');
-    if (typeof URL.createObjectURL !== 'function') return failed();
-    let href: string;
-    try {
-      href = URL.createObjectURL(new Blob([exportPlayLog(storage)], { type: 'application/json' }));
-    } catch {
-      return failed();
-    }
-    setChildren(playLogNote);
-    const link = h('a', { attrs: { href, download: `playlog-${dateStamp(Date.now())}.json` } });
-    link.hidden = true;
-    form.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 0);
+    if (downloadText(exportPlayLog(storage), `playlog-${dateStamp(Date.now())}.json`, form)) setChildren(playLogNote);
+    else notePlayLog(false, 'Không tải được file, hãy chép JSON trong mục Xem JSON');
   }
   const exportBtn = h(
     'button',

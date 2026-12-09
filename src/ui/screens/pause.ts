@@ -1,15 +1,11 @@
 import { MANUAL_SLOTS, type ManualSlot } from '../../save/slots';
 import { h, setChildren, uid } from '../core/dom';
 import { icon } from '../core/icons';
+import { overwriteBox, overwriteChanged, type Overwrite } from '../core/overwrite';
 import { screenLayer, type Screen } from '../core/screens';
 
 /** A save into Ô lưu N that writes over a game this line did not write there (ca 22). */
-export interface Overwrite {
-  /** "Ô lưu 2 đang giữ ván Quán Q (ngày 4). Ghi đè?" */
-  question: string;
-  /** The slot's bytes when asked (null when they cannot be read). */
-  text: string | null;
-}
+export type { Overwrite };
 
 export interface PauseActions {
   onResume(): void;
@@ -80,23 +76,16 @@ export function createPause(actions: PauseActions): Screen {
   function confirmOverwrite(slot: ManualSlot, asked: Overwrite): void {
     status.textContent = '';
     status.classList.remove('is-error');
-    const cancel = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' } }, 'Huỷ');
-    const confirm = h('button', { class: 'btn btn-danger', attrs: { type: 'button' } }, icon('i-save'), 'Ghi đè');
-    const box = h(
-      'div',
-      { class: 'confirm', attrs: { role: 'group', 'aria-label': `Xác nhận ghi đè Ô lưu ${slot}` } },
-      h('p', {}, icon('i-warning'), asked.question),
-      cancel,
-      confirm,
-    );
-    cancel.addEventListener('click', () => {
-      setChildren(saveArea, saveRow);
-      slotButton(slot)?.focus();
-    });
-    confirm.addEventListener('click', () => {
-      const now = actions.overwrite(slot);
-      if (now && (now.text !== asked.text || now.question !== asked.question)) confirmOverwrite(slot, now);
-      else save(slot);
+    const { box, cancel } = overwriteBox(slot, asked, {
+      cancel: () => {
+        setChildren(saveArea, saveRow);
+        slotButton(slot)?.focus();
+      },
+      confirm: () => {
+        const now = actions.overwrite(slot);
+        if (now && overwriteChanged(asked, now)) confirmOverwrite(slot, now);
+        else save(slot);
+      },
     });
     setChildren(saveArea, box);
     cancel.focus();

@@ -1,5 +1,5 @@
 import { appendPlayLog, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
-import { isAutosaveSlot, latestLineConsent, newRunId, openSave, saveGame, slotConsent, slotInfo, slotText, writeLine, type LineParent, type ManualSlot, type SaveError, type SaveSlot } from '../../save/save';
+import { isAutosaveSlot, latestLineConsent, newRunId, openSave, saveGame, slotConsent, slotText, writeLine, type LineParent, type ManualSlot, type SaveError, type SaveSlot } from '../../save/save';
 import { isValidState } from '../../save/slots';
 import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
@@ -23,6 +23,7 @@ import { createBankrupt, latestPlayableSave } from './bankrupt';
 import { createLoadGame } from './loadGame';
 import type { GameMount, MenuShell, ShellOptions, ShellScreen } from './menuShell';
 import { createNewGame } from './newGame';
+import { slotOverwrite } from '../core/overwrite';
 import { createPause, type Overwrite } from './pause';
 import { createWeekEnd } from './weekEnd';
 
@@ -369,14 +370,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
    */
   function overwrite(slot: ManualSlot): Overwrite | null {
     if (!state || !isValidState(state)) return null;
-    const info = slotInfo(slot, storage);
-    if (info.empty) return null;
-    const text = slotText(slot, storage);
-    if (text !== null && text === manualWrites.get(slot)) return null;
-    const question = info.error
-      ? `Ô lưu ${slot} đang giữ một bản lưu không đọc được. Ghi đè?`
-      : `Ô lưu ${slot} đang giữ ván ${info.shopName ?? ''} (ngày ${info.day ?? ''}). Ghi đè?`;
-    return { question, text };
+    const asked = slotOverwrite(slot, storage);
+    if (asked === null || (asked.text !== null && asked.text === manualWrites.get(slot))) return null;
+    return asked;
   }
   /** Lưu vào Ô lưu N; null on success, else why it was not kept. */
   function saveToSlot(slot: ManualSlot): string | null {
