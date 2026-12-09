@@ -4,6 +4,7 @@ import { getCampaign } from '../../sim/data/marketing';
 import { getMenuItem } from '../../sim/data/menu';
 import { DAY_EVENTS, isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
 import { GROUP_FROM_MINUTE, GROUP_SIZE, GROUP_UNTIL_MINUTE, RECENT_DAYS, STALL_FEE_SHARE, bulkOfferIngredient, bulkOfferPrice, bulkOfferServings, groupOfferItem, groupRefund, groupUnitPrice, stallCups, stallFee, stallOfferItem, stallWorker } from '../../sim/dayEvents';
+import { ROLE_NAMES } from '../../sim/staff';
 import { autoRestockSuggestion, canMake } from '../../sim/inventory';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
@@ -546,7 +547,10 @@ function eventOffer(state: GameState, id: DayEventId): string {
     const worker = stallWorker(state);
     if (!item) return 'Bật ít nhất một đồ uống để bán ở quầy.';
     if (!worker) return 'Cần một nhân viên đứng quầy cả ngày.';
-    return `Quầy bán khoảng ${stallCups(state)} ly ${getMenuItem(item).name} từ kho của quán. ${worker.name} đứng quầy cả ngày, không làm trong quán. Phí ${formatMoney(stallFee(state))} (${Math.round(STALL_FEE_SHARE * 100)}% doanh thu trung bình ${RECENT_DAYS} ngày).`;
+    // Without auto-assign nobody takes over the worker's role: say so when they hold it alone.
+    const alone = !state.autoAssign && worker.role !== 'none' && !state.staff.some((m) => m.id !== worker.id && m.role === worker.role);
+    const gap = alone ? ` Quán không còn ai làm ${ROLE_NAMES[worker.role]}.` : '';
+    return `Quầy bán khoảng ${stallCups(state)} ly ${getMenuItem(item).name} từ kho của quán. ${worker.name} (${ROLE_NAMES[worker.role]}) đứng quầy cả ngày, không làm trong quán.${gap} Phí ${formatMoney(stallFee(state))} (${Math.round(STALL_FEE_SHARE * 100)}% doanh thu trung bình ${RECENT_DAYS} ngày).`;
   }
   const ingredient = bulkOfferIngredient(state);
   if (!ingredient) return 'Thực đơn chưa có món nào dùng nguyên liệu.';

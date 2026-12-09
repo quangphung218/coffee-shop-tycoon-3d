@@ -1,4 +1,5 @@
 import { isOpen } from './clock';
+import { staffOnFloor } from './dayEvents';
 import { step } from './index';
 import { ROLE_NAMES } from './staff';
 import type { GameState, StaffRole } from './types';
@@ -18,7 +19,8 @@ export const SKIP_CHUNK_MINUTES = 4;
 /** Why the day cannot be skipped now, or null when it can. */
 export function skipBlockedReason(state: GameState): string | null {
   if (!isOpen(state)) return 'Chỉ tua được khi quán đang mở cửa';
-  const missing = SKIP_ROLES.filter((role) => !state.staff.some((m) => m.role === role));
+  // The festival stall worker (#133) is out of the shop: their role is not covered.
+  const missing = SKIP_ROLES.filter((role) => !staffOnFloor(state).some((m) => m.role === role));
   if (missing.length > 0) return `Thiếu ${missing.map((r) => ROLE_NAMES[r]).join(', ')}: cần người cho mọi vai mới tua được`;
   if (state.playerTasks.length > 0) return 'Bạn còn việc trong hàng: làm xong rồi hãy tua';
   return null;

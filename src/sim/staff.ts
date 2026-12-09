@@ -1,6 +1,6 @@
 import { DOOR_POS, claimSpot } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
-import { isAtStall, isPowerOut } from './dayEvents';
+import { isAtStall, isPowerOut, staffOnFloor } from './dayEvents';
 import { buildNavGrid, cellAt, nearestFree } from './nav';
 import { BARISTA_CARRY_WAIT, BARISTA_SERVE_MINUTES, TASK_MINUTES, cleanMinutes, finishTask, isClaimed, workMinute } from './orders';
 import { staffSpeedMult, wageMult } from './policies';
@@ -177,8 +177,10 @@ export function rolePlan(stats: DayStats | null, count: number): StaffRole[] {
 
 /** Hands out roles from the last day's bottleneck; the fastest staff get the most needed roles. */
 export function autoAssignRoles(state: GameState): void {
-  const plan = rolePlan(lastFinishedDay(state), state.staff.length);
-  const bySpeed = [...state.staff].sort((a, b) => b.speed - a.speed || a.id - b.id);
+  // The festival stall worker (#133) is out of the shop today: roles go to the staff left.
+  const floor = staffOnFloor(state);
+  const plan = rolePlan(lastFinishedDay(state), floor.length);
+  const bySpeed = [...floor].sort((a, b) => b.speed - a.speed || a.id - b.id);
   bySpeed.forEach((member, i) => setRole(state, member, plan[i] ?? 'none'));
 }
 
@@ -194,7 +196,7 @@ export function setAutoAssign(state: GameState, enabled: boolean): void {
  * from an old save (no readyAt) counts as having waited.
  */
 function baristaMayCarry(state: GameState, order: Order): boolean {
-  if (state.staff.some((s) => s.role === 'server')) return false;
+  if (staffOnFloor(state).some((s) => s.role === 'server')) return false;
   return state.minute - (order.readyAt ?? -Infinity) >= BARISTA_CARRY_WAIT;
 }
 

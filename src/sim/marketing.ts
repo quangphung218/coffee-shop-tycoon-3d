@@ -1,4 +1,5 @@
 import { getCampaign } from './data/marketing';
+import { staffOnFloor } from './dayEvents';
 import { payMarketing } from './economy';
 import { growthSpeedMult } from './staffGrowth';
 import type { GameState, MarketingId } from './types';
@@ -43,7 +44,8 @@ export function customerMultiplier(state: GameState): number {
   const campaigns = state.campaigns
     .filter((c) => c.daysLeft > 0)
     .reduce((m, c) => m * getCampaign(c.id).customerMult, 1);
-  const marketers = state.staff
+  // A marketer at the festival stall (#133) is not promoting the shop today.
+  const marketers = staffOnFloor(state)
     .filter((s) => s.role === 'marketer')
     .reduce((sum, s) => sum + MARKETER_BONUS * s.speed * growthSpeedMult(state, s, 'promote'), 0);
   return campaigns * (1 + marketers);

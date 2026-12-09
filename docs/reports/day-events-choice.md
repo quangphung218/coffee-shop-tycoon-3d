@@ -59,11 +59,13 @@ Lý do: ước tính tính mọi khách lẻ không vào được lúc đoàn �
 
 ## Khác
 
+- Người đứng quầy không giữ vai nào trong quán hôm đó (`staffOnFloor`). Nếu người phục vụ duy nhất đi đứng quầy, pha chế tự bưng đồ uống. Người tiếp thị ở quầy không kéo thêm khách. Tua cuối ngày báo thiếu vai.
+
 - Khách đoàn không còn làm mất khách VIP: VIP và KOL là khách lẻ đầu tiên từ giờ của họ (`walkInArrivalsInHour`).
 - Probe `npm run probe:events` không nằm trong `npm run check` hay `sim:long`. Test tất định trong `tests/sim/day-events.test.ts` giữ hành vi "đủ thì lời, thiếu thì lỗ" cho từng sự kiện.
 
 ## Chưa làm
 
-- Người đứng quầy lễ hội vẫn đứng ở chỗ làm trong quán, không nhận việc. Cảnh 3D chưa vẽ quầy trước cửa.
+- Cảnh 3D chưa vẽ quầy trước cửa. Người đứng quầy vẫn hiện ở chỗ làm trong quán, nhưng không nhận việc và không giữ vai nào hôm đó.
 - Chào hàng lỗ trung bình nếu luôn Nhận. Người chơi chỉ nên Nhận khi nhiều món dùng nguyên liệu đó.
 - Lời chào chưa hiện số ly mỗi ngày quán dùng nguyên liệu đó.

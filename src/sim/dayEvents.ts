@@ -9,6 +9,7 @@ import { consume, effectiveUnitPrice, ingredientPrice, servingCost, stockOf } fr
 import { itemPrice } from './menuPrice';
 import { sellPriceMult } from './policies';
 import { addTickets } from './retention';
+import { ROLE_NAMES, autoAssignRoles } from './staff';
 import type { Customer, DayEventRun, GameState, IngredientId, MenuItemId, Staff } from './types';
 import { todayPlan } from './week';
 
@@ -403,6 +404,15 @@ export function isAtStall(state: GameState, member: Staff): boolean {
   return accepted(state, 'street_festival_stall') && state.today.dayEvent?.stallStaffId === member.id;
 }
 
+/**
+ * Staff in the shop today: everyone but the stall worker. Read this, not
+ * `state.staff`, wherever a role counts as present in the shop (carrying,
+ * marketer bonus, skip, auto-assign).
+ */
+export function staffOnFloor(state: GameState): Staff[] {
+  return state.staff.filter((m) => !isAtStall(state, m));
+}
+
 function acceptStall(state: GameState): boolean {
   const fee = stallFee(state);
   const item = stallOfferItem(state);
@@ -429,7 +439,7 @@ function acceptStall(state: GameState): boolean {
   r.stallSold = 0;
   r.stallRevenue = 0;
   state.events.push({ type: 'spend', kind: 'campaign', label: DAY_EVENTS.street_festival_stall.name, amount: fee, moneyLeft: state.money });
-  notify(state, 'success', `${worker.name} đứng quầy lễ hội cả ngày`);
+  notify(state, 'success', `${worker.name} (${ROLE_NAMES[worker.role]}) đứng quầy lễ hội cả ngày`);
   return true;
 }
 
@@ -581,6 +591,8 @@ export function answerEvent(state: GameState, accept: boolean): boolean {
     if (!ok) return false;
   }
   plan.decision = accept ? 'accepted' : 'declined';
+  // The stall worker is out of the shop from now on (isAtStall reads the decision): their role goes to the staff left.
+  if (accept && plan.event === 'street_festival_stall' && state.autoAssign) autoAssignRoles(state);
   state.events.push({ type: 'event_answered', answer: plan.decision });
   return true;
 }

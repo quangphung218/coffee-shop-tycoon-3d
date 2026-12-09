@@ -105,6 +105,16 @@ describe('#133 decision on the Task Board', () => {
     expect(block.querySelector('[data-decision="accepted"]')?.textContent).toBe('Đã nhận');
   });
 
+  it('names the stall worker\'s role, and says when nobody else holds it and auto-assign is off', () => {
+    const state = gameOn('street_festival_stall');
+    state.autoAssign = false;
+    for (const role of ['barista', 'server'] as const) expect(dispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role })).toBe(true);
+    const name = state.staff.at(-1)!.name;
+    expect(eventDecisionView(state)!.offer).toContain(`${name} (Phục vụ) đứng quầy cả ngày, không làm trong quán. Quán không còn ai làm Phục vụ. Phí`);
+    state.autoAssign = true;
+    expect(eventDecisionView(state)!.offer).toContain(`${name} (Phục vụ) đứng quầy cả ngày, không làm trong quán. Phí`);
+  });
+
   it('declines with Bỏ qua', () => {
     const state = gameOn('bulk_offer');
     const { body } = mountTasks(state);

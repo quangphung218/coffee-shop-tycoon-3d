@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalRate, sellPrice, serveCustomer, spawnCustomer } from '../../src/sim/customers';
+import { customerMultiplier } from '../../src/sim/marketing';
+import { skipBlockedReason } from '../../src/sim/skip';
+import { autoAssignRoles } from '../../src/sim/staff';
 import {
   BULK_DISCOUNT,
   BULK_MIN_SERVINGS,
@@ -33,16 +36,17 @@ import {
   stallFee,
   stallOfferItem,
   stallWorker,
+  staffOnFloor,
 } from '../../src/sim/dayEvents';
 import { getIngredient } from '../../src/sim/data/ingredients';
 import { getMenuItem } from '../../src/sim/data/menu';
 import { DAY_EVENTS, isDecisionEvent } from '../../src/sim/data/week';
 import { dispatch } from '../../src/sim/index';
-import { ingredientPrice, stockOf } from '../../src/sim/inventory';
+import { ingredientPrice, servingCost as servingCostOf, stockOf } from '../../src/sim/inventory';
 import { isNextArrivalVip, isVipDay } from '../../src/sim/specialOrders';
 import { dayScore } from '../../src/sim/rating';
 import { createNewGame } from '../../src/sim/state';
-import type { DayEventId, GameEvent, GameState, IngredientId } from '../../src/sim/types';
+import type { DayEventId, GameEvent, GameState, IngredientId, StaffRole } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
 import { playDay, runOpenDay } from '../integration/helpers';
 
@@ -460,6 +464,95 @@ describe('group booking', () => {
   });
 });
 
+/** Hires the first candidates in these roles, in order: the last one is the newest hire, who works the stall. */
+function hire(state: GameState, roles: readonly StaffRole[]): void {
+  for (const role of roles) expect(dispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role })).toBe(true);
+}
+
+describe('festival stall worker is away from every role in the shop', () => {
+  it('lets the baristas carry when the only server is at the stall: the shop still serves with no player (play: false)', () => {
+    const state = gameOn('street_festival_stall');
+    state.autoAssign = false;
+    hire(state, ['barista', 'barista', 'server']);
+    const { accepted, declined } = bothWays(state, false);
+    expect(declined.lastReport!.customersServed).toBeGreaterThan(0);
+    // Old code: the server at the stall still counted, so no barista carried: 0 served.
+    expect(accepted.lastReport!.customersServed).toBeGreaterThan(declined.lastReport!.customersServed / 2);
+  });
+
+  it('takes the marketer at the stall out of the arrival bonus', () => {
+    const state = gameOn('street_festival_stall');
+    state.autoAssign = false;
+    hire(state, ['barista', 'marketer']);
+    const before = customerMultiplier(state);
+    expect(before).toBeGreaterThan(1);
+    expect(dispatch(state, { type: 'answer_event', accept: true })).toBe(true);
+    expect(customerMultiplier(state)).toBe(1);
+  });
+
+  it('blocks the skip when the only cleaner is at the stall', () => {
+    const state = gameOn('street_festival_stall');
+    state.autoAssign = false;
+    hire(state, ['barista', 'server', 'cleaner']);
+    const declined = structuredClone(state);
+    expect(dispatch(state, { type: 'answer_event', accept: true })).toBe(true);
+    expect(dispatch(declined, { type: 'answer_event', accept: false })).toBe(true);
+    for (const s of [state, declined]) expect(dispatch(s, { type: 'start_day' })).toBe(true);
+    expect(skipBlockedReason(declined)).toBeNull();
+    expect(skipBlockedReason(state)).toMatch(/^Thiếu Dọn dẹp/);
+  });
+
+  it('with auto-assign on, hands the roles out again among the staff left in the shop', () => {
+    const state = gameOn('street_festival_stall');
+    state.autoAssign = true;
+    hire(state, ['barista', 'server']);
+    const worker = stallWorker(state)!;
+    const other = state.staff.find((m) => m.id !== worker.id)!;
+    // Yesterday's roles: the stall worker made the drinks, the other one served.
+    worker.role = 'barista';
+    other.role = 'server';
+    expect(dispatch(state, { type: 'answer_event', accept: true })).toBe(true);
+    // What auto-assign gives a team without the stall worker.
+    const team = structuredClone(state);
+    team.staff = team.staff.filter((m) => m.id !== worker.id);
+    autoAssignRoles(team);
+    expect(staffOnFloor(state).map((m) => [m.id, m.role])).toEqual(team.staff.map((m) => [m.id, m.role]));
+    // One person left in the shop makes the drinks.
+    expect(other.role).toBe('barista');
+  });
+
+  it('is everyone on a day with no stall', () => {
+    const state = gameOn('bulk_offer');
+    hire(state, ['barista', 'server']);
+    expect(staffOnFloor(state)).toEqual(state.staff);
+  });
+});
+
+describe('group booking estimate: walk-ins pushed out', () => {
+  it('counts walk-ins turned away at the full door and lost beyond the usual share, at the walk-in margin', () => {
+    const state = gameOn('group_booking');
+    // One server, a busy morning: the door fills and a walk-in leaves angry while the group is around (seed 42).
+    hire(state, ['server']);
+    state.rating = 4;
+    state.history = Array.from({ length: 3 }, () => ({ customersArrived: 100, customersLost: 10, sold: {} })) as unknown as GameState['history'];
+    const { accepted } = bothWays(state);
+    const r = accepted.today.dayEvent!;
+    expect(r.walkInArrived).toBeGreaterThan(0);
+    expect(r.walkInTurnedAway).toBeGreaterThan(0);
+    expect(r.walkInLost).toBeGreaterThan(0);
+    // The estimate from the recorded counts, with the recent lost share (10%).
+    const t = accepted.today;
+    const priceMult = 1;
+    const paid = GROUP_SIZE * r.groupUnit! - (r.groupFailed ?? 0) * groupRefund(r.groupUnit!);
+    const groupCost = (r.groupHeld ?? 0) * servingCostOf(accepted, r.groupItem!) * priceMult;
+    const walkIns = t.customersServed - (r.groupServed ?? 0);
+    const margin = Math.max(0, (t.revenue - paid - (Math.round(t.ingredientsUsed! * priceMult) - groupCost)) / walkIns);
+    const pushedOut = Math.max(0, (r.walkInLost ?? 0) - r.walkInArrived! * 0.1) + r.walkInTurnedAway!;
+    expect(margin).toBeGreaterThan(0);
+    expect(accepted.lastReport!.event!.money).toBe(Math.round(paid - groupCost - pushedOut * margin));
+  });
+});
+
 describe('group booking pay', () => {
   it('takes nothing more from a served member, at the counter or at a table', () => {
     const state = gameOn('group_booking');
@@ -698,9 +791,12 @@ describe('bulk offer', () => {
 
     const idle = gameOn('bulk_offer', 10);
     expect(bulkOfferIngredient(idle)).toBe(id);
-    const loss = gain(bothWays(idle, false));
+    const idleDays = bothWays(idle, false);
+    const loss = gain(idleDays);
     expect(loss.profit).toBe(-bulkOfferPrice(idle, id).price);
     expect(loss.estimate).toBe(loss.profit);
+    // The whole lot is left over: all of it goes to the day's waste, at the price paid.
+    expect((idleDays.accepted.today.wasteCost ?? 0) - (idleDays.declined.today.wasteCost ?? 0)).toBe(bulkOfferPrice(idle, id).price);
   });
 
   it('settles the lot once: a second closeDayEvent changes nothing', () => {
