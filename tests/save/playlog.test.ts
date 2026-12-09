@@ -22,10 +22,25 @@ describe('play log', () => {
     const ok = appendPlayLog({ ...entry(), shopName: 'Quán Test', ua: 'Mozilla/5.0' }, storage);
     expect(ok).toBe(true);
     const [stored] = readPlayLog(storage);
-    expect(Object.keys(stored!).sort()).toEqual([...PLAYLOG_FIELDS].sort());
+    // `answer` is only on 'event_answer' lines.
+    expect(Object.keys(stored!).sort()).toEqual(PLAYLOG_FIELDS.filter((f) => f !== 'answer').sort());
     const raw = storage.getItem(PLAYLOG_KEY)!;
     expect(raw).not.toContain('Quán Test');
     expect(raw).not.toContain('Mozilla');
+  });
+
+  it('keeps the answer of an event_answer line (#133), and only there', () => {
+    const storage = createMemoryStorage();
+    for (const answer of ['accepted', 'declined', 'missed'] as const) expect(appendPlayLog(entry({ kind: 'event_answer', phase: 'preparation', answer }), storage)).toBe(true);
+    // No answer, or one the log does not know: the line says nothing and is dropped.
+    expect(appendPlayLog(entry({ kind: 'event_answer' }), storage)).toBe(false);
+    expect(appendPlayLog({ ...entry({ kind: 'event_answer' }), answer: 'Quán Test' }, storage)).toBe(false);
+    // Another kind never stores one.
+    expect(appendPlayLog({ ...entry(), answer: 'accepted' }, storage)).toBe(true);
+    const log = readPlayLog(storage);
+    expect(log.map((e) => e.answer)).toEqual(['accepted', 'declined', 'missed', undefined]);
+    expect(Object.keys(log[0]!).sort()).toEqual([...PLAYLOG_FIELDS].sort());
+    expect('answer' in log[3]!).toBe(false);
   });
 
   it('coerces types and drops invalid lines', () => {

@@ -1,4 +1,4 @@
-import { appendPlayLog, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
+import { appendPlayLog, type PlayLogAnswer, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
 import { isAutosaveSlot, latestLineConsent, newRunId, openSave, saveGame, slotConsent, slotText, writeLine, type LineParent, type ManualSlot, type SaveError, type SaveSlot } from '../../save/save';
 import { isValidState } from '../../save/slots';
 import { isPersistentStorage } from '../../save/storage';
@@ -145,9 +145,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // Anonymous play log (save/playlog.ts): one random id per run, and only the
   // running game's day, phase and minute plus the real time.
   let runId: string | null = null;
-  function logPlay(kind: PlayLogKind, phase?: PlayLogPhase): void {
+  function logPlay(kind: PlayLogKind, phase?: PlayLogPhase, answer?: PlayLogAnswer): void {
     if (!state || runId === null) return;
-    appendPlayLog({ v: 1, run: runId, kind, day: state.day, phase: phase ?? state.phase, minute: state.minute, at: Date.now() }, storage);
+    appendPlayLog({ v: 1, run: runId, kind, day: state.day, phase: phase ?? state.phase, minute: state.minute, at: Date.now(), ...(answer ? { answer } : {}) }, storage);
   }
   // Leaving from the week-end screen is logged as 'week_end', not the day's last phase.
   function leavePhase(): PlayLogPhase | undefined {
@@ -650,6 +650,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           if (event.phase === 'opening') hintSpeed();
         }
         else if (event.type === 'week_ended') logPlay('week_end');
+        else if (event.type === 'event_answered') logPlay('event_answer', undefined, event.answer);
         if (event.type === 'dayEnded') {
           logPlay('day_end');
           // The bankrupt day is not autosaved: the slot keeps the last day the run could still be saved.
