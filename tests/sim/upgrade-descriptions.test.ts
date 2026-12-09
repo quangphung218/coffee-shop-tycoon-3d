@@ -5,6 +5,7 @@ import { EXCESS_BONUS_PRICE_MAX, RATING_BONUS_SATURATION, sellPriceMult } from '
 import { dayScore } from '../../src/sim/rating';
 import { rateExperience } from '../../src/sim/reviews';
 import { createNewGame } from '../../src/sim/state';
+import { viText } from '../../src/sim/messageNames';
 
 /** Share of 4-star visits that come out as 5 stars with `level` better_machine levels. */
 function bumpShare(level: number, visits = 4000): number {
@@ -20,16 +21,17 @@ function bumpShare(level: number, visits = 4000): number {
 describe('better_machine description matches its effect', () => {
   const def = getUpgrade('better_machine');
   const bonus = def.effectPerLevel.ratingBonus!;
+  const description = viText('data.upgrade.better_machine.desc')!;
 
   it('states the per-level star bonus, the review chance and its cap', () => {
-    expect(def.description).toContain(`+${String(bonus).replace('.', ',')} sao`);
-    expect(def.description).toContain(`+${Math.round(bonus * 100)}% cơ hội khách chấm thêm 1 sao`);
-    expect(def.description).toContain('tối đa 50%, tính chung với đồ trang trí');
+    expect(description).toContain(`+${String(bonus).replace('.', ',')} sao`);
+    expect(description).toContain(`+${Math.round(bonus * 100)}% cơ hội khách chấm thêm 1 sao`);
+    expect(description).toContain('tối đa 50%, tính chung với đồ trang trí');
   });
 
   it('states that +sao past 0,5 brings customers, as arrivalRate does (#89)', () => {
     expect(RATING_BONUS_SATURATION).toBe(0.5);
-    expect(def.description).toContain('vượt 0,5 thì phần vượt kéo thêm khách');
+    expect(description).toContain('vượt 0,5 thì phần vượt kéo thêm khách');
     const s = createNewGame('Quán Máy', 'normal', 11);
     s.upgrades = { plants: 3, paintings: 3, lights: 2 };
     const before = arrivalRate(s);
@@ -38,7 +40,7 @@ describe('better_machine description matches its effect', () => {
   });
 
   it('states that +sao past 0,5 raises the sell price up to EXCESS_BONUS_PRICE_MAX, as sellPriceMult does (#89)', () => {
-    expect(def.description).toContain(`tăng giá bán (tối đa +${String(Math.round(EXCESS_BONUS_PRICE_MAX * 1000) / 10).replace('.', ',')}%)`);
+    expect(description).toContain(`tăng giá bán (tối đa +${String(Math.round(EXCESS_BONUS_PRICE_MAX * 1000) / 10).replace('.', ',')}%)`);
     const s = createNewGame('Quán Máy', 'normal', 11);
     s.upgrades = { plants: 3, paintings: 3, lights: 2 };
     const before = sellPriceMult(s);

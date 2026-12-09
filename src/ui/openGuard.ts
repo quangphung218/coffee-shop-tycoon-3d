@@ -1,9 +1,10 @@
-import { DAY_EVENTS, isDecisionEvent } from '../sim/data/week';
+import { isDecisionEvent } from '../sim/data/week';
 import { canMake } from '../sim/inventory';
 import type { GameState } from '../sim/types';
 import { todayPlan } from '../sim/week';
 import { h } from './core/dom';
 import { t } from './core/i18n';
+import { dayEventName } from './core/names';
 import { inlineConfirm, openOtherPanel } from './panels/widgets';
 
 export interface OpenWarning {
@@ -31,7 +32,7 @@ export function stockMakesNoDish(state: GameState): boolean {
 export function unansweredEvent(state: GameState): string | null {
   const plan = todayPlan(state);
   if (state.phase !== 'preparation' || !plan || !isDecisionEvent(plan.event) || plan.decision) return null;
-  return DAY_EVENTS[plan.event].name;
+  return dayEventName(plan.event);
 }
 
 /** The Nhận button of today's decision, in the Việc panel: opens the panel first when it is not open. */

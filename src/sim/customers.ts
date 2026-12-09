@@ -554,8 +554,7 @@ export function angryLeave(state: GameState, customer: Customer, reason: 'patien
   state.events.push({ type: 'angry', customerId: customer.id });
   if (reason === 'out_of_stock' && customer.order) {
     state.today.outOfStock[customer.order] = (state.today.outOfStock[customer.order] ?? 0) + 1;
-    const name = getMenuItem(customer.order).name;
-    notify(state, 'warning', msg('stock.outWalkout', { item: name }));
+    notify(state, 'warning', msg('stock.outWalkout', { item: customer.order }));
   }
 }
 

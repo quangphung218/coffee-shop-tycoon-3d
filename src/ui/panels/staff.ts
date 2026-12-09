@@ -2,12 +2,13 @@ import { totalWages } from '../../sim/economy';
 import { canChangePolicy, HIGH_WAGE_DAYS, highWageDaysLeft, highWageJustEnded, policyLevel, WAGE_POLICY, wageMult } from '../../sim/policies';
 import { STAFF_TRAITS } from '../../sim/data/staffTraits';
 import { UNIFORMS, uniformOf, type Uniform } from '../../sim/data/uniforms';
-import { ROLE_NAMES, rolePlan } from '../../sim/staff';
+import { rolePlan } from '../../sim/staff';
 import { LEVEL_SPEED_STEP, MAX_STAFF_LEVEL, maxStaff, PROMOTION_WAGE_MULT, STAFF_LEVEL_EXP, staffExp, staffLevel, staffTraitOf, trainBlockedMessage, trainCost } from '../../sim/staffGrowth';
 import type { GameState, PolicyLevel, Staff, StaffRole, StaffTaskKind } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
 import { currentLocale, t } from '../core/i18n';
+import { roleName, traitDesc, traitName, uniformName } from '../core/names';
 import { money } from '../core/l10n';
 import { avatarIcon, ROLE_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
@@ -48,7 +49,8 @@ export const HIGH_WAGE_RESET_TEXT = formatMessage('vi', 'panels.staff.highReset'
 
 /** A daily wage at the chosen Mức lương. */
 const paid = (s: GameState, wage: number): number => Math.round(wage * wageMult(s));
-const ROLE_OPTIONS: readonly DropdownOption<StaffRole>[] = ROLE_ORDER.map((r) => ({ value: r, label: ROLE_NAMES[r], icon: ROLE_ICONS[r] }));
+/** The role choices, labelled in the current locale. */
+const roleOptions = (): DropdownOption<StaffRole>[] => ROLE_ORDER.map((r) => ({ value: r, label: roleName(r), icon: ROLE_ICONS[r] }));
 
 /** What a busy member is doing ("đang pha"). */
 const taskText = (kind: StaffTaskKind): string => t(`panels.staff.task.${kind}`);
@@ -65,10 +67,10 @@ function staffMeta(wage: number, speed: number): string {
   return t('panels.staff.meta', { wage, speed: currentLocale() === 'vi' ? fixed.replace('.', ',') : fixed });
 }
 
-/** Trait chip: the Vietnamese name, with what it does as the tooltip. */
+/** Trait chip: the name, with what it does as the tooltip. */
 function traitChip(state: GameState, member: Staff): HTMLElement {
-  const t = STAFF_TRAITS[staffTraitOf(state, member)];
-  return h('span', { class: 'badge badge-neutral', attrs: { 'data-trait': t.id, title: t.description }, text: t.name });
+  const id = STAFF_TRAITS[staffTraitOf(state, member)].id;
+  return h('span', { class: 'badge badge-neutral', attrs: { 'data-trait': id, title: traitDesc(id) }, text: traitName(id) });
 }
 
 /** Why the member cannot be trained, or null. Reads a copy when the save has no retention yet, so the panel never writes state. */
@@ -204,7 +206,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     const levelText = h('span');
     const why = reasonLine(false);
     const trainWhy = reasonLine(false);
-    const dd = dropdown<StaffRole>(t('panels.staff.roleOf', { name: member.name }), ROLE_OPTIONS, (role) => send({ type: 'assign_role', staffId: member.id, role }));
+    const dd = dropdown<StaffRole>(t('panels.staff.roleOf', { name: member.name }), roleOptions(), (role) => send({ type: 'assign_role', staffId: member.id, role }));
     dd.el.setAttribute('data-staff', String(member.id));
     const fireBtn = h('button', { class: 'btn btn-danger btn-sm', attrs: { type: 'button', 'data-action': 'fire', 'aria-label': t('panels.staff.fireAria', { name: member.name }) }, text: t('panels.staff.fire') });
     const trainBtn = h('button', { class: 'btn btn-secondary btn-sm', attrs: { type: 'button', 'data-action': 'train' } });
@@ -308,7 +310,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
           disabled: autoOn,
           warn: !autoOn && m.role === 'none',
           display: autoOn
-            ? { icon: 'i-auto', text: t('panels.staff.autoRole', { role: ROLE_NAMES[m.role] }) }
+            ? { icon: 'i-auto', text: t('panels.staff.autoRole', { role: roleName(m.role) }) }
             : m.role === 'none'
               ? { icon: 'i-warning', text: t('panels.staff.noRole') }
               : undefined,
@@ -366,9 +368,9 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
           const open = s.shopLevel >= u.unlockLevel;
           btn.setAttribute('aria-pressed', String(open && uniformOf(s).id === u.id));
           btn.disabled = !open;
-          label.textContent = open ? u.name : t('panels.staff.uniformLevel', { level: u.unlockLevel });
+          label.textContent = open ? uniformName(u.id) : t('panels.staff.uniformLevel', { level: u.unlockLevel });
           if (open) btn.removeAttribute('aria-label');
-          else btn.setAttribute('aria-label', t('panels.staff.uniformLocked', { level: u.unlockLevel, name: u.name }));
+          else btn.setAttribute('aria-label', t('panels.staff.uniformLocked', { level: u.unlockLevel, name: uniformName(u.id) }));
         },
       );
       return btn;

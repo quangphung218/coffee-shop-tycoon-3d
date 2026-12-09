@@ -26,8 +26,6 @@ export interface AchievementTier {
 
 export interface AchievementDef {
   id: AchievementId;
-  name: string;
-  description: string;
   /** Tiers 1..3 in order, lowest first. */
   tiers: readonly AchievementTier[];
 }
@@ -42,38 +40,26 @@ function tiers(targets: readonly [number, number, number]): AchievementTier[] {
 export const ACHIEVEMENTS: Readonly<Record<AchievementId, AchievementDef>> = {
   served: {
     id: 'served',
-    name: 'Khách quen của phố',
-    description: 'Phục vụ tổng cộng nhiều khách.',
     tiers: tiers([100, 500, 2000]),
   },
   revenue: {
     id: 'revenue',
-    name: 'Két tiền đầy',
-    description: 'Tổng doanh thu từ khi mở quán.',
     tiers: tiers([5_000_000, 30_000_000, 150_000_000]),
   },
   five_star: {
     id: 'five_star',
-    name: 'Năm sao lấp lánh',
-    description: 'Nhận đánh giá 5 sao.',
     tiers: tiers([10, 50, 200]),
   },
   perfect_day: {
     id: 'perfect_day',
-    name: 'Ngày hoàn hảo',
-    description: 'Hoàn thành cả 3 nhiệm vụ trong một ngày.',
     tiers: tiers([1, 5, 20]),
   },
   three_cups: {
     id: 'three_cups',
-    name: 'Tuần ba cúp',
-    description: 'Kết thúc tuần với 3 cúp.',
     tiers: tiers([1, 3, 10]),
   },
   staff_master: {
     id: 'staff_master',
-    name: 'Đội ngũ lành nghề',
-    description: 'Có nhân viên đạt cấp 3 trở lên.',
     tiers: tiers([1, 3, 6]),
   },
 };

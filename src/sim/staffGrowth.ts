@@ -1,7 +1,7 @@
 import { ticketPrice } from './custom';
 import { STAFF_TRAITS, staffTrait } from './data/staffTraits';
 import { ensureRetention } from './retention';
-import { msg, notify, reasonText, type Message } from './notify';
+import { messageText, msg, notify, reasonText, type Message } from './notify';
 import type { GameState, Staff, StaffTaskKind, StaffTraitId } from './types';
 
 /** Team size cap before any expansion raises it. */
@@ -58,9 +58,9 @@ export function trainBlockedMessage(state: GameState, staffId: number): Message 
   const member = state.staff.find((s) => s.id === staffId);
   if (!member) return msg('train.notFound');
   const level = staffLevel(member);
-  if (level >= MAX_STAFF_LEVEL) return msg('train.maxLevel', { name: member.name });
+  if (level >= MAX_STAFF_LEVEL) return msg('train.maxLevel', { person: member.name });
   if (state.phase !== 'preparation') return msg('train.prepOnly');
-  if (staffExp(member) < STAFF_LEVEL_EXP[level]!) return msg('train.needExp', { name: member.name, level: level + 1 });
+  if (staffExp(member) < STAFF_LEVEL_EXP[level]!) return msg('train.needExp', { person: member.name, level: level + 1 });
   const cost = trainCost(member, state);
   if (state.money < cost.money) return msg('train.noMoney');
   if (ensureRetention(state).tickets < cost.tickets) return msg('train.needTickets', { tickets: cost.tickets, level: level + 1 });
@@ -92,7 +92,9 @@ export function trainStaff(state: GameState, staffId: number): boolean {
   state.events.push({
     type: 'spend',
     kind: 'upgrade',
-    label: `Đào tạo ${member.name} lên cấp ${level}`,
+    label: messageText(msg('spend.train', { person: member.name, level })),
+    person: member.name,
+    level,
     amount: cost.money,
     moneyLeft: state.money,
   });

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getUpgrade } from '../../src/sim/data/upgrades';
 import { dispatch } from '../../src/sim/index';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent, GameState, SpendKind } from '../../src/sim/types';
 import { formatMoney } from '../../src/ui/core/format';
 import { MAX_TOASTS, TOAST_VISIBLE_MS, Toasts } from '../../src/ui/core/toast';
 import { toastForEvent } from '../../src/ui/hud/events';
+import { viName } from '../../src/sim/messageNames';
 
 let state: GameState;
 let toasts: Toasts;
@@ -117,7 +117,7 @@ describe('spend toasts', () => {
       if (toast) toasts.show(toast);
     }
     expect(toasts.count).toBe(1);
-    const name = getUpgrade('tables').name;
+    const name = viName('upgrade', 'tables');
     expect(titles()).toEqual([`Đã nâng cấp ${name} lên cấp 1, ${name} lên cấp 2`]);
     expect(texts()).toEqual([expect.stringContaining(`Còn ${formatMoney(state.money)}`)]);
   });

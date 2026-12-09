@@ -4,7 +4,8 @@ import { DAY_START_MINUTE } from '../../sim/state';
 import { MAX_SHOP_LEVEL, levelDef, xpToReach } from '../../sim/data/levels';
 import { BANKRUPT_DAYS, debtDaysLeft, debtLimit, isOverDebtLimit } from '../../sim/economy';
 import { DAY_EVENTS } from '../../sim/data/week';
-import { skipBlockedReason } from '../../sim/skip';
+import * as names from '../core/names';
+import { skipBlockedMessage } from '../../sim/skip';
 import { weekDay, weekIndex } from '../../sim/progression';
 import type { Command, DayEventId, GameState, Phase, StyleSlot, Weather } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
@@ -163,7 +164,8 @@ export function weatherEffect(weather: Weather): string {
  */
 export function dayEventEffect(event: DayEventId): string {
   const def = DAY_EVENTS[event];
-  if (def.effect) return def.effect;
+  const own = names.dayEventEffect(event);
+  if (own) return own;
   const parts: string[] = [];
   if (def.arrivalMult > 1) parts.push(t('hud.effect.walkIns', { pct: percent(def.arrivalMult) }));
   else if (def.arrivalMult < 1) parts.push(t('hud.effect.customers', { pct: percent(def.arrivalMult) }));
@@ -373,7 +375,7 @@ export function createHud(actions: HudActions): Hud {
       const level = s.shopLevel;
       const def = levelDef(level);
       setChildren(levelName, h('span', { class: 'level-word', text: t('hud.level.word') }), String(level));
-      const fullName = t('hud.level.full', { level, name: def.name });
+      const fullName = t('hud.level.full', { level, name: names.levelName(def.level) });
       levelChip.title = fullName;
       levelChip.setAttribute('aria-label', fullName);
       const atMax = level >= MAX_SHOP_LEVEL;
@@ -611,7 +613,7 @@ export function createHud(actions: HudActions): Hud {
   );
   skipBtn.hidden = true;
   w.watch(
-    (s) => (actions.onSkip ? skipBlockedReason(s) : null),
+    (s) => (actions.onSkip ? names.messageLine(skipBlockedMessage(s)) : null),
     (reason) => {
       const text = reason ? `${skipLabel}: ${reason}` : skipLabel;
       skipBtn.title = text;

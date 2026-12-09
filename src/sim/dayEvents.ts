@@ -8,8 +8,9 @@ import { consume, effectiveUnitPrice, ingredientPrice, servingCost, stockOf } fr
 import { itemPrice } from './menuPrice';
 import { sellPriceMult } from './policies';
 import { addTickets } from './retention';
+import { viName } from './messageNames';
 import { msg, notify } from './notify';
-import { ROLE_NAMES, autoAssignRoles } from './staff';
+import { autoAssignRoles } from './staff';
 import type { Customer, DayEventRun, GameState, IngredientId, MenuItemId, Staff } from './types';
 import { todayPlan } from './week';
 
@@ -280,7 +281,7 @@ function acceptGroup(state: GameState): boolean {
     return false;
   }
   if (!makeable(state, item, GROUP_SIZE)) {
-    notify(state, 'error', msg('event.groupNoStock', { cups: GROUP_SIZE, item: getMenuItem(item).name }));
+    notify(state, 'error', msg('event.groupNoStock', { cups: GROUP_SIZE, item }));
     return false;
   }
   // The group's servings leave the stock now, so walk-ins cannot use them up before 09:00.
@@ -446,8 +447,8 @@ function acceptStall(state: GameState): boolean {
   r.stallCups = stallCups(state);
   r.stallSold = 0;
   r.stallRevenue = 0;
-  state.events.push({ type: 'spend', kind: 'campaign', label: DAY_EVENTS.street_festival_stall.name, amount: fee, moneyLeft: state.money });
-  notify(state, 'success', msg('event.stallAccepted', { name: worker.name, role: ROLE_NAMES[worker.role] }));
+  state.events.push({ type: 'spend', kind: 'campaign', label: viName('event', 'street_festival_stall'), amount: fee, moneyLeft: state.money, id: 'street_festival_stall' });
+  notify(state, 'success', msg('event.stallAccepted', { person: worker.name, role: worker.role }));
   return true;
 }
 
@@ -463,7 +464,7 @@ function tickStall(state: GameState): void {
   while (n(r.stallTried) < due) {
     r.stallTried = n(r.stallTried) + 1;
     if (!makeable(state, item, 1)) {
-      if (!r.stallOut) notify(state, 'warning', msg('event.stallOut', { item: getMenuItem(item).name }));
+      if (!r.stallOut) notify(state, 'warning', msg('event.stallOut', { item }));
       r.stallOut = true;
       continue;
     }
@@ -540,17 +541,16 @@ function acceptBulk(state: GameState): boolean {
     notify(state, 'error', msg('event.bulkNoItem'));
     return false;
   }
-  const def = getIngredient(id);
   const { qty, price } = bulkOfferPrice(state, id);
   if (state.money < price) {
-    notify(state, 'error', msg('buy.noMoney', { name: def.name }));
+    notify(state, 'error', msg('buy.noMoneyIngredient', { ingredient: id }));
     return false;
   }
   state.money -= price;
   const item = state.inventory.find((i) => i.id === id);
   if (item) item.qty += qty;
   else state.inventory.push({ id, qty });
-  state.events.push({ type: 'spend', kind: 'restock', label: def.name, amount: price, moneyLeft: state.money });
+  state.events.push({ type: 'spend', kind: 'restock', label: viName('ingredient', id), amount: price, moneyLeft: state.money, id });
   const r = run(state);
   r.bulkItem = id;
   r.bulkQty = qty;
@@ -578,7 +578,7 @@ function closeBulk(state: GameState, r: DayEventRun): number {
   const paid = n(r.bulkPaid) / priceMult;
   state.today.ingredientsUsed = Math.max(0, n(state.today.ingredientsUsed) - market + paid);
   if (state.today.wasteCost !== undefined) state.today.wasteCost += (paid * left) / Math.max(1, n(r.bulkQty));
-  if (left > 0) notify(state, 'warning', msg('event.bulkLeftover', { name: getIngredient(id).name, qty: left, unit: getIngredient(id).unit }));
+  if (left > 0) notify(state, 'warning', msg('event.bulkLeftover', { ingredient: id, qty: left, unit: id }));
   return (market - paid) * priceMult;
 }
 

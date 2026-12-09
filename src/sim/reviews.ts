@@ -1,10 +1,11 @@
 import { ASSIST_PATIENCE_MULT } from './data/difficulty';
-import { PERSONAS } from './data/personas';
+import { PERSONAS, type Persona } from './data/personas';
 import { regularById } from './data/regulars';
 import { STAFF_NAMES } from './data/staffNames';
 import { UPGRADES, totalUpgradeEffect } from './data/upgrades';
 import { RATING_BONUS_SATURATION, priceStarBonus } from './policies';
 import { menuPriceStars } from './menuPrice';
+import { reviewTextKey, viText } from './messageNames';
 import { chance, pick } from './rng';
 import type { Customer, GameState, PersonaId, Review, ReviewReason } from './types';
 
@@ -22,14 +23,27 @@ export type Experience =
 /** Chance a connoisseur rewards an extra star when premium coffee gear is in. */
 const CONNOISSEUR_GEAR_BONUS = 0.5;
 
-const TEXTS: Record<ReviewReason, readonly string[]> = {
-  fast_service: ['Phục vụ nhanh, vừa gọi đã có nước.', 'Nhân viên nhanh nhẹn, không phải chờ lâu.'],
-  tasty: ['Đồ uống ngon, đậm vị, sẽ quay lại!', 'Cà phê thơm, uống rất đã.'],
-  nice_decor: ['Quán đẹp, ngồi rất thích.', 'Không gian xinh xắn, chụp ảnh đẹp.'],
-  long_wait: ['Đợi lâu quá, mãi không thấy đồ uống.', 'Chờ dài cổ mà vẫn chưa được phục vụ.'],
-  out_of_stock: ['Món mình gọi lại hết, thất vọng.', 'Quán hết món, phải đi chỗ khác.'],
-  dirty_table: ['Bàn bẩn không ai dọn, phải mang đi.', 'Bàn còn ly bẩn, chẳng có chỗ ngồi.'],
+/** How many shared review sentences each reason has (catalogue keys data.review.general.<reason>.<index>). */
+const GENERAL_TEXTS: Readonly<Record<ReviewReason, number>> = {
+  fast_service: 2,
+  tasty: 2,
+  nice_decor: 2,
+  long_wait: 2,
+  out_of_stock: 2,
+  dirty_table: 2,
 };
+
+/** Sentence list of a review: the persona's own for the reason, else the shared one. */
+function reviewTextIds(persona: Persona | null, reason: ReviewReason): string[] {
+  const own = persona?.reviewTexts[reason];
+  const list = own !== undefined ? persona!.id : 'general';
+  return Array.from({ length: own ?? GENERAL_TEXTS[reason] }, (_, i) => `${list}.${reason}.${i}`);
+}
+
+/** The Vietnamese sentence of a review sentence id; undefined for an id the catalogue does not know. */
+export function reviewViText(textId: string): string | undefined {
+  return viText(reviewTextKey(textId));
+}
 
 function decorLevels(state: GameState): number {
   return UPGRADES.filter((u) => u.category === 'decor').reduce((s, u) => s + (state.upgrades[u.id] ?? 0), 0);
@@ -77,12 +91,13 @@ export function addReview(state: GameState, review: Review): void {
 export function writeReview(state: GameState, exp: Experience): Review {
   const { stars, reason } = rateExperience(state, exp);
   const persona = exp.persona ? PERSONAS[exp.persona] : null;
-  const lines = persona?.reviewTexts[reason] ?? TEXTS[reason];
-  const text = pick(state, lines);
+  // One pick over the list, as before the sentence ids (#134): the RNG sequence stays the same.
+  const textId = pick(state, reviewTextIds(persona, reason));
+  const text = reviewViText(textId) ?? '';
   // Always draw the stand-in author so the RNG sequence is the same with or without a named regular.
   const stranger = pick(state, STAFF_NAMES);
   const author = (exp.regularId && regularById(exp.regularId)?.name) || stranger;
-  const review: Review = { day: state.day, stars, text, author, reason };
+  const review: Review = { day: state.day, stars, text, textId, author, reason };
   addReview(state, review);
   return review;
 }

@@ -6,6 +6,7 @@ import { UNIFORMS } from '../../src/sim/data/uniforms';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent } from '../../src/sim/types';
 import { createShell } from '../../src/ui/screens/shell';
+import { viName } from '../../src/sim/messageNames';
 
 const levelUp = (level: number): GameEvent => ({ type: 'level_up', level, unlocks: levelDef(level).unlocks });
 
@@ -29,7 +30,7 @@ describe('uniform unlock toast on the game screen', () => {
   it('shows "Mở khoá đồng phục X" next to the level-up toast when a level opens a uniform', () => {
     const mint = UNIFORMS.find((u) => u.unlockLevel === 3)!;
     const titles = toastTitles([levelUp(3)]);
-    expect(titles).toContain(`Mở khoá đồng phục ${mint.name}`);
+    expect(titles).toContain(`Mở khoá đồng phục ${viName('uniform', mint.id)}`);
     expect(titles.some((t) => t.startsWith('Lên Cấp 3'))).toBe(true);
   });
 

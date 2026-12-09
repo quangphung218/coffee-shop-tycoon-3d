@@ -5,6 +5,7 @@ import { createNewGame } from '../../src/sim/state';
 import { ensureRetention } from '../../src/sim/retention';
 import type { Command, GameState, StyleSlot } from '../../src/sim/types';
 import { PREVIEW_BAR_MEDIA, renderStylesPanel, stylePriceText } from '../../src/ui/panels/styles';
+import { viName } from '../../src/sim/messageNames';
 
 // Vitest stubs .css imports; read the file by path from the repo root (see focus-states.test.ts).
 const FS_MODULE = 'node:fs';
@@ -90,7 +91,7 @@ describe('Phong cách quán: preview bar at ≤ 480 px (UX-201)', () => {
     expect(q(body, '.styles-panel').classList.contains('is-collapsed')).toBe(true);
     expect(bar(body).hidden).toBe(false);
     expect(list(body).hidden).toBe(true);
-    expect(q(bar(body), '.item-title').textContent).toBe(mint.name);
+    expect(q(bar(body), '.item-title').textContent).toBe(viName('style', mint.id));
     expect(q(bar(body), '.item-meta').textContent).toBe(`Giá ${stylePriceText(mint)}`);
     expect(q(bar(body), '[data-action="unpreview"]').textContent).toBe('Bỏ xem thử');
     expect(q(bar(body), '[data-action="buy"]').textContent).toBe('Mua');

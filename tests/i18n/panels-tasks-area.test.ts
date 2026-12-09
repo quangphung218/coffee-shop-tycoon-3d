@@ -10,7 +10,6 @@ import { DAY_EVENTS } from '../../src/sim/data/week';
 import { dispatch } from '../../src/sim/index';
 import { buildDailyReport } from '../../src/sim/report';
 import { achievementProgress, giftPreview } from '../../src/sim/retention';
-import { ROLE_NAMES } from '../../src/sim/staff';
 import { createNewGame } from '../../src/sim/state';
 import type { DayEventId, GameState, SuggestionKind } from '../../src/sim/types';
 import { setLocale } from '../../src/ui/core/i18n';
@@ -24,6 +23,11 @@ import { PREP_PANELS, registerPrepPanels } from '../../src/ui/panels/index';
 import { renderMarketingPanel } from '../../src/ui/panels/marketing';
 import { MISSION_META, eventDecisionView, renderTasksPanel } from '../../src/ui/panels/tasks';
 import { inlineConfirm, shortOfMoney, stepper, temSourcesSentence, temSourcesText } from '../../src/ui/panels/widgets';
+import { viName } from '../../src/sim/messageNames';
+import { viText } from '../../src/sim/messageNames';
+
+/** Every staff role (StaffRole). */
+const ROLES = ['barista', 'server', 'cleaner', 'marketer', 'none'] as const;
 
 // #134, panels area (Việc, Marketing, shared widgets, the dock list): with
 // the locale set to English, these panels show no Vietnamese and no raw
@@ -56,15 +60,15 @@ function foreign(state: GameState): string[] {
   const book = regularBook(state);
   return [
     SHOP,
-    ...MENU.map((m) => m.name),
-    ...INGREDIENTS.flatMap((i) => [i.name, i.unit]),
-    ...MARKETING.map((c) => c.name),
-    ...UPGRADES.map((u) => u.name),
-    ...Object.values(ROLE_NAMES),
+    ...MENU.map((m) => viName('menu', m.id)),
+    ...INGREDIENTS.flatMap((i) => [viName('ingredient', i.id), viName('unit', i.id)]),
+    ...MARKETING.map((c) => viName('campaign', c.id)),
+    ...UPGRADES.map((u) => viName('upgrade', u.id)),
+    ...ROLES.map((r) => viName('role', r)),
     ...state.staff.map((m) => m.name),
     ...book.flatMap((p) => [p.regular.name, p.favoriteDish, ...p.milestones.map((m) => m.story)]),
-    ...achievementProgress(state).map((a) => a.name),
-    ...Object.values(DAY_EVENTS).flatMap((d) => [d.name, d.description]),
+    ...achievementProgress(state).map((a) => viText(`data.achievement.${a.id}.name`)!),
+    ...Object.values(DAY_EVENTS).flatMap((d) => [viText(`data.event.${d.id}.name`)!, viText(`data.event.${d.id}.desc`)!]),
     // The gift's refusal reason is a sim text (giftPreview).
     giftPreview(state, localDateKey()).reason ?? '',
     ...Object.values(WEATHER_LABELS),

@@ -25,32 +25,32 @@ export const viSim = {
   'price.offBand': 'Giá {item} đặt từ {min:money} đến {max:money}, mỗi bước {step:money}',
 
   // shared refusals
-  'buy.noMoney': 'Không đủ tiền mua {name}',
+  'buy.noMoney': 'Không đủ tiền mua {upgrade}',
   'tickets.short': 'Thiếu {n} Tem',
-  'unlock.notAtLevel': '{name} chưa mở khoá ở cấp quán này',
+  'unlock.notAtLevel': '{item} chưa mở khoá ở cấp quán này',
 
   // inventory.ts, customers.ts, orders.ts
-  'restock.short': 'Thiếu {short:money} để nhập {names}',
+  'restock.short': 'Thiếu {short:money} để nhập {ingredients}',
   'stock.outWalkout': 'Hết nguyên liệu làm {item}, khách bỏ đi',
   'order.notReady': '{item} chưa pha xong',
 
   // upgrades.ts
   'menu.newItem': 'Món mới: {item} đã lên Menu',
-  'menu.needsTool': 'Cần {tool}',
-  'upgrade.maxLevel': '{name} đã ở cấp tối đa',
-  'upgrade.needsFirst': 'Cần {need} trước khi mua {name}',
-  'decor.cannotRemove': 'Không gỡ được {name}',
-  'decor.noneToRemove': 'Chưa có {name} để gỡ',
-  'decor.removed': 'Đã gỡ {name}, còn cấp {level}',
+  'menu.needsTool': 'Cần {upgrade}',
+  'upgrade.maxLevel': '{upgrade} đã ở cấp tối đa',
+  'upgrade.needsFirst': 'Cần {need} trước khi mua {upgrade}',
+  'decor.cannotRemove': 'Không gỡ được {upgrade}',
+  'decor.noneToRemove': 'Chưa có {upgrade} để gỡ',
+  'decor.removed': 'Đã gỡ {upgrade}, còn cấp {level}',
 
   // index.ts
   'uniform.unknown': 'Không có bộ đồng phục này',
-  'uniform.atLevel': '{name} mở ở cấp quán {level}',
+  'uniform.atLevel': '{uniform} mở ở cấp quán {level}',
 
   // marketing.ts
   'campaign.prepOnly': 'Chỉ chạy marketing được khi chuẩn bị mở cửa',
-  'campaign.running': '{name} đang chạy',
-  'campaign.noMoney': 'Không đủ tiền chạy {name}',
+  'campaign.running': '{campaign} đang chạy',
+  'campaign.noMoney': 'Không đủ tiền chạy {campaign}',
 
   // economy.ts
   'debt.overLimit': 'Quán đã vượt ngưỡng nợ cho phép!',
@@ -58,21 +58,21 @@ export const viSim = {
 
   // staff.ts, staffGrowth.ts
   'staff.full': 'Tối đa {cap} nhân viên',
-  'staff.hired': 'Đã tuyển {name}',
-  'staff.left': '{name} đã nghỉ việc',
+  'staff.hired': 'Đã tuyển {person}',
+  'staff.left': '{person} đã nghỉ việc',
   'train.notFound': 'Không tìm thấy nhân viên',
-  'train.maxLevel': '{name} đã đạt cấp tối đa',
+  'train.maxLevel': '{person} đã đạt cấp tối đa',
   'train.prepOnly': 'Chỉ đào tạo nhân viên lúc chuẩn bị',
-  'train.needExp': '{name} chưa đủ kinh nghiệm lên cấp {level}',
+  'train.needExp': '{person} chưa đủ kinh nghiệm lên cấp {level}',
   'train.noMoney': 'Không đủ tiền đào tạo',
   'train.needTickets': 'Cần {tickets} Tem để đào tạo lên cấp {level}',
 
   // styles.ts
   'style.unknown': 'Không có kiểu này',
-  'style.owned': 'Đã có {name}',
-  'style.notOwned': 'Chưa mua {name}',
-  'style.locked': '{name} mở khi hoàn thành thử thách tuần',
-  'style.notOnSale': 'Mua {name} từ tuần {week}',
+  'style.owned': 'Đã có {style}',
+  'style.notOwned': 'Chưa mua {style}',
+  'style.locked': '{style} mở khi hoàn thành thử thách tuần',
+  'style.notOnSale': 'Mua {style} từ tuần {week}',
 
   // retention.ts
   'gift.sandbox': 'Chơi tự do không có quà hằng ngày',
@@ -95,9 +95,9 @@ export const viSim = {
   'event.stallNoMoney': 'Không đủ {fee:money} để đặt quầy lễ hội',
   'event.stallNoDrink': 'Chưa bật đồ uống nào để bán ở quầy lễ hội',
   'event.stallNoWorker': 'Cần một nhân viên đứng quầy lễ hội',
-  'event.stallAccepted': '{name} ({role}) đứng quầy lễ hội cả ngày',
+  'event.stallAccepted': '{person} ({role}) đứng quầy lễ hội cả ngày',
   'event.stallOut': 'Quầy lễ hội hết {item}: quầy ngừng bán món này',
-  'event.bulkLeftover': 'Lô {name} còn dư {qty} {unit}, phải bỏ đi',
+  'event.bulkLeftover': 'Lô {ingredient} còn dư {qty} {unit}, phải bỏ đi',
   'event.bulkNoItem': 'Thực đơn chưa có món nào dùng nguyên liệu',
   'event.powerCutSoon': 'Sắp cúp điện lúc {at:clock}, máy pha dừng {minutes} phút',
   'event.powerCut': 'Cúp điện: máy pha dừng tới {until:clock}',

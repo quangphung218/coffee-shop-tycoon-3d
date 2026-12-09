@@ -25,6 +25,7 @@ import { createNewGame } from '../../src/ui/screens/newGame';
 import { createPause } from '../../src/ui/screens/pause';
 import { createSettings } from '../../src/ui/screens/settings';
 import { challengeBlock, challengeView, cupsLineText, weekGoalBlock, weekGoalView } from '../../src/ui/weekGoal';
+import { viText } from '../../src/sim/messageNames';
 
 // #134, screens area: with the locale set to English, every screen of the
 // area shows no Vietnamese and no raw catalogue key. Text that other areas
@@ -71,7 +72,7 @@ function game(): GameState {
 }
 
 /** The difficulty names and multiplier texts src/sim writes (data area). */
-const SIM_TEXTS = [...Object.values(DIFFICULTIES).map((d) => d.name), ...MULT_CHOICES.map(multText)];
+const SIM_TEXTS = [...Object.values(DIFFICULTIES).map((d) => viText(`data.difficulty.${d.id}.name`)!), ...MULT_CHOICES.map(multText)];
 
 beforeEach(() => setLocale('en'));
 afterEach(() => {

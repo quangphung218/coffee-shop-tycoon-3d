@@ -9,7 +9,6 @@ import type { MenuItemId, PersonaId, ReviewReason, Weather } from '../types';
  */
 export interface Persona {
   id: PersonaId;
-  name: string;
   /** Multiplier on base patience; below 1 is impatient, above 1 is patient. */
   patienceMult: number;
   /** Multiplier on how long they linger over a drink at a table. */
@@ -23,74 +22,73 @@ export interface Persona {
    * strict (sometimes knocks one off). The magnitude doubles as the probability.
    */
   reviewStrictness: number;
-  /** Signature review lines by reason; reasons left out fall back to the shared texts. */
-  reviewTexts: Partial<Record<ReviewReason, readonly string[]>>;
+  /**
+   * How many signature review sentences the persona has per reason (catalogue
+   * keys data.review.<persona id>.<reason>.<index>); reasons left out fall back
+   * to the shared sentences (src/sim/reviews.ts).
+   */
+  reviewTexts: Partial<Record<ReviewReason, number>>;
 }
 
 export const PERSONAS: Record<PersonaId, Persona> = {
   office: {
     id: 'office',
-    name: 'Dân văn phòng',
     patienceMult: 0.7,
     sitMult: 0.6,
     itemWeights: { americano: 2.2, espresso: 2, latte: 1.4, milk_tea: 0.5, frappe: 0.5 },
     foodChance: 0.15,
     reviewStrictness: 0,
     reviewTexts: {
-      fast_service: ['Nhanh gọn, kịp giờ vào làm.', 'Pha nhanh, mua mang đi rất tiện.'],
-      long_wait: ['Chờ lâu quá, suýt trễ giờ làm.', 'Đợi mãi mới có nước, sốt ruột ghê.'],
+      fast_service: 2,
+      long_wait: 2,
     },
   },
   student: {
     id: 'student',
-    name: 'Sinh viên',
     patienceMult: 1.1,
     sitMult: 1.6,
     itemWeights: { milk_tea: 2.4, frappe: 1.8, lemon_tea: 1.5, espresso: 0.4, americano: 0.5 },
     foodChance: 0.2,
     reviewStrictness: 0,
     reviewTexts: {
-      tasty: ['Trà sữa ngon mà giá hợp túi sinh viên.', 'Đồ uống ổn áp, ngồi học cả buổi được.'],
-      nice_decor: ['Quán xinh, có chỗ ngồi học bài lâu.', 'Không gian thoải mái, ngồi mãi không chán.'],
+      tasty: 2,
+      nice_decor: 2,
     },
   },
   regular: {
     id: 'regular',
-    name: 'Khách quen',
     patienceMult: 1.3,
     sitMult: 1.1,
     itemWeights: { latte: 1.4, cappuccino: 1.4, mocha: 1.2 },
     foodChance: 0.25,
     reviewStrictness: -0.4,
     reviewTexts: {
-      tasty: ['Vẫn đậm vị như mọi khi, quán ruột của mình.', 'Ngon quen thuộc, ngày nào cũng ghé.'],
-      fast_service: ['Nhân viên nhớ mặt, phục vụ chu đáo.', 'Quen rồi nên lúc nào cũng nhanh.'],
+      tasty: 2,
+      fast_service: 2,
     },
   },
   connoisseur: {
     id: 'connoisseur',
-    name: 'Người sành cà phê',
     patienceMult: 1,
     sitMult: 1.2,
     itemWeights: { espresso: 2.2, latte: 1.6, cappuccino: 1.6, mocha: 1.3, milk_tea: 0.2, lemon_tea: 0.2 },
     foodChance: 0.1,
     reviewStrictness: 0.4,
     reviewTexts: {
-      tasty: ['Hạt pha chuẩn, hậu vị sạch, rất đáng.', 'Chiết xuất đều tay, cà phê có chiều sâu.'],
-      long_wait: ['Chờ lâu mà ly chưa tới chuẩn, tiếc.', 'Đợi lâu, cà phê nguội mất cả hương.'],
+      tasty: 2,
+      long_wait: 2,
     },
   },
   family: {
     id: 'family',
-    name: 'Gia đình',
     patienceMult: 1.2,
     sitMult: 1.5,
     itemWeights: { latte: 1.3, mocha: 1.2, orange_juice: 1.6, milk_tea: 1.4 },
     foodChance: 0.7,
     reviewStrictness: 0,
     reviewTexts: {
-      tasty: ['Cả nhà gọi nước lẫn bánh, ai cũng thích.', 'Đồ uống và bánh đều ngon, hợp đi cùng gia đình.'],
-      nice_decor: ['Quán rộng rãi, cho trẻ con ngồi thoải mái.', 'Không gian ấm cúng, cả nhà ngồi vui.'],
+      tasty: 2,
+      nice_decor: 2,
     },
   },
 };

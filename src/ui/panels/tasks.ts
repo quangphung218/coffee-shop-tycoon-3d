@@ -1,10 +1,6 @@
-import { SANDBOX_RULES_TEXT, isSandbox } from '../../sim/custom';
-import { getIngredient } from '../../sim/data/ingredients';
-import { getCampaign } from '../../sim/data/marketing';
-import { getMenuItem } from '../../sim/data/menu';
-import { DAY_EVENTS, isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
+import { isSandbox } from '../../sim/custom';
+import { isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
 import { GROUP_FROM_MINUTE, GROUP_SIZE, GROUP_UNTIL_MINUTE, RECENT_DAYS, STALL_FEE_SHARE, bulkOfferIngredient, bulkOfferPrice, bulkOfferServings, groupOfferItem, groupRefund, groupUnitPrice, stallCups, stallFee, stallOfferItem, stallWorker } from '../../sim/dayEvents';
-import { ROLE_NAMES } from '../../sim/staff';
 import { autoRestockSuggestion, canMake } from '../../sim/inventory';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
@@ -15,6 +11,7 @@ import type { DayEventDecision, DayEventId, GameState, MenuItemId, Mission, Miss
 import { todayPlan } from '../../sim/week';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
 import { currentLocale, t } from '../core/i18n';
+import { achievementName, campaignName, dayEventDesc, ingredientName, ingredientUnit, itemName, messageLine, roleName, sandboxRulesText } from '../core/names';
 import type { MessageKey } from '../../i18n/vi';
 import { money, moneyShort, rating } from '../core/l10n';
 import { DAY_EVENT_ICONS, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
@@ -73,7 +70,7 @@ export function dayTasks(state: GameState): DayTask[] {
         enabled.length === 0
           ? t('panels.tasks.menuNone')
           : locked.length > 0
-            ? t('panels.tasks.menuLocked', { names: names(locked.map((m) => getMenuItem(m.id).name)) })
+            ? t('panels.tasks.menuLocked', { names: names(locked.map((m) => itemName(m.id))) })
             : t('panels.tasks.menuDone', { n: enabled.length }),
       panel: 'menu',
       link: t('panels.tasks.openMenu'),
@@ -83,7 +80,7 @@ export function dayTasks(state: GameState): DayTask[] {
       title: t('panels.tasks.restockTitle'),
       done: restock.length === 0,
       warn: locked.length > 0,
-      detail: restock.length === 0 ? t('panels.tasks.restockDone') : sentence(t('panels.tasks.restockNeed', { names: names(restock.map((l) => getIngredient(l.id).name)) })),
+      detail: restock.length === 0 ? t('panels.tasks.restockDone') : sentence(t('panels.tasks.restockNeed', { names: names(restock.map((l) => ingredientName(l.id))) })),
       panel: 'inventory',
       link: t('panels.tasks.openInventory'),
     },
@@ -112,7 +109,7 @@ export function dayTasks(state: GameState): DayTask[] {
       warn: false,
       detail:
         campaigns.length > 0
-          ? t('panels.tasks.marketingRunning', { list: campaigns.map((c) => t('panels.tasks.marketingItem', { name: getCampaign(c.id).name, days: c.daysLeft })).join(', ') })
+          ? t('panels.tasks.marketingRunning', { list: campaigns.map((c) => t('panels.tasks.marketingItem', { name: campaignName(c.id), days: c.daysLeft })).join(', ') })
           : t('panels.tasks.marketingIdle'),
       panel: 'marketing',
       link: t('panels.tasks.openMarketing'),
@@ -263,7 +260,7 @@ export function giftView(state: GameState, dateKey: string): GiftView {
       claimed: login.streak,
       next: null,
       reward,
-      note: claimedToday ? t('panels.tasks.giftTomorrow') : preview.reason!,
+      note: claimedToday ? t('panels.tasks.giftTomorrow') : (messageLine(preview.reasonMessage) ?? preview.reason!),
     };
   }
   const broken = last !== null && login.streak > 0 && today !== last + 1;
@@ -299,7 +296,7 @@ const ORDER_STATE: Record<SpecialOrder['status'], { label: MessageKey; badge: st
 
 /** Special order row: item icon | "3 Latte trước 13:00 · 1/3" + result | status, then the bar and the reward. */
 function specialOrderCard(order: SpecialOrder): HTMLElement {
-  const name = getMenuItem(order.itemId).name;
+  const name = itemName(order.itemId);
   const st = ORDER_STATE[order.status];
   const now = order.target > 0 ? Math.round(Math.min(1, order.progress / order.target) * 100) : 0;
   const title = t('panels.tasks.orderTitle', { target: order.target, name, by: order.byMinute, progress: order.progress });
@@ -429,7 +426,7 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
   const detailId = uid('book');
   const openIndex = open?.regularId === page.regular.id ? open.index : -1;
   const total = page.milestones.length;
-  const meta = page.visits === 0 ? [t('panels.tasks.regularNotYet')] : [t('panels.tasks.regularVisits', { n: page.visits }), t('panels.tasks.regularFavorite', { item: getMenuItem(page.regular.favorite).name })];
+  const meta = page.visits === 0 ? [t('panels.tasks.regularNotYet')] : [t('panels.tasks.regularVisits', { n: page.visits }), t('panels.tasks.regularFavorite', { item: itemName(page.regular.favorite) })];
   const progress =
     page.visits === 0
       ? t('panels.tasks.regularFirstAt', { n: page.milestones[0]?.visits ?? 0 })
@@ -518,13 +515,13 @@ function achievementCard(a: AchievementProgress): HTMLElement {
     'li',
     { class: 'item item-row', attrs: { 'data-achievement': a.id, 'data-tier': String(a.tier) } },
     h('span', { class: 'item-icon' }, icon('i-trophy', { size: 32 })),
-    h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: a.name }), h('p', { class: 'item-meta', text: meta })),
+    h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: achievementName(a.id) }), h('p', { class: 'item-meta', text: meta })),
     h(
       'div',
       { class: 'item-actions' },
       h(
         'div',
-        { class: 'progress', attrs: { role: 'progressbar', 'aria-label': a.name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(now), 'aria-valuetext': meta } },
+        { class: 'progress', attrs: { role: 'progressbar', 'aria-label': achievementName(a.id), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(now), 'aria-valuetext': meta } },
         h('span', { attrs: { style: `width:${now}%` } }),
       ),
     ),
@@ -549,8 +546,7 @@ export function weekTodayLines(state: GameState): WeekTodayLine[] {
     { id: 'weather', icon: WEATHER_ICONS[state.weather], text: `${WEATHER_LABELS[state.weather]}: ${weatherEffect(state.weather)}.` },
   ];
   if (plan.event !== 'none') {
-    const def = DAY_EVENTS[plan.event];
-    lines.push({ id: 'event', icon: DAY_EVENT_ICONS[plan.event], text: `${DAY_EVENT_LABELS[plan.event]}: ${def.description} (${dayEventEffect(plan.event)}).` });
+    lines.push({ id: 'event', icon: DAY_EVENT_ICONS[plan.event], text: `${DAY_EVENT_LABELS[plan.event]}: ${dayEventDesc(plan.event)} (${dayEventEffect(plan.event)}).` });
   }
   const entry = weekUnlockDay(plan.day);
   const names = entry ? unlockNames(entry.unlocks) : '';
@@ -579,7 +575,7 @@ function eventOffer(state: GameState, id: DayEventId): string {
     const item = groupOfferItem(state);
     if (!item) return t('panels.tasks.groupNoDrink');
     const unit = groupUnitPrice(state, item);
-    return t('panels.tasks.groupOffer', { size: GROUP_SIZE, item: getMenuItem(item).name, prepaid: GROUP_SIZE * unit, from: GROUP_FROM_MINUTE, until: GROUP_UNTIL_MINUTE, refund: groupRefund(unit) });
+    return t('panels.tasks.groupOffer', { size: GROUP_SIZE, item: itemName(item), prepaid: GROUP_SIZE * unit, from: GROUP_FROM_MINUTE, until: GROUP_UNTIL_MINUTE, refund: groupRefund(unit) });
   }
   if (id === 'street_festival_stall') {
     const item = stallOfferItem(state);
@@ -588,12 +584,12 @@ function eventOffer(state: GameState, id: DayEventId): string {
     if (!worker) return t('panels.tasks.stallNoWorker');
     // Without auto-assign nobody takes over the worker's role: say so when they hold it alone.
     const alone = !state.autoAssign && worker.role !== 'none' && !state.staff.some((m) => m.id !== worker.id && m.role === worker.role);
-    const gap = alone ? t('panels.tasks.stallGap', { role: ROLE_NAMES[worker.role] }) : '';
+    const gap = alone ? t('panels.tasks.stallGap', { role: roleName(worker.role) }) : '';
     return t('panels.tasks.stallOffer', {
       cups: stallCups(state),
-      item: getMenuItem(item).name,
+      item: itemName(item),
       name: worker.name,
-      role: ROLE_NAMES[worker.role],
+      role: roleName(worker.role),
       gap,
       fee: stallFee(state),
       share: Math.round(STALL_FEE_SHARE * 100),
@@ -602,11 +598,10 @@ function eventOffer(state: GameState, id: DayEventId): string {
   }
   const ingredient = bulkOfferIngredient(state);
   if (!ingredient) return t('event.bulkNoItem');
-  const def = getIngredient(ingredient);
   const { qty, full, price } = bulkOfferPrice(state, ingredient);
   // Grouped like the locale writes it ("1.200" in vi), as before #134.
   const amount = qty.toLocaleString(currentLocale() === 'vi' ? 'vi-VN' : 'en-US');
-  return t('panels.tasks.bulkOffer', { qty: amount, unit: def.unit, name: def.name, servings: bulkOfferServings(state), price, full });
+  return t('panels.tasks.bulkOffer', { qty: amount, unit: ingredientUnit(ingredient), name: ingredientName(ingredient), servings: bulkOfferServings(state), price, full });
 }
 
 /**
@@ -618,7 +613,7 @@ export function eventDecisionView(state: GameState): EventDecisionView | null {
   const plan = todayPlan(state);
   if (!plan || !weekDayLabel(state) || !isDecisionEvent(plan.event)) return null;
   const status = plan.decision ?? (state.phase === 'preparation' ? 'ask' : 'declined');
-  return { id: plan.event, title: DAY_EVENTS[plan.event].description, offer: eventOffer(state, plan.event), status };
+  return { id: plan.event, title: dayEventDesc(plan.event), offer: eventOffer(state, plan.event), status };
 }
 
 const DECISION_LABEL: Record<DayEventDecision, MessageKey> = { accepted: 'panels.tasks.accepted', declined: 'panels.tasks.declined' };
@@ -935,7 +930,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
 
   // Chơi tự do (#136): the gift, week goal, challenge and achievements give
   // nothing there, so they hide and one line says why.
-  const sandboxNote = h('p', { class: 'intro intro-icon', hidden: true, attrs: { 'data-sandbox-note': '' } }, icon('i-info', { size: 16 }), h('span', { text: SANDBOX_RULES_TEXT }));
+  const sandboxNote = h('p', { class: 'intro intro-icon', hidden: true, attrs: { 'data-sandbox-note': '' } }, icon('i-info', { size: 16 }), h('span', { text: sandboxRulesText() }));
   const sandboxHidden = [giftTitle, gift, goalTitle, goalBox, challengeBox, achBtn, achList];
   w.watch(
     (s) => isSandbox(s),

@@ -1,3 +1,4 @@
+import { formatMessage } from '../i18n/format';
 import { SANDBOX_DIFFICULTY, normalizeCustom, startMoneyOf } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
 import { INGREDIENTS } from './data/ingredients';
@@ -127,7 +128,7 @@ export function createNewGame(shopName: string, chosen: Difficulty, seed: number
   const candidates = withTraits(normSeed, generateCandidates(rng, nextId, CANDIDATE_COUNT, diff.priceMult));
   nextId += candidates.length;
 
-  const name = shopName.trim() || 'Quán của tôi';
+  const name = shopName.trim() || formatMessage('vi', 'shop.defaultName');
 
   return {
     shopName: name,

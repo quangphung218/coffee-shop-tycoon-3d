@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FULL_UNLOCK_LEVEL } from '../../src/sim/data/levels';
-import { getMenuItem } from '../../src/sim/data/menu';
 import { dispatch } from '../../src/sim/index';
 import { ensureRetention } from '../../src/sim/retention';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent, GameState, MenuItemId } from '../../src/sim/types';
 import { upgradeLevel } from '../../src/sim/upgrades';
 import { playDay } from './helpers';
+import { viName } from '../../src/sim/messageNames';
 
 /** A Normal game at `shopLevel` with money and tickets to spare. */
 function rich(shopLevel: number): GameState {
@@ -33,7 +33,7 @@ describe('P31 equipment in a played day', { timeout: 120_000 }, () => {
     expect(enabled(s, 'cookie')).toBe(true);
     const info = notes(s.events);
     for (const id of ['cold_brew', 'cookie'] as const) {
-      expect(info.filter((n) => n.text === `Món mới: ${getMenuItem(id).name} đã lên Menu`), id).toHaveLength(1);
+      expect(info.filter((n) => n.text === `Món mới: ${viName('menu', id)} đã lên Menu`), id).toHaveLength(1);
     }
 
     // Stock up so the day measures demand, not the starter stock.
@@ -61,7 +61,7 @@ describe('P31 equipment in a played day', { timeout: 120_000 }, () => {
     s.events = [];
     expect(dispatch(s, { type: 'set_menu_item', itemId: 'cookie', enabled: true })).toBe(false);
     expect(enabled(s, 'cookie')).toBe(false);
-    expect(notes(s.events)).toContainEqual({ type: 'notify', level: 'error', key: 'menu.needsTool', params: { tool: 'Lò nướng' }, text: 'Cần Lò nướng' });
+    expect(notes(s.events)).toContainEqual({ type: 'notify', level: 'error', key: 'menu.needsTool', params: { upgrade: 'oven' }, text: 'Cần Lò nướng' });
 
     expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'oven' })).toBe(true);
     expect(enabled(s, 'cookie')).toBe(true);

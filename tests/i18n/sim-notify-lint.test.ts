@@ -31,9 +31,7 @@ const NOTIFY_LITERAL_ALLOWED: Record<string, string> = {
  * Declarations outside src/sim/data/ whose Vietnamese may reach msg() params
  * (rule 4), each with its reason. src/sim/data/ is allowed as a whole.
  */
-const FLOW_ALLOWED: Record<string, string> = {
-  'src/sim/staff.ts#ROLE_NAMES': 'role names are a data table kept next to the roles; they move into the catalogue with the other table names (#134)',
-};
+const FLOW_ALLOWED: Record<string, string> = {};
 
 /** Source without comments; strings keep their place so "//" in a string stays. */
 function stripComments(src: string): string {
@@ -180,7 +178,6 @@ describe('#134 src/sim notify lint', () => {
     ['Vietnamese that does not reach msg()', { 'src/sim/x.ts': "const NOTE = 'Ghi chú';\nexport const note = () => NOTE;\nnotify(state, 'info', msg('day.ended', { day: 3 }));" }],
     ['a function with Vietnamese it does not return', { 'src/sim/x.ts': "function count(state: GameState): number {\n  log('Đếm khách');\n  return state.day;\n}\nnotify(state, 'info', msg('day.ended', { day: count(state) }));" }],
     ['the same name in a sibling function', { 'src/sim/x.ts': "export function f(state: GameState, item: string): void {\n  const reason = item;\n  notify(state, 'error', msg('menu.needsTool', { tool: reason }));\n}\nexport function g(): void {\n  const reason = 'Thiếu sữa';\n  log(reason);\n}" }],
-    ['an allowed declaration', { 'src/sim/staff.ts': "export const ROLE_NAMES = { barista: 'Pha chế' };\nnotify(state, 'success', msg('event.stallAccepted', { name: w.name, role: ROLE_NAMES[w.role] }));" }],
   ];
   for (const [name, files] of FLOW_GOOD) {
     it(`allows (rule 4): ${name}`, () => {

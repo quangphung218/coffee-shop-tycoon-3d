@@ -2,6 +2,7 @@ import { getCampaign } from './data/marketing';
 import { staffOnFloor } from './dayEvents';
 import { payMarketing } from './economy';
 import { growthSpeedMult } from './staffGrowth';
+import { viName } from './messageNames';
 import { messageText, msg, notify, type Message } from './notify';
 import type { GameState, MarketingId } from './types';
 
@@ -27,10 +28,10 @@ export function isCampaignActive(state: GameState, id: MarketingId): boolean {
 export function runCampaign(state: GameState, id: MarketingId): CampaignResult {
   const def = getCampaign(id);
   if (state.phase !== 'preparation') return refuse(state, msg('campaign.prepOnly'));
-  if (isCampaignActive(state, id)) return refuse(state, msg('campaign.running', { name: def.name }));
-  if (!payMarketing(state, def.cost)) return refuse(state, msg('campaign.noMoney', { name: def.name }));
+  if (isCampaignActive(state, id)) return refuse(state, msg('campaign.running', { campaign: id }));
+  if (!payMarketing(state, def.cost)) return refuse(state, msg('campaign.noMoney', { campaign: id }));
   state.campaigns.push({ id, daysLeft: def.days });
-  state.events.push({ type: 'spend', kind: 'campaign', label: def.name, amount: def.cost, moneyLeft: state.money });
+  state.events.push({ type: 'spend', kind: 'campaign', label: viName('campaign', id), amount: def.cost, moneyLeft: state.money, id });
   return { ok: true, cost: def.cost };
 }
 

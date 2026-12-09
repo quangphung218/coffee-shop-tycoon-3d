@@ -29,46 +29,27 @@ import * as names from '../../src/ui/core/names';
 
 const VIETNAMESE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
 
-/** Every [key, table text] pair the catalogue must hold, read from the tables themselves. */
-function tableTexts(): [string, string | undefined][] {
+/**
+ * Every key the catalogue must hold, read from the table rows (#134: the
+ * tables keep ids only; their Vietnamese text lives in the vi catalogue).
+ */
+function tableKeys(): string[] {
   return [
-    ...MENU.map((m): [string, string] => [`data.menu.${m.id}.name`, m.name]),
-    ...INGREDIENTS.flatMap((i): [string, string][] => [
-      [`data.ingredient.${i.id}.name`, i.name],
-      [`data.ingredient.${i.id}.unit`, i.unit],
-    ]),
-    ...UPGRADES.flatMap((u): [string, string][] => [
-      [`data.upgrade.${u.id}.name`, u.name],
-      [`data.upgrade.${u.id}.desc`, u.description],
-    ]),
-    ...[...STYLES, ...SEASONAL_STYLES].map((s): [string, string] => [`data.style.${s.id}.name`, s.name]),
-    ...SEASON_SETS.map((s): [string, string] => [`data.season.${s.id}.name`, s.name]),
-    ...LEVELS.map((l): [string, string] => [`data.level.${l.level}.name`, l.name]),
-    ...Object.values(DIFFICULTIES).map((d): [string, string] => [`data.difficulty.${d.id}.name`, d.name]),
-    ...MARKETING.flatMap((m): [string, string][] => [
-      [`data.campaign.${m.id}.name`, m.name],
-      [`data.campaign.${m.id}.desc`, m.description],
-    ]),
-    ...UNIFORMS.map((u): [string, string] => [`data.uniform.${u.id}.name`, u.name]),
-    ...Object.values(STAFF_TRAITS).flatMap((t): [string, string][] => [
-      [`data.trait.${t.id}.name`, t.name],
-      [`data.trait.${t.id}.desc`, t.description],
-    ]),
-    ...Object.values(ACHIEVEMENTS).flatMap((a): [string, string][] => [
-      [`data.achievement.${a.id}.name`, a.name],
-      [`data.achievement.${a.id}.desc`, a.description],
-    ]),
-    ...Object.values(PERSONAS).map((p): [string, string] => [`data.persona.${p.id}.name`, p.name]),
-    ...[...REGULARS, ...NEW_REGULARS].map((r): [string, string] => [`data.regular.${r.id}.name`, r.name]),
-    ...Object.values(DAY_EVENTS).flatMap((e): [string, string | undefined][] => [
-      [`data.event.${e.id}.name`, e.name],
-      [`data.event.${e.id}.desc`, e.description],
-      ...(e.effect !== undefined ? [[`data.event.${e.id}.effect`, e.effect] as [string, string]] : []),
-    ]),
-    ...Object.values(WEEK_CHALLENGES).flatMap((c): [string, string][] => [
-      [`data.challenge.${c.id}.name`, c.name],
-      [`data.challenge.${c.id}.desc`, c.description],
-    ]),
+    ...MENU.map((m) => `data.menu.${m.id}.name`),
+    ...INGREDIENTS.flatMap((i) => [`data.ingredient.${i.id}.name`, `data.ingredient.${i.id}.unit`]),
+    ...UPGRADES.flatMap((u) => [`data.upgrade.${u.id}.name`, `data.upgrade.${u.id}.desc`]),
+    ...[...STYLES, ...SEASONAL_STYLES].map((s) => `data.style.${s.id}.name`),
+    ...SEASON_SETS.map((s) => `data.season.${s.id}.name`),
+    ...LEVELS.map((l) => `data.level.${l.level}.name`),
+    ...Object.values(DIFFICULTIES).map((d) => `data.difficulty.${d.id}.name`),
+    ...MARKETING.flatMap((m) => [`data.campaign.${m.id}.name`, `data.campaign.${m.id}.desc`]),
+    ...UNIFORMS.map((u) => `data.uniform.${u.id}.name`),
+    ...Object.values(STAFF_TRAITS).flatMap((t) => [`data.trait.${t.id}.name`, `data.trait.${t.id}.desc`]),
+    ...Object.values(ACHIEVEMENTS).flatMap((a) => [`data.achievement.${a.id}.name`, `data.achievement.${a.id}.desc`]),
+    ...Object.values(PERSONAS).map((p) => `data.persona.${p.id}.name`),
+    ...[...REGULARS, ...NEW_REGULARS].map((r) => `data.regular.${r.id}.name`),
+    ...Object.values(DAY_EVENTS).flatMap((e) => [`data.event.${e.id}.name`, `data.event.${e.id}.desc`, ...(e.kind !== undefined ? [`data.event.${e.id}.effect`] : [])]),
+    ...Object.values(WEEK_CHALLENGES).flatMap((c) => [`data.challenge.${c.id}.name`, `data.challenge.${c.id}.desc`]),
   ];
 }
 
@@ -77,13 +58,12 @@ const VI = viData as Readonly<Record<string, string>>;
 afterEach(() => setLocale('vi'));
 
 describe('#134 data area: the catalogue and the tables', () => {
-  it('has a key for every table row, with the table text in Vietnamese', () => {
-    const wrong = tableTexts().filter(([key, text]) => VI[key] !== text);
-    expect(wrong).toEqual([]);
+  it('has a key for every table row, with a Vietnamese text', () => {
+    expect(tableKeys().filter((key) => !VI[key]?.trim())).toEqual([]);
   });
 
   it('holds no key for a row the tables do not have', () => {
-    const known = new Set([...tableTexts().map(([k]) => k), 'data.style.variant', 'data.run.sandbox', 'data.run.custom']);
+    const known = new Set([...tableKeys(), 'data.style.variant', 'data.run.sandbox', 'data.run.custom']);
     expect(Object.keys(viData).filter((k) => !known.has(k))).toEqual([]);
   });
 
@@ -93,31 +73,44 @@ describe('#134 data area: the catalogue and the tables', () => {
       expect(text.trim(), key).not.toBe('');
     }
   });
+
+  it('keeps no Vietnamese name, description, unit or effect in the tables (the sim reads the vi catalogue)', () => {
+    const rows: object[] = [
+      ...MENU, ...INGREDIENTS, ...UPGRADES, ...STYLES, ...SEASONAL_STYLES, ...SEASON_SETS, ...LEVELS, ...Object.values(DIFFICULTIES), ...MARKETING,
+      ...UNIFORMS, ...Object.values(STAFF_TRAITS), ...Object.values(ACHIEVEMENTS), ...Object.values(PERSONAS), ...Object.values(DAY_EVENTS), ...Object.values(WEEK_CHALLENGES),
+    ];
+    expect(rows.filter((r) => ['name', 'description', 'unit', 'effect'].some((f) => Object.hasOwn(r, f)))).toEqual([]);
+  });
 });
 
 describe('#134 names.ts', () => {
-  it('reads the table text in Vietnamese', () => {
-    for (const m of MENU) expect(names.itemName(m.id)).toBe(m.name);
-    for (const i of INGREDIENTS) expect([names.ingredientName(i.id), names.ingredientUnit(i.id)]).toEqual([i.name, i.unit]);
-    for (const u of UPGRADES) expect([names.upgradeName(u.id), names.upgradeDesc(u.id)]).toEqual([u.name, u.description]);
-    for (const s of [...STYLES, ...SEASONAL_STYLES]) expect(names.styleName(s.id)).toBe(s.name);
-    for (const s of SEASON_SETS) expect(names.seasonName(s.id)).toBe(s.name);
-    for (const l of LEVELS) expect(names.levelName(l.level)).toBe(l.name);
-    for (const d of Object.values(DIFFICULTIES)) expect(names.difficultyName(d.id)).toBe(d.name);
-    for (const m of MARKETING) expect([names.campaignName(m.id), names.campaignDesc(m.id)]).toEqual([m.name, m.description]);
-    for (const u of UNIFORMS) expect(names.uniformName(u.id)).toBe(u.name);
-    for (const t of Object.values(STAFF_TRAITS)) expect([names.traitName(t.id), names.traitDesc(t.id)]).toEqual([t.name, t.description]);
-    for (const a of Object.values(ACHIEVEMENTS)) expect([names.achievementName(a.id), names.achievementDesc(a.id)]).toEqual([a.name, a.description]);
-    for (const p of Object.values(PERSONAS)) expect(names.personaName(p.id)).toBe(p.name);
+  it('reads the vi catalogue text in Vietnamese', () => {
+    const v = (key: string) => VI[key];
+    for (const m of MENU) expect(names.itemName(m.id)).toBe(v(`data.menu.${m.id}.name`));
+    for (const i of INGREDIENTS) expect([names.ingredientName(i.id), names.ingredientUnit(i.id)]).toEqual([v(`data.ingredient.${i.id}.name`), v(`data.ingredient.${i.id}.unit`)]);
+    for (const u of UPGRADES) expect([names.upgradeName(u.id), names.upgradeDesc(u.id)]).toEqual([v(`data.upgrade.${u.id}.name`), v(`data.upgrade.${u.id}.desc`)]);
+    for (const s of [...STYLES, ...SEASONAL_STYLES]) expect(names.styleName(s.id)).toBe(v(`data.style.${s.id}.name`));
+    for (const s of SEASON_SETS) expect(names.seasonName(s.id)).toBe(v(`data.season.${s.id}.name`));
+    for (const l of LEVELS) expect(names.levelName(l.level)).toBe(v(`data.level.${l.level}.name`));
+    for (const d of Object.values(DIFFICULTIES)) expect(names.difficultyName(d.id)).toBe(v(`data.difficulty.${d.id}.name`));
+    for (const m of MARKETING) expect([names.campaignName(m.id), names.campaignDesc(m.id)]).toEqual([v(`data.campaign.${m.id}.name`), v(`data.campaign.${m.id}.desc`)]);
+    for (const u of UNIFORMS) expect(names.uniformName(u.id)).toBe(v(`data.uniform.${u.id}.name`));
+    for (const t of Object.values(STAFF_TRAITS)) expect([names.traitName(t.id), names.traitDesc(t.id)]).toEqual([v(`data.trait.${t.id}.name`), v(`data.trait.${t.id}.desc`)]);
+    for (const a of Object.values(ACHIEVEMENTS)) expect([names.achievementName(a.id), names.achievementDesc(a.id)]).toEqual([v(`data.achievement.${a.id}.name`), v(`data.achievement.${a.id}.desc`)]);
+    for (const p of Object.values(PERSONAS)) expect(names.personaName(p.id)).toBe(v(`data.persona.${p.id}.name`));
     for (const r of [...REGULARS, ...NEW_REGULARS]) expect(names.regularName(r.id)).toBe(r.name);
     for (const e of Object.values(DAY_EVENTS)) {
-      expect([names.dayEventName(e.id), names.dayEventDesc(e.id), names.dayEventEffect(e.id)]).toEqual([e.name, e.description, e.effect ?? '']);
+      expect([names.dayEventName(e.id), names.dayEventDesc(e.id), names.dayEventEffect(e.id)]).toEqual([v(`data.event.${e.id}.name`), v(`data.event.${e.id}.desc`), v(`data.event.${e.id}.effect`) ?? '']);
     }
+    // Samples of the texts the tables held before #134.
+    expect(names.itemName('frappe')).toBe('Cà phê đá xay');
+    expect(names.ingredientUnit('lemon')).toBe('quả');
+    expect(names.levelName(1)).toBe('Quán nhỏ');
   });
 
   it('writes the colour variant of a seasonal style as the table does', () => {
     const v = seasonalVariant(SEASONAL_STYLES[0]!.id, 2)!;
-    expect(names.styleName(v.id)).toBe(v.name);
+    expect(names.styleName(v.id)).toBe('Tường hoa đào (bản 3)');
     setLocale('en');
     expect(names.styleName(v.id)).toBe('Peach blossom wall (edition 3)');
   });
@@ -174,6 +167,6 @@ describe('#134 names.ts', () => {
     expect(names.upgradeName('jukebox' as never)).toBe('jukebox');
     expect(names.ingredientUnit('saffron' as never)).toBe('');
     // Levels past the top read as the top level, as levelDef clamps them.
-    expect(names.levelName(99)).toBe(LEVELS[LEVELS.length - 1]!.name);
+    expect(names.levelName(99)).toBe(VI[`data.level.${LEVELS[LEVELS.length - 1]!.level}.name`]);
   });
 });

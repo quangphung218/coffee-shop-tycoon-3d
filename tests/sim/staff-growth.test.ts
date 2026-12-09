@@ -17,6 +17,7 @@ import { CANDIDATE_COUNT, createNewGame, generateCandidates } from '../../src/si
 import { loadGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import type { GameState, Staff, StaffRole, StaffTraitId } from '../../src/sim/types';
+import { viText } from '../../src/sim/messageNames';
 
 function hire(s: GameState, role: StaffRole = 'barista'): Staff {
   return hireStaff(s, s.candidates[0]!.id, role)!;
@@ -73,8 +74,8 @@ describe('staff traits', () => {
 
   it('each trait has a Vietnamese name and description', () => {
     for (const id of STAFF_TRAIT_IDS) {
-      expect(STAFF_TRAITS[id].name.length).toBeGreaterThan(0);
-      expect(STAFF_TRAITS[id].description.length).toBeGreaterThan(0);
+      expect(viText(`data.trait.${STAFF_TRAITS[id].id}.name`)?.length).toBeGreaterThan(0);
+      expect(viText(`data.trait.${STAFF_TRAITS[id].id}.desc`)?.length).toBeGreaterThan(0);
     }
   });
 });
@@ -162,6 +163,8 @@ describe('trainStaff', () => {
       label: `Đào tạo ${member.name} lên cấp 2`,
       amount: fee,
       moneyLeft: s.money,
+      person: member.name,
+      level: 2,
     });
     expect(s.events).toContainEqual({ type: 'staff_promoted', staffId: member.id, level: 2 });
 

@@ -33,7 +33,7 @@ describe('season calendar (E-26)', () => {
   });
 
   it('runs 8-week seasons from week 24 with weeks left counting down', () => {
-    expect(seasonFor(24)).toEqual({ index: 0, set: 0, name: 'Mùa xuân', startWeek: 24, endWeek: 31, weeksLeft: 8, ids: SEASON_SETS[0]!.ids });
+    expect(seasonFor(24)).toEqual({ index: 0, set: 0, startWeek: 24, endWeek: 31, weeksLeft: 8, ids: SEASON_SETS[0]!.ids });
     expect(seasonFor(31)).toMatchObject({ index: 0, weeksLeft: 1 });
     expect(seasonFor(32)).toMatchObject({ index: 1, set: 1, startWeek: 32, endWeek: 39, weeksLeft: 8 });
     expect(seasonFor(40)).toMatchObject({ index: 2, set: 2, startWeek: 40, weeksLeft: 8 });

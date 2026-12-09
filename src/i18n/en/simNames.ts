@@ -1,4 +1,70 @@
 import type { viSimNames } from '../vi/simNames';
 
-/** English strings of the sim names (stream B: ids instead of text in the sim) area (#134): the same keys as viSimNames. */
-export const enSimNames: Record<keyof typeof viSimNames, string> = {};
+/** English strings of the sim names area (#134): the same keys as viSimNames. */
+export const enSimNames: Record<keyof typeof viSimNames, string> = {
+  'buy.noMoneyIngredient': 'Not enough money for {ingredient}',
+  'buy.noMoneyStyle': 'Not enough money for {style}',
+  'unlock.upgradeNotAtLevel': '{upgrade} is not unlocked at this shop level',
+
+  'skip.notOpen': 'You can skip only while the shop is open',
+  'skip.missingRoles': 'No {roles}: every role needs someone before you can skip',
+  'skip.playerBusy': 'You still have jobs in your queue: finish them before you skip',
+
+  'buy.badQty': 'Invalid quantity',
+  'menu.itemOff': 'This item is off the menu today',
+  'menu.missingIngredients': 'Out of {ingredients}',
+
+  'spend.upgradeLevel': '{upgrade} to level {level}',
+  'spend.train': 'Train {person} to level {level}',
+
+  'shop.defaultName': 'My coffee shop',
+
+  'custom.sandboxRules': 'Sandbox: no weekly goals, cups, challenges, achievements, Stamps or daily gifts. All items, upgrades and tools are open; debt never ends the game.',
+  'custom.moneyThousand': '{n}K ₫',
+  'custom.moneyMillion': '{n}M ₫',
+  'custom.startMoney': 'Start money {money}',
+  'custom.customers': 'Customers {mult}',
+  'custom.patience': 'Patience {mult}',
+
+  'data.role.barista': 'Barista',
+  'data.role.server': 'Server',
+  'data.role.cleaner': 'Cleaner',
+  'data.role.marketer': 'Marketer',
+  'data.role.none': 'Unassigned',
+
+  'data.review.general.fast_service.0': 'Quick service: my drink came right after I ordered.',
+  'data.review.general.fast_service.1': 'Speedy staff, no long wait.',
+  'data.review.general.tasty.0': 'Tasty, full-flavoured drinks. I will be back!',
+  'data.review.general.tasty.1': 'Fragrant coffee, really satisfying.',
+  'data.review.general.nice_decor.0': 'A lovely shop, a great place to sit.',
+  'data.review.general.nice_decor.1': 'A cute space, great for photos.',
+  'data.review.general.long_wait.0': 'Such a long wait, and still no drink.',
+  'data.review.general.long_wait.1': 'I waited ages and still nobody served me.',
+  'data.review.general.out_of_stock.0': 'What I ordered was sold out. Disappointing.',
+  'data.review.general.out_of_stock.1': 'They ran out, so I had to go elsewhere.',
+  'data.review.general.dirty_table.0': 'Dirty tables nobody cleaned, so I took it to go.',
+  'data.review.general.dirty_table.1': 'Dirty cups left on every table, nowhere to sit.',
+  'data.review.office.fast_service.0': 'Quick and easy, I got to work on time.',
+  'data.review.office.fast_service.1': 'Made fast, very handy for takeaway.',
+  'data.review.office.long_wait.0': 'Such a long wait, I was nearly late for work.',
+  'data.review.office.long_wait.1': 'My drink took ages. So frustrating.',
+  'data.review.student.tasty.0': 'Great milk tea at a student-friendly price.',
+  'data.review.student.tasty.1': 'Solid drinks, I can study here all afternoon.',
+  'data.review.student.nice_decor.0': 'A pretty shop with room to study for hours.',
+  'data.review.student.nice_decor.1': 'A comfy space, I never get tired of it.',
+  'data.review.regular.tasty.0': 'Rich as always. This is my go-to place.',
+  'data.review.regular.tasty.1': 'The taste I know and love. I come every day.',
+  'data.review.regular.fast_service.0': 'The staff know my face and look after me well.',
+  'data.review.regular.fast_service.1': 'They know me, so it is always quick.',
+  'data.review.connoisseur.tasty.0': 'Well-brewed beans with a clean finish. Worth it.',
+  'data.review.connoisseur.tasty.1': 'Even extraction, coffee with real depth.',
+  'data.review.connoisseur.long_wait.0': 'A long wait for a cup that was not quite right. A pity.',
+  'data.review.connoisseur.long_wait.1': 'The wait was so long the coffee lost its aroma.',
+  'data.review.family.tasty.0': 'We ordered drinks and cakes, and everyone loved them.',
+  'data.review.family.tasty.1': 'Good drinks and cakes, great for a family outing.',
+  'data.review.family.nice_decor.0': 'A roomy shop, the kids had plenty of space.',
+  'data.review.family.nice_decor.1': 'A cosy space, the whole family had a good time.',
+  'data.review.neutral.good': 'A pleasant visit.',
+  'data.review.neutral.mixed': 'The shop was okay.',
+  'data.review.neutral.bad': 'Not a great visit.',
+};

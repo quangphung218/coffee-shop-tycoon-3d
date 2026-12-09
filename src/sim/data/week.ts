@@ -419,89 +419,63 @@ export function dayUnlockDay(kind: 'menu' | 'upgrade', id: MenuItemId | UpgradeI
 
 export interface DayEventDef {
   id: DayEventId;
-  name: string;
-  description: string;
   /** Multiplier on customer arrivals for the day. */
   arrivalMult: number;
   /** Multiplier on ingredient prices for the day: buying and the cost of servings made. */
   ingredientPriceMult: number;
   /** #133: 'decision' asks the player to accept or decline in preparation (answer_event); absent for the first four events. */
   kind?: 'passive' | 'decision';
-  /** #133: one line on what the event does (and, for a decision, what accepting does); absent where the multipliers say it. */
-  effect?: string;
 }
 
 /** Day events of the week; the plan picks one per day (rollWeekPlan in src/sim/week.ts). */
 export const DAY_EVENTS: Readonly<Record<DayEventId, DayEventDef>> = {
-  none: { id: 'none', name: 'Ngày thường', description: 'Không có sự kiện', arrivalMult: 1, ingredientPriceMult: 1 },
+  none: { id: 'none', arrivalMult: 1, ingredientPriceMult: 1 },
   grand_opening: {
     id: 'grand_opening',
-    name: 'Khai trương',
-    description: 'Khách tò mò ghé thử quán mới',
     arrivalMult: 1.15,
     ingredientPriceMult: 1,
   },
-  fair: { id: 'fair', name: 'Hội chợ', description: 'Phố đông, khách tăng mạnh', arrivalMult: 1.4, ingredientPriceMult: 1 },
+  fair: { id: 'fair', arrivalMult: 1.4, ingredientPriceMult: 1 },
   supplier_hike: {
     id: 'supplier_hike',
-    name: 'Nhà cung cấp tăng giá',
-    description: 'Nguyên liệu đắt hơn trong ngày',
     arrivalMult: 1,
     ingredientPriceMult: 1.25,
   },
   power_cut: {
     id: 'power_cut',
-    name: 'Cúp điện',
-    description: 'Khu phố cúp điện một giờ buổi chiều',
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'passive',
-    effect: 'máy pha dừng 60 phút trong 13:00–16:00, báo trước 30 phút',
   },
   influencer: {
     id: 'influencer',
-    name: 'KOL ghé quán',
-    description: 'Một KOL sẽ ghé quán buổi trưa',
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'passive',
-    effect: 'phục vụ KOL trong 15 phút: +0,3 sao điểm ngày, chậm: -0,3 sao',
   },
   health_inspection: {
     id: 'health_inspection',
-    name: 'Kiểm tra vệ sinh',
-    description: 'Đoàn kiểm tra ghé quán một lần trong ngày',
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'passive',
-    effect: 'mỗi bàn bẩn -0,1 sao điểm ngày, quán sạch: +2 Tem',
   },
   group_booking: {
     id: 'group_booking',
-    name: 'Khách đoàn',
-    description: 'Một đoàn 12 khách đặt trước, trả trước giá đoàn',
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'decision',
-    effect: 'nhận: thu trước 12 ly giá -20%, khách đoàn lỡ hẹn thì hoàn 150%',
   },
   street_festival_stall: {
     id: 'street_festival_stall',
-    name: 'Quầy lễ hội',
-    description: 'Ban tổ chức mời đặt quầy bán mang đi trước cửa',
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'decision',
-    effect: 'nhận: một nhân viên bán ở quầy cả ngày, trả phí theo doanh thu',
   },
   bulk_offer: {
     id: 'bulk_offer',
-    name: 'Nhà cung cấp chào hàng',
-    description: 'Lô nguyên liệu cận hạn giá rẻ, dùng trong ngày',
     arrivalMult: 1,
     ingredientPriceMult: 1,
     kind: 'decision',
-    effect: 'nhận: lô nguyên liệu giá -40%, cuối ngày phần dư bỏ đi',
   },
 };
 

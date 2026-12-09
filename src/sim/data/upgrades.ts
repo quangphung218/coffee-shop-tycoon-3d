@@ -8,9 +8,7 @@ function extra(shopLevel: number, cost: number, priceBonus: number, effect: Upgr
 export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'tables',
-    name: 'Thêm bàn ghế',
     icon: '🪑',
-    description: 'Thêm một bàn 2 chỗ ngồi.',
     category: 'space',
     maxLevel: 6,
     baseCost: 400000,
@@ -20,9 +18,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'better_machine',
-    name: 'Máy espresso cao cấp',
     icon: '⚙️',
-    description: 'Đồ uống ngon hơn: mỗi cấp +0,2 sao vào điểm ngày và +20% cơ hội khách chấm thêm 1 sao (tối đa 50%, tính chung với đồ trang trí). Tổng sao cộng thêm vượt 0,5 thì phần vượt kéo thêm khách tới quán (tối đa +15%) và tăng giá bán (tối đa +3,5%), nên quán đã kín chỗ vẫn có lợi.',
     category: 'equipment',
     maxLevel: 3,
     baseCost: 1500000,
@@ -32,9 +28,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'fast_machine',
-    name: 'Máy espresso 2 group',
     icon: '⚡',
-    description: 'Pha mọi món nhanh hơn 20% mỗi cấp.',
     category: 'equipment',
     maxLevel: 3,
     baseCost: 1200000,
@@ -43,9 +37,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'big_counter',
-    name: 'Quầy lớn hơn',
     icon: '🧾',
-    description: 'Quầy rộng hơn, pha nhanh hơn và trông chuyên nghiệp hơn.',
     category: 'equipment',
     maxLevel: 2,
     baseCost: 1000000,
@@ -54,9 +46,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'outdoor_seating',
-    name: 'Khu ngồi ngoài trời',
     icon: '⛱️',
-    description: 'Thêm chỗ ngồi trên vỉa hè, thu hút người qua đường.',
     category: 'space',
     maxLevel: 2,
     baseCost: 2000000,
@@ -65,9 +55,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'expand_area',
-    name: 'Mở rộng diện tích',
     icon: '🏗️',
-    description: 'Mở rộng mặt bằng, thêm nhiều chỗ ngồi.',
     category: 'space',
     maxLevel: 2,
     baseCost: 5000000,
@@ -77,9 +65,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'plants',
-    name: 'Cây xanh',
     icon: '🪴',
-    description: 'Không gian xanh dễ chịu hơn.',
     category: 'decor',
     maxLevel: 3,
     baseCost: 300000,
@@ -90,9 +76,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'paintings',
-    name: 'Tranh treo tường',
     icon: '🖼️',
-    description: 'Trang trí tường cho quán có cá tính.',
     category: 'decor',
     maxLevel: 3,
     baseCost: 400000,
@@ -103,9 +87,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'lights',
-    name: 'Đèn trang trí',
     icon: '💡',
-    description: 'Ánh đèn ấm, quán đẹp hơn về chiều tối.',
     category: 'decor',
     maxLevel: 2,
     baseCost: 500000,
@@ -116,9 +98,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'window_bar',
-    name: 'Quầy bar cửa sổ',
     icon: '🪟',
-    description: 'Quầy gỗ cạnh cửa sổ kèm ghế cao: đẹp hơn và thêm chỗ ngồi.',
     category: 'decor',
     maxLevel: 2,
     baseCost: 700000,
@@ -127,9 +107,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'grinder',
-    name: 'Máy xay hạt',
     icon: '🫘',
-    description: 'Cà phê xay tươi thơm hơn: pha cà phê nhanh hơn 15%, thêm 0,05 sao và 6% khách mỗi cấp.',
     category: 'equipment',
     maxLevel: 3,
     baseCost: 600000,
@@ -139,9 +117,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'pastry_case',
-    name: 'Tủ bánh',
     icon: '🥐',
-    description: 'Bánh bày ra quầy: khách gọi và mua kèm món ăn nhiều hơn 30%, làm món ăn nhanh hơn 20% mỗi cấp.',
     category: 'equipment',
     maxLevel: 2,
     baseCost: 1100000,
@@ -152,9 +128,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'blender',
-    name: 'Máy xay sinh tố',
     icon: '🧃',
-    description: 'Đồ uống đá xay hút khách trẻ: pha đồ lạnh nhanh hơn 25% và thêm 6% khách mỗi cấp.',
     category: 'equipment',
     maxLevel: 2,
     baseCost: 1300000,
@@ -164,9 +138,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'ice_maker',
-    name: 'Máy làm đá',
     icon: '🧊',
-    description: 'Tự làm đá: giảm 45% giá đá mỗi cấp (tối đa 90%), cả khi mua lẫn khi pha chế.',
     category: 'equipment',
     maxLevel: 2,
     baseCost: 60000,
@@ -175,9 +147,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'dishwasher',
-    name: 'Máy rửa ly',
     icon: '🍽️',
-    description: 'Ly sạch bóng, quán gọn gàng: dọn bàn nhanh hơn 20% và thêm 6% khách mỗi cấp.',
     category: 'equipment',
     maxLevel: 2,
     baseCost: 400000,
@@ -187,9 +157,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'cold_brew_tower',
-    name: 'Tháp cold brew',
     icon: '🧊',
-    description: 'Tháp nhỏ giọt ủ cà phê lạnh, mở món Cold brew: pha đồ lạnh nhanh hơn 15% và thêm 5% khách mỗi cấp.',
     category: 'equipment',
     maxLevel: 2,
     baseCost: 1800000,
@@ -198,9 +166,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'oven',
-    name: 'Lò nướng',
     icon: '🔥',
-    description: 'Lò nướng bánh tại quán, mở món Bánh quy sô-cô-la: làm món ăn nhanh hơn 20% và khách gọi món ăn nhiều hơn 20% mỗi cấp.',
     category: 'equipment',
     maxLevel: 2,
     baseCost: 2000000,
@@ -209,9 +175,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'neon_sign',
-    name: 'Biển neon',
     icon: '🌟',
-    description: 'Biển đèn neon trên tường, quán nổi bật hơn về đêm.',
     category: 'decor',
     maxLevel: 2,
     baseCost: 600000,
@@ -221,9 +185,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'bookshelf',
-    name: 'Kệ sách',
     icon: '📚',
-    description: 'Kệ sách sát tường cho khách ngồi lâu đọc sách.',
     category: 'decor',
     maxLevel: 2,
     baseCost: 800000,
@@ -233,9 +195,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'record_player',
-    name: 'Máy hát đĩa',
     icon: '🎶',
-    description: 'Máy hát đĩa than trên quầy sau, nhạc chill cả ngày.',
     category: 'decor',
     maxLevel: 1,
     baseCost: 1500000,
@@ -245,9 +205,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'sofa_corner',
-    name: 'Góc sofa',
     icon: '🛋️',
-    description: 'Góc sofa êm trong khu mở rộng (cần Mở rộng diện tích).',
     category: 'decor',
     maxLevel: 1,
     baseCost: 2500000,
@@ -258,9 +216,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   // E-05 premium decor, opened by shop levels 7..10: dear, but the sell-price bonus pays it back in one to two weeks on Normal.
   {
     id: 'chandelier',
-    name: 'Đèn chùm pha lê',
     icon: '✨',
-    description: 'Đèn chùm pha lê giữa quán: giá bán mọi món +6,5% mỗi cấp, quán đẹp hơn.',
     category: 'decor',
     maxLevel: 2,
     baseCost: 12_000_000,
@@ -269,9 +225,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'marble_tables',
-    name: 'Mặt bàn đá cẩm thạch',
     icon: '🪨',
-    description: 'Thay mặt bàn bằng đá cẩm thạch: giá bán mọi món +7% mỗi cấp, đánh giá cao hơn.',
     category: 'decor',
     maxLevel: 2,
     baseCost: 12_500_000,
@@ -280,9 +234,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'art_gallery',
-    name: 'Góc tranh nghệ thuật',
     icon: '🎨',
-    description: 'Tường tranh của hoạ sĩ địa phương: giá bán mọi món +8% mỗi cấp, đánh giá cao hơn.',
     category: 'decor',
     maxLevel: 2,
     baseCost: 14_000_000,
@@ -291,9 +243,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
   },
   {
     id: 'grand_piano',
-    name: 'Đàn piano',
     icon: '🎹',
-    description: 'Đàn piano đứng cho những tối nhạc sống: giá bán mọi món +10%, quán sang hơn hẳn.',
     category: 'decor',
     maxLevel: 1,
     baseCost: 18_000_000,

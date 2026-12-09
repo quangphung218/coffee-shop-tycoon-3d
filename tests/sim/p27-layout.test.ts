@@ -30,6 +30,7 @@ import {
   upgradeLevelPrice,
   type ShopLayout,
 } from '../../src/sim/upgrades';
+import { viName } from '../../src/sim/messageNames';
 
 const FURNITURE = ['neon_sign', 'bookshelf', 'record_player', 'sofa_corner'] as const;
 const DECOR: readonly UpgradeId[] = ['plants', 'paintings', 'lights', ...FURNITURE];
@@ -255,7 +256,7 @@ describe('P27 furniture purchase', () => {
     const s = rich();
     ensureRetention(s).tickets = 100;
     const reason = upgradeBlockedReason(s, 'sofa_corner');
-    expect(reason).toContain(getUpgrade('expand_area').name);
+    expect(reason).toContain(viName('upgrade', 'expand_area'));
     const money = s.money;
     s.events = [];
     expect(buyUpgrade(s, 'sofa_corner')).toEqual({ ok: false, reason });
@@ -263,7 +264,7 @@ describe('P27 furniture purchase', () => {
       type: 'notify',
       level: 'error',
       key: 'upgrade.needsFirst',
-      params: { need: getUpgrade('expand_area').name, name: getUpgrade('sofa_corner').name },
+      params: { need: 'expand_area', upgrade: 'sofa_corner' },
       text: reason,
     });
     expect(s.money).toBe(money);

@@ -115,7 +115,6 @@ export interface Unlocks {
 export interface LevelDef {
   /** 1..MAX_SHOP_LEVEL. */
   level: number;
-  name: string;
   /** Cumulative XP needed to reach this level (0 for level 1). */
   xpToReach: number;
   /** What this level newly unlocks. */
@@ -146,10 +145,7 @@ export interface Mission {
 
 export interface IngredientDef {
   id: IngredientId;
-  name: string;
   icon: string;
-  /** Display unit for quantities, e.g. 'g', 'ml', 'quả'. */
-  unit: string;
   /** Price in đồng for one unit. */
   unitPrice: number;
   /** Units bought per purchase. */
@@ -165,7 +161,6 @@ export interface IngredientAmount {
 
 export interface MenuItemDef {
   id: MenuItemId;
-  name: string;
   icon: string;
   category: 'drink' | 'food';
   /** Default sell price in đồng. */
@@ -220,9 +215,7 @@ export interface ExtraUpgradeLevel {
 
 export interface UpgradeDef {
   id: UpgradeId;
-  name: string;
   icon: string;
-  description: string;
   category: 'equipment' | 'space' | 'decor';
   maxLevel: number;
   /** Price of level 1 in đồng. */
@@ -239,9 +232,7 @@ export interface UpgradeDef {
 
 export interface MarketingDef {
   id: MarketingId;
-  name: string;
   icon: string;
-  description: string;
   cost: number;
   days: number;
   /** Multiplier on customer arrivals while active. */
@@ -250,7 +241,6 @@ export interface MarketingDef {
 
 export interface DifficultyDef {
   id: Difficulty;
-  name: string;
   startMoney: number;
   /** Multiplier on customer arrival rate. */
   customerMult: number;
@@ -427,7 +417,14 @@ export interface Review {
   day: number;
   /** 1..5 */
   stars: number;
+  /** Vietnamese sentence, kept for older builds; the UI shows `textId` when set. */
   text: string;
+  /**
+   * Sentence id (#134): `<list>.<reason>.<index>`, list `general` or a persona
+   * id; catalogue key `data.review.<textId>`. Absent in saves from before it
+   * whose text matches no sentence.
+   */
+  textId?: string;
   author: string;
   reason?: ReviewReason;
 }
@@ -1055,7 +1052,20 @@ export type GameEvent =
   /** #133: today's decision event was answered (answer_event), or start_day found it unanswered ('missed', counted as declined). */
   | { type: 'event_answered'; answer: DayEventDecision | 'missed' }
   /** Money left the till for a purchase; `moneyLeft` is the balance after it. */
-  | { type: 'spend'; kind: SpendKind; label: string; amount: number; moneyLeft: number }
+  | {
+      type: 'spend';
+      kind: SpendKind;
+      /** Vietnamese text of what was bought, for readers from before the fields below (#134); the UI builds its own from them. */
+      label: string;
+      amount: number;
+      moneyLeft: number;
+      /** What was bought: an ingredient (restock), an upgrade (upgrade), a campaign or a day event (campaign). Absent for a training. */
+      id?: string;
+      /** The level bought (upgrade) or reached (a training). */
+      level?: number;
+      /** A training: the staff member's name as stored. */
+      person?: string;
+    }
   | { type: 'angry'; customerId: number }
   | { type: 'served'; customerId: number; itemId: MenuItemId }
   | { type: 'cleaned'; tableId: number }

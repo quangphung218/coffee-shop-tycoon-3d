@@ -6,6 +6,7 @@ import type { CustomGame, Difficulty } from '../../sim/types';
 import { copyText, seedCopyText } from '../core/clipboard';
 import { h, isAriaDisabled, setChildren, uid, type Child } from '../core/dom';
 import { t } from '../core/i18n';
+import { difficultyName } from '../core/names';
 import { icon, type IconId } from '../core/icons';
 import { money } from '../core/l10n';
 import { SceneGate } from '../core/sceneGate';
@@ -108,7 +109,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   };
   const choices = (Object.keys(DIFFICULTIES) as Difficulty[]).map((id) => {
     const def = DIFFICULTIES[id];
-    return choice(id, [icon(DIFFICULTY_TEXT[id].icon), def.name], [
+    return choice(id, [icon(DIFFICULTY_TEXT[id].icon), difficultyName(id)], [
       h('span', { class: 'choice-meta', attrs: { 'data-start-money': def.startMoney }, text: t('screens.newGame.startMoney', { money: def.startMoney }) }),
       h('span', { class: 'choice-meta', text: t(DIFFICULTY_TEXT[id].note) }),
     ]);
