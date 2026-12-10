@@ -6,7 +6,7 @@ import { validateLayout } from '../../src/sim/nav';
 import { isUnlocked } from '../../src/sim/progression';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent, GameState } from '../../src/sim/types';
-import { getShopLayout, tableZone } from '../../src/sim/upgrades';
+import { getShopLayout, layoutChanged, tableZone } from '../../src/sim/upgrades';
 import { playDay } from '../integration/helpers';
 
 /** Plays today to the report and starts the next day; returns the events of the next-day morning. */
@@ -136,6 +136,7 @@ describe('playing the week to day 7', () => {
     const s = createNewGame('Test', 'normal', 7);
     while (s.day < 6) nextDay(s);
     s.upgrades.expand_area = 1;
+    layoutChanged(s);
     const tables = s.tables.length;
     const events = nextDay(s);
     expect(s.upgrades.expand_area).toBe(1);

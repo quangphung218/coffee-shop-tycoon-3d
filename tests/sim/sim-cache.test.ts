@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UPGRADES, sumUpgradeEffect, totalUpgradeEffect, upgradeLevelsKey } from '../../src/sim/data/upgrades';
 import { buildNavGrid, nearestFree } from '../../src/sim/nav';
 import { cellCenter } from '../../src/sim/nav/grid';
 import { searchFreeCell } from '../../src/sim/nav/path';
 import { ensureRetention } from '../../src/sim/retention';
 import { createNewGame } from '../../src/sim/state';
-import { buildShopLayout, buyUpgrade, getShopLayout, maxUpgradeLevel } from '../../src/sim/upgrades';
+import { dispatch, step } from '../../src/sim';
+import { buildShopLayout, buyUpgrade, getShopLayout, layoutChanged, maxUpgradeLevel, relayoutTables, removeDecor } from '../../src/sim/upgrades';
 import type { GameState, UpgradeId } from '../../src/sim/types';
 
 /** Deterministic pseudo-random levels for every upgrade, extra levels included. */
@@ -89,15 +90,115 @@ describe('#132 getShopLayout cache', () => {
     }).toThrow(TypeError);
   });
 
-  it('builds a new layout when a table moves or gets other seats', () => {
+  it('builds a new layout when a table moves or gets other seats and the writer calls layoutChanged', () => {
     const s = richState();
     const a = getShopLayout(s);
     s.tables[0]!.pos = { x: s.tables[0]!.pos.x + 0.5, z: s.tables[0]!.pos.z };
+    layoutChanged(s);
     const b = getShopLayout(s);
     expect(b).not.toBe(a);
     expect(b).toEqual(buildShopLayout(s));
     s.tables[0]!.seats += 1;
+    layoutChanged(s);
     expect(getShopLayout(s).totalSeats).toBe(b.totalSeats + 1);
+  });
+
+  it('#165: a write in place without layoutChanged keeps the old layout (the O(1) lookup does not read the tables)', () => {
+    const s = richState();
+    const a = getShopLayout(s);
+    s.tables[0]!.seats += 1;
+    s.upgrades.big_counter = 1;
+    expect(getShopLayout(s)).toBe(a);
+    layoutChanged(s);
+    expect(getShopLayout(s)).not.toBe(a);
+    expect(getShopLayout(s)).toEqual(buildShopLayout(s));
+  });
+
+  it('#165: gives the same object while nothing changes, steps included', () => {
+    const s = richState();
+    expect(dispatch(s, { type: 'start_day' })).toBe(true);
+    const a = getShopLayout(s);
+    for (let i = 0; i < 50; i++) step(s, 0.5);
+    expect(getShopLayout(s)).toBe(a);
+  });
+
+  it('#165: buying a seating upgrade gives a new layout with its tables', () => {
+    for (const id of ['tables', 'outdoor_seating', 'expand_area'] as UpgradeId[]) {
+      const s = richState();
+      const a = getShopLayout(s);
+      const tables = s.tables.length;
+      expect(buyUpgrade(s, id).ok, id).toBe(true);
+      expect(s.tables.length, id).toBeGreaterThan(tables);
+      const b = getShopLayout(s);
+      expect(b, id).not.toBe(a);
+      expect(b, id).toEqual(buildShopLayout(s));
+      expect(b.tables, id).toHaveLength(s.tables.length);
+    }
+  });
+
+  it('#165: buying, then taking down decor gives the new layout each time', () => {
+    const s = richState();
+    const a = getShopLayout(s);
+    expect(buyUpgrade(s, 'plants').ok).toBe(true);
+    const b = getShopLayout(s);
+    expect(b).not.toBe(a);
+    expect(b.decor.length).toBeGreaterThan(a.decor.length);
+    expect(removeDecor(s, 'plants').ok).toBe(true);
+    const c = getShopLayout(s);
+    expect(c).not.toBe(b);
+    expect(c).toEqual(buildShopLayout(s));
+    expect(c.decor).toHaveLength(a.decor.length);
+  });
+
+  it('#165: relayoutTables gives the new table spots', () => {
+    const s = richState();
+    const a = getShopLayout(s);
+    // An older floor plan: the tables sat elsewhere; load puts them back.
+    for (const t of s.tables) t.pos = { x: t.pos.x + 0.25, z: t.pos.z };
+    layoutChanged(s);
+    const moved = getShopLayout(s);
+    expect(moved).not.toEqual(a);
+    relayoutTables(s);
+    const back = getShopLayout(s);
+    expect(back).not.toBe(moved);
+    expect(back).toEqual(buildShopLayout(s));
+    expect(back).toEqual(a);
+  });
+
+  it('#165: a new upgrades object, a new tables array or a table pushed without layoutChanged still gives the new layout', () => {
+    const s = richState();
+    const a = getShopLayout(s);
+    s.upgrades = { ...s.upgrades, big_counter: 1 };
+    const b = getShopLayout(s);
+    expect(b).not.toBe(a);
+    expect(b).toEqual(buildShopLayout(s));
+    s.tables = s.tables.map((t) => ({ ...t, seats: t.seats + 1 }));
+    expect(getShopLayout(s).totalSeats).toBe(b.totalSeats + s.tables.length);
+    s.tables = s.tables.slice(1);
+    const c = getShopLayout(s);
+    expect(c.tables).toHaveLength(b.tables.length - 1);
+    s.tables.push({ ...s.tables[0]!, id: s.nextId++, occupants: [] });
+    expect(getShopLayout(s).tables).toHaveLength(c.tables.length + 1);
+  });
+
+  it('#165: a second copy of the module (vi.resetModules) sees a write the first copy made', async () => {
+    const s = richState();
+    vi.resetModules();
+    const other = await import('../../src/sim/upgrades');
+    expect(other.getShopLayout).not.toBe(getShopLayout);
+    const a = other.getShopLayout(s);
+    expect(buyUpgrade(s, 'plants').ok).toBe(true);
+    const b = other.getShopLayout(s);
+    expect(b).not.toBe(a);
+    expect(b).toEqual(buildShopLayout(s));
+  });
+
+  it('#165: a clone or a loaded state shares the layout of the same shop', () => {
+    const s = richState();
+    expect(buyUpgrade(s, 'plants').ok).toBe(true);
+    const a = getShopLayout(s);
+    expect(getShopLayout(structuredClone(s))).toBe(a);
+    expect(getShopLayout(JSON.parse(JSON.stringify(s)) as GameState)).toBe(a);
   });
 });
 

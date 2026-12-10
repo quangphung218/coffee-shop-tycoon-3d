@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ShopView } from '../../src/render/scene/shop';
 import { BOUNCE_SECONDS, MAX_BURSTS, SPARKLES, SPARKLES_LOW, UpgradeFx, bounceScale } from '../../src/render/scene/upgradeFx';
 import { createNewGame } from '../../src/sim/state';
-import { buyUpgrade, nextUpgradeCost } from '../../src/sim/upgrades';
+import { buyUpgrade, layoutChanged, nextUpgradeCost } from '../../src/sim/upgrades';
 import type { GameState, UpgradeId } from '../../src/sim/types';
 
 const FRAME = 1 / 60;
@@ -123,6 +123,7 @@ describe('UpgradeFx', () => {
     buy(state, 'better_machine');
     frame();
     state.upgrades.better_machine = 0;
+    layoutChanged(state);
     frame();
     frame();
     expect(fx.stats().live).toBe(0);
@@ -143,6 +144,7 @@ describe('UpgradeFx', () => {
     const { fx, shop, state, frame, run } = setup();
     state.upgrades.better_machine = 1;
     state.upgrades.big_counter = 1;
+    layoutChanged(state);
     frame();
     const counter = shop.upgradeAnchor('big_counter')!.object!;
     const restY = counter.position.y;
@@ -150,9 +152,11 @@ describe('UpgradeFx', () => {
       // Each step goes down (no fire) and back up (fire), so every round fires twice.
       state.upgrades.better_machine = 1;
       state.upgrades.big_counter = 1;
+      layoutChanged(state);
       frame();
       state.upgrades.better_machine = 2;
       state.upgrades.big_counter = 2;
+      layoutChanged(state);
       frame();
       frame();
       expect(fx.stats().created).toBeLessThanOrEqual(MAX_BURSTS);
