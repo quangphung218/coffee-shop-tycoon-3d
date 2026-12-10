@@ -14,7 +14,7 @@ Trang này dành cho người chơi muốn biết game có gì, và người đ�
   - Mỗi 7 ngày là một tuần có sự kiện, thời tiết và mục tiêu riêng.
   - Hết tuần, màn Tổng kết tuần chấm điểm, rồi game sang tuần sau.
   - Game có nhân viên, nâng cấp, cấp quán 1–10, phố xá và save/load.
-- **Ngôn ngữ:** chữ trong game là tiếng Việt, tiền tính bằng đồng (ví dụ `25.000đ`).
+- **Ngôn ngữ:** tiếng Việt và English. Lần chạy đầu, game chọn theo ngôn ngữ của trình duyệt. Đổi ở Cài đặt › **Ngôn ngữ / Language**. Tiền tính bằng đồng (ví dụ `25.000đ`).
 
 ## Mục lục
 
@@ -52,11 +52,11 @@ Trang có các mục sau:
 | Khách và đánh giá | Khách có cá tính (văn phòng, sinh viên, khách quen, sành cà phê, gia đình) đổi gu món và độ kiên nhẫn; xếp hàng, bỏ về khi chờ lâu, để lại review 1–5 sao. |
 | Cảnh 3D | Quán, nhân vật và phố sinh bằng code; đèn ấm buổi tối; 3 mức đồ họa. |
 | Âm thanh | Tổng hợp bằng Web Audio, không dùng file âm thanh. |
-| Lưu game | Slot tự động cuối ngày và 3 slot lưu tay trong trình duyệt. |
+| Lưu game | Slot tự động cuối ngày và 3 slot lưu tay trong trình duyệt; xuất ra file và nhập lại từ file. |
 
 | | |
 | --- | --- |
-| ![Main Menu](docs/media/main-menu.png)<br>Main Menu, quán chạy nền phía sau | ![Bảng Kho](docs/media/prep-inventory.png)<br>Chuẩn bị: nhập hàng ở bảng Kho |
+| ![Màn hình chính](docs/media/main-menu.png)<br>Màn hình chính, quán chạy nền phía sau | ![Bảng Kho](docs/media/prep-inventory.png)<br>Chuẩn bị: nhập hàng ở bảng Kho |
 | ![Giờ cao điểm](docs/media/peak.png)<br>Cao điểm trưa: khách xếp hàng, nhân viên pha và mang món | ![Đánh giá](docs/media/reviews.png)<br>Đánh giá của khách sau một ngày |
 | ![Bảng Menu](docs/media/menu-icons.png)<br>Bảng Menu với icon 3D | ![Hàng chờ](docs/media/queue.png)<br>Hàng chờ đi theo lối trống giữa các bàn |
 | ![Mặt tiền ban ngày](docs/media/facade-day.png)<br>Mặt tiền quán buổi sáng | ![Mặt tiền chiều tối](docs/media/facade-evening.png)<br>Chiều tối: cửa sổ và biển hiệu sáng ấm |
@@ -78,7 +78,7 @@ Trước khi bắt đầu, cài các phần sau:
 
 1. Cài thư viện: `npm install`.
 2. Chạy dev server: `npm run dev`.
-3. Mở địa chỉ Vite in ra (mặc định `http://localhost:5173`). Main Menu hiện ra.
+3. Mở địa chỉ Vite in ra (mặc định `http://localhost:5173`). Màn hình chính hiện ra.
 
 Để build bản tĩnh và deploy lên GitHub Pages, xem [docs/deploy.md](docs/deploy.md).
 
@@ -86,7 +86,7 @@ Trước khi bắt đầu, cài các phần sau:
 
 Một ngày chơi đi qua các pha sau:
 
-1. Ở **Main Menu**, bấm **Ván mới**. Đặt tên quán và chọn độ khó Dễ/Thường/Khó.
+1. Ở **Màn hình chính**, bấm **Ván mới**. Đặt tên quán và chọn độ khó Dễ/Thường/Khó.
 2. **Chuẩn bị**: đồng hồ dừng ở 07:00.
    - HUD trên cùng có ba cụm:
      - **Hôm nay**: ngày, tuần, thời tiết, sự kiện, giờ, pha.
@@ -108,7 +108,7 @@ Một ngày chơi đi qua các pha sau:
    - Thu chi cạnh nhiệm vụ đạt/hụt kèm thưởng và KN. Một dòng 3 món bán chạy và món hết nguyên liệu.
    - 1 gợi ý cho ngày mai. Các gợi ý khác ở tab Chỉ số.
 
-   Tab Chỉ số có food cost, lương, thời gian chờ và các chỉ số khác, với nhãn Tốt/Cần chú ý. Tab Đánh giá có review. Game tự lưu trước khi báo cáo hiện. Bấm **Ngày tiếp theo** để sang ngày mới.
+   Tab Chỉ số có food cost, lương, thời gian chờ và các chỉ số khác, với nhãn Tốt/Cần chú ý. Tab Đánh giá có review. Game tự lưu trước khi báo cáo hiện. Bấm **Sang ngày mới** để chơi ngày tiếp theo.
 6. **Tổng kết tuần**: hết ngày 7 của tuần, nút chính của báo cáo thành **Xem tổng kết tuần**. Màn Tổng kết tuần N có các phần sau:
    - Điểm 0–100, 0–3 cúp và tiền thưởng.
    - Doanh thu và sao so mục tiêu.
@@ -119,13 +119,13 @@ Một ngày chơi đi qua các pha sau:
    Màn này có ba nút:
    - **Sang tuần N+1** (nút chính): mở ngày đầu tuần mới ở pha chuẩn bị.
    - **Chơi lại**: mở ván mới cùng tên quán và độ khó. Bấm 2 lần: lần đầu nút đổi thành "Bấm lần nữa để bỏ ván".
-   - **Về menu** (hoặc `Esc`): về Main Menu.
+   - **Về màn hình chính** (hoặc `Esc`): về Màn hình chính.
 
 Bảng **Đánh giá** (nhóm riêng cuối dock) liệt kê các review gần nhất bất cứ lúc nào.
 
 ## Điều khiển
 
-| Thao tác | Phím / chuột |
+| Thao tác | Phím, chuột, cảm ứng |
 | --- | --- |
 | Xoay camera | Kéo chuột trái; giữ `Q` / `E` |
 | Zoom | Cuộn chuột |
@@ -133,7 +133,9 @@ Bảng **Đánh giá** (nhóm riêng cuối dock) liệt kê các review gần n
 | Đặt lại camera | **Đặt lại camera** trong menu bánh răng trên HUD, hoặc `Home` |
 | Tạm dừng / tiếp tục | `Space` hoặc nút **Dừng** trên HUD |
 | Mở bảng quản lý | Nút ở dock giữa đáy màn hình; bấm lại để đóng |
-| Tốc độ 1x / 2x / 4x | `1` / `2` / `3` |
+| Tốc độ 1x / 2x / 4x / 8x | `1` / `2` / `3` / `4` |
+| Tua đến lúc đóng cửa | Nút **Tua** trên HUD. Chỉ dùng được khi quán mở cửa, có đủ Pha chế, Phục vụ, Dọn dẹp, và bạn không còn việc trong hàng. |
+| Cảm ứng | Kéo 1 ngón: xoay camera. Chụm 2 ngón: zoom. Kéo 2 ngón: di chuyển camera. |
 | Đóng bảng, mở menu tạm dừng | `Esc` |
 
 **Cài đặt** có:
@@ -145,7 +147,8 @@ Bảng **Đánh giá** (nhóm riêng cuối dock) liệt kê các review gần n
 | Hiển thị | Giảm chuyển động | Theo máy (dùng cài đặt hệ điều hành) / Luôn giảm |
 | Điều khiển | Kiểu phím camera | `WASD` di chuyển · `Q`/`E` xoay — hoặc mũi tên di chuyển · `Q`/`A` xoay |
 | Điều khiển | Tốc độ xoay camera | Chậm / Vừa / Nhanh, cho cả kéo chuột và phím xoay |
-| Trò chơi | Tốc độ mặc định khi mở cửa | 1x / 2x / 4x (đổi nhanh bằng `1` / `2` / `3` trên HUD) |
+| Trò chơi | Ngôn ngữ / Language | Tiếng Việt / English |
+| Trò chơi | Tốc độ mặc định khi mở cửa | 1x / 2x / 4x / 8x (đổi nhanh bằng `1` / `2` / `3` / `4` trên HUD) |
 | Số liệu chơi | Lần dừng gần nhất, Xem JSON, Xuất JSON, Xoá | Log ẩn danh (ngày, pha, giờ game, thời điểm) lưu trong `localStorage` khoá `cst3d:playlog`, không gửi đi đâu; Xuất JSON tải file `playlog-<ngày>.json`, Xoá bấm hai lần |
 
 Phím tắt nằm trong mục **Phím tắt** sổ ra ở nhóm Điều khiển.
@@ -157,18 +160,20 @@ Nút **Về mặc định** hỏi xác nhận tại chỗ:
 
 Khi thả chuột sau khi kéo, camera chạy tiếp một đoạn ngắn rồi dừng. Hiệu ứng này tắt khi Giảm chuyển động là Luôn giảm, hoặc khi hệ điều hành bật giảm chuyển động.
 
-Version đang chạy (ví dụ `v0.1.0`) hiện ở chân Main Menu và cuối màn Cài đặt.
+Version đang chạy (ví dụ `v0.1.0`) hiện ở chân Màn hình chính và cuối màn Cài đặt.
 
 ## Lưu game
 
 - Game lưu trong `localStorage` của trình duyệt. Có slot tự động (ghi cuối mỗi ngày) và 3 slot lưu tay trong menu Tạm dừng.
-- **Tải game** ở Main Menu mở mọi slot. Game báo slot hỏng và không xoá slot đó.
+- **Tải game** ở Màn hình chính mở mọi slot. Game báo slot hỏng và không xoá slot đó.
+- Bản lưu nằm trong trình duyệt, nên xoá dữ liệu trình duyệt thì mất. Để giữ bản sao, bấm **Xuất file** ở một slot trong **Tải game**. Game tải về một file `.json`.
+- Để chép ván từ file vào máy này, bấm **Nhập file** trong **Tải game**, chọn file `.json`, rồi chọn Ô lưu 1–3.
 - Định dạng lưu là phiên bản 3. Save từ bản cũ tự nâng khi tải. Tiền, mọi món và nâng cấp đã mua giữ nguyên.
   - Save v1 được tính cấp quán từ lịch sử đã chơi và được thêm nhiệm vụ ngày.
   - Save v2 đã hết tuần 1 mở được tuần 2 và chơi tiếp.
   - Chi tiết ở [docs/architecture.md](docs/architecture.md#save-schema).
 - Save từ trước khi có Tem và quà ngày tải bình thường. Tem là 0, chuỗi quà bắt đầu từ ngày 1. Nhân viên ở cấp 1 và có đặc điểm theo seed của ván.
-- Mỗi save có chuỗi quà ngày riêng. Nếu save gần nhất chưa nhận quà hôm nay, Main Menu ghi "Quà ngày N đang chờ" dưới **Tiếp tục**.
+- Mỗi save có chuỗi quà ngày riêng. Nếu save gần nhất chưa nhận quà hôm nay, Màn hình chính ghi "Quà ngày N đang chờ" dưới **Tiếp tục**.
 
 ## Cấu trúc thư mục
 
@@ -240,7 +245,7 @@ Các bước đầy đủ và cách tạo tag gốc lần đầu có ở [docs/d
 | [docs/reports/p24-ui.md](docs/reports/p24-ui.md) | Lỗi gợi ý nhập bỏ sót nguyên liệu của món mới bật, thang cỡ chữ/nút/viền/bóng chung, ảnh trước/sau HUD, dock, các bảng, toast, báo cáo. |
 | [docs/reports/p23-ui.md](docs/reports/p23-ui.md) | Ảnh trước/sau HUD 3 cụm, Daily Report gọn, Tổng kết tuần 1 và 2, danh sách thành phần lúc tải. |
 | [docs/reports/p21-week.md](docs/reports/p21-week.md) | Báo cáo tuần 7 ngày: log mô phỏng 7 ngày cùng seed, ảnh trước/sau màn kết tuần, mẫu JSON Số liệu chơi. |
-| [docs/reports/loading-experience.md](docs/reports/loading-experience.md) | Màn tải có tiến độ thật: file nặng nhất khi mở game, thời gian tới Main Menu và cảnh 3D trước/sau. |
+| [docs/reports/loading-experience.md](docs/reports/loading-experience.md) | Màn tải có tiến độ thật: file nặng nhất khi mở game, thời gian tới Màn hình chính và cảnh 3D trước/sau. |
 | [docs/reports/p19-polish.md](docs/reports/p19-polish.md) | Các chỉnh sửa P19 với ảnh trước/sau có khoanh. |
 | [CHANGELOG.md](CHANGELOG.md) | Thay đổi theo từng version. |
 
