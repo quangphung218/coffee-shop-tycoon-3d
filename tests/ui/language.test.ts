@@ -312,7 +312,8 @@ describe('#134 language setting: during a game', () => {
     expect(shell.report.visible).toBe(true);
     const retry = shell.report.el.querySelector<HTMLButtonElement>('[data-action="retry-save"]');
     expect(retry).not.toBeNull();
-    expect(shell.report.el.querySelector('[data-save]')!.textContent).toContain(en('report.saveFailed', { day: shell.state!.day }));
+    // #161: the reason is carried as a kind, so it is said again in English.
+    expect(shell.report.el.querySelector('[data-save]')!.textContent).toContain(en('report.saveFailedWhy', { day: shell.state!.day, reason: en('screens.game.quotaSave') }));
     expect(shell.report.tab).toBe('insights');
     expect(shell.report.carry().celebrated).toBe(carried.celebrated);
     expect(shell.report.carry().saveStatus).toEqual(carried.saveStatus);

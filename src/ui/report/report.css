@@ -139,6 +139,12 @@
     padding-block: var(--space-2);
     gap: calc(var(--space-1) * 1.5);
   }
+  /* #164: the 44 px "Sang ngày N và mở Kho" made the tip row 22 px taller than
+     a level-up day has room for in English; the Chỉ số tab links the same panel.
+     The class twice: ui.css (later in the cascade) gives .btn its display. */
+  .rpt-tip-go.rpt-tip-go {
+    display: none;
+  }
 }
 .rpt-body[hidden] {
   display: none;
@@ -435,6 +441,40 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+/* #164: Thu chi, Nhiệm vụ, Bán chạy and the week goal fold on a phone
+   (report.ts foldParts). From 641 px the fold head hides and the fold and
+   its body take no box (display: contents), so the summary keeps its two
+   columns; the 640 px block below draws them as rows that open in place. */
+.rpt-fold,
+.rpt-fold-body {
+  display: contents;
+}
+.rpt-fold-head {
+  display: none;
+}
+/* " · 17:32, 10/12/2026" after "Đã tự lưu ngày 1" (#164): one piece, so a wrap
+   never starts a line with its "·" (UX-409). */
+.rpt-save-at {
+  white-space: nowrap;
+}
+/* The "Ngày mai" button ("Sang ngày N và mở Kho"): at the end of the tip row. */
+.rpt-tip-go {
+  flex: none;
+  margin-left: auto;
+}
+/* #164 puts the "Ngày mai" card second in the DOM for a phone; from 641 px it
+   is the last block again, above the day-1 consent strip. Nothing focusable
+   sits between them, so the focus order still follows the screen. */
+@media (min-width: 641px) {
+  .rpt-body.is-summary > [data-block='tomorrow'] {
+    order: 1;
+  }
+  .rpt-body.is-summary > .rpt-consent,
+  .rpt-body.is-summary > .rpt-consent-status {
+    order: 2;
+  }
 }
 
 .rpt-grid {
@@ -1153,37 +1193,221 @@
   .wk-foot-actions > .btn-primary {
     flex-basis: 100%;
   }
+  /* #164 result card: the four cells are one card in the profit's colour,
+     the profit large on top, Doanh thu, Khách and Sao in one row under it,
+     each with its change against yesterday; a figure that went the wrong
+     way (data-bad, report.ts badFigures) is red. */
+  /* Doanh thu gets the widest column, so "2,440,000 ₫" stays on one line at 360 px. */
   .rpt-figs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr);
+    gap: 0 var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-ok);
+    border: var(--size-frame-outline) solid var(--border-outline);
+    border-radius: var(--radius-md);
   }
-  /* Profit and revenue take a row each, Khách and Sao share the last one. */
-  .rpt-fig.is-result,
-  .rpt-fig[data-fig='revenue'] {
+  .rpt-figs.is-loss {
+    background: var(--surface-danger);
+  }
+  .rpt-figs.is-none {
+    background: var(--surface-sunken);
+  }
+  .rpt-figs > .rpt-fig {
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .rpt-figs > .rpt-fig.is-result {
     grid-column: 1 / -1;
+    margin-bottom: var(--space-2);
+    padding-bottom: var(--space-2);
+    background: none;
+    border-bottom: var(--size-outline-sm) solid var(--border-subtle);
   }
-  /* Label and bar on the first line, the numbers on the second. */
+  .rpt-figs > .rpt-fig:not(.is-result) .rpt-fig-label {
+    font-size: var(--font-size-caption);
+  }
+  .rpt-figs > .rpt-fig:not(.is-result) .rpt-fig-value {
+    font-size: var(--font-size-value);
+  }
+  .rpt-fig-sub[data-empty] {
+    display: none;
+  }
+  .rpt-fig-delta[data-vs='week'],
+  .rpt-fig-vs {
+    display: none;
+  }
+  .rpt-fig[data-bad] .rpt-fig-value,
+  .rpt-fig[data-bad] .rpt-fig-sub {
+    color: var(--text-danger);
+  }
+  /* Week without a live goal: label and numbers on one line, a thin bar under them. */
   .rpt-week {
     grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--space-1) var(--space-3);
+    gap: var(--space-1) var(--space-2);
   }
   .rpt-week-num {
-    grid-column: 1 / -1;
+    grid-area: 1 / 2;
+    justify-self: end;
+    text-align: right;
     white-space: normal;
+  }
+  .rpt-week-track {
+    grid-column: 1 / -1;
+    height: var(--space-2);
   }
   .rpt-split {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
-  /* No hover title on a phone: the tip wraps under its heading instead of being cut. */
+  .rpt-split .rpt-col {
+    gap: var(--space-2);
+  }
+  /* #164 "Ngày mai" card, second on a phone: heading, the tip (it wraps,
+     never cut), then the button that starts the day and opens the panel. */
   .rpt-tips {
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-2);
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-sunken);
+    border: var(--size-frame-outline) solid var(--border-outline);
+    border-radius: var(--radius-md);
   }
-  .rpt-tips .rpt-list {
-    flex-basis: 100%;
+  .rpt-tips:has([data-block='tips']) {
+    background: var(--surface-warning);
+  }
+  .rpt-tip-go {
+    margin: var(--space-1) 0 0;
+    white-space: normal;
+  }
+  /* Folded rows: one line each (title, summary, chevron), open in place. */
+  .rpt-fold,
+  .rpt-body .rpt-week.is-goal {
+    display: block;
+    background: var(--surface-panel-solid);
+    border: var(--size-frame-outline) solid var(--border-outline);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  /* Its overflow: hidden would let the scrolling body's flex column squeeze it to its frame. */
+  .rpt-body .rpt-week.is-goal {
+    flex: none;
+  }
+  .rpt-body .rpt-week.is-goal > .rpt-week-label {
+    display: none;
+  }
+  .rpt-fold-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    width: 100%;
+    min-height: var(--size-target);
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--font-size-label);
+    font-weight: var(--font-weight-heavy);
+    text-align: left;
+    cursor: pointer;
+  }
+  .rpt-fold-head:focus-visible {
+    outline: var(--size-focus-width) solid var(--focus-ring);
+    outline-offset: calc(-1 * var(--size-focus-width));
+  }
+  .rpt-fold-sum {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--text-muted);
+    font-weight: var(--font-weight-bold);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .rpt-fold-chev {
+    display: inline-flex;
+    transition: transform var(--duration-fast) var(--easing-standard);
+  }
+  .rpt-fold-head[aria-expanded='true'] .rpt-fold-chev {
+    transform: rotate(180deg);
+  }
+  .rpt-week-thin {
+    flex: 1 1 100%;
+    height: var(--space-2);
+  }
+  .rpt-fold-body {
+    display: block;
+    padding: 0 var(--space-3) var(--space-3);
+  }
+  .rpt-fold-head[aria-expanded='false'] ~ .rpt-fold-body {
+    display: none;
+  }
+  /* The open Thu chi row's own heading would only repeat the row's title. */
+  .rpt-fold[data-fold='money'] .rpt-cap {
+    display: none;
+  }
+  /* "Đã tự lưu ngày 1": the time is in the line's title and in Tải game. */
+  .rpt-save-at {
+    display: none;
   }
   .rpt-result {
     padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* #164 / #109, phone upright: the Daily Report head is the title with the
+   difficulty in small text on one line, the tabs a segmented control under
+   it. Not on a phone held landscape (481 px and up, at most 500 px high),
+   where the head is one row with the tabs at its end (block below). */
+@media (max-width: 480px), (max-width: 640px) and (min-height: 501px) {
+  .rpt-layer[data-screen='report'] .rpt-head {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+  /* The title takes the whole first line: "End of day 1 · <shop>" fits one line at 360 px (#109). */
+  .rpt-layer[data-screen='report'] .rpt-head-icon {
+    display: none;
+  }
+  .rpt-layer[data-screen='report'] .rpt-head-text {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+  }
+  .rpt-layer[data-screen='report'] .rpt-head h3 {
+    font-size: var(--font-size-panel-title);
+  }
+  .rpt-layer[data-screen='report'] .rpt-sub {
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-bold);
+  }
+  .rpt-layer[data-screen='report'] .rpt-assist {
+    flex-basis: 100%;
+  }
+  .rpt-layer[data-screen='report'] .rpt-tabs {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    background: var(--surface-panel-solid);
+    border: var(--size-frame-outline) solid var(--border-outline);
+    border-radius: var(--radius-pill);
+  }
+  .rpt-layer[data-screen='report'] .rpt-tab {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+    padding: 0 var(--space-2);
+    white-space: nowrap;
+  }
+  /* Words only, as a segmented control: with icons "Đánh giá (30)" ran past the
+     card at 360 px. At a larger "Cỡ chữ" the tabs are icons only (block below). */
+  html:not([data-text-size]) .rpt-layer[data-screen='report'] .rpt-tab > .ic {
+    display: none;
   }
 }
 

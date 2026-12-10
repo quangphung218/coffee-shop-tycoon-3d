@@ -141,6 +141,12 @@ const ownKey = (t: Tab): string => saveKey(lineSlot(t.shell.state!.branchId!));
 
 const alerts = (t: Tab): string => [...t.root.querySelectorAll('.toasts [role="alert"]')].map((e) => e.textContent).join('|');
 const toastText = (t: Tab): string => t.root.querySelector('.toasts')?.textContent ?? '';
+/** #161: a failed day-end autosave says why in the Daily Report's footer (shown here), not in a toast. */
+const reportAlert = (t: Tab): string => {
+  t.shell.state!.phase = 'report';
+  t.shell.update();
+  return t.shell.report.el.querySelector('.rpt-save[role="alert"]')?.textContent ?? '';
+};
 
 /** Ván mới then Mở cửa, as the issue steps do. */
 function openRun(t: Tab, name: string): void {
@@ -319,7 +325,8 @@ describe('case table: every line autosaves into its own key (#120)', () => {
     endDay(t.shell, 5);
     expect(storage.getItem(saveKey(lineSlot('w')))).toBe(w);
     expect(snapshot(storage)).toEqual(before);
-    expect(alerts(t)).toContain('Dữ liệu ván đang lỗi');
+    expect(alerts(t)).toBe('');
+    expect(reportAlert(t)).toContain('Dữ liệu ván đang lỗi');
   });
 
   it('ca 8 (184806 R2, 091927): storage full: no key changes and the toast says what to free; "Thử lưu lại" then writes, and only then retires the parent', () => {
@@ -334,7 +341,8 @@ describe('case table: every line autosaves into its own key (#120)', () => {
     t.shell.update();
     expect(snapshot(storage)).toEqual(before);
     expect(storage.getItem(saveKey(lineSlot('w')))).toBe(w);
-    expect(alerts(t)).toContain(QUOTA_SAVE);
+    expect(alerts(t)).toBe('');
+    expect(reportAlert(t)).toContain(QUOTA_SAVE);
     storage.setItem = setItem;
     t.shell.report.el.querySelector<HTMLButtonElement>('[data-action="retry-save"]')!.click();
     expect(read(storage, ownKey(t))).toMatchObject({ shopName: 'Quán W', day: 5 });
@@ -520,7 +528,8 @@ describe('case table: every line autosaves into its own key (#120)', () => {
     endDay(t.shell, 1);
     expect(getItem).toHaveBeenCalled();
     expect(writes.filter((w) => w.includes(PREFIX))).toEqual([]);
-    expect(alerts(t)).toContain('Bộ nhớ trình duyệt');
+    expect(alerts(t)).toBe('');
+    expect(reportAlert(t)).toContain('Bộ nhớ trình duyệt');
   });
 
   it('ca 23: Chơi lại twice from the week summary, then the end of day 1: another tab\'s line stays, a new key is added', () => {
@@ -1057,8 +1066,10 @@ describe('#86 a run whose state went bad', () => {
     endDay(t.shell, 4);
     expect(storage.getItem(saveKey(lineSlot('r')))).toBe(r);
     expect(lineKeys(storage)).toEqual([saveKey(lineSlot('r'))]);
-    const alert = alerts(t);
-    expect(alert).toContain('Không tự lưu được');
+    expect(alerts(t)).toBe('');
+    const alert = reportAlert(t);
+    expect(alert).toContain('Chưa tự lưu được ngày 4');
+    expect(alert).toContain('Dữ liệu ván đang lỗi');
     expect(alert).not.toContain('Bộ nhớ trình duyệt');
   });
 });
