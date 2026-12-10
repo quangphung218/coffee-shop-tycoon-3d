@@ -981,6 +981,47 @@ const PHONE_REPORT_VIEWPORTS = [
  * ngày mới inside the viewport; the card does not overflow; each folded row
  * opens in place without overflow; no toast lies over the tab body (#161).
  */
+/** #166: widths where the report's footer gives the save line little room (641 px en at a large "Cỡ chữ" wrapped it). */
+const SAVE_LINE_VIEWPORTS = [641, 680, 720, 768, 900, 1023].map((width) => ({ width, height: 800 }));
+
+/**
+ * #166: the Daily Report's save line ("Autosaved day 1 · 17:32, …") may
+ * wrap, but never starts a line with its "·": some other character sits on
+ * the dot's line before it.
+ */
+async function checkSaveLine(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) .rpt-save[role]');
+  try {
+    await settle(page);
+    const m = await page.evaluate(() => {
+      const line = document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]');
+      // Every visible character in reading order, with its box.
+      const chars = [];
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (let i = 0; i < node.textContent.length; i++) {
+          const c = node.textContent[i];
+          if (/\s/.test(c)) continue;
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const r = range.getBoundingClientRect();
+          if (r.width > 0) chars.push({ c, top: r.top, left: r.left });
+        }
+      }
+      const tops = new Set(chars.map((x) => Math.round(x.top)));
+      const fails = chars
+        .filter((x, i) => x.c === '·' && !chars.slice(0, i).some((y) => Math.abs(y.top - x.top) < 2))
+        .map((x) => `"·" starts a line (y ${x.top.toFixed(1)})`);
+      return { fails, detail: `"${line.textContent.trim()}", ${tops.size} dòng` };
+    });
+    results.push({ viewport: size, screen: 'Báo cáo: dòng lưu không mở đầu bằng "·"', pass: m.fails.length === 0, detail: m.detail, fails: m.fails });
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkPhoneReport(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-block="figures"]');
@@ -2271,7 +2312,7 @@ async function checkResetButtons(browser, viewport, save, results) {
       if (!oneLine || turn === actions.length - 1) break;
       // Close the shown notice; the waiting one takes the line.
       const shown = await page.evaluate((s) => [...document.querySelectorAll(s)].find((b) => b.checkVisibility())?.dataset.action ?? null, sel);
-      await page.locator('#ui > .toasts > .toast', { has: page.locator(`[data-action="${shown}"]`) }).locator('.icon-btn').click();
+      await page.locator('#ui > .toasts > .toast', { has: page.locator(`[data-action="${shown}"]`) }).locator('.toast-close').click();
       await page.waitForFunction((a) => !document.querySelector(`.toast-action[data-action="${a}"]`), shown);
       await page.locator(sel).first().waitFor();
     }
@@ -2497,8 +2538,8 @@ const MORE_PANELS = ['marketing', 'upgrades', 'styles'];
  * the three clusters inside it; the rail is one row of five targets ≥ 44 px
  * ending with Thêm and its sheet is closed; the bar and the rail take at
  * most `shareMax` of the height; each notice is one line, at most NOTICE_H
- * high, over the rail and over an open panel's foot, and never on the
- * serve hint.
+ * high (an open one shows its detail instead), over the rail and over an
+ * open panel's foot, and never on the serve hint.
  */
 function railProbe({ eps, shareMax, barH, noticeH }) {
   const fails = [];
@@ -2532,8 +2573,13 @@ function railProbe({ eps, shareMax, barH, noticeH }) {
   for (const t of notices) {
     const r = box(t);
     const title = t.querySelector('.toast-title');
-    if (r.height > noticeH + eps) fails.push(`notice ${r.height.toFixed(1)} px tall, at most ${noticeH}`);
-    if (title && title.getClientRects().length > 1) fails.push('notice title wraps');
+    // An open notice (⌄ or an error) shows its detail under the title: taller on purpose.
+    const open = t.classList.contains('is-open');
+    if (!open && r.height > noticeH + eps) fails.push(`notice ${r.height.toFixed(1)} px tall, at most ${noticeH}`);
+    if (!open && title && title.getClientRects().length > 1) fails.push('notice title wraps');
+    const text = t.querySelector('.toast-text');
+    if (open && text && !(text.checkVisibility() && box(text).width > 1 && box(text).height > 1)) fails.push('open notice hides its detail');
+    if (open && text && box(text).right > r.right + eps) fails.push('open notice detail runs out of the line');
     if (r.bottom > rail.top + eps) fails.push(`notice bottom ${r.bottom.toFixed(1)} under the rail top ${rail.top.toFixed(1)}`);
     if (footBox && hits(r, footBox)) fails.push(`notice ${r.top.toFixed(1)}..${r.bottom.toFixed(1)} on the panel foot ${footBox.top.toFixed(1)}..${footBox.bottom.toFixed(1)}`);
     if (hintBox && hits(r, hintBox)) fails.push('notice on the serve hint');
@@ -2581,8 +2627,19 @@ async function checkRail(browser, viewport, results) {
     await page.locator('#ui > .panel:not([hidden]) [data-action="suggest"]').click();
     await page.locator('#ui > .panel:not([hidden]) [data-action="buy"]').click();
     await page.locator('#ui > .toasts > .toast').first().waitFor();
+    // Hold the notice (it closes after 4 s) for the two probes.
+    await page.evaluate(() => document.querySelectorAll('#ui > .toasts > .toast').forEach((t) => t.dispatchEvent(new PointerEvent('pointerenter'))));
     await settle(page);
     push('Rail: Kho và thông báo', await probe(page));
+    // The buy notice has a detail ("−… · Còn …"): ⌄ shows it under the title.
+    const more = page.locator('#ui > .toasts > .toast .toast-more:not([hidden])').first();
+    if (await more.count()) {
+      await more.click();
+      await settle(page);
+      const m = await probe(page);
+      if (!(await page.locator('#ui > .toasts > .toast.is-open').count())) m.fails.push('⌄ did not open the notice');
+      push('Rail: thông báo mở chi tiết', m);
+    } else push('Rail: thông báo mở chi tiết', { fails: ['the buy notice has no ⌄'], detail: '' });
     await page.keyboard.press('Escape');
     await page.locator('#ui > .panel').waitFor({ state: 'hidden' });
 
@@ -3117,6 +3174,15 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Báo cáo ngày trên điện thoại', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('report') ? SAVE_LINE_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkSaveLine(browser, viewport, report, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Báo cáo: dòng lưu', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     for (const viewport of part('consent') ? DOCK_MODAL_VIEWPORTS : []) {

@@ -960,12 +960,15 @@ Phần `landscape` (#106 #107 #109) đo màn ngang và mọi bề ngang:
 - Ở 844×390, 640×360, 740×360, 667×375, 568×320: dock một hàng, cao ≤ 76 px, nút ≥ 44 px. Dải cảnh 3D giữa HUD và dock ≥ 150 px.
 - Ở 568×320, 640×360, 667×375, 812×375: thân Daily Report ngày 7 và Tổng kết tuần cao ít nhất nửa màn. Hai màn này không tràn, nút ≥ 44 px.
 
+Phần `report` (#164, #166) đo màn đầu Daily Report ở 390×844 và 360×640. Phần này cũng đo dòng lưu ("Đã tự lưu ngày 1 · giờ") ở 641–1023 px. Dòng lưu được xuống dòng, nhưng không dòng nào bắt đầu bằng "·". Lỗi này chỉ hiện ở cỡ chữ Lớn, nên chạy thêm `LAYOUT_TEXT_SIZE=large LAYOUT_ONLY=report` khi sửa dòng lưu.
+
 Phần `rail` (#162, #160) đo điện thoại cầm dọc ở 320×640, 360×640, 390×844 và 412×915:
 
 - Thanh trạng thái là 1 hàng, cao ≤ 52 px. Thanh và rail chiếm ≤ 25 % chiều cao lúc mở cửa.
 - Rail là 1 hàng 5 tab, mỗi tab ≥ 44×44 px, tab cuối là Thêm. Sheet Thêm đóng khi chưa bấm.
 - Thêm mở sheet có Marketing, Nâng cấp, Phong cách quán. Chọn một bảng thì sheet đóng và Thêm được đánh dấu.
 - Mỗi thông báo là 1 dòng, cao ≤ 40 px. Thông báo nằm trên rail, không đè chân bảng Kho và serve hint.
+- Sau khi bấm ⌄ trên thông báo Nhập hàng, chữ chi tiết phải hiện trong thông báo. Thông báo mở rộng vẫn nằm trên rail và không đè chân bảng.
 - Ở 390×844, ngày 1 chờ khách thứ hai bỏ đi (4x, tối đa 150 s). Serve hint phải chứa số khách bỏ đi, và không cùng hiện với hộp đếm riêng.
 
 Phần `styles` (#114) quét tab ô Phong cách quán ở cùng các bề ngang. Bốn tab nằm một hàng, mỗi nhãn còn dư ít nhất 2 px trong tab. Số trước/sau: [reports/landscape-layout.md](reports/landscape-layout.md).
