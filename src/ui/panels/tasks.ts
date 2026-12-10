@@ -887,8 +887,11 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     return [btn];
   };
 
+  const creditId = uid('restock-credit');
   w.watch(
-    (s) => `${s.phase}|${s.money}|${JSON.stringify(dayTasks(s))}|${JSON.stringify(restockAction(s))}`,
+    // The money and the restock sum matter only while preparing (the Nhập gợi ý step); in the open
+    // shop they change every sale, and a rebuilt list would drop the focus and a press on Sửa (#168).
+    (s) => `${s.phase}|${JSON.stringify(dayTasks(s))}${s.phase === 'preparation' ? `|${s.money}|${JSON.stringify(restockAction(s))}` : ''}`,
     (_, s) => {
       const tasks = dayTasks(s);
       const required = tasks.filter((t) => !t.optional);
@@ -897,7 +900,13 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         list,
         ...required.map((task, i) => {
           const restock = task.id === 'restock' && !task.done ? restockAction(s) : null;
-          const reason = restock && restock.short > 0 ? h('p', { class: 'reason reason-danger step-why' }, ...withIcon('i-lock', t('panels.tasks.restockShort', { short: restock.short })), ' ', linkBtn(task.link, task.panel)) : null;
+          const reason =
+            restock && restock.short > 0
+              ? h('p', { class: 'reason reason-danger step-why' }, ...withIcon('i-lock', t('panels.tasks.restockShort', { short: restock.short })), ' ', linkBtn(task.link, task.panel))
+              : // Nhập gợi ý buys a pack on credit when the money is short: said here as Kho says it (#168).
+                restock && restock.cost > s.money
+                ? h('p', { id: creditId, class: 'reason step-why step-credit' }, ...withIcon('i-warning', t('panels.inventory.credit', { left: s.money - restock.cost })))
+                : null;
           return h(
             'li',
             { class: `prep-step${task.done ? ' is-done' : ''}${task === now ? ' is-now' : ''}`, attrs: { 'data-task': task.id, 'data-done': String(task.done), ...(task === now ? { 'aria-current': 'step' } : {}) } },
@@ -914,6 +923,9 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
           );
         }),
       );
+      const apply = list.querySelector('[data-action="apply-restock"]');
+      if (apply && list.querySelector(`#${creditId}`)) apply.setAttribute('aria-describedby', creditId);
+      else apply?.removeAttribute('aria-describedby');
       const open = s.phase === 'preparation';
       const left = stepsLeft(tasks);
       setAriaDisabled(openBtn, !open);
