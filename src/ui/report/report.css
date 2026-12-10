@@ -455,7 +455,12 @@
   display: none;
 }
 /* " · 17:32, 10/12/2026" after "Đã tự lưu ngày 1" (#164): one piece, so a wrap
-   never starts a line with its "·" (UX-409). */
+   never starts a line with its "·" (UX-409). The words and the time are one
+   flex item (.rpt-save-text): the line wraps inside the words, not before
+   the time. */
+.rpt-save-text {
+  min-width: 0;
+}
 .rpt-save-at {
   white-space: nowrap;
 }
