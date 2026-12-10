@@ -1000,20 +1000,20 @@ describe('Shell', () => {
     expect(shell.screen).toBe('pause');
   });
 
-  it('autosaves on dayEnded and toasts sim events', () => {
+  it('autosaves on dayEnded and toasts sim events; the day end closes the day\'s toasts (#161)', () => {
     const { root, storage, shell } = boot();
     shell.startGame(game('Ngày Một'));
     shell.handleEvents([
       { type: 'notify', level: 'info', key: 'shop.opened', text: 'Quán đã mở cửa!' },
       { type: 'low_stock', ingredientId: 'milk' },
-      { type: 'dayEnded', day: 1 },
     ]);
-    expect(storage.getItem(saveKey(lineSlot(shell.state!.branchId!)))).toContain('Ngày Một');
     const text = root.querySelector('.toasts')?.textContent ?? '';
     expect(text).toContain('Quán đã mở cửa!');
     expect(text).toContain('Sắp hết');
-    // UX-102: a good autosave is the report footer's line, not a toast.
-    expect(text).not.toContain('Đã tự lưu');
+    shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
+    expect(storage.getItem(saveKey(lineSlot(shell.state!.branchId!)))).toContain('Ngày Một');
+    // UX-102: a good autosave is the report footer's line, not a toast; #161: no toast of the day is left over the report.
+    expect(root.querySelector('.toasts')?.textContent ?? '').toBe('');
   });
 
   describe('a new run and the autosave of the last one (#120)', () => {
@@ -1076,7 +1076,7 @@ describe('Shell', () => {
     expect(report).toHaveBeenCalledTimes(1);
   });
 
-  it('toasts an error when the autosave fails', () => {
+  it('says in the report footer, not a toast, that the autosave failed and why (#161)', () => {
     const storage = createMemoryStorage();
     storage.setItem = () => {
       throw new Error('quota');
@@ -1084,7 +1084,12 @@ describe('Shell', () => {
     const { root, shell } = boot(storage);
     shell.startGame(game());
     shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
-    expect(root.querySelector('.toasts [role="alert"]')?.textContent).toContain('Không tự lưu được');
+    expect(root.querySelector('.toasts [role="alert"]')).toBeNull();
+    shell.state!.phase = 'report';
+    shell.update();
+    const line = shell.report.el.querySelector('.rpt-save[role="alert"]')?.textContent ?? '';
+    expect(line).toContain('Chưa tự lưu được ngày 1.');
+    expect(line).toContain('Bộ nhớ trình duyệt');
   });
 
   it('follows an insight link from the report: next day, report hidden, the linked panel open', () => {

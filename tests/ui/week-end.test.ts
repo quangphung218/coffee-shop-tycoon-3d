@@ -196,7 +196,7 @@ describe('Daily Report of the last week day', () => {
     shell.startGame(withReport(3));
     const el = shell.report.el;
     expect(el.querySelector('[data-metric="seat_fill"] button[data-goto="upgrades"]')).not.toBeNull();
-    expect(el.textContent).toContain('Gợi ý cho ngày 4');
+    expect(el.textContent).toContain('Ngày mai (ngày 4)');
   });
 });
 

@@ -38,9 +38,11 @@ export const enReport: Record<keyof typeof viReport, string> = {
   'report.nextDay': 'Next day',
   'report.weekEnd': 'See the week summary',
   'report.busy': 'Adding up day {day}…',
-  'report.saved': 'Autosaved day {day} · {at}',
+  'report.saved': 'Autosaved day {day}',
+  'report.savedAt': ' · {at}',
   'report.saveFailed': 'Could not autosave: browser storage is full or blocked. Day {day} progress is lost if you close the tab.',
   'report.saveRetry': 'Try saving again',
+  'report.saveFailedWhy': 'Could not autosave day {day}. {reason}',
 
   'report.result.none': 'No customers',
   'report.result.profit': 'Profit',
@@ -109,7 +111,11 @@ export const enReport: Record<keyof typeof viReport, string> = {
   'report.event.none': 'no change',
 
   'report.tips.nextWeek': 'Tips for next week:',
-  'report.tips.nextDay': 'Tips for day {day}:',
+  'report.tips.nextDay': 'Tomorrow (day {day}):',
+  'report.tips.go': 'Go to day {day} and open {panel}',
+  'report.fold.money': 'Cash {money:money}',
+  'report.fold.missions': '{done}/{n} done',
+  'report.fold.goods': 'Best sellers',
   'report.tips.none': 'All good today, keep it up.',
 
   'report.levelUp.title': 'Level {n}',
