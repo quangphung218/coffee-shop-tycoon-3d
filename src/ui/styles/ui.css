@@ -2160,6 +2160,10 @@ legend {
   font-size: var(--font-size-sm);
   color: var(--text-muted);
 }
+/* ⌄ shows the detail on a phone held upright only (#162). */
+.toast-more {
+  display: none;
+}
 /* The one action of a toast ("Chuyển 2x"), under its text. */
 .toast-action {
   margin-top: var(--space-2);
@@ -2994,8 +2998,9 @@ legend {
     content: none;
   }
 
-  /* One-line notice over the rail: icon, title and ×; the detail stays for a
-     screen reader. One at a time (toast.ts). */
+  /* One-line notice over the rail: icon, title, ⌄ and ×. ⌄ or a tap on the
+     line opens it to show the detail under the title; an error opens at
+     once. One at a time (toast.ts). */
   #ui > .toasts {
     left: var(--space-2);
     right: var(--space-2);
@@ -3057,7 +3062,43 @@ legend {
     font-size: var(--font-size-xs);
     white-space: nowrap;
   }
-  /* ×: a 44 px target over the line's edges, its word kept as the name. */
+  .toast:has(.toast-more:not([hidden])) .toast-body {
+    cursor: pointer;
+  }
+  .toast.is-open {
+    height: auto;
+    min-height: var(--size-notice);
+    align-items: flex-start;
+    padding-block: var(--space-1);
+    border-radius: var(--radius-lg);
+  }
+  .toast.is-open .toast-icon {
+    margin-top: calc((var(--size-notice) - 2 * var(--size-frame-outline) - 28px) / 2 - var(--space-1));
+  }
+  .toast.is-open .toast-body {
+    flex-wrap: wrap;
+    align-self: center;
+  }
+  .toast.is-open .toast-title {
+    white-space: normal;
+  }
+  .toast.is-open .toast-text {
+    position: static;
+    flex: 1 0 100%;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    font-size: var(--font-size-xs);
+  }
+  .toast-more:not([hidden]) {
+    display: inline-flex;
+  }
+  .toast.is-open .toast-more .ic {
+    transform: rotate(180deg);
+  }
+  /* ⌄ and ×: 44 px targets over the line's edges, ×'s word kept as the name. */
   .toast > .icon-btn {
     flex: none;
     margin-block: calc((var(--size-notice) - 2 * var(--size-frame-outline) - var(--size-target)) / 2);

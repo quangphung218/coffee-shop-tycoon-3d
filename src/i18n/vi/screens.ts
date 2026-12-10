@@ -94,6 +94,7 @@ export const viScreens = {
 
   'screens.toast.mergedMore': '{verb} {names} và {n} mặt hàng khác',
   'screens.toast.spent': '{amount:money} · Còn {left:money}',
+  'screens.toast.moreLabel': 'Xem chi tiết',
   'screens.toast.closeLabel': 'Đóng thông báo',
 
   'screens.high.priceToast': 'Giá Cao đã hết sau {days} ngày, quán về giá Chuẩn',

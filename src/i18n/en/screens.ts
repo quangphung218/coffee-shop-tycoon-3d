@@ -92,6 +92,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
 
   'screens.toast.mergedMore': '{verb} {names} and {n, plural, one {# more item} other {# more items}}',
   'screens.toast.spent': '{amount:money} · {left:money} left',
+  'screens.toast.moreLabel': 'Show details',
   'screens.toast.closeLabel': 'Close notice',
 
   'screens.high.priceToast': 'High price ended after {days, plural, one {# day} other {# days}}; prices are back to Standard',

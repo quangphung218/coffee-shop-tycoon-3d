@@ -215,7 +215,7 @@ describe('#162 notices that wait on the phone', () => {
     toasts.show({ level: 'warning', title: 'Hết giá Cao' });
     // Tin 1 (info) is gone for good; the two warnings take turns, newest first.
     expect(toasts.el.textContent).toContain('Hết giá Cao');
-    toasts.el.querySelector<HTMLButtonElement>('.icon-btn')!.click();
+    toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
     expect(toasts.el.textContent).toContain('Hết lương Cao');
     toasts.el.querySelector<HTMLButtonElement>('[data-action="reset-wage"]')!.click();
     expect(run).toHaveBeenCalledOnce();
@@ -228,8 +228,63 @@ describe('#162 notices that wait on the phone', () => {
     toasts.show({ level: 'info', title: 'Giá Cao đã hết', visibleMs: 8000, action: { label: 'Đặt lại giá Cao', name: 'reset-price', run: () => {} } });
     toasts.show({ level: 'info', title: 'Ngày 2: mở khoá mới' });
     expect(toasts.el.querySelector('[data-action="reset-price"]')).toBeNull();
-    toasts.el.querySelector<HTMLButtonElement>('.icon-btn')!.click();
+    toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
     expect(toasts.el.querySelector('[data-action="reset-price"]')).not.toBeNull();
+  });
+
+  it('shows the detail of a notice on ⌄ or a tap on the line, and keeps it open', () => {
+    vi.useFakeTimers();
+    stubMedia(true);
+    const toasts = new Toasts();
+    toasts.show({ level: 'warning', title: 'Sắp hết Sữa', text: 'Còn 2 phần. Nhập thêm trước khi món bị khoá.' });
+    const toast = toasts.el.querySelector<HTMLElement>('.toast')!;
+    const more = toast.querySelector<HTMLButtonElement>('.toast-more')!;
+    expect(more.hidden).toBe(false);
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(toast.classList.contains('is-open')).toBe(false);
+    more.click();
+    expect(toast.classList.contains('is-open')).toBe(true);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    toast.querySelector<HTMLElement>('.toast-title')!.click();
+    expect(toast.classList.contains('is-open')).toBe(false);
+    toast.querySelector<HTMLElement>('.toast-title')!.click();
+    expect(toast.classList.contains('is-open')).toBe(true);
+    // An info that is open does not close by itself.
+    toasts.show({ level: 'info', title: 'Đã nhập Sữa', text: '−100.000đ · Còn 1.900.000đ' });
+    const info = toasts.el.querySelector<HTMLElement>('.toast')!;
+    info.querySelector<HTMLButtonElement>('.toast-more')!.click();
+    vi.advanceTimersByTime(60_000);
+    expect(toasts.count).toBe(1);
+    expect(toasts.el.textContent).toContain('Đã nhập Sữa');
+    vi.useRealTimers();
+  });
+
+  it('opens an error with a detail at once, so it says how to fix it', () => {
+    stubMedia(true);
+    const toasts = new Toasts();
+    toasts.show({ level: 'error', title: 'Không tự lưu được', text: 'Bộ nhớ trình duyệt đầy, chưa tự lưu. Xoá bớt bản trong Tải game.' });
+    expect(toasts.el.querySelector('.toast')!.classList.contains('is-open')).toBe(true);
+  });
+
+  it('has no ⌄ without a detail, and no tap-to-open on a wide screen', () => {
+    stubMedia(true);
+    const phone = new Toasts();
+    phone.show({ level: 'warning', title: 'Hết giá Cao' });
+    expect(phone.el.querySelector<HTMLButtonElement>('.toast-more')!.hidden).toBe(true);
+    vi.unstubAllGlobals();
+    stubMedia(false);
+    const wide = new Toasts();
+    wide.show({ level: 'error', title: 'Không tự lưu được', text: 'Xoá bớt bản trong Tải game.' });
+    const toast = wide.el.querySelector<HTMLElement>('.toast')!;
+    expect(toast.classList.contains('is-open')).toBe(false);
+    toast.querySelector<HTMLElement>('.toast-title')!.click();
+    expect(toast.classList.contains('is-open')).toBe(false);
+  });
+
+  it('hides the detail line only off the phone: CSS shows it when open', () => {
+    const phone = uiCss.slice(uiCss.indexOf('@media (max-width: 640px) and (min-height: 501px)'));
+    expect(uiCss).toMatch(/\.toast-more\s*\{\s*display:\s*none;/);
+    expect(phone).toMatch(/\.toast\.is-open \.toast-text\s*\{[^}]*position:\s*static;[^}]*clip:\s*auto;/);
   });
 
   it('forgets waiting notices on clear and on dismiss of their key', () => {
@@ -238,14 +293,14 @@ describe('#162 notices that wait on the phone', () => {
     toasts.show({ level: 'warning', title: 'A', key: 'a' });
     toasts.show({ level: 'warning', title: 'B', key: 'b' });
     toasts.dismiss('a');
-    toasts.el.querySelector<HTMLButtonElement>('.icon-btn')!.click();
+    toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
     expect(toasts.count).toBe(0);
     toasts.show({ level: 'warning', title: 'C', key: 'c' });
     toasts.show({ level: 'warning', title: 'D', key: 'd' });
     toasts.clear();
     expect(toasts.count).toBe(0);
     toasts.show({ level: 'info', title: 'E' });
-    toasts.el.querySelector<HTMLButtonElement>('.icon-btn')!.click();
+    toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
     expect(toasts.count).toBe(0);
   });
 
@@ -255,7 +310,7 @@ describe('#162 notices that wait on the phone', () => {
     toasts.limit = 1;
     toasts.show({ level: 'warning', title: 'A' });
     toasts.show({ level: 'warning', title: 'B' });
-    toasts.el.querySelector<HTMLButtonElement>('.icon-btn')!.click();
+    toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
     expect(toasts.count).toBe(0);
   });
 });

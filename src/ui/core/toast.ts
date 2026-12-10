@@ -71,6 +71,9 @@ interface Live {
   merged: Merged | null;
   timer: ReturnType<typeof setTimeout> | null;
   hold: boolean;
+  /** #162: the detail is shown under the title on the phone's one line (tap or ⌄). */
+  open: boolean;
+  more: HTMLButtonElement;
   level: NotifyLevel;
   visibleMs?: number;
 }
@@ -171,6 +174,8 @@ export class Toasts {
           same.text.textContent = input.text ?? '';
           same.text.hidden = !input.text;
         }
+        same.more.hidden = !input.text;
+        if (!input.text) this.setOpen(same, false);
       } else {
         same.count += 1;
         same.title.textContent = `${same.base} ×${same.count}`;
@@ -186,7 +191,14 @@ export class Toasts {
     const lines = merged ? mergedLines(merged) : { title: input.title, text: input.text };
     const title = h('p', { class: 'toast-title', text: lines.title });
     const text = lines.text ? h('p', { class: 'toast-text', text: lines.text }) : null;
-    const close = h('button', { class: 'icon-btn', attrs: { type: 'button', 'aria-label': t('screens.toast.closeLabel') } }, icon('i-close', { size: 16 }), t('screens.common.close'));
+    const close = h('button', { class: 'icon-btn toast-close', attrs: { type: 'button', 'aria-label': t('screens.toast.closeLabel') } }, icon('i-close', { size: 16 }), t('screens.common.close'));
+    // #162: on a phone held upright the line shows the title only; ⌄ (or a tap on the line) shows the detail.
+    const more = h(
+      'button',
+      { class: 'icon-btn toast-more', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-label': t('screens.toast.moreLabel') } },
+      icon('i-chevron-down', { size: 16 }),
+    ) as HTMLButtonElement;
+    more.hidden = !text;
     const action = input.action
       ? h('button', { class: 'btn btn-secondary toast-action', attrs: { type: 'button', 'data-action': input.action.name ?? 'toast-action' }, text: input.action.label })
       : null;
@@ -196,10 +208,16 @@ export class Toasts {
       { class: `toast toast-${input.level}`, attrs: { role: input.level === 'error' ? 'alert' : 'status' } },
       h('span', { class: 'toast-icon' }, icon(input.icon ?? ICONS[input.level])),
       body,
+      more,
       close,
     );
-    const toast: Live = { input, el, title, text, key, base: lines.title, count: 1, merged, timer: null, hold: false, level: input.level, visibleMs: input.visibleMs };
+    const toast: Live = { input, el, title, text, key, base: lines.title, count: 1, merged, timer: null, hold: false, open: false, more, level: input.level, visibleMs: input.visibleMs };
     close.addEventListener('click', () => this.close(toast));
+    more.addEventListener('click', () => this.setOpen(toast, !toast.open));
+    body.addEventListener('click', (e) => {
+      if (!this.oneLine?.matches || more.hidden || (e.target as Element).closest('button')) return;
+      this.setOpen(toast, !toast.open);
+    });
     action?.addEventListener('click', () => {
       input.action!.run();
       this.close(toast);
@@ -214,7 +232,17 @@ export class Toasts {
     el.addEventListener('focusout', hold(false));
     this.live.push(toast);
     this.el.append(el);
+    // An error says how to fix it ("Xoá bớt bản trong Tải game"): its detail shows at once.
+    if (this.oneLine?.matches && input.level === 'error' && text) this.setOpen(toast, true);
     this.arm(toast);
+  }
+
+  /** Shows or hides the detail line of `t`; an open toast does not close by itself. */
+  private setOpen(t: Live, on: boolean): void {
+    t.open = on;
+    t.el.classList.toggle('is-open', on);
+    t.more.setAttribute('aria-expanded', String(on));
+    this.arm(t);
   }
 
   clear(): void {
@@ -235,7 +263,7 @@ export class Toasts {
   private arm(t: Live): void {
     if (t.timer) clearTimeout(t.timer);
     t.timer = null;
-    if (t.hold || (t.visibleMs === undefined && (t.level === 'warning' || t.level === 'error'))) return;
+    if (t.hold || t.open || (t.visibleMs === undefined && (t.level === 'warning' || t.level === 'error'))) return;
     t.timer = setTimeout(() => this.close(t), t.visibleMs ?? TOAST_VISIBLE_MS);
   }
 
