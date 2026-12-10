@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { foreignBuildError, isOwnBuild } from './preview.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 /** docs/media: where the README shots and most boards go. */
@@ -49,8 +50,10 @@ export async function startPreview(root, port) {
   const server = spawn(vite, ['preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'ignore' });
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw new Error(`vite preview exited (port ${port} busy?)`);
+    let page = null;
     try {
-      if ((await fetch(urlFor(port))).ok) return server;
+      const res = await fetch(urlFor(port));
+      if (res.ok) page = await res.text();
     } catch (e) {
       // Node's fetch refuses the ports browsers block (4045, 4190, 5060, 6000…) before it connects.
       if (/bad port/i.test(String(e.cause ?? e))) {
@@ -58,6 +61,12 @@ export async function startPreview(root, port) {
         throw new Error(`port ${port} is one fetch refuses (the browsers' bad-port list); pick another MEDIA_PORT, e.g. 4200`);
       }
       // not listening yet
+    }
+    if (page !== null) {
+      // Another worktree's preview on the same port answers too: only `root`/dist counts.
+      if (isOwnBuild(page, join(root, 'dist'))) return server;
+      server.kill();
+      throw foreignBuildError(port, 'MEDIA_PORT');
     }
     await sleep(200);
   }
