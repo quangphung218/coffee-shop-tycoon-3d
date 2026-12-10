@@ -87,7 +87,12 @@
 // and the dock; at 568×320, 640×360, 667×375 and 812×375 the Daily Report of
 // day 7 and Tổng kết tuần give their body at least half the viewport height,
 // do not overflow and keep every button ≥ 44 px.
-// LAYOUT_ONLY (day, hud, event, p25, p27, styles, challenge, consent, menu, reset, small, landscape, comma-separated) runs those parts
+// #163 "Chuẩn bị ngày 1" (part "prep"): Việc on the day-1 morning of a new
+// game with no staff, in the run's language. At 390×844 the .panel-body must
+// not scroll (scrollHeight ≤ clientHeight); at 360×640 it scrolls by at most
+// one screen (scrollHeight ≤ 2 × clientHeight). The panel head names the day,
+// the sheet must not overflow and every button is at least --size-target.
+// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, menu, reset, small, landscape, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything.
 // Holds the machine's perf lock (scripts/lib/perf-lock.mjs) while Chrome is
@@ -1184,6 +1189,61 @@ async function checkLevelUpReport(browser, viewport, save, day, results) {
   }
 }
 
+/**
+ * #163 sizes: at 390×844 the whole sheet fits (maxScreens 1, no scroll), at
+ * 360×640 it scrolls by at most one screen (maxScreens 2).
+ */
+const PREP_VIEWPORTS = [
+  { width: 390, height: 844, maxScreens: 1 },
+  { width: 360, height: 640, maxScreens: 2 },
+];
+
+/** A new Normal game on the morning of day 1, no staff hired, written by this tree's sim and save code. */
+function prepSave(mods) {
+  const state = mods.stateMod.createNewGame(NEW_GAME.shopName, 'normal', FIXED_NOW >>> 0);
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
+/**
+ * #163: Việc as "Chuẩn bị ngày 1". The .panel-body scrolls by at most
+ * viewport.maxScreens - 1 screens (none at 390×844), the head names the day,
+ * the steps, the Nhập gợi ý button and the Mở cửa foot show, nothing
+ * overflows and every button is at least --size-target.
+ */
+async function checkPrepSheet(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const panel = '#ui > .panel:not([hidden])';
+  const { context, page } = await resumeSave(browser, viewport, save, 'nav.dock');
+  try {
+    await openPanel(page, 'tasks');
+    await page.locator(`${panel} .prep-steps [data-action="apply-restock"]`).waitFor();
+    await settle(page);
+    const m = await page.evaluate((sel) => {
+      const body = document.querySelector(`${sel} .panel-body`);
+      const shown = (s) => [...document.querySelectorAll(s)].some((e) => e.checkVisibility());
+      return {
+        client: body.clientHeight,
+        scroll: body.scrollHeight,
+        title: document.querySelector(`${sel} .panel-head h2`)?.textContent ?? '',
+        missing: [`${sel} .prep-steps`, `${sel} [data-action="apply-restock"]`, `${sel} .mission-tiles`, `${sel} [data-fold="gift"]`, `${sel} .panel-foot [data-action="open"]`].filter((s) => !shown(s)),
+      };
+    }, panel);
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const small = await page.evaluate(smallButtons, { root: panel, target, eps: EPS });
+    const fails = [...small.out, ...m.missing.map((s) => `${s} not shown`)];
+    const limit = m.client * viewport.maxScreens;
+    if (m.scroll > limit + EPS) fails.push(`.panel-body scrollHeight ${m.scroll} > ${viewport.maxScreens === 1 ? 'clientHeight' : `${viewport.maxScreens} × clientHeight`} ${limit}`);
+    const title = L('panels.tasks.prepTitle', { day: 1 });
+    if (m.title !== title) fails.push(`panel title "${m.title}", expected "${title}"`);
+    const screens = (m.scroll / Math.max(1, m.client)).toFixed(2);
+    results.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1', pass: fails.length === 0, detail: `thân ${m.client} / ${m.scroll} px (${screens} màn, ≤ ${viewport.maxScreens}); ${small.count} nút ≥ ${target} px`, fails });
+    await checkScreen(page, results, size, 'Việc: Chuẩn bị ngày 1 (tràn)', PANEL_FRAME);
+    await shot(page, `prep-day1-${viewport.width}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** Saves of scripts/capture-p27.mjs: GIFT_DAY morning (staff to train), 09:00 of that day (special order), top shop level (Tem prices). */
 async function p27Saves() {
   const { playSaves } = await import('./capture-p27.mjs');
@@ -1214,6 +1274,9 @@ async function checkP27Panels(browser, viewport, saves, results) {
     const { context, page } = await resumeSave(browser, viewport, saves.tasks, 'nav.dock');
     try {
       await openPanel(page, 'tasks');
+      // #163: the gift card and the special order sit in folded rows; open them, then the achievements.
+      await page.locator(`${panel} [data-fold="gift"]`).click();
+      await page.locator(`${panel} [data-fold="order"]`).click();
       await page.locator(`${panel} [data-action="achievements"]`).click();
       await page.locator(`${panel} [data-achievement]`).first().waitFor();
       await checkScreen(page, results, size, 'Việc P27: quà, đơn đặc biệt, thành tựu', PANEL_FRAME);
@@ -1574,6 +1637,8 @@ async function checkChallengeBar(browser, viewport, save, results) {
   const { context, page } = await resumeSave(browser, viewport, save, '.hud [data-action="open"]');
   try {
     await openPanel(page, 'tasks');
+    // #163: the challenge sits in the folded week row.
+    await page.locator(`${panel} [data-fold="week"]`).click();
     const block = page.locator(`${panel} [data-block="challenge"]`);
     await block.waitFor();
     await block.scrollIntoViewIfNeeded();
@@ -2556,7 +2621,7 @@ async function main() {
   const part = (name) => !only || only.includes(name);
   const dayWidths = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
   try {
-    const mods = part('day') || part('event') || part('styles') || part('challenge') || part('consent') || part('menu') || part('reset') || part('landscape') ? await loadTree() : null;
+    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('menu') || part('reset') || part('landscape') ? await loadTree() : null;
     const report = part('day') || part('consent') ? firstDaySave(mods) : null;
     for (const viewport of part('day') ? VIEWPORTS.filter((v) => !dayWidths || dayWidths.includes(v.width)) : []) {
       const size = `${viewport.width}×${viewport.height}`;
@@ -2618,6 +2683,16 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'P27: Việc, Nhân viên, Nâng cấp', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    const prep = part('prep') ? prepSave(mods) : null;
+    for (const viewport of part('prep') ? PREP_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkPrepSheet(browser, viewport, prep, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     const styles = part('styles') ? stylesSave(mods) : null;
