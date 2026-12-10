@@ -5,6 +5,7 @@ import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { dispatch as simDispatch, step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState, StaffRole } from '../../src/sim/types';
+import { uniformUnlockToast } from '../../src/ui/hud/events';
 import { createHud, SKIP_LABEL } from '../../src/ui/hud/hud';
 import { SKIP_OVERLAY_TEXT } from '../../src/ui/screens/game';
 import { createSettings } from '../../src/ui/screens/settings';
@@ -217,5 +218,64 @@ describe('#132 8x speed', () => {
     const radios = [...screen.el.querySelectorAll<HTMLInputElement>('input[data-setting="speed"]')];
     expect(radios.map((r) => r.value)).toEqual(['1', '2', '4', '8']);
     expect(radios.find((r) => r.checked)?.value).toBe('8');
+  });
+});
+
+describe('#162 Tua in the pause sheet (game.ts buildPause: skip, onSkip)', () => {
+  function pauseOf(root: HTMLElement): HTMLElement {
+    key('Escape', 'Escape');
+    return q(root, '.ui-screen:not([hidden])');
+  }
+
+  it('resumes and runs to the Daily Report behind the overlay', () => {
+    const { root, shell: s } = openDay();
+    const pause = pauseOf(root);
+    expect(s.screen).toBe('pause');
+    expect(q(pause, '.pause-skip').hidden).toBe(false);
+    expect(q(pause, '[data-skip-reason]').hidden).toBe(true);
+    q<HTMLButtonElement>(pause, '[data-action="pause-skip"]').click();
+    expect(s.screen).toBeNull();
+    expect(s.skipping).toBe(true);
+    expect(q(root, '[data-skip-overlay]').hidden).toBe(false);
+    frames(s, 5000);
+    expect(s.state!.phase).toBe('report');
+    expect(s.skipping).toBe(false);
+  });
+
+  it('says why when a role has nobody, and the press does nothing', () => {
+    const { root, shell: s } = openDay(['barista']);
+    const pause = pauseOf(root);
+    const btn = q<HTMLButtonElement>(pause, '[data-action="pause-skip"]');
+    const reason = q(pause, '[data-skip-reason]');
+    expect(reason.hidden).toBe(false);
+    expect(reason.textContent).toContain('Thiếu Phục vụ, Dọn dẹp');
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.getAttribute('aria-describedby')).toBe(reason.id);
+    btn.click();
+    expect(s.screen).toBe('pause');
+    expect(s.skipping).toBe(false);
+  });
+
+  it('is left out before the shop opens', () => {
+    const { root, shell: s } = boot();
+    s.startGame(staffedGame());
+    frames(s, 1);
+    expect(s.state!.phase).toBe('preparation');
+    expect(q(pauseOf(root), '.pause-skip').hidden).toBe(true);
+  });
+});
+
+describe('#166 a uniform unlocked on the day\'s last tick', () => {
+  it('keeps its toast when the day-end clear closes the day\'s toasts', () => {
+    const { shell: s } = openDay();
+    s.toasts.show({ level: 'info', title: 'Tin trong ngày' });
+    s.handleEvents([
+      { type: 'level_up', level: 3, unlocks: { menu: [], upgrades: [], tools: [] } },
+      { type: 'dayEnded', day: 1 },
+    ]);
+    const text = s.toasts.el.textContent ?? '';
+    expect(text).not.toContain('Tin trong ngày');
+    expect(s.toasts.el.querySelector('.toast')).not.toBeNull();
+    expect(text).toContain(uniformUnlockToast({ type: 'level_up', level: 3, unlocks: { menu: [], upgrades: [], tools: [] } })!.title);
   });
 });

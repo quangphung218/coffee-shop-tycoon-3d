@@ -16,7 +16,7 @@ import { t } from '../core/i18n';
 import { messageLine, runSetupName } from '../core/names';
 import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
-import { MAX_TOASTS, Toasts } from '../core/toast';
+import { MAX_TOASTS, Toasts, type ToastInput } from '../core/toast';
 import { createHighExpiryWatch, highExpiryToast, isExpiryNotify } from '../highExpiry';
 import { resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToast } from '../hud/events';
 import { createHud, HUD_SPEEDS, phaseLabel, type Hud } from '../hud/hud';
@@ -701,6 +701,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       let prepSeen = false;
       // #161: the day's toasts close when its report or the week end comes up, so none lies over their numbers.
       let reportUp = false;
+      // A uniform unlocked by a level-up on the day's last tick shows after that clear, as the High expiry does (#166).
+      const unlocked: ToastInput[] = [];
       for (const event of events) {
         let toast = event.type === 'regular_arrived' && milestone ? null : toastForEvent(event, state);
         // Day 1: one toast that hides by itself, then the walkouts only count up next to the HUD;
@@ -727,7 +729,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         if (toast && expired.length > 0 && isExpiryNotify(event, prepSeen)) toast = highExpiryToast(expired.shift()!, dispatch);
         if (toast) toasts.show(toast);
         const uniform = uniformUnlockToast(event);
-        if (uniform) toasts.show(uniform);
+        if (uniform) {
+          toasts.show(uniform);
+          unlocked.push(uniform);
+        }
         if (event.type === 'phase') {
           logPlay('phase', event.phase);
           if (event.phase === 'opening') hintSpeed();
@@ -752,7 +757,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           // "Đã tự lưu", and a failure with its reason (#161), are the report footer's line, not a toast.
         }
       }
-      if (reportUp) toasts.clear();
+      if (reportUp) {
+        toasts.clear();
+        for (const u of unlocked) toasts.show(u);
+      }
       // Should the sim's notifies move, the button still shows.
       for (const policy of expired) toasts.show(highExpiryToast(policy, dispatch));
     },
