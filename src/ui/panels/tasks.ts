@@ -891,7 +891,13 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   w.watch(
     // The money and the restock sum matter only while preparing (the Nhập gợi ý step); in the open
     // shop they change every sale, and a rebuilt list would drop the focus and a press on Sửa (#168).
-    (s) => `${s.phase}|${JSON.stringify(dayTasks(s))}${s.phase === 'preparation' ? `|${s.money}|${JSON.stringify(restockAction(s))}` : ''}`,
+    // In the open shop the key keeps only the button's state (locked, on credit); the sum and the
+    // credit line update in place below.
+    (s) => {
+      const r = restockAction(s);
+      const state = `${r.short > 0}|${r.cost > s.money}`;
+      return `${s.phase}|${JSON.stringify(dayTasks(s))}|${state}${s.phase === 'preparation' ? `|${s.money}|${JSON.stringify(r)}` : ''}`;
+    },
     (_, s) => {
       const tasks = dayTasks(s);
       const required = tasks.filter((t) => !t.optional);
@@ -932,6 +938,25 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       if (!open) setReason(why, openBtn, t('panels.tasks.alreadyOpen'));
       else if (left.length > 0) setReason(why, openBtn, t(left.length === 1 ? 'panels.tasks.leftStep' : 'panels.tasks.leftSteps', { steps: left.join(', ') }), 'i-info');
       else setReason(why, openBtn, t('panels.tasks.allDone'), 'i-ok');
+    },
+  );
+
+  // The Nhập gợi ý sum, its label and the credit line follow every sale without a rebuild.
+  w.watch(
+    (s) => {
+      const r = restockAction(s);
+      return `${r.cost}|${r.short}|${s.money}`;
+    },
+    (_, s) => {
+      const apply = list.querySelector('[data-action="apply-restock"]');
+      if (!apply) return;
+      const { cost, short } = restockAction(s);
+      const sum = apply.querySelector('.step-act-sum');
+      if (sum) sum.textContent = money(cost);
+      apply.setAttribute('aria-label', t('panels.tasks.restockApplySr', { cost }));
+      setAriaDisabled(apply as HTMLElement, short > 0);
+      const credit = list.querySelector(`#${creditId}`);
+      if (credit && cost > s.money) setChildren(credit as HTMLElement, ...withIcon('i-warning', t('panels.inventory.credit', { left: s.money - cost })));
     },
   );
 

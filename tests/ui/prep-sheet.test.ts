@@ -181,6 +181,26 @@ describe('Nhập gợi ý', () => {
     expect(q(body, '.prep-step')).toBe(first);
   });
 
+  it('keeps the Nhập gợi ý sum and lock current while the shop is open (#167)', () => {
+    const state = game();
+    const { body, handle } = mount(state);
+    expect(simDispatch(state, { type: 'start_day' })).toBe(true);
+    state.inventory[0]!.qty = 0;
+    handle.update!(state);
+    const btn = () => q(body, '[data-action="apply-restock"]');
+    expect(q(btn(), '.step-act-sum').textContent).toBe(formatMoney(restockAction(state).cost));
+    state.inventory[1]!.qty = 0;
+    handle.update!(state);
+    expect(q(btn(), '.step-act-sum').textContent).toBe(formatMoney(restockAction(state).cost));
+    state.money = 1_000;
+    handle.update!(state);
+    const { cost, short } = restockAction(state);
+    expect(q(btn(), '.step-act-sum').textContent).toBe(formatMoney(cost));
+    // Short money either locks the button or says the pack goes on credit, as Kho does.
+    if (short > 0) expect(btn().getAttribute('aria-disabled')).toBe('true');
+    else expect(body.querySelector('.step-credit')?.textContent).toContain(formatMoney(Math.abs(state.money - cost)).replace(/^-/, ''));
+  });
+
   it('turns back on when the money comes in', () => {
     const state = game();
     const money = state.money;
