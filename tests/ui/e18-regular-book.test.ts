@@ -36,7 +36,11 @@ afterEach(() => {
 
 describe('Sổ khách quen merged into the Khách quen list (UX-207/213)', () => {
   it('is one list: no separate book toggle or list, and a row opens its page in place (no modal)', () => {
-    const { body } = mount(game());
+    const state = game();
+    state.day = 2;
+    const { body } = mount(state);
+    // #163: the list sits in the folded "Marketing, khách quen" row.
+    body.querySelector<HTMLButtonElement>('[data-fold="more"]')!.click();
     expect(body.querySelector('[data-action="regular-book"]')).toBeNull();
     expect(body.querySelector('ul[aria-label="Sổ khách quen"]')).toBeNull();
     expect(body.querySelectorAll('ul[aria-label="Khách quen"]')).toHaveLength(1);

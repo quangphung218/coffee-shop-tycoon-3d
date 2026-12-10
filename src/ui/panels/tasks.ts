@@ -1,7 +1,7 @@
 import { isSandbox } from '../../sim/custom';
 import { isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
 import { GROUP_FROM_MINUTE, GROUP_SIZE, GROUP_UNTIL_MINUTE, RECENT_DAYS, STALL_FEE_SHARE, bulkOfferIngredient, bulkOfferPrice, bulkOfferServings, groupOfferItem, groupRefund, groupUnitPrice, stallCups, stallFee, stallOfferItem, stallWorker } from '../../sim/dayEvents';
-import { autoRestockSuggestion, canMake } from '../../sim/inventory';
+import { autoRestockSuggestion, canMake, restockPlan } from '../../sim/inventory';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
 import { achievementProgress, giftPreview, parseDateKey, type AchievementProgress } from '../../sim/retention';
@@ -27,7 +27,7 @@ import { focusEventDecision, guardStartDay, unansweredEvent } from '../openGuard
 import { highEndedNow } from '../highExpiry';
 import { highPriceEndedText } from './menu';
 import { highWageEndedText } from './staff';
-import { dotJoin, linkBtn, reasonLine, sender, setReason, withIcon } from './widgets';
+import { dotJoin, linkBtn, openOtherPanel, reasonLine, sender, setReason, withIcon } from './widgets';
 
 export interface DayTask {
   id: 'menu' | 'restock' | 'staff' | 'marketing' | 'price-ended' | 'wage-ended' | 'event';
@@ -91,8 +91,9 @@ export function dayTasks(state: GameState): DayTask[] {
       title: t('panels.tasks.staffTitle'),
       done: selfServe || (state.staff.length > 0 && unassigned.length === 0),
       warn: false,
+      // #165: Chơi tự do opens hiring on day 1, so its line does not say "from day 2".
       detail: selfServe
-        ? t('panels.tasks.staffSelfServe')
+        ? t(isSandbox(state) ? 'panels.tasks.staffSelfServeSandbox' : 'panels.tasks.staffSelfServe')
         : state.staff.length === 0
           ? t('panels.tasks.staffNone')
           : unassigned.length > 0
@@ -137,41 +138,47 @@ const SUGGESTION_PANEL: Record<SuggestionKind, { panel: string; link: MessageKey
 
 /** Display name and goal phrasing for each daily mission (design/p20 §5). */
 // The title is a getter so it follows the locale (#134).
-export const MISSION_META: Record<MissionId, { readonly title: string; dir: 'gte' | 'lte'; goal: (t: number) => string; measure: (v: number) => string }> = {
+export const MISSION_META: Record<MissionId, { readonly title: string; dir: 'gte' | 'lte'; goal: (t: number) => string; short: (t: number) => string; measure: (v: number) => string }> = {
   serve_customers: {
     get title() { return t('panels.tasks.mission.serve_customers'); },
     dir: 'gte',
     goal: (n) => t('panels.tasks.mission.serve_customers.goal', { t: n }),
+    short: (n) => t('panels.tasks.mission.serve_customers.short', { t: n }),
     measure: (v) => t('panels.tasks.mission.serve_customers.measure', { v }),
   },
   no_stockout_loss: {
     get title() { return t('panels.tasks.mission.no_stockout_loss'); },
     dir: 'lte',
     goal: () => t('panels.tasks.mission.no_stockout_loss.goal'),
+    short: () => t('panels.tasks.mission.no_stockout_loss.short'),
     measure: (v) => t('panels.tasks.mission.no_stockout_loss.measure', { v }),
   },
   food_cost: {
     get title() { return t('panels.tasks.mission.food_cost'); },
     dir: 'lte',
     goal: (n) => t('panels.tasks.mission.food_cost.goal', { t: n }),
+    short: (n) => t('panels.tasks.mission.food_cost.short', { t: n }),
     measure: (v) => `${v}%`,
   },
   sell_food: {
     get title() { return t('panels.tasks.mission.sell_food'); },
     dir: 'gte',
     goal: (n) => t('panels.tasks.mission.sell_food.goal', { t: n }),
+    short: (n) => t('panels.tasks.mission.sell_food.short', { t: n }),
     measure: (v) => t('panels.tasks.mission.sell_food.measure', { v }),
   },
   end_rating: {
     get title() { return t('panels.tasks.mission.end_rating'); },
     dir: 'gte',
     goal: (n) => t('panels.tasks.mission.end_rating.goal', { t: rating(n) }),
+    short: (n) => t('panels.tasks.mission.end_rating.short', { t: rating(n) }),
     measure: (v) => t('panels.tasks.mission.end_rating.measure', { v: rating(v) }),
   },
   low_abandon: {
     get title() { return t('panels.tasks.mission.low_abandon'); },
     dir: 'lte',
     goal: (n) => t('panels.tasks.mission.low_abandon.goal', { t: n }),
+    short: (n) => t('panels.tasks.mission.low_abandon.short', { t: n }),
     measure: (v) => `${v}%`,
   },
 };
@@ -411,6 +418,9 @@ export function revealRegular(regularId: string | null, milestone = 0): void {
 /** Focuses (and so scrolls to) a regular's row head in a rendered Việc panel; false when it is not there. */
 export function focusRegular(container: ParentNode, regularId: string): boolean {
   const head = container.querySelector<HTMLElement>(`[data-book="${regularId}"] .regular-head`);
+  // The list sits in the folded "Marketing, khách quen" row (#163): open it first, or the row cannot take focus.
+  const fold = head?.closest<HTMLElement>('.fold-body');
+  if (fold?.hidden) openFold(fold);
   head?.focus();
   return head !== null;
 }
@@ -626,26 +636,130 @@ function eventLink(text: string): HTMLButtonElement {
 }
 
 /**
- * Task Board: the daily gift card, today's week lines, the checklist with
- * done/not-done state, today's daily missions, the special order and VIP,
- * the regulars met so far, the achievements (shown in place), yesterday's report suggestions, and "Mở cửa"
- * (start_day). Checklist, mission and suggestion rows share the Kho row
- * template (icon | title + meta | one status label | link). Unfinished tasks
- * only remind.
+ * The line under the sheet's title (#163): today's weather and, on an event
+ * day, the event and what it does ("Nắng · Khai trương: khách ghé thêm tới 15%");
+ * without an event, what the weather does. Parts for dotJoin.
+ */
+export function prepTodayParts(state: GameState): string[] {
+  const plan = todayPlan(state);
+  const event = plan && weekDayLabel(state) && plan.event !== 'none' ? plan.event : null;
+  if (!event) return [`${WEATHER_LABELS[state.weather]}: ${weatherEffect(state.weather)}`];
+  return [WEATHER_LABELS[state.weather], `${DAY_EVENT_LABELS[event]}: ${dayEventEffect(event)}`];
+}
+
+/** What "Nhập gợi ý" buys (#163): Kho's restockPlan, its cost, and the money still short when a line is left out. */
+export interface RestockAction {
+  /** Spent by apply_restock: the lines restockPlan buys, on credit included. */
+  cost: number;
+  /** Money missing for the whole suggestion; > 0 disables the button, as Kho's "Nhập hàng" is with the same lines. */
+  short: number;
+}
+
+export function restockAction(state: GameState): RestockAction {
+  const plan = restockPlan(state);
+  const cost = plan.buy.reduce((s, l) => s + l.cost, 0);
+  const short = plan.skipped.length > 0 ? Math.max(1, autoRestockSuggestion(state).totalCost - state.money) : 0;
+  return { cost, short };
+}
+
+/** Step numbers (1-based, in list order) of the required tasks not done yet. */
+export function stepsLeft(tasks: readonly DayTask[]): number[] {
+  return tasks.filter((t) => !t.optional).flatMap((t, i) => (t.done ? [] : [i + 1]));
+}
+
+/** Opens a folded row of the sheet: its body shows and its head says so. */
+function openFold(body: HTMLElement): void {
+  body.hidden = false;
+  body.closest('.fold')?.querySelector('.fold-head')?.setAttribute('aria-expanded', 'true');
+}
+
+interface Fold {
+  el: HTMLElement;
+  head: HTMLButtonElement;
+  title: HTMLElement;
+  sum: HTMLElement;
+  body: HTMLElement;
+}
+
+/**
+ * One folded row of the sheet (#163): icon, title and a summary on the right
+ * in a disclosure button; `extra` (the gift's Nhận) sits beside it, outside
+ * the button. The row opens `body` in place under it.
+ */
+function fold(id: string, ic: IconId, body: HTMLElement, extra: HTMLElement | null = null): Fold {
+  if (!body.id) body.id = uid('fold');
+  body.hidden = true;
+  body.classList.add('fold-body');
+  const title = h('span', { class: 'fold-title' });
+  const sum = h('span', { class: 'fold-sum' });
+  const head = h(
+    'button',
+    { class: 'fold-head', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': body.id, 'data-fold': id } },
+    icon(ic, { size: 24 }),
+    title,
+    sum,
+    icon('i-chevron-down', { size: 16, class: 'fold-chevron' }),
+  );
+  head.addEventListener('click', () => {
+    const open = head.getAttribute('aria-expanded') !== 'true';
+    head.setAttribute('aria-expanded', String(open));
+    body.hidden = !open;
+  });
+  const el = h('div', { class: 'fold', attrs: { 'data-fold-row': id } }, h('div', { class: 'fold-row' }, head, extra), body);
+  return { el, head, title, sum, body };
+}
+
+/**
+ * Task Board, "Chuẩn bị ngày N" during preparation (#163), "Việc" after:
+ * today's weather and event in one line, the required tasks as numbered
+ * steps with one action each (the first one not done is marked), today's
+ * decision event, the missions as tiles that open their card, then folded
+ * rows with a summary on the right (daily gift with its Nhận, the week goal,
+ * the special order, Marketing and regulars, achievements, yesterday's
+ * report tips) and the sticky "Mở cửa" foot that names the steps left.
+ * Unfinished steps only remind.
  */
 export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHandle {
   const w = new Watcher<GameState>();
   const send = sender(ctx, (s) => w.run(s));
 
-  const giftTitle = h('h3', { class: 'section-title' }, ...withIcon('i-sparkle', t('panels.tasks.giftTitle'), 24));
+  // The HUD writes the dock label into the panel head on open; during preparation the sheet names the day instead.
+  const headTitle = body.closest('.panel')?.querySelector<HTMLElement>('.panel-head h2') ?? null;
+  w.watch(
+    (s) => `${s.phase}|${s.day}`,
+    (_, s) => {
+      if (headTitle) headTitle.textContent = s.phase === 'preparation' ? t('panels.tasks.prepTitle', { day: s.day }) : t('panels.index.tasks');
+    },
+  );
+
+  const todayText = h('span');
+  const todayIcon = h('span', { class: 'prep-today-icon' });
+  const today = h('p', { class: 'intro intro-icon prep-today', attrs: { 'data-today-line': '' } }, todayIcon, todayText);
+  w.watch(
+    (s) => `${s.weather}|${prepTodayParts(s).join('|')}`,
+    (_, s) => {
+      setChildren(todayIcon, icon(WEATHER_ICONS[s.weather], { size: 16 }));
+      // A " · " keeps to the word before it (UX-409).
+      setChildren(todayText, ...dotJoin(prepTodayParts(s)));
+    },
+  );
+
+  // ---- Daily gift: a folded row with Nhận beside it; the 7-day card inside.
   const giftDays = h('div', { class: 'gift-days', attrs: { role: 'list', 'aria-label': t('panels.tasks.giftStreak') } });
   const giftReward = h('p', { class: 'item-meta' });
   const giftBtn = h('button', { class: 'btn btn-primary btn-block', attrs: { type: 'button', 'data-action': 'claim-gift' } });
   const giftWhy = reasonLine(false);
   const gift = h('div', { class: 'gift' }, giftDays, giftReward, giftBtn, giftWhy);
+  const claim = (): void => {
+    send({ type: 'claim_daily_gift', dateKey: localDateKey() });
+  };
   giftBtn.addEventListener('click', () => {
-    if (!isAriaDisabled(giftBtn)) send({ type: 'claim_daily_gift', dateKey: localDateKey() });
+    if (!isAriaDisabled(giftBtn)) claim();
   });
+  const giftPill = h('button', { class: 'btn btn-primary btn-sm pill-btn', attrs: { type: 'button', 'data-action': 'claim-gift-now', 'aria-label': t('panels.tasks.giftNowSr') }, text: t('panels.tasks.giftNow') });
+  giftPill.addEventListener('click', claim);
+  const giftFold = fold('gift', 'i-trophy', h('div', {}, gift), giftPill);
+  giftFold.title.textContent = t('panels.tasks.giftTitle');
   w.watch(
     (s) => JSON.stringify(giftView(s, localDateKey())),
     (key) => {
@@ -672,9 +786,12 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       setChildren(giftBtn, icon('i-sparkle'), v.next === null ? t('panels.tasks.giftClaimedToday') : t('panels.tasks.giftClaim', { day: v.next }));
       setAriaDisabled(giftBtn, v.next === null);
       setReason(giftWhy, giftBtn, v.note, v.status === 'claimed' ? 'i-ok' : v.status === 'reset' ? 'i-info' : 'i-lock');
+      giftPill.hidden = v.next === null;
+      giftFold.sum.textContent = v.next !== null ? '' : t(v.status === 'claimed' ? 'panels.tasks.giftDone' : 'panels.tasks.giftWait');
     },
   );
 
+  // ---- Week: the "Hôm nay" lines, the live goal and the side challenge, in one folded row.
   const weekTitle = h('h3', { class: 'section-title' });
   const weekList = h('ul', { class: 'stack week-today', attrs: { 'aria-label': t('panels.tasks.today') } });
   w.watch(
@@ -688,6 +805,31 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         // Plain lines, not framed rows: they only inform and have no action. A " · " keeps to the word before it (UX-409).
         ...lines.map((l) => h('li', { class: 'intro intro-icon', attrs: { 'data-week': l.id } }, icon(l.icon, { size: 16 }), h('span', {}, ...dotJoin(l.text.split(' · '))))),
       );
+    },
+  );
+  const goalBox = h('div');
+  // The week's side challenge under the goal, from CHALLENGE_FIRST_WEEK.
+  const challengeBox = h('div', { hidden: true });
+  w.watch(
+    (s) => JSON.stringify(challengeView(s)),
+    (key) => {
+      const v = JSON.parse(key) as ChallengeView | null;
+      challengeBox.hidden = v === null;
+      setChildren(challengeBox, v ? challengeBlock(v) : null);
+    },
+  );
+  const weekFold = fold('week', 'i-chart', h('div', { class: 'stack' }, weekTitle, weekList, goalBox, challengeBox));
+  w.watch(
+    (s) => `${s.week?.index ?? ''}|${isSandbox(s)}|${weekDayLabel(s) ?? ''}|${weekTodayLines(s).length}|${JSON.stringify(weekGoalView(s))}`,
+    (_, s) => {
+      // Chơi tự do (#136) has no week goal: the row keeps the week lines under "Hôm nay".
+      const v = isSandbox(s) ? null : weekGoalView(s);
+      goalBox.hidden = v === null;
+      setChildren(goalBox, v ? weekGoalBlock(v, linkBtn) : null);
+      weekFold.el.hidden = v === null && weekTodayLines(s).length === 0;
+      weekFold.title.textContent = v ? t('panels.tasks.weekGoal', { n: s.week?.index ?? '' }) : t('panels.tasks.todayTitle', { day: weekDayLabel(s) ?? s.day });
+      const revenue = v?.bars.find((b) => b.id === 'revenue');
+      weekFold.sum.textContent = revenue ? `${moneyShort(revenue.value)} / ${moneyShort(revenue.target)}` : '';
     },
   );
 
@@ -713,37 +855,8 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     },
   );
 
-  // Live week goal: hidden for saves without a week.
-  const goalTitle = h('h3', { class: 'section-title' });
-  const goalBox = h('div');
-  w.watch(
-    (s) => `${s.week?.index ?? ''}|${JSON.stringify(weekGoalView(s))}`,
-    (_, s) => {
-      const v = weekGoalView(s);
-      goalTitle.hidden = goalBox.hidden = v === null;
-      setChildren(goalTitle, ...withIcon('i-trophy', t('panels.tasks.weekGoal', { n: s.week?.index ?? '' }), 24));
-      setChildren(goalBox, v ? weekGoalBlock(v, linkBtn) : null);
-    },
-  );
-  // The week's side challenge under the goal, from CHALLENGE_FIRST_WEEK.
-  const challengeBox = h('div', { hidden: true });
-  w.watch(
-    (s) => JSON.stringify(challengeView(s)),
-    (key) => {
-      const v = JSON.parse(key) as ChallengeView | null;
-      challengeBox.hidden = v === null;
-      setChildren(challengeBox, v ? challengeBlock(v) : null);
-    },
-  );
-
-  const summary = h('span');
-  const bar = h('span');
-  const list = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.dayList') } });
-  const missionTitle = h('h3', { class: 'section-title' }, ...withIcon(MISSION_ICON, t('panels.tasks.missions'), 24));
-  const missionList = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.missions') } });
-  const missionEmpty = h('p', { class: 'item-meta mission-empty', text: t('panels.tasks.missionsNone'), hidden: true });
-  const sugTitle = h('h3', { class: 'section-title' }, ...withIcon('i-tip', t('panels.tasks.suggestions'), 24));
-  const sugList = h('ul', { class: 'stack' });
+  // ---- The steps: required tasks, numbered, the first one not done marked; one action each.
+  const list = h('ol', { class: 'prep-steps', attrs: { 'aria-label': t('panels.tasks.dayList') } });
   const openBtn = h('button', { class: 'btn btn-accent btn-lg btn-block', attrs: { type: 'button', 'data-action': 'open' } }, icon('i-open'), t('panels.tasks.open'));
   const why = reasonLine(false);
   // Empty stock or no staff only asks first (UX-004); it never blocks opening.
@@ -753,64 +866,134 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     guardStartDay({ host: foot, before: why, getState: ctx.getState, start: () => send({ type: 'start_day' }), back: openBtn });
   });
 
+  /** The step's one action: Sửa (Menu), Nhập gợi ý (Kho's suggestion), or the panel link. */
+  const stepAction = (task: DayTask, s: GameState): HTMLElement[] => {
+    if (task.id === 'menu') {
+      return [h('button', { class: 'btn btn-secondary btn-sm step-act', attrs: { type: 'button', 'data-goto': 'menu' }, on: { click: () => openOtherPanel('menu') } }, t('panels.tasks.editMenu'))];
+    }
+    if (task.done) return [];
+    if (task.id === 'event') return [eventLink(task.link)];
+    if (task.id !== 'restock') return [linkBtn(task.link, task.panel)];
+    const { cost, short } = restockAction(s);
+    const btn = h(
+      'button',
+      { class: 'btn btn-primary btn-sm step-act', attrs: { type: 'button', 'data-action': 'apply-restock', 'aria-label': t('panels.tasks.restockApplySr', { cost }) } },
+      h('span', { class: 'step-act-text' }, h('span', { text: t('panels.tasks.restockApply') }), h('span', { class: 'step-act-sum', text: money(cost) })),
+    );
+    setAriaDisabled(btn, short > 0);
+    btn.addEventListener('click', () => {
+      if (!isAriaDisabled(btn)) send({ type: 'apply_restock' });
+    });
+    return [btn];
+  };
+
   w.watch(
-    (s) => `${s.phase}|${JSON.stringify(dayTasks(s))}`,
+    (s) => `${s.phase}|${s.money}|${JSON.stringify(dayTasks(s))}|${JSON.stringify(restockAction(s))}`,
     (_, s) => {
       const tasks = dayTasks(s);
       const required = tasks.filter((t) => !t.optional);
-      const done = required.filter((t) => t.done).length;
-      summary.textContent = t('panels.tasks.doneCount', { done, total: required.length });
-      bar.setAttribute('style', `width:${Math.round((done / Math.max(1, required.length)) * 100)}%`);
+      const now = required.find((t) => !t.done);
       setChildren(
         list,
-        ...tasks.map((task) =>
-          h(
+        ...required.map((task, i) => {
+          const restock = task.id === 'restock' && !task.done ? restockAction(s) : null;
+          const reason = restock && restock.short > 0 ? h('p', { class: 'reason reason-danger step-why' }, ...withIcon('i-lock', t('panels.tasks.restockShort', { short: restock.short })), ' ', linkBtn(task.link, task.panel)) : null;
+          return h(
             'li',
-            { class: `item item-row${task.done ? ' is-done' : ''}`, attrs: { 'data-task': task.id, 'data-done': String(task.done) } },
-            h('span', { class: 'item-icon' }, icon(task.done ? 'i-ok' : task.warn ? 'i-warning' : 'i-todo', { size: 32 })),
+            { class: `prep-step${task.done ? ' is-done' : ''}${task === now ? ' is-now' : ''}`, attrs: { 'data-task': task.id, 'data-done': String(task.done), ...(task === now ? { 'aria-current': 'step' } : {}) } },
+            h('span', { class: 'step-num', attrs: { 'aria-hidden': 'true' } }, task.done ? icon('i-check', { size: 16 }) : String(i + 1)),
             h(
               'div',
-              { class: 'item-text' },
+              { class: 'step-text' },
               h('p', { class: 'item-title' }, h('span', { class: 'sr-only', text: t(task.done ? 'panels.tasks.srDone' : 'panels.tasks.srNotDone') }), task.title),
               h('p', { class: 'item-meta', text: task.detail }),
+              reason,
             ),
-            h('span', { class: 'item-status' }, !task.done && task.warn ? h('span', { class: 'badge badge-warn' }, ...withIcon('i-warning', t('panels.tasks.attention'))) : null),
-            task.done ? null : task.id === 'event' ? eventLink(task.link) : linkBtn(task.link, task.panel),
-          ),
-        ),
+            !task.done && task.warn ? h('span', { class: 'item-status' }, h('span', { class: 'badge badge-warn' }, ...withIcon('i-warning', t('panels.tasks.attention')))) : null,
+            ...stepAction(task, s),
+          );
+        }),
       );
       const open = s.phase === 'preparation';
-      const left = required.length - done;
+      const left = stepsLeft(tasks);
       setAriaDisabled(openBtn, !open);
       if (!open) setReason(why, openBtn, t('panels.tasks.alreadyOpen'));
-      else if (left > 0) setReason(why, openBtn, t('panels.tasks.left', { n: left }), 'i-info');
+      else if (left.length > 0) setReason(why, openBtn, t(left.length === 1 ? 'panels.tasks.leftStep' : 'panels.tasks.leftSteps', { steps: left.join(', ') }), 'i-info');
       else setReason(why, openBtn, t('panels.tasks.allDone'), 'i-ok');
     },
   );
-  w.watch(
-    (s) => `${JSON.stringify(s.missions)}|${s.missions.map((m) => JSON.stringify(missionView(s, m))).join('|')}`,
-    (_, s) => {
-      missionEmpty.hidden = s.missions.length > 0;
-      setChildren(missionList, ...s.missions.map((m) => missionCard(s, m)));
-    },
-  );
 
-  const orderTitle = h('h3', { class: 'section-title' }, ...withIcon('i-cup-hot', t('panels.tasks.specialOrder'), 24));
+  // ---- Missions: compact tiles (goal and reward); a tile opens its full card under the tiles.
+  const missionTitle = h('h3', { class: 'prep-label' }, t('panels.tasks.missions'));
+  const missionTiles = h('div', { class: 'mission-tiles', attrs: { role: 'group', 'aria-label': t('panels.tasks.missions') } });
+  const missionList = h('ul', { id: uid('missions'), class: 'stack', hidden: true, attrs: { 'aria-label': t('panels.tasks.missions') } });
+  const missionEmpty = h('p', { class: 'item-meta mission-empty', text: t('panels.tasks.missionsNone'), hidden: true });
+  let openMission: MissionId | null = null;
+  const drawMissions = (s: GameState): void => {
+    missionEmpty.hidden = s.missions.length > 0;
+    missionTitle.hidden = missionTiles.hidden = s.missions.length === 0;
+    if (openMission && !s.missions.some((m) => m.id === openMission)) openMission = null;
+    setChildren(
+      missionTiles,
+      ...s.missions.map((m) => {
+        const meta = MISSION_META[m.id];
+        const reward = `+${moneyShort(m.rewardMoney)}`;
+        const tile = h(
+          'button',
+          {
+            class: `mission-tile${m.status === 'completed' ? ' is-done' : m.status === 'failed' ? ' is-missed' : ''}`,
+            attrs: {
+              type: 'button',
+              'data-mission-tile': m.id,
+              'data-status': m.status,
+              'aria-expanded': String(openMission === m.id),
+              'aria-controls': missionList.id,
+              'aria-label': t('panels.tasks.missionTile', { title: meta.title, goal: meta.short(m.target), reward }),
+            },
+          },
+          h('b', { class: 'mission-goal' }, m.status === 'completed' ? icon('i-check', { size: 16 }) : null, meta.short(m.target)),
+          h('span', { class: 'mission-tile-reward', text: reward }),
+        );
+        tile.addEventListener('click', () => {
+          openMission = openMission === m.id ? null : m.id;
+          drawMissions(s);
+          missionTiles.querySelector<HTMLElement>(`[data-mission-tile="${m.id}"]`)?.focus();
+        });
+        return tile;
+      }),
+    );
+    missionList.hidden = openMission === null;
+    setChildren(
+      missionList,
+      ...s.missions.map((m) => {
+        const card = missionCard(s, m);
+        card.hidden = m.id !== openMission;
+        return card;
+      }),
+    );
+  };
+  w.watch((s) => `${JSON.stringify(s.missions)}|${s.missions.map((m) => JSON.stringify(missionView(s, m))).join('|')}`, (_, s) => drawMissions(s));
+
+  // ---- Special order and the VIP: a folded row from day 2, when there is one (no "from day 2" line on day 1).
   const orderList = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.specialOrder') } });
-  const orderHint = h('p', { class: 'intro intro-icon', attrs: { 'data-order-line': 'hint' } }, icon('i-info', { size: 16 }), h('span', { text: t('panels.tasks.orderFrom', { day: SPECIAL_ORDER_FROM_DAY }) }));
   const vipLine = h('p', { class: 'intro intro-icon', attrs: { 'data-order-line': 'vip' } }, icon('i-star', { size: 16 }), h('span', { text: t('panels.tasks.vip') }));
+  const orderFold = fold('order', 'i-cup-hot', h('div', { class: 'stack' }, vipLine, orderList));
+  orderFold.title.textContent = t('panels.tasks.specialOrder');
   w.watch(
     (s) => `${specialOrderLines(s).join(',')}|${JSON.stringify(s.specialOrder ?? null)}`,
     (_, s) => {
-      const lines = specialOrderLines(s);
-      orderTitle.hidden = lines.length === 0;
+      const lines = specialOrderLines(s).filter((l) => l !== 'hint');
+      orderFold.el.hidden = lines.length === 0;
       orderList.hidden = !lines.includes('order');
-      orderHint.hidden = !lines.includes('hint');
       vipLine.hidden = !lines.includes('vip');
       setChildren(orderList, s.specialOrder ? specialOrderCard(s.specialOrder) : null);
+      const order = s.specialOrder;
+      orderFold.sum.textContent = order ? `${order.progress}/${order.target}` : lines.includes('vip') ? 'VIP' : '';
     },
   );
 
+  // ---- Marketing (optional) and the regulars, one folded row.
+  const marketingList = h('ul', { class: 'stack' });
   const regularTitle = h('h3', { class: 'section-title' }, ...withIcon('i-face-happy', t('panels.tasks.regulars'), 24));
   // Khách quen and Sổ khách quen in one list (UX-207): each row opens its book page in place, no modal.
   const regularSum = h('span');
@@ -840,6 +1023,11 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     olderBtn.setAttribute('aria-expanded', String(open));
     olderList.hidden = !open;
   });
+  const regularBox = h('div', { class: 'stack', attrs: { 'data-regulars': '' } }, regularTitle, regularIntro, regularList, olderBtn, olderList);
+  const moreFold = fold('more', 'i-marketing', h('div', { class: 'stack' }, marketingList, regularBox));
+  moreFold.title.textContent = t('panels.tasks.moreTitle');
+  // A milestone toast's regular (UX-310): the row opens with the list.
+  if (revealed) openFold(moreFold.body);
   const drawRegulars = (pages: RegularBookPage[], focus?: string): void => {
     const reached = pages.reduce((n, p) => n + p.reached, 0);
     const total = pages.reduce((n, p) => n + p.milestones.length, 0);
@@ -883,38 +1071,59 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       drawRegulars(pages);
     },
   );
-
-  const achListId = uid('ach');
-  const achLabel = h('span');
-  const achBtn = h(
-    'button',
-    { class: 'btn btn-secondary btn-block ach-toggle', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': achListId, 'data-action': 'achievements' } },
-    icon('i-trophy'),
-    achLabel,
-    icon('i-chevron-down', { size: 16, class: 'ach-chevron' }),
-  );
-  const achList = h('ul', { id: achListId, class: 'stack', hidden: true, attrs: { 'aria-label': t('panels.tasks.achievements') } });
-  achBtn.addEventListener('click', () => {
-    const open = achBtn.getAttribute('aria-expanded') !== 'true';
-    achBtn.setAttribute('aria-expanded', String(open));
-    achList.hidden = !open;
-  });
   w.watch(
-    (s) => JSON.stringify(achievementProgress(s)),
-    (key) => {
-      const all = JSON.parse(key) as AchievementProgress[];
+    (s) => `${s.day}|${JSON.stringify(dayTasks(s).find((t) => t.id === 'marketing') ?? null)}|${regularListPages(s).filter((p) => p.visits > 0).length}`,
+    (_, s) => {
+      const task = dayTasks(s).find((t) => t.id === 'marketing');
+      setChildren(
+        marketingList,
+        task
+          ? h(
+              'li',
+              { class: `item item-row${task.done ? ' is-done' : ''}`, attrs: { 'data-task': task.id, 'data-done': String(task.done) } },
+              h('span', { class: 'item-icon' }, icon(task.done ? 'i-ok' : 'i-todo', { size: 32 })),
+              h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: task.title }), h('p', { class: 'item-meta', text: task.detail })),
+              linkBtn(task.link, task.panel),
+            )
+          : null,
+      );
+      const pages = regularListPages(s);
+      const met = pages.filter((p) => p.visits > 0).length;
+      // Day 1 has no regulars yet: no list of eight "Chưa ghé quán" rows (#163); from day 2 the count shows.
+      const regulars = s.day > 1 || met > 0;
+      regularBox.hidden = !regulars;
+      moreFold.sum.textContent = regulars ? t('panels.tasks.moreRegulars', { met, total: pages.length }) : task?.done ? t('panels.marketing.running') : t('panels.tasks.moreOptional');
+    },
+  );
+
+  // ---- Achievements: a folded row once a tier is reached or from day 2.
+  const achList = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.achievements') } });
+  const achFold = fold('achievements', 'i-trophy', achList);
+  const achBtn = achFold.head;
+  achBtn.setAttribute('data-action', 'achievements');
+  achFold.title.textContent = t('panels.tasks.achievements');
+  w.watch(
+    (s) => `${s.day}|${JSON.stringify(achievementProgress(s))}`,
+    (_, s) => {
+      const all = achievementProgress(s);
       const reached = all.reduce((n, a) => n + a.tier, 0);
       const total = all.reduce((n, a) => n + ACHIEVEMENTS[a.id].tiers.length, 0);
-      achLabel.textContent = t('panels.tasks.achCount', { reached, total });
+      achFold.sum.textContent = t('panels.tasks.achShort', { reached, total });
+      achFold.el.hidden = s.day === 1 && reached === 0;
       setChildren(achList, ...all.map(achievementCard));
     },
   );
 
+  // ---- Yesterday's report tips: a folded row with their count.
+  const sugList = h('ul', { class: 'stack' });
+  const sugFold = fold('tips', 'i-tip', sugList);
+  sugFold.title.textContent = t('panels.tasks.suggestions');
   w.watch(
     (s) => s.lastReport ?? null,
     (report) => {
       const items = report?.suggestions ?? [];
-      sugTitle.hidden = items.length === 0;
+      sugFold.el.hidden = items.length === 0;
+      sugFold.sum.textContent = t('panels.tasks.sugCount', { n: items.length });
       setChildren(
         sugList,
         ...items.map((sug) =>
@@ -933,7 +1142,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   // Chơi tự do (#136): the gift, week goal, challenge and achievements give
   // nothing there, so they hide and one line says why.
   const sandboxNote = h('p', { class: 'intro intro-icon', hidden: true, attrs: { 'data-sandbox-note': '' } }, icon('i-info', { size: 16 }), h('span', { text: sandboxRulesText() }));
-  const sandboxHidden = [giftTitle, gift, goalTitle, goalBox, challengeBox, achBtn, achList];
+  const sandboxHidden = [giftFold.el, gift, goalBox, challengeBox, achFold.el, achBtn, achList];
   w.watch(
     (s) => isSandbox(s),
     (sandbox) => {
@@ -942,48 +1151,22 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     },
   );
 
-  const progress = h('div', { class: 'stack' }, h('div', { class: 'foot-sum' }, summary), h('div', { class: 'progress', attrs: { 'aria-hidden': 'true' } }, bar));
+  const folds = h('div', { class: 'prep-folds' }, giftFold.el, weekFold.el, orderFold.el, moreFold.el, achFold.el, sugFold.el);
   const prep = h(
     'div',
-    { class: 'prep' },
-    giftTitle,
-    gift,
+    { class: 'prep tasks-prep' },
+    today,
     sandboxNote,
-    weekTitle,
-    weekList,
-    decisionBox,
-    goalTitle,
-    goalBox,
-    challengeBox,
-    progress,
     list,
+    decisionBox,
     missionTitle,
     missionEmpty,
+    missionTiles,
     missionList,
-    orderTitle,
-    orderHint,
-    vipLine,
-    orderList,
-    regularTitle,
-    regularIntro,
-    regularList,
-    olderBtn,
-    olderList,
-    achBtn,
-    achList,
-    sugTitle,
-    sugList,
+    folds,
     foot,
   );
   body.append(prep);
-  // Day 1 (E-15): the prep checklist first, the gift and the week goal below it.
-  w.watch(
-    (s) => s.day === 1,
-    (first) => {
-      if (first) prep.prepend(progress, list);
-      else challengeBox.after(progress, list);
-    },
-  );
   const state = ctx.getState();
   if (state) w.run(state);
   return { update: (s) => w.run(s) };

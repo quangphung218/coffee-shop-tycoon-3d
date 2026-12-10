@@ -87,11 +87,26 @@ describe('daily gift card', () => {
     expect(btn.textContent).toBe('Nhận quà ngày 1');
     expect(btn.getAttribute('aria-disabled')).toBeNull();
     expect(gift.textContent).toContain('Quà ngày 1: +50.000đ · +1 Tem');
-    // Day 1 (E-15): the checklist heads the panel; from day 2 the card does.
-    expect(q(body, '.prep').firstElementChild!.textContent).toMatch(/^Đã xong/);
-    const later = game();
-    later.day = 2;
-    expect(q(mount(later).body, '.prep').firstElementChild!.textContent).toBe('Quà hằng ngày');
+    // #163: the card sits in the folded "Quà hằng ngày" row, with Nhận beside the row.
+    const row = q(body, '[data-fold-row="gift"]');
+    expect(q(row, '.fold-title').textContent).toBe('Quà hằng ngày');
+    expect(row.contains(gift)).toBe(true);
+    expect(q(row, '[data-action="claim-gift-now"]').textContent).toBe('Nhận');
+    expect(q(row, '[data-action="claim-gift-now"]').hidden).toBe(false);
+  });
+
+  it('claims from the row\'s Nhận without opening it, then says Đã nhận in its place (#163)', () => {
+    setToday(2026, 10, 18, 23, 59);
+    const state = game();
+    const money = state.money;
+    const { body, sent } = mount(state);
+    const pill = q<HTMLButtonElement>(body, '[data-action="claim-gift-now"]');
+    pill.click();
+    expect(sent).toEqual([{ type: 'claim_daily_gift', dateKey: '2026-10-18' }]);
+    expect(state.money).toBe(money + 50000);
+    expect(pill.hidden).toBe(true);
+    expect(q(body, '[data-fold="gift"] .fold-sum').textContent).toBe('Đã nhận');
+    expect(q(body, '.gift').getAttribute('data-gift')).toBe('claimed');
   });
 
   it('sends claim_daily_gift with the local date key and then says to come back tomorrow', () => {
@@ -182,7 +197,10 @@ describe('special order block', () => {
     expect(q(row, '.item-status').textContent).toBe('Đang làm');
     expect(q(row, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe('33');
     expect(row.textContent).toContain('Thưởng +60.000đ · +2 Tem');
-    expect(q(body, '[data-order-line="hint"]').hidden).toBe(true);
+    // #163: a folded row whose summary is the progress; no "from day 2" line.
+    expect(q(body, '[data-fold-row="order"]').hidden).toBe(false);
+    expect(q(body, '[data-fold="order"] .fold-sum').textContent).toBe('1/3');
+    expect(body.querySelector('[data-order-line="hint"]')).toBeNull();
   });
 
   it('shows the result line once the order is done', () => {
@@ -202,21 +220,20 @@ describe('special order block', () => {
     expect(q(row, '.item-meta').textContent).toBe(`Hết giờ, giao được 2/3 ${name}.`);
   });
 
-  it('hides the block without an order from day 2, and gives the day-1 hint', () => {
+  it('hides the row without an order from day 2, and on day 1 (no "Từ ngày 2" block, #163)', () => {
     const state = withOrder('active', 0);
     state.specialOrder = null;
     const { body, handle } = mount(state);
-    const title = [...body.querySelectorAll('h3')].find((t) => t.textContent === 'Đơn đặc biệt')!;
-    expect(title.hidden).toBe(true);
+    const row = q(body, '[data-fold-row="order"]');
+    expect(row.hidden).toBe(true);
     expect(q(body, 'ul[aria-label="Đơn đặc biệt"]').hidden).toBe(true);
-    expect(q(body, '[data-order-line="hint"]').hidden).toBe(true);
 
     state.day = 1;
     delete state.specialOrder;
     handle.update!(state);
-    expect(title.hidden).toBe(false);
-    expect(q(body, '[data-order-line="hint"]').hidden).toBe(false);
-    expect(q(body, '[data-order-line="hint"]').textContent).toBe('Từ ngày 2 có đơn đặc biệt');
+    expect(row.hidden).toBe(true);
+    expect(body.querySelector('[data-order-line="hint"]')).toBeNull();
+    expect(body.textContent).not.toContain('Từ ngày 2');
   });
 
   it('adds the VIP line on a VIP day', () => {
@@ -227,21 +244,24 @@ describe('special order block', () => {
     const { body } = mount(state);
     expect(q(body, '[data-order-line="vip"]').hidden).toBe(false);
     expect(q(body, '[data-order-line="vip"]').textContent).toBe('Khách VIP ghé hôm nay');
-    const title = [...body.querySelectorAll('h3')].find((t) => t.textContent === 'Đơn đặc biệt')!;
-    expect(title.hidden).toBe(false);
+    expect(q(body, '[data-fold-row="order"]').hidden).toBe(false);
+    expect(q(body, '[data-fold="order"] .fold-title').textContent).toBe('Đơn đặc biệt');
+    expect(q(body, '[data-fold="order"] .fold-sum').textContent).toBe('VIP');
   });
 });
 
 describe('achievements', () => {
   it('opens and closes the list in place with aria-expanded', () => {
     const state = game();
+    state.day = 2;
     const { body } = mount(state);
     const btn = q(body, '[data-action="achievements"]');
     const list = q(body, `#${btn.getAttribute('aria-controls')}`);
     expect(btn.tagName).toBe('BUTTON');
     expect(btn.getAttribute('aria-expanded')).toBe('false');
     expect(list.hidden).toBe(true);
-    expect(btn.textContent).toBe('Thành tựu · 0/18 mốc');
+    expect(q(btn, '.fold-title').textContent).toBe('Thành tựu');
+    expect(q(btn, '.fold-sum').textContent).toBe('0/18 mốc');
     btn.click();
     expect(btn.getAttribute('aria-expanded')).toBe('true');
     expect(list.hidden).toBe(false);
@@ -261,7 +281,9 @@ describe('achievements', () => {
       achievements: { served: 1, three_cups: 3 },
     };
     const { body } = mount(state);
-    expect(q(body, '[data-action="achievements"]').textContent).toBe('Thành tựu · 4/18 mốc');
+    expect(q(body, '[data-action="achievements"] .fold-sum').textContent).toBe('4/18 mốc');
+    // A tier reached shows the row on day 1 too.
+    expect(q(body, '[data-fold-row="achievements"]').hidden).toBe(false);
     const served = q(body, '[data-achievement="served"]');
     expect(q(served, '.item-title').textContent).toBe(viText('data.achievement.served.name'));
     expect(q(served, '.item-meta').textContent).toBe('Mốc 1/3 · 120/500');
@@ -270,6 +292,13 @@ describe('achievements', () => {
     const cups = q(body, '[data-achievement="three_cups"]');
     expect(q(cups, '.item-meta').textContent).toBe('Mốc 3/3 · Đã đạt mọi mốc');
     expect(q(cups, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe('100');
+  });
+});
+
+describe('achievements on day 1 (#163)', () => {
+  it('hides the row while no tier is reached', () => {
+    const { body } = mount(game());
+    expect(q(body, '[data-fold-row="achievements"]').hidden).toBe(true);
   });
 });
 
