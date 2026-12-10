@@ -6,10 +6,13 @@ import { createNewGame } from '../../src/sim/state';
 import type { Customer, GameState, Staff } from '../../src/sim/types';
 import { nextServeJob, SERVE_NEXT_CODE } from '../../src/ui/hud/serveNext';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { formatMessage } from '../../src/i18n/format';
+import { setLocale } from '../../src/ui/core/i18n';
 
 let shell: Shell | null = null;
 
 afterEach(() => {
+  setLocale('vi');
   shell?.dispose();
   shell = null;
   document.body.replaceChildren();
@@ -165,5 +168,27 @@ describe('serving by keyboard on day 1 (#87)', () => {
     expect(s.state!.today.revenue).toBeGreaterThan(0);
     // The day-1 hint tells a keyboard player about the key.
     expect(sawKeyHint).toBe(true);
+  });
+
+  it('a language change while paused names the next job in the new language at once (#165)', () => {
+    const { root, shell: s } = boot();
+    s.startGame(openState());
+    addCustomer(s.state!);
+    s.update();
+    const btn = root.querySelector<HTMLButtonElement>('button[data-action="serve-next"]')!;
+    expect(btn.getAttribute('aria-label')).toMatch(/^Phục vụ việc tiếp theo: Nhận order/);
+    s.openPause();
+    s.update();
+    expect(s.state!.paused).toBe(true);
+    const settings = [...root.querySelectorAll<HTMLButtonElement>('.ui-screen:not([hidden]) button')].find((b) => b.textContent?.includes(formatMessage('vi', 'screens.menu.settings')))!;
+    settings.click();
+    const radio = root.querySelector<HTMLInputElement>('.ui-screen:not([hidden]) input[data-setting="language"][value="en"]')!;
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change', { bubbles: true }));
+    // Still under Settings, the game paused: no update has named the job since the change.
+    s.update();
+    expect(s.state!.paused).toBe(true);
+    const job = formatMessage('en', 'hud.serveNext.order');
+    expect(btn.getAttribute('aria-label')).toBe(formatMessage('en', 'hud.serveNext.aria', { job, key: 'F' }));
   });
 });

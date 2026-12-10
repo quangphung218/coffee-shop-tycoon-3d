@@ -98,7 +98,7 @@ export interface ServeNext {
   run(): boolean;
   /** Per frame: names the next job on the button; hidden while the shop is closed or under a screen. */
   update(state: GameState | null, covered: boolean): void;
-  /** Writes the button text again in the current locale; the next update names the job anew (#134). */
+  /** Writes the button text and the job's aria-label again in the current locale, from the current state (#134, #165). */
   relabel(): void;
 }
 
@@ -145,6 +145,9 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
     relabel() {
       buttonText.textContent = t('hud.serveNext.button');
       shownText = undefined;
+      // Under Pause › Settings no update runs: name the job now, so a screen reader hears the new language (#165).
+      const state = getState();
+      if (state) name(nextServeJob(state)?.text ?? null);
     },
     update(state, covered) {
       const open = !!state && !covered && OPEN.has(state.phase);
