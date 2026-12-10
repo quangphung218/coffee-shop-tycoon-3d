@@ -34,6 +34,16 @@ export interface PauseActions {
   run?(): { seed: number; label: string; sandbox: boolean } | null;
   /** Chơi tự do: adds SANDBOX_MONEY; false when the game refused it. */
   onAddMoney?(): boolean;
+  /**
+   * "Tua đến lúc đóng cửa" (#132) on the phone's pause screen (#162): null
+   * while the shop is not open, else why the day cannot be skipped (null
+   * when it can).
+   */
+  skip?(): { reason: string | null } | null;
+  /** Leaves the pause screen and starts the skip. */
+  onSkip?(): void;
+  /** Brings the camera back to its home view (the HUD's camera menu on a wider screen). */
+  onResetCamera?(): void;
 }
 
 /** Label of the Chơi tự do money button, in Vietnamese for tests; the button calls t(). */
@@ -129,6 +139,35 @@ export function createPause(actions: PauseActions): Screen {
     setChildren(saveArea, box);
     cancel.focus();
   }
+  // #162: on a phone held upright the HUD has no Tua and no camera menu;
+  // they are here, with the reason in words when the day cannot be skipped.
+  // ui.css draws this group on that screen only.
+  const skipReasonId = uid('pause-skip');
+  const skipReason = h('p', { class: 'pause-skip-reason', id: skipReasonId, attrs: { 'data-skip-reason': '' } });
+  const skipBtn = h(
+    'button',
+    { class: 'btn btn-secondary btn-block', attrs: { type: 'button', 'data-action': 'pause-skip' } },
+    icon('i-forward'),
+    t('hud.skip.title'),
+  );
+  skipBtn.addEventListener('click', () => {
+    if (skipBtn.getAttribute('aria-disabled') === 'true') return;
+    actions.onSkip?.();
+  });
+  const skipRow = h('div', { class: 'pause-skip' }, skipBtn, skipReason);
+  const cameraBtn = h(
+    'button',
+    { class: 'btn btn-secondary btn-block', attrs: { type: 'button', 'data-action': 'pause-camera' } },
+    icon('i-camera'),
+    t('hud.menu.resetCamera'),
+  );
+  cameraBtn.addEventListener('click', () => {
+    actions.onResetCamera?.();
+    status.classList.remove('is-error');
+    setChildren(status, icon('i-ok', { size: 16 }), t('hud.menu.resetLive'));
+  });
+  cameraBtn.hidden = !actions.onResetCamera;
+  const phoneRow = h('div', { class: 'stack pause-phone' }, skipRow, cameraBtn);
   const assist = assistRow((on) => {
     actions.setAssist(on);
     status.classList.remove('is-error');
@@ -173,6 +212,7 @@ export function createPause(actions: PauseActions): Screen {
       resume,
       moneyBtn,
       saveArea,
+      phoneRow,
       h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } }, icon('i-settings'), t('screens.menu.settings')),
       assist.row,
       // Leaving the game sits on its own below a rule, away from the rest.
@@ -194,6 +234,17 @@ export function createPause(actions: PauseActions): Screen {
       // A no-break space before each "·", so a wrapped line never starts with it.
       runText.textContent = run ? t('screens.pause.run', { seed: String(run.seed), label: run.label }).replaceAll(' · ', '\u00a0· ') : '';
       moneyBtn.hidden = !run?.sandbox;
+      const skip = actions.onSkip ? (actions.skip?.() ?? null) : null;
+      skipRow.hidden = skip === null;
+      skipReason.textContent = skip?.reason ?? '';
+      skipReason.hidden = !skip?.reason;
+      if (skip?.reason) {
+        skipBtn.setAttribute('aria-disabled', 'true');
+        skipBtn.setAttribute('aria-describedby', skipReasonId);
+      } else {
+        skipBtn.removeAttribute('aria-disabled');
+        skipBtn.removeAttribute('aria-describedby');
+      }
       status.textContent = '';
       status.classList.remove('is-error');
       setChildren(saveArea, saveRow);

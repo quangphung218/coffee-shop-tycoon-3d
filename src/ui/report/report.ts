@@ -972,7 +972,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       save.setAttribute('role', 'status');
       // #164: a phone shows "Đã tự lưu ngày 1" only; the time is in the line's title and in Tải game.
       const at = t('report.savedAt', { at: formatSavedAt(saveStatus.savedAt) });
-      setChildren(save, icon('i-ok'), t('report.saved', { day }), h('span', { class: 'rpt-save-at', text: at }));
+      // One flex item for the words and the time: a wrap breaks inside the words, so no line starts with " · " (#166).
+      setChildren(save, icon('i-ok'), h('span', { class: 'rpt-save-text' }, t('report.saved', { day }), h('span', { class: 'rpt-save-at', text: at })));
       save.title = `${t('report.saved', { day })}${at}`;
       return;
     }

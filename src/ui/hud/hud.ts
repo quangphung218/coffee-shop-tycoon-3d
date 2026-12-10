@@ -3,6 +3,7 @@ import { WEATHER_ARRIVALS } from '../../sim/customers';
 import { DAY_START_MINUTE } from '../../sim/state';
 import { MAX_SHOP_LEVEL, levelDef, xpToReach } from '../../sim/data/levels';
 import { BANKRUPT_DAYS, debtDaysLeft, debtLimit, isOverDebtLimit } from '../../sim/economy';
+import { isSandbox } from '../../sim/custom';
 import { DAY_EVENTS } from '../../sim/data/week';
 import * as names from '../core/names';
 import { skipBlockedMessage } from '../../sim/skip';
@@ -12,13 +13,13 @@ import { todayPlan } from '../../sim/week';
 import { h, setChildren, uid, Watcher, type Child } from '../core/dom';
 import { formatClock } from '../core/format';
 import { t } from '../core/i18n';
-import { money as moneyText, moneyShort, rating as ratingText } from '../core/l10n';
+import { money as moneyText, moneyShort, moneyTight, rating as ratingText } from '../core/l10n';
 import { fresh } from '../core/fresh';
 import { PHASE_STEPS, phaseLabel } from '../core/phase';
 import { DAY_EVENT_ICONS, LEVEL_ICON, PHASE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { guardStartDay } from '../openGuard';
-import { listPanels, onPanelsChanged, type PanelHandle } from './panels';
+import { listPanels, onPanelsChanged, type PanelDef, type PanelHandle } from './panels';
 import type { MessageKey } from '../../i18n/vi';
 
 export interface HudActions {
@@ -50,6 +51,11 @@ export interface Hud {
 }
 
 export const HUD_SPEEDS = [1, 2, 4, 8] as const;
+
+/** Dock group whose panels make the phone's rail (#162); the others open from Thêm. */
+export const RAIL_GROUP = 'ops';
+/** Where the phone's status bar and rail apply (ui.css, toast.ts ONE_LINE_MEDIA). */
+export const RAIL_MEDIA = '(max-width: 640px) and (min-height: 501px)';
 
 // 8x shares the 4x arrows (the icon atlas has no 8x art yet); the "8x" label beside it tells them apart.
 const SPEED_ICONS: Record<(typeof HUD_SPEEDS)[number], IconId> = { 1: 'i-speed-1', 2: 'i-speed-2', 4: 'i-speed-4', 8: 'i-speed-4' };
@@ -294,6 +300,12 @@ export const HUD_STEP_SETS: readonly (readonly string[])[] = [
  */
 export function createHud(actions: HudActions): Hud {
   const w = new Watcher<GameState>();
+  /** Phone held upright (#162): ui.css draws the one-row status bar, the rail and the Thêm sheet there. */
+  const railMq = typeof matchMedia === 'function' ? matchMedia(RAIL_MEDIA) : null;
+
+  // An icon and a value; the sr-only word names the value for a screen reader.
+  const value = (id: IconId, word: string, b: HTMLElement): HTMLElement =>
+    h('span', { class: 'hud-val', attrs: { title: word } }, icon(id), h('span', { class: 'sr-only', text: `${word} ` }), b);
 
   // "Ngày 12" over "Tuần 2 · 5/7"; older saves without a week show the day alone.
   const day = h('b', { attrs: { 'data-stat': 'day' } });
@@ -384,6 +396,8 @@ export function createHud(actions: HudActions): Hud {
       const into = Math.max(0, Math.min(span, s.xp - base));
       const frac = atMax ? 1 : span > 0 ? into / span : 1;
       xpFill.style.width = `${Math.round(frac * 100)}%`;
+      // The phone's level ring (ui.css) fills by the same share.
+      levelChip.style.setProperty('--xp-pct', `${Math.round(frac * 100)}%`);
       xpBar.setAttribute('aria-valuemax', String(atMax ? 1 : span));
       xpBar.setAttribute('aria-valuenow', String(atMax ? 1 : into));
       const xpText = atMax ? t('hud.level.maxFull') : t('hud.level.xpTo', { into, span, next: level + 1 });
@@ -424,6 +438,14 @@ export function createHud(actions: HudActions): Hud {
   });
   const phaseNext = h('small', { class: 'ph-next', attrs: { 'data-stat': 'phase-next' } });
   const phaseBox = h('span', { class: 'hud-phase' }, phasePill, phaseNext, phaseList);
+  // #162: on a phone held upright the clock carries "Ngày 1 · Cao điểm" under
+  // it in place of the day card and the phase word (ui.css shows it there
+  // only). Hidden from a screen reader: the day and the phase pill name both.
+  // Below 360 px the phase word steps out (ui.css): its icon stays beside the clock.
+  const subDay = h('span');
+  const subPhase = h('span', { class: 'hud-sub-phase' });
+  const phoneSub = h('span', { class: 'hud-sub', attrs: { 'aria-hidden': 'true', 'data-stat': 'sub' } }, subDay, subPhase);
+  w.text(subDay, (s) => t('hud.day', { day: s.day })).text(subPhase, (s) => t('hud.subPhase', { phase: phaseLabel(s.phase) }));
   w.watch(
     (s) => `${s.phase}|${nextPhaseMinute(s.phase, s.minute) ?? ''}`,
     (_, s) => {
@@ -493,10 +515,12 @@ export function createHud(actions: HudActions): Hud {
   let moneyLimit = 0;
   let shownMoney: number | null = null;
   let countFrame = 0;
+  // The phone's bar shortens from 1 tr up ("3,1 tr", #162); elsewhere from 10 tr.
+  const short = (value: number): string => (railMq?.matches ? moneyTight(value) : moneyShort(value));
   function labelMoney(value: number): void {
     const debt = value < 0;
     money.classList.toggle('hud-money-danger', debt);
-    const compact = moneyShort(value) !== moneyText(value);
+    const compact = short(value) !== moneyText(value);
     if (compact) {
       money.setAttribute('role', 'img');
       money.setAttribute('aria-label', moneyText(value));
@@ -528,7 +552,7 @@ export function createHud(actions: HudActions): Hud {
     if (from !== null && value > from) bounceMoney();
     const duration = from === null || value <= from ? 0 : countDuration(money);
     if (duration <= 0 || from === null) {
-      money.textContent = moneyShort(value);
+      money.textContent = short(value);
       return;
     }
     let start: number | null = null;
@@ -536,7 +560,7 @@ export function createHud(actions: HudActions): Hud {
       start ??= now;
       const done = Math.min(1, (now - start) / duration);
       const eased = 1 - (1 - done) ** 3;
-      money.textContent = moneyShort(Math.round(from + (value - from) * eased));
+      money.textContent = short(Math.round(from + (value - from) * eased));
       countFrame = done < 1 ? requestAnimationFrame(tick) : 0;
     };
     countFrame = requestAnimationFrame(tick);
@@ -546,10 +570,24 @@ export function createHud(actions: HudActions): Hud {
     if (shownMoney !== null) labelMoney(shownMoney);
   });
   w.watch((s) => s.money, showMoney);
+  // Turning the phone writes the sum again in the form of the new layout.
+  const onRailChange = (): void => {
+    if (shownMoney === null) return;
+    if (countFrame) cancelAnimationFrame(countFrame);
+    countFrame = 0;
+    money.textContent = short(shownMoney);
+    labelMoney(shownMoney);
+  };
+  railMq?.addEventListener?.('change', onRailChange);
 
   // Tem (tickets) beside the money; older saves without retention show 0.
   const tickets = h('b', { attrs: { 'data-stat': 'tickets' } });
   w.text(tickets, (s) => String(s.retention?.tickets ?? 0));
+  // Chơi tự do has no Tem (#165): the value steps out at every width.
+  const ticketsVal = value('i-sparkle', t('hud.value.tickets'), tickets);
+  w.watch(isSandbox, (sandbox) => {
+    ticketsVal.hidden = sandbox;
+  });
 
   const ratingValue = h('b', { attrs: { role: 'img' } });
   w.watch(
@@ -797,6 +835,55 @@ export function createHud(actions: HudActions): Hud {
 
   // Panels registered by other modules, as dock buttons.
   const dock = h('nav', { class: 'dock', attrs: { 'aria-label': t('hud.dock') } });
+  // #162: on a phone held upright the dock is one rail of the 'ops' panels
+  // and Thêm; Thêm opens the other panels as a sheet over the rail. The
+  // other buttons stay in the DOM inside .dock-more: from 641 px, and on a
+  // phone held landscape, it is display: contents (ui.css), so the dock
+  // looks as before and Thêm is not drawn.
+  const MORE_ID = uid('dock-more');
+  const moreSheet = h('div', { class: 'dock-more', id: MORE_ID, attrs: { role: 'group' } });
+  const moreSpoken = h('span', { class: 'sr-only' });
+  const moreDot = h('span', { class: 'dock-new', hidden: true, attrs: { 'aria-hidden': 'true' } });
+  const moreLabel = h('span');
+  const moreBtn = h(
+    'button',
+    {
+      class: 'dock-btn dock-more-btn',
+      attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': MORE_ID, 'data-action': 'dock-more' },
+      on: { click: () => (dock.classList.contains('is-more-open') ? closeMore() : openMore()) },
+    },
+    h('span', { class: 'dock-dots', attrs: { 'aria-hidden': 'true' } }, h('i'), h('i'), h('i')),
+    moreLabel,
+    moreSpoken,
+    moreDot,
+  );
+  function onMoreOutside(e: PointerEvent): void {
+    if (!(e.target instanceof Node) || !dock.contains(e.target)) closeMore(false);
+  }
+  function openMore(): void {
+    dock.classList.add('is-more-open');
+    moreBtn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onMoreOutside, true);
+    moreSheet.querySelector<HTMLElement>('[data-panel]')?.focus();
+  }
+  function closeMore(refocus = true): void {
+    if (!dock.classList.contains('is-more-open')) return;
+    dock.classList.remove('is-more-open');
+    moreBtn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onMoreOutside, true);
+    if (refocus) moreBtn.focus();
+  }
+  // Esc closes the sheet first and never reaches the shell's pause screen.
+  dock.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !dock.classList.contains('is-more-open')) return;
+    e.stopPropagation();
+    e.preventDefault();
+    closeMore();
+  });
+  dock.addEventListener('focusout', (e) => {
+    const next = (e as FocusEvent).relatedTarget;
+    if (next instanceof Node && !dock.contains(next)) closeMore(false);
+  });
   const panelIcon = h('span', { class: 'panel-head-icon' });
   const panelTitle = h('h2');
   const panelBody = h('div', { class: 'panel-body' });
@@ -849,11 +936,16 @@ export function createHud(actions: HudActions): Hud {
   function renderDock(): void {
     dockWatch = new Watcher<GameState>();
     const items: HTMLElement[] = [];
+    const more: HTMLElement[] = [];
+    const morePanels: PanelDef[] = [];
     let prevGroup: string | undefined;
     for (const p of listPanels()) {
+      // The 'ops' panels make the phone's rail; the rest go behind Thêm.
+      const list = p.group === RAIL_GROUP ? items : more;
+      if (list === more) morePanels.push(p);
       // A thin divider marks where the group changes (Vận hành | Phát triển).
-      if (items.length && p.group && prevGroup && p.group !== prevGroup) {
-        items.push(h('span', { class: 'dock-sep', attrs: { role: 'separator', 'aria-orientation': 'vertical', 'aria-hidden': 'true' } }));
+      if (items.length + more.length && p.group && prevGroup && p.group !== prevGroup) {
+        list.push(h('span', { class: 'dock-sep', attrs: { role: 'separator', 'aria-orientation': 'vertical', 'aria-hidden': 'true' } }));
       }
       if (p.group) prevGroup = p.group;
       const btn = h(
@@ -861,7 +953,13 @@ export function createHud(actions: HudActions): Hud {
         {
           class: 'dock-btn',
           attrs: { type: 'button', 'aria-pressed': String(p.id === openId), 'aria-controls': 'ui-panel', 'data-panel': p.id },
-          on: { click: (e) => (openId === p.id ? closePanel() : openPanel(p.id, e.currentTarget as HTMLElement)) },
+          on: {
+            click: (e) => {
+              closeMore(false);
+              if (openId === p.id) closePanel();
+              else openPanel(p.id, e.currentTarget as HTMLElement);
+            },
+          },
         },
         icon(p.icon),
         h('span', { text: p.label }),
@@ -890,15 +988,32 @@ export function createHud(actions: HudActions): Hud {
           newSpoken.textContent = on ? t('hud.dock.new') : '';
         },
       );
-      items.push(btn);
+      list.push(btn);
     }
-    setChildren(dock, ...items);
+    setChildren(moreSheet, ...more);
+    moreSheet.setAttribute('aria-label', t('hud.dock.moreGroup'));
+    moreLabel.textContent = t('hud.dock.more');
+    moreBtn.hidden = more.length === 0;
+    if (more.length === 0) closeMore(false);
+    // Thêm shows a dot while a panel behind it has a count or new items.
+    dockWatch.watch(
+      (s) => morePanels.some((p) => (p.badge?.(s) ?? 0) > 0 || ((fresh.count(p.id) > 0 || (p.isNew?.(s) ?? false)) && openId !== p.id)),
+      (on) => {
+        moreDot.hidden = !on;
+        moreSpoken.textContent = on ? t('hud.dock.moreDot') : '';
+      },
+    );
+    setChildren(dock, ...items, moreSheet, moreBtn);
+    syncPressed();
     const state = actions.getState();
     if (state) dockWatch.run(state);
   }
   // Buttons stay in place while panels open and close, so focus can return to them.
   function syncPressed(): void {
     for (const b of dock.querySelectorAll<HTMLElement>('[data-panel]')) b.setAttribute('aria-pressed', String(b.dataset.panel === openId));
+    // Thêm looks pressed while one of its panels is open (not aria-pressed: it opens a sheet).
+    const current = openId === null ? null : dockButton(openId);
+    moreBtn.classList.toggle('is-current', current !== null && moreSheet.contains(current));
   }
   panelEl.id = 'ui-panel';
 
@@ -917,13 +1032,16 @@ export function createHud(actions: HudActions): Hud {
     watchFoot();
     // The dock may have been rebuilt while the panel was open; fall back to its current button.
     const back = opener?.isConnected ? opener : opener?.dataset.panel ? dockButton(closed) : null;
-    back?.focus();
+    // On the phone's rail a button behind Thêm is not drawn once the sheet closed: Thêm takes focus.
+    if (back && railMq?.matches && moreSheet.contains(back) && !dock.classList.contains('is-more-open')) moreBtn.focus();
+    else back?.focus();
     opener = null;
   }
 
   function openPanel(id: string, from?: HTMLElement): void {
     const def = listPanels().find((p) => p.id === id);
     if (!def) return;
+    closeMore(false);
     if (openId !== null) {
       handle?.dispose?.();
       panelBody.replaceChildren();
@@ -960,9 +1078,6 @@ export function createHud(actions: HudActions): Hud {
     if (state) dockWatch.run(state);
   });
 
-  // An icon and a value; the sr-only word names the value for a screen reader.
-  const value = (id: IconId, word: string, b: HTMLElement): HTMLElement =>
-    h('span', { class: 'hud-val', attrs: { title: word } }, icon(id), h('span', { class: 'sr-only', text: `${word} ` }), b);
   const cluster = (name: string, label: string, ...children: Child[]): HTMLElement =>
     h('div', { class: `hud-cluster hud-${name}`, attrs: { role: 'group', 'aria-label': label, 'data-cluster': name } }, ...children);
   const bar = h(
@@ -979,12 +1094,13 @@ export function createHud(actions: HudActions): Hud {
         value('i-clock', t('hud.value.clock'), clock),
         phaseBox,
       ),
+      phoneSub,
     ),
     cluster(
       'progress',
       t('hud.cluster.progress'),
       value('i-coin', t('hud.value.money'), money),
-      value('i-sparkle', t('hud.value.tickets'), tickets),
+      ticketsVal,
       value('i-star', t('hud.value.rating'), ratingValue),
       levelChip,
     ),
@@ -1053,8 +1169,13 @@ export function createHud(actions: HudActions): Hud {
     if (stackedMq.matches) {
       const runsUnder = (): boolean => {
         const left = controls?.offsetLeft ?? Infinity;
+        // #162: offsets are whole pixels; the phone's one-row bar has no gap
+        // before Điều khiển, so a cluster past it by less than a pixel shows
+        // only in the fractional boxes (more than half a pixel, as check-layout).
+        const edge = controls?.getBoundingClientRect();
+        const past = (c: HTMLElement): boolean => !!edge && edge.width > 0 && c.getBoundingClientRect().right - edge.left > 0.5;
         // scrollWidth: a grid cell narrower than the values lets them run out of the frame.
-        return clusters.some((c) => c !== controls && c.offsetLeft + Math.max(c.offsetWidth, c.scrollWidth) > left);
+        return clusters.some((c) => c !== controls && (c.offsetLeft + Math.max(c.offsetWidth, c.scrollWidth) > left || past(c)));
       };
       for (const step of STACKED_STEPS) {
         if (!runsUnder()) return;
@@ -1100,11 +1221,13 @@ export function createHud(actions: HudActions): Hud {
     dispose() {
       offPanels();
       offFresh();
+      railMq?.removeEventListener?.('change', onRailChange);
       edges?.disconnect();
       footSize?.disconnect();
       bodyWatch?.disconnect();
       closeMenu(false);
       closePhases(false);
+      closeMore(false);
       closePanel();
       if (resetTimer) clearTimeout(resetTimer);
       if (levelTimer) clearTimeout(levelTimer);

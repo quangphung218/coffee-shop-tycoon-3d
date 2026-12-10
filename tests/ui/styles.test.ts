@@ -214,9 +214,10 @@ describe('ui.css panel head (P24 type scale)', () => {
 
   it('keeps room under the dock for the frame shadow ink, not the old 6px', () => {
     const spaces = [...uiCss.matchAll(/--dock-space:\s*calc\(([^;]+)\);/g)].map((m) => m[1]!);
-    // Default, the phone's two-row dock, the phone landscape one-row dock (#107),
-    // the icon dock of landscape wider than 640 px (UX-512).
-    expect(spaces).toHaveLength(4);
+    // Default, the phone's two-row dock, the phone's one-row rail held upright
+    // (#162), the phone landscape one-row dock (#107), the icon dock of
+    // landscape wider than 640 px (UX-512).
+    expect(spaces).toHaveLength(5);
     for (const s of spaces) {
       expect(s).toContain('var(--shadow-sm-y)');
       expect(s).not.toMatch(/\d+px/);

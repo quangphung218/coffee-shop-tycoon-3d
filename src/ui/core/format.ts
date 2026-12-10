@@ -40,6 +40,17 @@ export function formatMoneyShort(dong: number): string {
   return `${sign}${threeFigures(abs / 1_000_000_000)} tỷ`;
 }
 
+/**
+ * The phone's status bar (#162): formatMoneyShort, and also compact from
+ * 1 tr up ("3,1 tr"), so the sum fits the one 52 px row at 320 px.
+ * Debts keep formatMoneyShort's two decimals.
+ */
+export function formatMoneyTight(dong: number): string {
+  const abs = Math.abs(Math.round(dong));
+  if (dong < 0 || abs < SHORT_DEBT_FROM || abs >= SHORT_MONEY_FROM) return formatMoneyShort(dong);
+  return `${threeFigures(abs / 1_000_000)} tr`;
+}
+
 /** The full sum for a `title` beside a formatMoneyShort that shortened it (UX-513); empty when nothing was shortened. */
 export function fullMoneyTitle(dong: number | null | undefined): string {
   return dong != null && formatMoneyShort(dong) !== formatMoney(dong) ? formatMoney(dong) : '';

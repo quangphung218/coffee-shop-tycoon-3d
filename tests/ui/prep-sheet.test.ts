@@ -144,6 +144,63 @@ describe('Nhập gợi ý', () => {
     expect(sent).toEqual([]);
   });
 
+  it('warns as Kho does when Nhập gợi ý buys a pack on credit (#168)', () => {
+    const state = game();
+    // Every item below its low mark and no cash: one pack of each goes on credit.
+    for (const item of state.inventory) item.qty = 0;
+    const credit = 30_000;
+    state.money = credit;
+    expect(restockPlan(state).skipped).toEqual([]);
+    expect(restockAction(state).cost).toBeGreaterThan(credit);
+    const { body } = mount(state);
+    const row = q(body, '[data-task="restock"]');
+    const btn = q<HTMLButtonElement>(row, '[data-action="apply-restock"]');
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    const why = q(row, '.step-credit');
+    expect(why.textContent).toBe(`Nhập chịu 1 gói mỗi món sắp hết; tiền còn ${formatMoney(credit - restockAction(state).cost)}.`);
+    expect(why.querySelector('.ic, svg, use')).not.toBeNull();
+    expect(btn.getAttribute('aria-describedby')).toBe(why.id);
+  });
+
+  it('says nothing about credit when the cash covers the suggestion', () => {
+    const { body } = mount(game());
+    expect(body.querySelector('.step-credit')).toBeNull();
+    expect(q(body, '[data-action="apply-restock"]').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('keeps the step list (and its focus) while the shop is open and the money moves (#168)', () => {
+    const state = game();
+    const { body, handle } = mount(state);
+    expect(simDispatch(state, { type: 'start_day' })).toBe(true);
+    handle.update!(state);
+    const first = q(body, '.prep-step');
+    for (let i = 1; i <= 5; i++) {
+      state.money += 25_000 * i;
+      handle.update!(state);
+    }
+    expect(q(body, '.prep-step')).toBe(first);
+  });
+
+  it('keeps the Nhập gợi ý sum and lock current while the shop is open (#167)', () => {
+    const state = game();
+    const { body, handle } = mount(state);
+    expect(simDispatch(state, { type: 'start_day' })).toBe(true);
+    state.inventory[0]!.qty = 0;
+    handle.update!(state);
+    const btn = () => q(body, '[data-action="apply-restock"]');
+    expect(q(btn(), '.step-act-sum').textContent).toBe(formatMoney(restockAction(state).cost));
+    state.inventory[1]!.qty = 0;
+    handle.update!(state);
+    expect(q(btn(), '.step-act-sum').textContent).toBe(formatMoney(restockAction(state).cost));
+    state.money = 1_000;
+    handle.update!(state);
+    const { cost, short } = restockAction(state);
+    expect(q(btn(), '.step-act-sum').textContent).toBe(formatMoney(cost));
+    // Short money either locks the button or says the pack goes on credit, as Kho does.
+    if (short > 0) expect(btn().getAttribute('aria-disabled')).toBe('true');
+    else expect(body.querySelector('.step-credit')?.textContent).toContain(formatMoney(Math.abs(state.money - cost)).replace(/^-/, ''));
+  });
+
   it('turns back on when the money comes in', () => {
     const state = game();
     const money = state.money;

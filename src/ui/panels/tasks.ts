@@ -887,8 +887,17 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     return [btn];
   };
 
+  const creditId = uid('restock-credit');
   w.watch(
-    (s) => `${s.phase}|${s.money}|${JSON.stringify(dayTasks(s))}|${JSON.stringify(restockAction(s))}`,
+    // The money and the restock sum matter only while preparing (the Nhập gợi ý step); in the open
+    // shop they change every sale, and a rebuilt list would drop the focus and a press on Sửa (#168).
+    // In the open shop the key keeps only the button's state (locked, on credit); the sum and the
+    // credit line update in place below.
+    (s) => {
+      const r = restockAction(s);
+      const state = `${r.short > 0}|${r.cost > s.money}`;
+      return `${s.phase}|${JSON.stringify(dayTasks(s))}|${state}${s.phase === 'preparation' ? `|${s.money}|${JSON.stringify(r)}` : ''}`;
+    },
     (_, s) => {
       const tasks = dayTasks(s);
       const required = tasks.filter((t) => !t.optional);
@@ -897,7 +906,13 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         list,
         ...required.map((task, i) => {
           const restock = task.id === 'restock' && !task.done ? restockAction(s) : null;
-          const reason = restock && restock.short > 0 ? h('p', { class: 'reason reason-danger step-why' }, ...withIcon('i-lock', t('panels.tasks.restockShort', { short: restock.short })), ' ', linkBtn(task.link, task.panel)) : null;
+          const reason =
+            restock && restock.short > 0
+              ? h('p', { class: 'reason reason-danger step-why' }, ...withIcon('i-lock', t('panels.tasks.restockShort', { short: restock.short })), ' ', linkBtn(task.link, task.panel))
+              : // Nhập gợi ý buys a pack on credit when the money is short: said here as Kho says it (#168).
+                restock && restock.cost > s.money
+                ? h('p', { id: creditId, class: 'reason step-why step-credit' }, ...withIcon('i-warning', t('panels.inventory.credit', { left: s.money - restock.cost })))
+                : null;
           return h(
             'li',
             { class: `prep-step${task.done ? ' is-done' : ''}${task === now ? ' is-now' : ''}`, attrs: { 'data-task': task.id, 'data-done': String(task.done), ...(task === now ? { 'aria-current': 'step' } : {}) } },
@@ -914,12 +929,34 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
           );
         }),
       );
+      const apply = list.querySelector('[data-action="apply-restock"]');
+      if (apply && list.querySelector(`#${creditId}`)) apply.setAttribute('aria-describedby', creditId);
+      else apply?.removeAttribute('aria-describedby');
       const open = s.phase === 'preparation';
       const left = stepsLeft(tasks);
       setAriaDisabled(openBtn, !open);
       if (!open) setReason(why, openBtn, t('panels.tasks.alreadyOpen'));
       else if (left.length > 0) setReason(why, openBtn, t(left.length === 1 ? 'panels.tasks.leftStep' : 'panels.tasks.leftSteps', { steps: left.join(', ') }), 'i-info');
       else setReason(why, openBtn, t('panels.tasks.allDone'), 'i-ok');
+    },
+  );
+
+  // The Nhập gợi ý sum, its label and the credit line follow every sale without a rebuild.
+  w.watch(
+    (s) => {
+      const r = restockAction(s);
+      return `${r.cost}|${r.short}|${s.money}`;
+    },
+    (_, s) => {
+      const apply = list.querySelector('[data-action="apply-restock"]');
+      if (!apply) return;
+      const { cost, short } = restockAction(s);
+      const sum = apply.querySelector('.step-act-sum');
+      if (sum) sum.textContent = money(cost);
+      apply.setAttribute('aria-label', t('panels.tasks.restockApplySr', { cost }));
+      setAriaDisabled(apply as HTMLElement, short > 0);
+      const credit = list.querySelector(`#${creditId}`);
+      if (credit && cost > s.money) setChildren(credit as HTMLElement, ...withIcon('i-warning', t('panels.inventory.credit', { left: s.money - cost })));
     },
   );
 

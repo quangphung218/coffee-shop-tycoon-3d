@@ -92,7 +92,7 @@
 // not scroll (scrollHeight ≤ clientHeight); at 360×640 it scrolls by at most
 // one screen (scrollHeight ≤ 2 × clientHeight). The panel head names the day,
 // the sheet must not overflow and every button is at least --size-target.
-// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, menu, reset, small, landscape, comma-separated) runs those parts
+// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything.
 // Holds the machine's perf lock (scripts/lib/perf-lock.mjs) while Chrome is
@@ -113,6 +113,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { BROWSER_ARGS, launchBrowser } from './lib/browser.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
+import { foreignBuildError, isOwnBuild } from './lib/preview.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
 import { catalogueRegex, loadCatalogue, matchesCatalogue } from './lib/i18n.mjs';
 import { clockOf, loadSim, newGame, playDay, playFirstDay, playToReport, saveText } from './lib/saves.mjs';
@@ -221,10 +222,18 @@ async function startPreview() {
   const server = spawn(vite, ['preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw new Error(`vite preview exited (port ${PORT} busy?)`);
+    let page = null;
     try {
-      if ((await fetch(URL_BASE)).ok) return server;
+      const res = await fetch(URL_BASE);
+      if (res.ok) page = await res.text();
     } catch {
       // not listening yet
+    }
+    if (page !== null) {
+      // Another worktree's preview on the same port answers too: only this tree's dist/ counts.
+      if (isOwnBuild(page, join(ROOT, 'dist'))) return server;
+      server.kill();
+      throw foreignBuildError(PORT, 'LAYOUT_PORT');
     }
     await sleep(200);
   }
@@ -348,13 +357,18 @@ function hudChipsHidden() {
   const out = [];
   const shown = (el) => el.checkVisibility() && el.getBoundingClientRect().width > 1;
   const want = [];
-  if (innerWidth >= 360) {
+  // #162: a phone held upright moves weather, event and Tem out of the bar
+  // (Việc and Phong cách show them); the level ring stays from 360 px.
+  if (matchMedia('(max-width: 640px) and (min-height: 501px)').matches) {
+    const level = document.querySelector('.hud .hud-level');
+    if (innerWidth >= 360 && level && !level.hidden) want.push(['cấp quán', level]);
+  } else if (innerWidth >= 360) {
     const week = document.querySelector('.hud .hud-week');
     if (week && !week.hidden) for (const c of week.querySelectorAll('.week-chip:not([hidden])')) want.push([`chip ${c.dataset.chip}`, c]);
     const tem = document.querySelector(".hud .hud-val:has(> [data-stat='tickets'])");
     if (tem && !tem.hidden) want.push(['Tem', tem]);
   }
-  if (innerWidth >= 390) {
+  if (innerWidth >= 390 && !matchMedia('(max-width: 640px) and (min-height: 501px)').matches) {
     const level = document.querySelector('.hud .hud-level');
     if (level && !level.hidden) want.push(['cấp quán', level]);
   }
@@ -414,7 +428,7 @@ function hudProbe({ eps }) {
     for (let j = i + 1; j < boxes.length; j++) {
       const [a, ra] = boxes[i];
       const [b, rb] = boxes[j];
-      if (ra.left < rb.right - eps && rb.left < ra.right - eps && ra.top < rb.bottom - eps && rb.top < ra.bottom - eps) fails.push(`${name(a)} overlaps ${name(b)}`);
+      if (ra.left < rb.right - eps && rb.left < ra.right - eps && ra.top < rb.bottom - eps && rb.top < ra.bottom - eps) fails.push(`${name(a)} ${ra.left.toFixed(1)}..${ra.right.toFixed(1)} overlaps ${name(b)} ${rb.left.toFixed(1)}..${rb.right.toFixed(1)} (.hud ${[...document.querySelector('.hud').classList].join('.')})`);
     }
   }
   // A cluster starts a new row when it begins below the shortest cluster
@@ -523,7 +537,10 @@ async function startDayOne(page) {
 async function checkHudPhases(page, results, viewport) {
   const size = `${viewport.width}×${viewport.height}`;
   await checkHud(page, results, size, 'HUD: chuẩn bị', hudRows(viewport));
-  await page.locator('.hud [data-action="more"]').click();
+  // A phone held upright has no camera menu: Tạm dừng holds the reset (#162).
+  const more = page.locator('.hud [data-action="more"]');
+  if (!(await more.isVisible())) return;
+  await more.click();
   await checkHud(page, results, size, 'HUD: menu camera', hudRows(viewport));
   await page.keyboard.press('Escape');
   await page.locator('.hud-menu').waitFor({ state: 'hidden' });
@@ -649,7 +666,8 @@ async function runEventDay(browser, viewport, results, eventSave) {
     await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
     await page.getByRole('button', { name: new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'screens.menu.continue')}`) }).click();
     await page.locator('.hud [data-action="open"]').waitFor();
-    await page.locator('.hud [data-chip="event"]:not([hidden])').waitFor();
+    // Attached, not visible: a phone held upright shows the event in Việc, not on its bar (#162).
+    await page.locator('.hud [data-chip="event"]:not([hidden])').waitFor({ state: 'attached' });
     const before = results.length;
     await checkHudPhases(page, results, viewport);
     await openShop(page);
@@ -687,9 +705,26 @@ const PANEL_FRAME = { frame: '#ui > .panel:not([hidden]) .panel-body', scrollers
 const REPORT_FRAME = { frame: '.rpt-layer:not([hidden]) .rpt-dialog', scrollers: ['.rpt-layer:not([hidden])', '.rpt-layer:not([hidden]) .rpt-dialog', '.rpt-layer:not([hidden]) .rpt-body:not([hidden])'] };
 
 async function openPanel(page, id) {
-  await page.locator(`.dock [data-panel="${id}"]`).click();
-  await page.locator(`.dock [data-panel="${id}"][aria-pressed="true"]`).waitFor();
+  await (await dockPanelButton(page, id)).click();
+  // On the phone's rail a button behind Thêm is not drawn once its panel opens (#162).
+  await page.locator(`.dock [data-panel="${id}"][aria-pressed="true"]`).waitFor({ state: 'attached' });
   await page.locator('#ui > .panel:not([hidden]) .panel-body > *').first().waitFor();
+}
+
+/**
+ * The dock button of panel `id`. On a phone held upright (#162) the rail
+ * shows Việc, Menu, Kho, Nhân viên and Thêm; the other buttons are in Thêm's
+ * sheet, so Thêm is pressed first.
+ */
+async function dockPanelButton(page, id) {
+  const button = page.locator(`.dock [data-panel="${id}"]`);
+  if (await button.isVisible()) return button;
+  const more = page.locator('.dock [data-action="dock-more"]');
+  if (await more.isVisible()) {
+    await more.click();
+    await button.waitFor();
+  }
+  return button;
 }
 
 /** Starts recording layout shifts in the page; takeShifts() returns and clears them. */
@@ -855,7 +890,7 @@ async function runViewport(browser, viewport, overflow, shift, report) {
         await page.locator('#ui > .panel:not([hidden]) [data-action="buy"]').click();
       }
     }
-    await page.locator(`.dock [data-panel="${PANELS.at(-1)[0]}"]`).click();
+    await (await dockPanelButton(page, PANELS.at(-1)[0])).click();
     await page.locator('#ui > .panel').waitFor({ state: 'hidden' });
 
     await openShop(page);
@@ -946,6 +981,47 @@ const PHONE_REPORT_VIEWPORTS = [
  * ngày mới inside the viewport; the card does not overflow; each folded row
  * opens in place without overflow; no toast lies over the tab body (#161).
  */
+/** #166: widths where the report's footer gives the save line little room (641 px en at a large "Cỡ chữ" wrapped it). */
+const SAVE_LINE_VIEWPORTS = [641, 680, 720, 768, 900, 1023].map((width) => ({ width, height: 800 }));
+
+/**
+ * #166: the Daily Report's save line ("Autosaved day 1 · 17:32, …") may
+ * wrap, but never starts a line with its "·": some other character sits on
+ * the dot's line before it.
+ */
+async function checkSaveLine(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) .rpt-save[role]');
+  try {
+    await settle(page);
+    const m = await page.evaluate(() => {
+      const line = document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]');
+      // Every visible character in reading order, with its box.
+      const chars = [];
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (let i = 0; i < node.textContent.length; i++) {
+          const c = node.textContent[i];
+          if (/\s/.test(c)) continue;
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const r = range.getBoundingClientRect();
+          if (r.width > 0) chars.push({ c, top: r.top, left: r.left });
+        }
+      }
+      const tops = new Set(chars.map((x) => Math.round(x.top)));
+      const fails = chars
+        .filter((x, i) => x.c === '·' && !chars.slice(0, i).some((y) => Math.abs(y.top - x.top) < 2))
+        .map((x) => `"·" starts a line (y ${x.top.toFixed(1)})`);
+      return { fails, detail: `"${line.textContent.trim()}", ${tops.size} dòng` };
+    });
+    results.push({ viewport: size, screen: 'Báo cáo: dòng lưu không mở đầu bằng "·"', pass: m.fails.length === 0, detail: m.detail, fails: m.fails });
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkPhoneReport(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-block="figures"]');
@@ -2185,19 +2261,21 @@ async function checkResetButtons(browser, viewport, save, results) {
   try {
     await page.locator('.rpt-layer:not([hidden]) [data-action="next-day"]').click();
     const sel = RESET_BUTTONS.map(([a]) => `.toast-action[data-action="${a}"]`).join(', ');
-    await page.locator(`.toast-action[data-action="${RESET_BUTTONS[1][0]}"]`).waitFor();
-    await page.evaluate(() => {
-      // Hold the toasts while measuring (they close after 8 s).
-      for (const t of document.querySelectorAll('.toast')) t.dispatchEvent(new PointerEvent('pointerenter'));
+    // On a phone held upright either reset toast may show first; the other waits (#162).
+    await page.locator(sel).first().waitFor().catch(async (err) => {
+      const shown = await page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.querySelector('.toast-title')?.textContent).join(' | '));
+      throw new Error(`${String(err.message).split('\n')[0]}; toasts shown: ${shown || 'none'}`);
     });
-    await settle(page);
+    // A phone held upright shows one notice at a time (#162): the other waits
+    // until this one closes, so each is measured in its turn.
+    const oneLine = await page.evaluate(() => matchMedia('(max-width: 640px) and (min-height: 501px)').matches);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
-    const wrapped = await page.evaluate(wrappedText, { sel, eps: EPS });
-    const m = await page.evaluate(({ actions, target, eps }) => {
+    const measureReset = ({ actions, target, eps, only }) => {
       const fails = [];
       const found = [];
       for (const [action, label] of actions) {
         const b = document.querySelector(`.toast-action[data-action="${action}"]`);
+        if (only && !b?.checkVisibility()) continue;
         if (!b || !b.checkVisibility()) {
           fails.push(`${action} not shown`);
           continue;
@@ -2213,9 +2291,34 @@ async function checkResetButtons(browser, viewport, save, results) {
         found.push(`${Math.round(r.width)} px`);
       }
       return { fails, found };
-    }, { actions: RESET_BUTTONS.map(([a, key]) => [a, L(key)]), target, eps: EPS });
+    };
+    const actions = RESET_BUTTONS.map(([a, key]) => [a, L(key)]);
+    const m = { fails: [], found: [] };
+    const wrapped = { out: [], count: 0 };
+    const lines = [];
+    for (let turn = 0; turn < (oneLine ? actions.length : 1); turn++) {
+      await page.evaluate(() => {
+        // Hold the toasts while measuring (they close after 8 s).
+        for (const t of document.querySelectorAll('.toast')) t.dispatchEvent(new PointerEvent('pointerenter'));
+      });
+      await settle(page);
+      const w = await page.evaluate(wrappedText, { sel, eps: EPS });
+      wrapped.out.push(...w.out);
+      wrapped.count += w.count;
+      const r = await page.evaluate(measureReset, { actions, target, eps: EPS, only: oneLine });
+      lines.push(await page.locator('#ui > .toasts > .toast').count());
+      m.fails.push(...r.fails);
+      m.found.push(...r.found);
+      if (!oneLine || turn === actions.length - 1) break;
+      // Close the shown notice; the waiting one takes the line.
+      const shown = await page.evaluate((s) => [...document.querySelectorAll(s)].find((b) => b.checkVisibility())?.dataset.action ?? null, sel);
+      await page.locator('#ui > .toasts > .toast', { has: page.locator(`[data-action="${shown}"]`) }).locator('.toast-close').click();
+      await page.waitForFunction((a) => !document.querySelector(`.toast-action[data-action="${a}"]`), shown);
+      await page.locator(sel).first().waitFor();
+    }
+    if (m.found.length < actions.length) m.fails.push(`${m.found.length}/${actions.length} reset buttons shown`);
     const fails = [...m.fails, ...wrapped.out];
-    results.push({ viewport: size, screen: 'Toast hết Cao: nút Đặt lại một dòng', pass: fails.length === 0, detail: `${wrapped.count} nút một dòng (${m.found.join(', ')}); ≥ ${target} px`, fails });
+    results.push({ viewport: size, screen: 'Toast hết Cao: nút Đặt lại một dòng', pass: fails.length === 0, detail: `${wrapped.count} nút một dòng (${m.found.join(', ')}); ≥ ${target} px; toast hiện mỗi lượt: ${lines.join(', ')}`, fails });
   } finally {
     await context.close();
   }
@@ -2291,7 +2394,8 @@ async function checkLandscapePanels(browser, viewport, results) {
           if (!onTop(close)) fails.push('Đóng is covered');
           if (!onTop(head.querySelector('h2'))) fails.push('panel title is covered');
           // UX-512: wider than 640 px the side panel leaves the dock in sight, so another panel opens without Đóng.
-          if (innerWidth > 640) for (const b of document.querySelectorAll('.dock .dock-btn')) if (!onTop(b)) fails.push(`dock button ${b.dataset.panel} is covered`);
+          // Thêm (#162) is drawn on a phone held upright only.
+          if (innerWidth > 640) for (const b of document.querySelectorAll('.dock .dock-btn')) if (b.checkVisibility() && !onTop(b)) fails.push(`dock button ${b.dataset.panel} is covered`);
           // Over the HUD and the dock by DOM order only: a z-index would also lift it over the report, toasts and screens that follow it.
           if (getComputedStyle(panel).zIndex !== 'auto') fails.push(`panel z-index ${getComputedStyle(panel).zIndex}, expected auto`);
           // #131: the Giá từng món rows (− price + on a second line) never push the body sideways.
@@ -2409,6 +2513,200 @@ async function checkNarrow(browser, viewport, results) {
   }
 }
 
+/**
+ * #162: phones held upright. At each size the status bar must be one row
+ * and, with the rail, take at most RAIL_SHARE_MAX of the height while the
+ * shop is open (the issue's acceptance at 360×640, 390×844 and 412×915;
+ * 320×640 adds the one-row check at the narrowest width).
+ */
+const RAIL_VIEWPORTS = [
+  { width: 320, height: 640 },
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+  { width: 412, height: 915 },
+];
+/** #162: the most of the viewport height the status bar plus the rail may take while open. */
+const RAIL_SHARE_MAX = 0.25;
+/** #162: height of the status bar and of a one-line notice, CSS px (ui.css --size-top-bar, --size-notice). */
+const TOP_BAR_H = 52;
+const NOTICE_H = 40;
+/** #162: panels the Thêm sheet must hold (Đánh giá joins them once a day has ended). */
+const MORE_PANELS = ['marketing', 'upgrades', 'styles'];
+
+/**
+ * Runs in the page (#162): the status bar is one row TOP_BAR_H high with
+ * the three clusters inside it; the rail is one row of five targets ≥ 44 px
+ * ending with Thêm and its sheet is closed; the bar and the rail take at
+ * most `shareMax` of the height; each notice is one line, at most NOTICE_H
+ * high (an open one shows its detail instead), over the rail and over an
+ * open panel's foot, and never on the serve hint.
+ */
+function railProbe({ eps, shareMax, barH, noticeH }) {
+  const fails = [];
+  const box = (el) => el.getBoundingClientRect();
+  const hits = (a, b) => a.left < b.right - eps && b.left < a.right - eps && a.top < b.bottom - eps && b.top < a.bottom - eps;
+  const target = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44;
+  const hud = document.querySelector('.hud');
+  const clusters = [...hud.querySelectorAll(':scope > .hud-cluster')].map((c) => [c.dataset.cluster, box(c)]);
+  const barTop = Math.min(...clusters.map(([, r]) => r.top));
+  const barBottom = Math.max(...clusters.map(([, r]) => r.bottom));
+  if (barBottom - barTop > barH + eps) fails.push(`status bar ${(barBottom - barTop).toFixed(1)} px tall, at most ${barH} (one row)`);
+  for (const [name, r] of clusters) if (r.left < -eps || r.right > innerWidth + eps) fails.push(`${name} ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside 0..${innerWidth}`);
+  const dock = document.querySelector('nav.dock');
+  const rail = box(dock);
+  const tabs = [...dock.querySelectorAll(':scope > .dock-btn')].filter((b) => b.checkVisibility());
+  if (tabs.length !== 5) fails.push(`rail has ${tabs.length} tabs, expected 5`);
+  if (tabs.at(-1)?.dataset.action !== 'dock-more') fails.push('the last tab is not Thêm');
+  if (new Set(tabs.map((b) => Math.round(box(b).top))).size > 1) fails.push('rail tabs in more than one row');
+  for (const b of tabs) {
+    const r = box(b);
+    if (r.width < target - eps || r.height < target - eps) fails.push(`tab ${b.dataset.panel ?? b.dataset.action} ${r.width.toFixed(1)}×${r.height.toFixed(1)} < ${target} px`);
+  }
+  if (document.querySelector('.dock-more')?.checkVisibility()) fails.push('Thêm sheet open without a press');
+  const share = (barBottom + (innerHeight - rail.top)) / innerHeight;
+  if (share > shareMax + 1e-9) fails.push(`status bar + rail ${(share * 100).toFixed(1)} % of the height, at most ${shareMax * 100} %`);
+  const hint = document.querySelector('#ui > .serve-hint');
+  const hintBox = hint?.checkVisibility() ? box(hint) : null;
+  const foot = document.querySelector('#ui > .panel:not([hidden]) .panel-foot');
+  const footBox = foot?.checkVisibility() ? box(foot) : null;
+  const notices = [...document.querySelectorAll('#ui > .toasts > .toast')].filter((t) => t.checkVisibility());
+  for (const t of notices) {
+    const r = box(t);
+    const title = t.querySelector('.toast-title');
+    // An open notice (⌄ or an error) shows its detail under the title: taller on purpose.
+    const open = t.classList.contains('is-open');
+    if (!open && r.height > noticeH + eps) fails.push(`notice ${r.height.toFixed(1)} px tall, at most ${noticeH}`);
+    if (!open && title && title.getClientRects().length > 1) fails.push('notice title wraps');
+    const text = t.querySelector('.toast-text');
+    if (open && text && !(text.checkVisibility() && box(text).width > 1 && box(text).height > 1)) fails.push('open notice hides its detail');
+    if (open && text && box(text).right > r.right + eps) fails.push('open notice detail runs out of the line');
+    if (r.bottom > rail.top + eps) fails.push(`notice bottom ${r.bottom.toFixed(1)} under the rail top ${rail.top.toFixed(1)}`);
+    if (footBox && hits(r, footBox)) fails.push(`notice ${r.top.toFixed(1)}..${r.bottom.toFixed(1)} on the panel foot ${footBox.top.toFixed(1)}..${footBox.bottom.toFixed(1)}`);
+    if (hintBox && hits(r, hintBox)) fails.push('notice on the serve hint');
+  }
+  return {
+    fails,
+    detail: `thanh ${Math.round(barBottom - barTop)} px, rail ${Math.round(rail.height)} px, chiếm ${(share * 100).toFixed(1)} %; ${tabs.length} tab ${tabs.map((b) => `${Math.round(box(b).width)}×${Math.round(box(b).height)}`).join(' ')}; ${notices.length} thông báo${footBox ? ', chân bảng' : ''}${hintBox ? ', serve hint' : ''}`,
+  };
+}
+
+/** Runs in the page (#162): the open Thêm sheet holds `want` panels, each a target ≥ 44 px above the rail and inside the viewport. */
+function moreSheetProbe({ eps, want }) {
+  const fails = [];
+  const target = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44;
+  const sheet = document.querySelector('.dock-more');
+  const rail = document.querySelector('nav.dock').getBoundingClientRect();
+  if (!sheet?.checkVisibility()) return { fails: ['Thêm sheet not shown'], detail: '' };
+  const buttons = [...sheet.querySelectorAll('[data-panel]')].filter((b) => b.checkVisibility());
+  const ids = buttons.map((b) => b.dataset.panel);
+  for (const id of want) if (!ids.includes(id)) fails.push(`sheet lacks ${id}`);
+  for (const b of buttons) {
+    const r = b.getBoundingClientRect();
+    if (r.width < target - eps || r.height < target - eps) fails.push(`sheet ${b.dataset.panel} ${r.width.toFixed(1)}×${r.height.toFixed(1)} < ${target} px`);
+    if (r.bottom > rail.top + eps || r.left < -eps || r.right > innerWidth + eps || r.top < -eps) fails.push(`sheet ${b.dataset.panel} outside the band over the rail`);
+  }
+  if (document.querySelector('.dock [data-action="dock-more"]')?.getAttribute('aria-expanded') !== 'true') fails.push('Thêm not aria-expanded');
+  return { fails, detail: `${ids.join(', ')}` };
+}
+
+/**
+ * #162 at each RAIL_VIEWPORTS size: before opening, Kho with a "Đã nhập"
+ * notice (notice over the rail and the panel foot); then Thêm's sheet and a
+ * panel from it; then the shop open at 4x (one-row bar, share of the
+ * height, notices, serve hint).
+ */
+async function checkRail(browser, viewport, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = await phoneContext(browser, viewport);
+  const push = (screen, m) => results.push({ viewport: size, screen, pass: m.fails.length === 0, detail: m.detail, fails: m.fails });
+  const probe = (page) => page.evaluate(railProbe, { eps: EPS, shareMax: RAIL_SHARE_MAX, barH: TOP_BAR_H, noticeH: NOTICE_H });
+  try {
+    const page = await context.newPage();
+    await startDayOne(page);
+    await openPanel(page, 'inventory');
+    await page.locator('#ui > .panel:not([hidden]) [data-action="suggest"]').click();
+    await page.locator('#ui > .panel:not([hidden]) [data-action="buy"]').click();
+    await page.locator('#ui > .toasts > .toast').first().waitFor();
+    // Hold the notice (it closes after 4 s) for the two probes.
+    await page.evaluate(() => document.querySelectorAll('#ui > .toasts > .toast').forEach((t) => t.dispatchEvent(new PointerEvent('pointerenter'))));
+    await settle(page);
+    push('Rail: Kho và thông báo', await probe(page));
+    // The buy notice has a detail ("−… · Còn …"): ⌄ shows it under the title.
+    const more = page.locator('#ui > .toasts > .toast .toast-more:not([hidden])').first();
+    if (await more.count()) {
+      await more.click();
+      await settle(page);
+      const m = await probe(page);
+      if (!(await page.locator('#ui > .toasts > .toast.is-open').count())) m.fails.push('⌄ did not open the notice');
+      push('Rail: thông báo mở chi tiết', m);
+    } else push('Rail: thông báo mở chi tiết', { fails: ['the buy notice has no ⌄'], detail: '' });
+    await page.keyboard.press('Escape');
+    await page.locator('#ui > .panel').waitFor({ state: 'hidden' });
+
+    await page.locator('.dock [data-action="dock-more"]').click();
+    await settle(page);
+    const sheet = await page.evaluate(moreSheetProbe, { eps: EPS, want: MORE_PANELS });
+    await page.locator('.dock-more [data-panel="marketing"]').click();
+    await page.locator('.dock [data-panel="marketing"][aria-pressed="true"]').waitFor({ state: 'attached' });
+    if (await page.locator('.dock-more').isVisible()) sheet.fails.push('sheet still open after picking Marketing');
+    if (!(await page.locator('.dock [data-action="dock-more"].is-current').count())) sheet.fails.push('Thêm not marked while Marketing is open');
+    push('Rail: Thêm', sheet);
+    await page.keyboard.press('Escape');
+    await page.locator('#ui > .panel').waitFor({ state: 'hidden' });
+
+    await openShop(page);
+    await setSpeed4(page);
+    await settle(page);
+    await hudSettled(page);
+    push('Rail: mở cửa', await probe(page));
+  } finally {
+    await context.close();
+  }
+}
+
+/** #160: the phone where the walkout count and the serve hint met. */
+const WALKOUT_PHONE = { width: 390, height: 844 };
+/** #160: real seconds to wait at 4x for the second day-1 walkout. */
+const WALKOUT_WAIT_MS = 150_000;
+
+/**
+ * #160 at 390×844: day 1 open at 4x with nobody served until the second
+ * walkout. While the serve hint shows, the count is part of it ("· 2 đã
+ * bỏ đi") and the walkout box is hidden; the two boxes never overlap.
+ */
+async function checkWalkoutHint(browser, results) {
+  const size = `${WALKOUT_PHONE.width}×${WALKOUT_PHONE.height}`;
+  const context = await phoneContext(browser, WALKOUT_PHONE);
+  try {
+    const page = await context.newPage();
+    await startDayOne(page);
+    await openShop(page);
+    await setSpeed4(page);
+    await page.waitForFunction(() => {
+      const hint = document.querySelector('#ui > .serve-hint');
+      return document.querySelector('#ui > .walkout-count:not([hidden])') || (hint?.checkVisibility() && hint.querySelector('.serve-hint-walkouts:not([hidden])'));
+    }, null, { timeout: WALKOUT_WAIT_MS });
+    // A hint that shows within the next seconds (the next one in line) is measured too.
+    await page.waitForFunction(() => document.querySelector('#ui > .serve-hint')?.checkVisibility(), null, { timeout: 20_000 }).catch(() => {});
+    const m = await page.evaluate(({ eps }) => {
+      const fails = [];
+      const hint = document.querySelector('#ui > .serve-hint');
+      const count = document.querySelector('#ui > .walkout-count');
+      const shown = (el) => el?.checkVisibility() && el.getBoundingClientRect().width > 1;
+      const a = shown(hint) ? hint.getBoundingClientRect() : null;
+      const b = shown(count) ? count.getBoundingClientRect() : null;
+      if (a && b && a.left < b.right - eps && b.left < a.right - eps && a.top < b.bottom - eps && b.top < a.bottom - eps) fails.push(`walkout count ${b.left.toFixed(0)},${b.top.toFixed(0)} ${b.width.toFixed(0)}×${b.height.toFixed(0)} on the serve hint ${a.left.toFixed(0)},${a.top.toFixed(0)} ${a.width.toFixed(0)}×${a.height.toFixed(0)}`);
+      if (a && b) fails.push('serve hint and walkout count shown together');
+      if (a && (a.left < -eps || a.right > innerWidth + eps)) fails.push(`serve hint ${a.left.toFixed(0)}..${a.right.toFixed(0)} outside 0..${innerWidth}`);
+      return { fails, text: a ? hint.textContent : count?.textContent ?? '', both: Boolean(a) };
+    }, { eps: EPS });
+    if (m.both && !LR('hud.serveHint.walkedOut', { n: '\\d+' }).test(m.text)) m.fails.push(`serve hint "${m.text}" has no walkout count`);
+    results.push({ viewport: size, screen: '#160: serve hint và số khách bỏ đi', pass: m.fails.length === 0, detail: `"${m.text}"`, fails: m.fails });
+  } finally {
+    await context.close();
+  }
+}
+
 /** #77: the phone the pinch runs on. */
 const PINCH_PHONE = { width: 390, height: 844 };
 
@@ -2450,7 +2748,8 @@ async function checkPinch(browser, results) {
     const chromeFails = [];
     for (const [name, sel] of [
       ['dock', '#ui .dock'],
-      ['HUD', '#ui .hud .hud-day'],
+      // The money shows at every width; the day card leaves the phone's bar (#162).
+      ['HUD', '#ui .hud [data-stat="money"]'],
     ]) {
       const box = await page.locator(sel).first().boundingBox();
       if (!box) {
@@ -2693,7 +2992,7 @@ async function main() {
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
   const overflow = [];
   const shift = [];
-  // LAYOUT_ONLY=day,hud,event,p25,p27,prep,styles,challenge,consent,report,menu,reset,small,landscape runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
+  // LAYOUT_ONLY=day,hud,event,p25,p27,prep,styles,challenge,consent,report,menu,reset,small,landscape,rail runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
   const part = (name) => !only || only.includes(name);
   const dayWidths = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
   try {
@@ -2877,6 +3176,15 @@ async function main() {
         overflow.push({ viewport: size, screen: 'Báo cáo ngày trên điện thoại', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
+    for (const viewport of part('report') ? SAVE_LINE_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkSaveLine(browser, viewport, report, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Báo cáo: dòng lưu', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
     for (const viewport of part('consent') ? DOCK_MODAL_VIEWPORTS : []) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
@@ -2884,6 +3192,23 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Dock dưới Cài đặt đang mở', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('rail') ? RAIL_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkRail(browser, viewport, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Rail điện thoại dọc', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    if (part('rail')) {
+      try {
+        await checkWalkoutHint(browser, overflow);
+      } catch (err) {
+        console.error(`walkout hint: ${err.stack ?? err}`);
+        overflow.push({ viewport: '390×844', screen: '#160: serve hint và số khách bỏ đi', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     for (const viewport of part('small') ? LANDSCAPE : []) {

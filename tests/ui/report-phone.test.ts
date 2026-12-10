@@ -239,6 +239,11 @@ describe('#164 save line', () => {
     const at = q(save, '.rpt-save-at').textContent!;
     expect(at).toMatch(/^ · /);
     expect(save.textContent).toBe(`Đã tự lưu ngày 3${at}`);
+    // #166: the words and the time are one flex item, so a wrap never puts " · " at a line start.
+    const line = q(save, '.rpt-save-text');
+    expect(line.parentElement).toBe(save);
+    expect(line.textContent).toBe(`Đã tự lưu ngày 3${at}`);
+    expect(q(line, '.rpt-save-at').parentElement).toBe(line);
     expect(save.title).toBe(`Đã tự lưu ngày 3${at}`);
     view.setSaveStatus({ day: 3, ok: false });
     expect(save.title).toBe('');
