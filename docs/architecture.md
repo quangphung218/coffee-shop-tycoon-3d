@@ -851,6 +851,12 @@ Thêm `--headed` để đo frame time trên cửa sổ có vsync; headless chỉ
 
 ### Khi chơi
 
+- `getShopLayout(state)` (`src/sim/upgrades.ts`) giữ layout theo từng state, nên một lần gọi chỉ tra một `WeakMap` (#165). Sim gọi hàm này nhiều lần mỗi tick.
+  - Layout chỉ dựng lại khi phiên bản layout của state đổi, hoặc khi `state.upgrades`, mảng `state.tables` hay số bàn đổi.
+  - Mọi chỗ ghi cấp nâng cấp hay bàn phải gọi `layoutChanged(state)` để tăng phiên bản: `grantUpgradeLevel`, `removeDecor`, `relayoutTables`. Nếu không gọi, sim dùng layout cũ.
+  - `tests/sim/layout-writes.test.ts` quét `src/` và chặn chỗ ghi mới ở hàm khác.
+  - Phiên bản nằm ngoài state, nên save không đổi. State vừa nạp hay clone dùng chung layout theo chữ ký nâng cấp và bàn.
+  - Bot `d_manage` 20 tuần: 6,56 s xuống 5,41 s; một lần gọi: khoảng 3,7 µs xuống khoảng 17 ns.
 - UI dựng DOM một lần bằng `h()` và cập nhật qua `Watcher` (`src/ui/core/dom.ts`); khung hình không đổi gì thì không chạm DOM. Daily Report chỉ dựng lại khi `state.lastReport` đổi.
 - Bàn, ghế, đồ trang trí trong quán và nhà, cây, đèn ngoài phố dùng `InstancedMesh` với vật liệu dùng chung.
 - Nhân vật dựng từ khối low-poly có khớp, animation viết bằng code, lấy từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.

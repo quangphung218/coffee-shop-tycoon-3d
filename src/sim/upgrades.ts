@@ -279,6 +279,7 @@ export function relayoutTables(state: GameState): void {
     }
     t.pos = pos;
   }
+  layoutChanged(state);
 }
 
 export function upgradeLevel(state: GameState, id: UpgradeId): number {
@@ -389,6 +390,7 @@ export function grantUpgradeLevel(state: GameState, id: UpgradeId): number {
   const level = upgradeLevel(state, id) + 1;
   state.upgrades[id] = level;
   if (levelEffect(getUpgrade(id), level).capacity) addTables(state, id, level);
+  layoutChanged(state);
   return level;
 }
 
@@ -454,6 +456,7 @@ export function removeDecor(state: GameState, id: UpgradeId): RemoveDecorResult 
   const paid = upgradeLevelPrice(state, id, level);
   const refund = Math.round(paid * DECOR_REFUND_SHARE);
   state.upgrades[id] = level - 1;
+  layoutChanged(state);
   state.money += refund;
   notify(state, 'info', msg('decor.removed', { upgrade: id, level: level - 1 }));
   return { ok: true, refund, level: level - 1 };
@@ -482,6 +485,36 @@ function premiumFor(state: GameState): LayoutPremium[] {
 const LAYOUT_CACHE_SIZE = 16;
 const layoutCache = new Map<string, ShopLayout>();
 
+/**
+ * Layout version of each state, raised by layoutChanged. Kept beside the
+ * state, not in it: the save schema does not change, and a loaded or cloned
+ * state starts without one. One map for every copy of this module (a test
+ * with vi.resetModules loads a second one), so a write seen by one copy
+ * reaches the cache of the other.
+ */
+const LAYOUT_VERSIONS = Symbol.for('cst3d.layoutVersions');
+const layoutVersions: WeakMap<GameState, number> = ((globalThis as { [LAYOUT_VERSIONS]?: WeakMap<GameState, number> })[LAYOUT_VERSIONS] ??= new WeakMap());
+
+/** The layout getShopLayout last gave a state, and what it was built from. */
+interface LayoutEntry {
+  version: number;
+  upgrades: GameState['upgrades'];
+  tables: GameState['tables'];
+  tableCount: number;
+  layout: ShopLayout;
+}
+const layoutByState = new WeakMap<GameState, LayoutEntry>();
+
+/**
+ * Tells getShopLayout that what the layout reads changed: an upgrade level,
+ * or a table added, removed, moved or given other seats. Every such write
+ * calls it (buy, sell, relayout; tests/sim/layout-writes.test.ts checks src).
+ * A write in place without it keeps the old layout.
+ */
+export function layoutChanged(state: GameState): void {
+  layoutVersions.set(state, (layoutVersions.get(state) ?? 0) + 1);
+}
+
 /** Everything buildShopLayout reads from the state: upgrade levels and the tables' ids, spots and seats. */
 function layoutSignature(state: GameState): string {
   let key = upgradeLevelsKey(state.upgrades);
@@ -499,11 +532,19 @@ function deepFreeze<T>(value: T): T {
 
 /**
  * Positions of the shop's areas, counter, machines, tables and decor for the
- * renderer and the sim. Kept per layout signature (the sim reads it several
- * times a tick, it changes only with upgrades and tables); the layout is
- * deep-frozen and shared, so copy it before changing it.
+ * renderer and the sim. The sim reads it several times a tick, and it changes
+ * only with upgrades and tables, so it is kept:
+ * - per state, until layoutChanged or a new `upgrades` object or `tables`
+ *   array: an O(1) lookup (#165);
+ * - per layout signature, so a loaded or cloned state shares the layout.
+ * The layout is deep-frozen and shared, so copy it before changing it.
  */
 export function getShopLayout(state: GameState): ShopLayout {
+  const version = layoutVersions.get(state) ?? 0;
+  const known = layoutByState.get(state);
+  if (known && known.version === version && known.upgrades === state.upgrades && known.tables === state.tables && known.tableCount === state.tables.length) {
+    return known.layout;
+  }
   const key = layoutSignature(state);
   let layout = layoutCache.get(key);
   if (!layout) {
@@ -511,6 +552,7 @@ export function getShopLayout(state: GameState): ShopLayout {
     layout = deepFreeze(buildShopLayout(state));
     layoutCache.set(key, layout);
   }
+  layoutByState.set(state, { version, upgrades: state.upgrades, tables: state.tables, tableCount: state.tables.length, layout });
   return layout;
 }
 
