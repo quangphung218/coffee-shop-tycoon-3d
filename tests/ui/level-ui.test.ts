@@ -493,8 +493,11 @@ describe('dock groups', () => {
     const hud = createHud({ dispatch: () => true, getState: () => game(), onPause() {}, onSettings() {}, onResetCamera() {} });
     const offs = [registerPrepPanels(), registerReviewsPanel()];
     try {
-      const order = [...hud.el.querySelectorAll('.dock > *')].map((el) => (el.classList.contains('dock-sep') ? '|' : (el as HTMLElement).dataset.panel));
-      expect(order).toEqual(['tasks', 'menu', 'inventory', 'staff', '|', 'marketing', 'upgrades', 'styles', '|', 'reviews']);
+      const order = [...hud.el.querySelectorAll<HTMLElement>('.dock .dock-btn, .dock .dock-sep')].map((el) => (el.classList.contains('dock-sep') ? '|' : (el.dataset.panel ?? el.dataset.action)));
+      expect(order).toEqual(['tasks', 'menu', 'inventory', 'staff', '|', 'marketing', 'upgrades', 'styles', '|', 'reviews', 'dock-more']);
+      // #162: the rail holds the Vận hành group; the rest sit behind Thêm (drawn in place from 641 px).
+      const behind = [...hud.el.querySelectorAll<HTMLElement>('.dock-more > *')].map((el) => (el.classList.contains('dock-sep') ? '|' : el.dataset.panel));
+      expect(behind).toEqual(['|', 'marketing', 'upgrades', 'styles', '|', 'reviews']);
     } finally {
       offs.forEach((off) => off());
       hud.dispose();

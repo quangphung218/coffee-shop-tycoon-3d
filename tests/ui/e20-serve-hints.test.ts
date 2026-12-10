@@ -227,11 +227,14 @@ describe('UX-510 day-1 walkout counter says what to do', () => {
     until(s, () => s.state!.customers.some((c) => c.state === 'queueing' && c.maxPatience - c.patience >= 20), 60);
     frame(s);
     expect(hint.hidden).toBe(false);
-    expect(hint.textContent).toBe(SERVE_HINT_TEXT.order);
+    // #160: the count rides on the label while it shows; its own box steps out, so the two never cover each other.
+    expect(hint.textContent).toBe(`${SERVE_HINT_TEXT.order} · 2 đã bỏ đi`);
+    expect(counter.hidden).toBe(true);
     const first = s.state!.customers.find((c) => c.state === 'queueing')!;
     expect(s.dispatch({ type: 'take_order', customerId: first.id })).toBe(true);
     frame(s);
     expect(hint.hidden).toBe(true);
+    expect(counter.hidden).toBe(false);
     // Once: a later long wait shows nothing.
     for (const c of s.state!.customers) if (c.state === 'queueing') c.patience = c.maxPatience - 25;
     frame(s);

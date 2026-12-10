@@ -34,7 +34,7 @@ Chuẩn bị các mục sau:
   ```
 
 - [ffmpeg](https://ffmpeg.org/) trong `PATH` để xuất GIF và mp4. Trên macOS, chạy `brew install ffmpeg`. Trên Debian/Ubuntu, chạy `sudo apt install ffmpeg`. Nếu thiếu ffmpeg, lệnh vẫn chụp ảnh PNG, bỏ qua GIF/mp4 và trả mã lỗi 1.
-- Cổng `4173` và `4174` còn trống. Đổi cổng bằng `MEDIA_PORT`; bản P18 chạy ở cổng kế tiếp.
+- Cổng `4173` và `4174` còn trống. Đổi cổng bằng `MEDIA_PORT`; bản P18 chạy ở cổng kế tiếp. Nếu cổng trả về bản build của worktree khác, lệnh dừng và báo đặt `MEDIA_PORT` khác. `perf:frames` dùng cùng cách khởi server nên cũng dừng như vậy.
 - Lịch sử git có commit P18 `d643d89`. Nếu bản clone là bản nông, chạy `git fetch --unshallow`.
 
 Mọi script mở Chrome qua `scripts/lib/browser.mjs` ở chế độ headless mới. Script tìm Chrome theo thứ tự: `CHROME_PATH`, các chỗ cài quen thuộc, rồi kênh `chrome` của Playwright. Nhờ vậy WebGL chạy trên GPU (trên Mac: `ANGLE Metal Renderer`).
@@ -896,7 +896,9 @@ Seed cố định, nhưng sim chạy theo khung hình thật. Vì vậy đám đ
 npm run layout
 ```
 
-Lệnh build và mở `vite preview` ở cổng `4173` (đổi bằng `LAYOUT_PORT`). Sau đó `scripts/check-layout.mjs` chơi ván mới ở 390×844, 768×1024, 1440×900. Script mở 6 bảng trên dock, mở cửa ở 4x, rồi nạp save Daily Report ngày 1. Save này dùng để soát báo cáo và tab Đánh giá.
+Lệnh build và mở `vite preview` ở cổng `4173` (đổi bằng `LAYOUT_PORT`). Nếu cổng đó trả về một bản build khác `dist/` của worktree, lệnh dừng và báo lỗi. Ví dụ: `vite preview` của worktree khác đang giữ cổng. Khi đó, đặt `LAYOUT_PORT` khác.
+
+Sau đó `scripts/check-layout.mjs` chơi ván mới ở 390×844, 768×1024, 1440×900. Script mở 6 bảng trên dock, mở cửa ở 4x, rồi nạp save Daily Report ngày 1. Trên điện thoại cầm dọc, script bấm Thêm trước khi mở bảng nằm trong sheet Thêm. Save này dùng để soát báo cáo và tab Đánh giá.
 
 Save Daily Report ngày 1 do sim của chính bản mã đang kiểm chơi (`playFirstDay` trong `scripts/lib/saves.mjs`). Cách chơi:
 
@@ -910,7 +912,7 @@ Lệnh kiểm các điểm sau:
 
 - **Tràn ngang:** mỗi màn đạt khi không khung cuộn nào có `scrollWidth > clientWidth`. Không phần tử nào được lệch khỏi mép bảng.
 - **Bảng Kho:** lệnh đổi số gói 4 lần và đòi CLS = 0. Khung tổng và danh sách hàng không được xê dịch.
-- **HUD:** lệnh đo lúc Chuẩn bị, lúc mở menu camera và lúc mở cửa. Khổ 1280×800 được thêm, chỉ để đo HUD.
+- **HUD:** lệnh đo lúc Chuẩn bị, lúc mở menu camera và lúc mở cửa. Khổ 1280×800 được thêm, chỉ để đo HUD. Điện thoại cầm dọc không có menu camera (#162), nên lệnh bỏ qua bước đó.
   - HUD phải đủ 3 cụm, nằm trong màn, không chồng nhau, nội dung không lòi khỏi khung.
   - Từ 1280 px trở lên, HUD là 1 hàng: 3 cụm cùng mép trên và chiều cao.
   - Ở khổ hẹp hơn, HUD tối đa 2 hàng. Cụm Điều khiển luôn bắt đầu ở hàng đầu.
@@ -940,6 +942,14 @@ Phần `landscape` (#106 #107 #109) đo màn ngang và mọi bề ngang:
 - Ở 844×390, 640×360, 740×360, 667×375, 568×320: dock một hàng, cao ≤ 76 px, nút ≥ 44 px. Dải cảnh 3D giữa HUD và dock ≥ 150 px.
 - Ở 568×320, 640×360, 667×375, 812×375: thân Daily Report ngày 7 và Tổng kết tuần cao ít nhất nửa màn. Hai màn này không tràn, nút ≥ 44 px.
 
+Phần `rail` (#162, #160) đo điện thoại cầm dọc ở 320×640, 360×640, 390×844 và 412×915:
+
+- Thanh trạng thái là 1 hàng, cao ≤ 52 px. Thanh và rail chiếm ≤ 25 % chiều cao lúc mở cửa.
+- Rail là 1 hàng 5 tab, mỗi tab ≥ 44×44 px, tab cuối là Thêm. Sheet Thêm đóng khi chưa bấm.
+- Thêm mở sheet có Marketing, Nâng cấp, Phong cách quán. Chọn một bảng thì sheet đóng và Thêm được đánh dấu.
+- Mỗi thông báo là 1 dòng, cao ≤ 40 px. Thông báo nằm trên rail, không đè chân bảng Kho và serve hint.
+- Ở 390×844, ngày 1 chờ khách thứ hai bỏ đi (4x, tối đa 150 s). Serve hint phải chứa số khách bỏ đi, và không cùng hiện với hộp đếm riêng.
+
 Phần `styles` (#114) quét tab ô Phong cách quán ở cùng các bề ngang. Bốn tab nằm một hàng, mỗi nhãn còn dư ít nhất 2 px trong tab. Số trước/sau: [reports/landscape-layout.md](reports/landscape-layout.md).
 
 Nếu cả lượt dài quá giới hạn lệnh, chạy từng phần. Chạy `npm run build` một lần trước:
@@ -951,6 +961,7 @@ LAYOUT_ONLY=hud,event node scripts/check-layout.mjs
 LAYOUT_ONLY=p25 node scripts/check-layout.mjs
 LAYOUT_ONLY=p27 node scripts/check-layout.mjs
 LAYOUT_ONLY=styles,small,landscape node scripts/check-layout.mjs
+LAYOUT_ONLY=rail node scripts/check-layout.mjs
 ```
 
 ## Icon 3D

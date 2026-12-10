@@ -6,6 +6,14 @@ import { icon, type IconId } from './icons';
 /** design/tokens.json duration.toast-visible. */
 export const TOAST_VISIBLE_MS = 4000;
 export const MAX_TOASTS = 3;
+/**
+ * #162: on a phone held upright a toast is one 40 px line over the dock's
+ * rail (ui.css), and only one shows at a time, so the stack never climbs
+ * into the shop or the serve hint.
+ */
+export const ONE_LINE_MEDIA = '(max-width: 640px) and (min-height: 501px)';
+/** Most toasts a phone held upright keeps waiting behind the one it shows. */
+export const MAX_WAITING = 5;
 
 const ICONS: Record<NotifyLevel, IconId> = { info: 'i-info', success: 'i-ok', warning: 'i-warning', error: 'i-error' };
 
@@ -53,6 +61,7 @@ interface Merged {
 }
 
 interface Live {
+  input: ToastInput;
   el: HTMLElement;
   title: HTMLElement;
   text: HTMLElement | null;
@@ -87,9 +96,38 @@ export class Toasts {
   readonly el: HTMLElement;
   private readonly live: Live[] = [];
   private max = MAX_TOASTS;
+  /**
+   * #162: on a phone held upright a newer toast takes the line; an older one
+   * that waits for the player (a warning, an error or a button such as
+   * "Đặt lại lương Cao") waits here and comes back, newest first, when the
+   * line is free. Others are dropped as before.
+   */
+  private readonly waiting: ToastInput[] = [];
+  private readonly oneLine = typeof matchMedia === 'function' ? matchMedia(ONE_LINE_MEDIA) : null;
 
   constructor() {
     this.el = h('div', { class: 'toasts', attrs: { 'aria-live': 'polite' } });
+    // Turning the phone upright drops the older toasts at once.
+    this.oneLine?.addEventListener?.('change', () => this.trim());
+  }
+
+  /** Toasts shown at once now: the limit, or one on a phone held upright. */
+  private get cap(): number {
+    return this.oneLine?.matches ? 1 : this.max;
+  }
+
+  private trim(): void {
+    while (this.live.length > this.cap) this.evict(this.live[0]!);
+  }
+
+  /** Makes room for a newer toast: on the phone's line one the player must act on waits (#162). */
+  private evict(t: Live): void {
+    // A button (such as "Đặt lại lương Cao") always waits; a warning or an error waits unless it closes by itself.
+    if (this.oneLine?.matches && (t.input.action || (t.input.visibleMs === undefined && (t.level === 'warning' || t.level === 'error')))) {
+      this.waiting.push(t.merged ? { ...t.input, merge: undefined, title: t.title.textContent ?? t.base, text: t.text?.textContent ?? undefined } : t.input);
+      if (this.waiting.length > MAX_WAITING) this.waiting.shift();
+    }
+    this.close(t, false);
   }
 
   get count(): number {
@@ -103,11 +141,14 @@ export class Toasts {
 
   set limit(n: number) {
     this.max = Math.max(1, Math.min(MAX_TOASTS, n));
-    while (this.live.length > this.max) this.close(this.live[0]!);
+    this.trim();
   }
 
   show(input: ToastInput): void {
     const key = input.key ?? `${input.level}:${input.title}:${input.text ?? ''}`;
+    // A newer toast of a waiting key takes its place.
+    const at = this.waiting.findIndex((w) => (w.key ?? `${w.level}:${w.title}:${w.text ?? ''}`) === key);
+    if (at >= 0) this.waiting.splice(at, 1);
     const same = this.live.find((t) => t.key === key);
     if (same) {
       if (same.merged && input.merge) {
@@ -137,7 +178,7 @@ export class Toasts {
       this.arm(same);
       return;
     }
-    while (this.live.length >= this.max) this.close(this.live[0]!);
+    while (this.live.length >= this.cap) this.evict(this.live[0]!);
 
     const merged: Merged | null = input.merge
       ? { verb: input.merge.verb, labels: [input.merge.label], amount: input.merge.amount, moneyLeft: input.merge.moneyLeft }
@@ -157,7 +198,7 @@ export class Toasts {
       body,
       close,
     );
-    const toast: Live = { el, title, text, key, base: lines.title, count: 1, merged, timer: null, hold: false, level: input.level, visibleMs: input.visibleMs };
+    const toast: Live = { input, el, title, text, key, base: lines.title, count: 1, merged, timer: null, hold: false, level: input.level, visibleMs: input.visibleMs };
     close.addEventListener('click', () => this.close(toast));
     action?.addEventListener('click', () => {
       input.action!.run();
@@ -177,11 +218,16 @@ export class Toasts {
   }
 
   clear(): void {
-    for (const t of [...this.live]) this.close(t);
+    this.waiting.length = 0;
+    for (const t of [...this.live]) this.close(t, false);
   }
 
   /** Closes the live toast with this key, if any. */
   dismiss(key: string): void {
+    for (let i = this.waiting.length - 1; i >= 0; i--) {
+      const w = this.waiting[i]!;
+      if ((w.key ?? `${w.level}:${w.title}:${w.text ?? ''}`) === key) this.waiting.splice(i, 1);
+    }
     const t = this.live.find((x) => x.key === key);
     if (t) this.close(t);
   }
@@ -193,10 +239,12 @@ export class Toasts {
     t.timer = setTimeout(() => this.close(t), t.visibleMs ?? TOAST_VISIBLE_MS);
   }
 
-  private close(t: Live): void {
+  /** Removes `t`; `next` brings back the newest waiting toast when the line is free. */
+  private close(t: Live, next = true): void {
     if (t.timer) clearTimeout(t.timer);
     const i = this.live.indexOf(t);
     if (i >= 0) this.live.splice(i, 1);
     t.el.remove();
+    if (next && this.waiting.length > 0 && this.live.length < this.cap) this.show(this.waiting.pop()!);
   }
 }

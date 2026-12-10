@@ -14,6 +14,7 @@ export const enHud: Record<keyof typeof viHud, string> = {
   'hud.value.tickets': 'Stamps',
   'hud.value.rating': 'Rating',
   'hud.day': 'Day {day}',
+  'hud.subPhase': ' · {phase}',
   'hud.weekLine': 'Week {week} · {day}',
   'hud.weather.sunny': 'Sunny',
   'hud.weather.rainy': 'Rainy',
@@ -85,6 +86,9 @@ export const enHud: Record<keyof typeof viHud, string> = {
   'hud.panel.body': '{title} panel content',
   'hud.dock.badge': ', {n, plural, one {# item needs} other {# items need}} attention',
   'hud.dock.new': ', has new items',
+  'hud.dock.more': 'More',
+  'hud.dock.moreGroup': 'Other panels',
+  'hud.dock.moreDot': ', has items to check',
 
   // events.ts: toasts
   'hud.toast.spendRestock': 'Bought',
@@ -152,5 +156,6 @@ export const enHud: Record<keyof typeof viHud, string> = {
   'hud.serveHint.clean': 'Tap to clear',
   'hud.serveHint.key': 'or press {key}',
   'hud.serveHint.walkouts': 'Walkouts: {n} · tap a customer with a bubble to take the order',
+  'hud.serveHint.walkedOut': '{n} walked out',
   'hud.carryHint': 'A drink is ready: tap to carry it out, or hire a server',
 };

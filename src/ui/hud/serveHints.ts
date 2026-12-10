@@ -109,7 +109,10 @@ export function createServeHints(
   const el = h('div', { class: 'serve-hint', hidden: true, attrs: { role: 'status', 'aria-live': 'polite' } });
   const text = h('span');
   const keyText = h('span', { class: 'serve-hint-key' });
-  el.append(text, keyText);
+  // #160: while the label shows, the day-1 walkout count joins it ("· 2 đã
+  // bỏ đi") in place of its own box, so the two never cover each other.
+  const walkText = h('span', { class: 'serve-hint-walkouts', hidden: true });
+  el.append(text, keyText, walkText);
   /** The last input during a run was a key, not a pointer. */
   let keyboard = false;
   const onKey = (): void => void (keyboard = true);
@@ -200,7 +203,8 @@ export function createServeHints(
       if (walkouts >= 2) walkoutEl.textContent = t('hud.serveHint.walkouts', { n: walkouts });
     },
     update(state, covered) {
-      walkoutEl.hidden = walkouts < 2 || !state || covered || state.day !== 1;
+      const counted = walkouts >= 2 && !!state && !covered && state.day === 1;
+      walkoutEl.hidden = !counted;
       if (!state || covered || !serveHintsApply(state)) return hide();
       let step = active ? SERVE_HINT_STEPS.find((s) => !done.has(s)) : undefined;
       let target = step ? serveHintTarget(state, step) : null;
@@ -219,13 +223,19 @@ export function createServeHints(
       // Added to the label when the last input was a key (#87).
       const key = keyboard ? ` · ${t('hud.serveHint.key', { key: SERVE_NEXT_KEY_LABEL })}` : '';
       if (keyText.textContent !== key) keyText.textContent = key;
+      // The count rides on the label (#160): its own box steps out.
+      const walked = counted ? ` · ${t('hud.serveHint.walkedOut', { n: walkouts })}` : '';
+      if (walkText.textContent !== walked) walkText.textContent = walked;
+      walkText.hidden = !walked;
+      walkoutEl.hidden = true;
       shown = step;
       el.setAttribute('data-step', step);
       // Without a 3D view (or the target off screen) it waits mid-screen.
       const at = locate?.(target) ?? null;
       el.classList.toggle('is-anchored', at !== null);
       el.style.left = at ? `${Math.round(at.x)}px` : '';
-      el.style.top = at ? `${Math.round(at.y)}px` : '';
+      // Never under the phone's one-line notice band (#162, --hint-floor in ui.css; 0 elsewhere).
+      el.style.top = at ? `min(${Math.round(at.y)}px, calc(100% - var(--hint-floor, 0px)))` : '';
       el.hidden = false;
     },
   };

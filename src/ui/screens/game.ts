@@ -430,6 +430,15 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
       subtitle: () => (state ? [state.shopName, t('screens.common.day', { day: state.day }), formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
       run: () => (state ? { seed: state.seed, label: runSetupName(state), sandbox: isSandbox(state) } : null),
+      skip: () => {
+        if (!state || !(state.phase === 'opening' || state.phase === 'peak' || state.phase === 'closing')) return null;
+        return { reason: messageLine(skipBlockedMessage(state)) };
+      },
+      onSkip: () => {
+        resume();
+        startSkip();
+      },
+      onResetCamera: options.onResetCamera ? () => options.onResetCamera?.() : undefined,
       onAddMoney: () => {
         if (!state || !dispatch({ type: 'sandbox_money' })) return false;
         hud.update(state);

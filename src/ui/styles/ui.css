@@ -1909,6 +1909,48 @@ legend {
     min-width: 64px;
   }
 }
+/* #162: the panels behind Thêm. Only a phone held upright (below) draws
+   Thêm and turns this group into a sheet; elsewhere the group adds no box,
+   so the dock looks as it did. */
+.dock-more {
+  display: contents;
+}
+.dock-more-btn {
+  display: none;
+}
+/* Thêm's three dots, the size of a dock icon. */
+.dock-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+.dock-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--text-primary);
+}
+/* The phone's "Ngày 1 · Cao điểm" under the clock (#162); drawn only there. */
+.hud-sub {
+  display: none;
+}
+/* #160: the day-1 walkout count inside the serve hint. */
+.serve-hint-walkouts {
+  color: var(--text-danger);
+}
+/* #162: Tua and the camera reset on the pause screen of a phone held upright only. */
+.pause-phone {
+  display: none;
+}
+.pause-skip-reason {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+}
+
 /* The Daily Report covers the shop: the dock steps out, so its badges
    (z-index 1, no stacking context on a phone) never show over the report. */
 #ui:has(.rpt-layer:not([hidden])) .dock {
@@ -2709,6 +2751,367 @@ legend {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+/* #162: phone held upright (640 px or less, taller than 500 px). The HUD's
+   three clusters and the two-row dock took 47 % of a 390×664 view. Now:
+   - one 52 px status bar: phase icon and clock over "Ngày 1 · Cao điểm",
+     money, rating, the level as a ring that fills with XP, then speed and
+     pause. Tem, the week line, weather and event, Tua and the camera menu
+     leave the bar (Việc and Phong cách show Tem and the day; Tạm dừng holds
+     Tua with its reason and the camera reset);
+   - one rail of five tabs: Việc, Menu, Kho, Nhân viên and Thêm, which opens
+     the other panels as a sheet over the rail;
+   - one 40 px notice line over the rail in place of the toast stack.
+   The shop keeps about 80 % of the height (scripts/check-layout.mjs, part
+   "rail"). Phones held landscape keep the block above and the one after. */
+@media (max-width: 640px) and (min-height: 501px) {
+  #ui {
+    --size-top-bar: 52px;
+    --size-notice: 40px;
+    /* One 56 px rail row in place of two. */
+    --dock-space: calc(var(--size-control-lg) + 2 * var(--space-1) + 2 * var(--size-frame-outline) + var(--shadow-sm-y) + var(--space-2));
+    /* An anchored serve hint stops above the notice line (serveHints.ts). */
+    --hint-floor: calc(var(--dock-h, var(--dock-space)) + var(--size-notice) + 2 * var(--space-2));
+  }
+  .hud {
+    top: var(--space-2);
+    left: var(--space-2);
+    right: var(--space-2);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: var(--size-top-bar);
+    grid-template-areas: 'today progress controls';
+    gap: var(--space-2) 0;
+    align-items: center;
+  }
+  /* One frame behind the three clusters. */
+  .hud::before {
+    content: '';
+    grid-area: 1 / 1 / 2 / -1;
+    align-self: stretch;
+    justify-self: stretch;
+    background: var(--surface-hud-solid);
+    border: var(--size-frame-outline) solid var(--border-outline);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--frame-shadow);
+    pointer-events: auto;
+  }
+  .hud-cluster {
+    grid-row: 1;
+    height: auto;
+    min-height: 0;
+    padding: 0 var(--space-2);
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .hud-note {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  /* Hôm nay: the phase pill covers the whole block (a 52 px target) and
+     draws its icon left of the clock; "Ngày 1 · Cao điểm" runs under both. */
+  .hud-today {
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: var(--size-icon-sm) auto;
+    grid-template-rows: 1fr auto auto 1fr;
+    grid-template-areas:
+      '. .'
+      'icon clock'
+      'sub sub'
+      '. .';
+    column-gap: 2px;
+    padding: 0 var(--space-1) 0 var(--space-3);
+  }
+  /* Before opening and on the report the phase action names the phase. */
+  .hud-today:has(.phase-pill:is([data-phase='preparation'], [data-phase='report'])) .hud-sub-phase {
+    display: none;
+  }
+  .hud-day,
+  .hud-today .hud-week,
+  .hud-time .hud-val > .ic,
+  .hud-controls > .hud-skip,
+  .hud-controls > .hud-menu-wrap,
+  .hud-progress .hud-val:has(> [data-stat='tickets']) {
+    display: none;
+  }
+  .hud-time {
+    display: contents;
+  }
+  .hud-time > .hud-val {
+    grid-area: clock;
+    line-height: 1.1;
+  }
+  .hud-time > .hud-val b {
+    font-size: var(--font-size-value);
+  }
+  .hud-phase {
+    grid-area: 1 / 1 / -1 / -1;
+    position: static;
+    display: flex;
+  }
+  .phase-pill {
+    --pill-inset: 0px;
+    flex: 1;
+    align-self: stretch;
+    justify-content: flex-start;
+    margin: 0 0 0 calc(-1 * var(--space-2));
+    padding: 0 0 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    font-size: var(--font-size-caption);
+  }
+  /* Raised by the sub-line's height, so it sits beside the clock. */
+  .phase-pill > .ic {
+    margin-bottom: calc(var(--font-size-caption) * var(--line-height-tight));
+  }
+  /* The word stays the button's name; the sub-line shows it. */
+  .phase-pill .ph-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .hud-sub {
+    display: block;
+    grid-area: sub;
+    max-width: 9.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-caption);
+    font-weight: var(--font-weight-heavy);
+    line-height: var(--line-height-tight);
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  /* The phase list hangs from the bar's left edge. */
+  .phases {
+    top: calc(var(--size-top-bar) + var(--space-1));
+  }
+  /* Tiến độ: a thin rule on its left, then money, rating and the ring. */
+  .hud-progress,
+  .hud.is-narrowest .hud-progress {
+    align-self: center;
+    gap: 6px;
+    min-height: var(--size-control-sm);
+    padding-inline: 6px;
+    border-left: var(--size-outline-sm) solid var(--border-subtle);
+  }
+  .hud-progress .hud-level {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: var(--radius-pill);
+    background: conic-gradient(var(--xp-fill) var(--xp-pct, 0%), var(--xp-track) 0);
+  }
+  .hud-progress .hud-level::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-hud-solid);
+  }
+  .hud-level > .ic,
+  .hud-level .level-word,
+  .hud-level .xp,
+  .hud-level .xp-num {
+    display: none;
+  }
+  .hud-level .level-name {
+    position: relative;
+    font-size: var(--font-size-caption);
+  }
+  /* Điều khiển: the phase action or speed, then pause, in one row. */
+  .hud-controls {
+    align-self: center;
+    display: flex;
+    height: auto;
+    gap: var(--space-1);
+    padding: 0 var(--space-1) 0 0;
+    border-radius: 0;
+  }
+  .hud-controls > [data-action='pause'] {
+    border-radius: var(--radius-pill);
+  }
+  /* "Mở cửa" and "Sang ngày" as words: the icon would push the row past 360 px. */
+  .hud-controls .hud-btn-cta > .ic {
+    display: none;
+  }
+
+  /* The rail: five equal tabs in one row. */
+  .dock {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: var(--space-2);
+    padding: var(--space-1);
+  }
+  .dock-btn {
+    min-height: var(--size-control-lg);
+    padding-inline: 2px;
+  }
+  .dock-more-btn {
+    display: flex;
+  }
+  .dock-more-btn.is-current {
+    background: var(--accent-primary);
+    border-color: var(--border-outline);
+    box-shadow: var(--shadow-sm);
+  }
+  /* Thêm's sheet: the other panels in a frame over the rail. */
+  .dock-more {
+    display: none;
+  }
+  /* An open panel follows the dock in the DOM: the dock with its sheet comes forward while the sheet is open. */
+  .dock.is-more-open {
+    z-index: 2;
+  }
+  .dock.is-more-open .dock-more {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + var(--space-2));
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--size-group-gap);
+    padding: var(--space-1);
+    background: var(--surface-hud-solid);
+    border: var(--size-frame-outline) solid var(--border-outline);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--frame-shadow);
+  }
+  .dock-more .dock-btn::before {
+    content: none;
+  }
+
+  /* One-line notice over the rail: icon, title and ×; the detail stays for a
+     screen reader. One at a time (toast.ts). */
+  #ui > .toasts {
+    left: var(--space-2);
+    right: var(--space-2);
+    width: auto;
+  }
+  .toast {
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--size-notice);
+    padding: 0 0 0 var(--space-1);
+    border-radius: var(--radius-pill);
+  }
+  .toast-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-pill);
+  }
+  .toast-icon .ic {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
+  .toast-body {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: 0;
+  }
+  .toast-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--font-weight-heavy);
+  }
+  .toast-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* The action ("Đặt lại lương Cao") keeps a 44 px target: a transparent
+     border above and below overhangs the line, and the inset ring draws its
+     outline --size-control-sm high. */
+  .toast-action {
+    --bw: 0px;
+    flex: none;
+    margin: calc((var(--size-notice) - 2 * var(--size-frame-outline) - var(--size-target)) / 2) 0;
+    min-height: var(--size-target);
+    padding: 0 var(--space-2);
+    border: calc((var(--size-target) - var(--size-control-sm)) / 2) solid transparent;
+    border-inline-width: 0;
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 var(--size-outline-sm) var(--border-outline);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+  }
+  /* ×: a 44 px target over the line's edges, its word kept as the name. */
+  .toast > .icon-btn {
+    flex: none;
+    margin-block: calc((var(--size-notice) - 2 * var(--size-frame-outline) - var(--size-target)) / 2);
+    padding: 0;
+    border-color: transparent;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    font-size: 0;
+    gap: 0;
+  }
+
+  .pause-phone {
+    display: flex;
+  }
+}
+/* #162 on the narrowest phones: below 390 px Hôm nay packs closer to the
+   edge; below 360 px the phase word leaves the sub-line (its icon stays
+   beside the clock) and the level ring steps out, as the level chip did
+   below 390 px (the level-up report and Nâng cấp show the level). */
+@media (max-width: 389px) and (min-height: 501px) {
+  .hud-today {
+    padding-left: var(--space-2);
+  }
+  .hud-progress,
+  .hud.is-narrowest .hud-progress {
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+}
+@media (max-width: 359px) and (min-height: 501px) {
+  .hud-sub-phase,
+  .hud-progress .hud-level {
+    display: none;
+  }
+}
+/* A larger "Cỡ chữ" (#137) on the phone's one-row bar: once hud.ts fitRow
+   reaches .is-narrowest, the phase word leaves the sub-line (the icon and the
+   pill's name keep it), and below 390 px the money and star icons go too
+   (their sr-only words stay) and "Mở cửa" packs tighter. No chip is hidden. */
+@media (max-width: 640px) and (min-height: 501px) {
+  .hud.is-narrowest .hud-sub-phase {
+    display: none;
+  }
+  .hud.is-narrowest .hud-today {
+    padding-left: var(--space-2);
+  }
+}
+@media (max-width: 389px) and (min-height: 501px) {
+  .hud.is-narrowest .hud-progress .hud-val > .ic {
+    display: none;
+  }
+  .hud.is-narrowest .hud-controls .hud-btn-cta {
+    padding: 0 var(--space-1);
+  }
 }
 /* Phone held landscape at 640 px or less (#107): the 4-column dock took two
    rows (136 px), leaving the shop a 56–96 px band under the HUD. The dock

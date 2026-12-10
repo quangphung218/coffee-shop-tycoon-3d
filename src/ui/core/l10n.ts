@@ -1,5 +1,5 @@
 import { formatLocaleMoney } from '../../i18n/format';
-import { formatMoney, formatMoneyShort, formatRating, fullMoneyTitle } from './format';
+import { formatMoney, formatMoneyShort, formatMoneyTight, formatRating, fullMoneyTitle } from './format';
 import { currentLocale } from './i18n';
 
 /**
@@ -23,7 +23,16 @@ export function rating(value: number): string {
  * "110M ₫", "16.0B ₫" in en; a sum it does not shorten reads as money().
  */
 export function moneyShort(dong: number): string {
-  const vi = formatMoneyShort(dong);
+  return localShort(formatMoneyShort(dong), dong);
+}
+
+/** formatMoneyTight in the current locale: "3,1 tr" in vi, "3.1M ₫" in en (the phone's status bar, #162). */
+export function moneyTight(dong: number): string {
+  return localShort(formatMoneyTight(dong), dong);
+}
+
+/** A Vietnamese compact sum `vi` of `dong` in the current locale. */
+function localShort(vi: string, dong: number): string {
   if (currentLocale() === 'vi') return vi;
   if (vi === formatMoney(dong)) return money(dong);
   return `${vi.replace(',', '.').replace(/ tr$/, 'M').replace(/ tỷ$/, 'B')} ₫`;

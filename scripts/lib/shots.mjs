@@ -69,10 +69,20 @@ const setFocus = (page, f) =>
     window.__mediaFocus = focus;
   }, f);
 
-/** Opens the dock panel `id` and waits for its slide-in. */
+/**
+ * Opens the dock panel `id` and waits for its slide-in. On a phone held
+ * upright (#162) the panels past Nhân viên sit in Thêm's sheet: Thêm is
+ * pressed first.
+ */
 export async function openPanel(page, id, settleMs = 600) {
-  await page.locator(`.dock [data-panel="${id}"]`).click();
-  await page.locator(`.dock [data-panel="${id}"][aria-pressed="true"]`).waitFor();
+  const button = page.locator(`.dock [data-panel="${id}"]`);
+  const more = page.locator('.dock [data-action="dock-more"]');
+  if (!(await button.isVisible()) && (await more.isVisible())) {
+    await more.click();
+    await button.waitFor();
+  }
+  await button.click();
+  await page.locator(`.dock [data-panel="${id}"][aria-pressed="true"]`).waitFor({ state: 'attached' });
   await sleep(settleMs);
 }
 

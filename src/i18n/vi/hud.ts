@@ -10,6 +10,7 @@ export const viHud = {
   'hud.value.tickets': 'Tem',
   'hud.value.rating': 'Đánh giá',
   'hud.day': 'Ngày {day}',
+  'hud.subPhase': ' · {phase}',
   'hud.weekLine': 'Tuần {week} · {day}',
   'hud.weather.sunny': 'Nắng',
   'hud.weather.rainy': 'Mưa',
@@ -81,6 +82,9 @@ export const viHud = {
   'hud.panel.body': 'Nội dung bảng {title}',
   'hud.dock.badge': ', {n} mục cần chú ý',
   'hud.dock.new': ', có mục mới',
+  'hud.dock.more': 'Thêm',
+  'hud.dock.moreGroup': 'Bảng khác',
+  'hud.dock.moreDot': ', có mục cần xem',
 
   // events.ts: toasts
   'hud.toast.spendRestock': 'Đã nhập',
@@ -148,5 +152,6 @@ export const viHud = {
   'hud.serveHint.clean': 'Chạm để dọn',
   'hud.serveHint.key': 'hoặc bấm {key}',
   'hud.serveHint.walkouts': 'Khách bỏ đi: {n} · chạm khách có bong bóng để nhận order',
+  'hud.serveHint.walkedOut': '{n} đã bỏ đi',
   'hud.carryHint': 'Ly đã pha xong, chạm để mang ra hoặc thuê người phục vụ',
 } as const;
