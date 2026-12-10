@@ -546,6 +546,233 @@ html[data-text-size] .prep .panel-foot > .foot-sum {
     transition: none;
   }
 }
+/* "Chuẩn bị ngày N" sheet (Việc, #163): one phone screen at 390×844. A
+   tighter column, numbered steps in one frame, mission tiles, folded rows. */
+.tasks-prep {
+  gap: var(--space-1);
+}
+.tasks-prep > .prep-label {
+  margin-top: var(--space-1);
+}
+.panel-body:has(> .tasks-prep) {
+  padding-top: var(--space-1);
+}
+/* The foot on one row, so the whole sheet fits a phone at 390×844: "Mở
+   cửa" at the 44px target and, beside it, the line naming the steps left.
+   The open-anyway ask (openGuard) takes a row of its own above them. */
+#ui .tasks-prep > .panel-foot {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+#ui .tasks-prep > .panel-foot > .btn-lg {
+  flex: 1 1 55%;
+  width: auto;
+  min-height: var(--size-control-md);
+}
+#ui .tasks-prep > .panel-foot > .reason {
+  flex: 1 1 35%;
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-tight);
+}
+#ui .tasks-prep > .panel-foot > .confirm {
+  flex: 1 1 100%;
+}
+.prep-today {
+  line-height: var(--line-height-tight);
+}
+.prep-today-icon {
+  display: inline-flex;
+  flex: none;
+}
+.prep-steps,
+.prep-folds {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface-panel-solid);
+  border: var(--size-frame-outline) solid var(--border-outline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.prep-step {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  min-height: var(--size-target);
+}
+.prep-step + .prep-step,
+.fold:not([hidden]) ~ .fold:not([hidden]) {
+  border-top: var(--size-outline-sm) solid var(--border-subtle);
+}
+/* The first step not done yet: the warm fill marks where the player is. */
+.prep-step.is-now {
+  background: var(--surface-selected);
+}
+.step-num {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: var(--size-frame-outline) solid var(--border-outline);
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel-solid);
+  font-weight: var(--font-weight-heavy);
+  font-variant-numeric: tabular-nums;
+}
+.prep-step.is-done .step-num {
+  background: var(--accent-mint);
+}
+.prep-step.is-now .step-num {
+  background: var(--accent-primary);
+}
+.step-text {
+  min-width: 0;
+  padding-block: var(--space-1);
+  line-height: var(--line-height-tight);
+}
+.step-text .item-meta {
+  line-height: var(--line-height-tight);
+}
+.prep-step > .item-status {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+}
+.step-why {
+  margin-top: var(--space-1);
+  flex-wrap: wrap;
+}
+.step-why .link-btn {
+  margin-left: 0;
+}
+.step-act {
+  flex: none;
+}
+/* Nhập gợi ý: the label over its cost, both inside the 44px button. */
+.step-act-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+.step-act-sum {
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+.prep-label {
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-tight);
+  font-weight: var(--font-weight-heavy);
+  color: var(--text-primary);
+}
+.mission-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.mission-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  min-height: var(--size-target);
+  padding: 0 var(--space-2);
+  background: var(--surface-panel-solid);
+  border: var(--size-frame-outline) solid var(--border-outline);
+  border-radius: var(--radius-md);
+  font: inherit;
+  color: var(--text-primary);
+  text-align: left;
+  line-height: var(--line-height-tight);
+  cursor: pointer;
+}
+.mission-tile[aria-expanded='true'] {
+  background: var(--surface-selected);
+}
+.mission-tile.is-done {
+  background: var(--surface-ok);
+}
+.mission-goal,
+.mission-tile-reward {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.mission-goal {
+  display: block;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-heavy);
+}
+.mission-tile-reward {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-heavy);
+  color: var(--text-ok);
+  font-variant-numeric: tabular-nums;
+}
+.mission-tile:focus-visible,
+.fold-head:focus-visible {
+  outline: var(--size-focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-width));
+}
+.fold-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: var(--space-2);
+}
+.fold-head {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--size-target);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: var(--font-weight-heavy);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.fold-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fold-sum {
+  flex: none;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.fold-chevron {
+  flex: none;
+  transition: transform var(--duration-fast) var(--easing-standard);
+}
+.fold-head[aria-expanded='true'] .fold-chevron {
+  transform: rotate(180deg);
+}
+.fold-row > .btn.pill-btn {
+  flex: none;
+  border-radius: var(--radius-pill);
+}
+.fold-body {
+  padding: 0 var(--space-3) var(--space-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold-chevron {
+    transition: none;
+  }
+}
 /* Sổ khách quen (E-18, E-22): one .item-row per regular; its third line holds four
    milestone cells that share the width, so 390 px never scrolls sideways; each cell is a full tap
    target and opens the story line under the row in place. */

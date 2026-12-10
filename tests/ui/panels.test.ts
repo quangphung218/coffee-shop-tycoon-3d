@@ -590,7 +590,8 @@ describe('one row template for Nhân viên, Marketing, Nâng cấp and Việc', 
     ['tasks', renderTasksPanel],
   ] as const)('%s: every list row is an .item-row with one title, one meta line, at most one status label', (_, render) => {
     const { body } = mount(render, rich());
-    const rows = [...body.querySelectorAll<HTMLElement>('li')].filter((li) => !li.classList.contains('empty') && !li.closest('.week-today, .dd'));
+    // The Việc sheet's numbered steps (#163) have their own template, checked in tests/ui/prep-sheet.test.ts.
+    const rows = [...body.querySelectorAll<HTMLElement>('li')].filter((li) => !li.classList.contains('empty') && !li.closest('.week-today, .dd, .prep-steps'));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
       expect(row.className).toMatch(/^item item-row\b/);
@@ -779,14 +780,15 @@ describe('task board', () => {
     expect(q(body, '[data-task="staff"]').textContent).not.toContain('Cần chú ý');
   });
 
-  it('keeps the "Mở Kho" link on the restock row while something should be bought', () => {
+  it('puts "Nhập gợi ý" with its cost on the restock row while something should be bought (#163)', () => {
     const state = game();
     expect(autoRestockSuggestion(state).items.length).toBeGreaterThan(0);
     const { body } = mount(renderTasksPanel, state);
     const row = q(body, '[data-task="restock"]');
     expect(q(row, '.item-meta').textContent).toMatch(/^Nên nhập thêm: /);
-    const link = q<HTMLButtonElement>(row, '[data-goto="inventory"]');
-    expect(link.textContent).toBe('Mở Kho');
+    const btn = q<HTMLButtonElement>(row, '[data-action="apply-restock"]');
+    expect(btn.textContent).toBe(`Nhập gợi ý${formatMoney(autoRestockSuggestion(state).totalCost)}`);
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('UX-520: a cut list of more than 3 ends in "…", not "…."', () => {

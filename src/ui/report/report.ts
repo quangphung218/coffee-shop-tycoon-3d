@@ -19,6 +19,7 @@ import { DAY_EVENT_ICONS, LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } 
 import { icon, type IconId } from '../core/icons';
 import { DAY_EVENT_LABELS, debtHints, debtWarning } from '../hud/hud';
 import { MISSION_META, missionValueText } from '../panels/tasks';
+import { dotJoin } from '../panels/widgets';
 import { challengeStyleText, challengeView, weekGoalBlock, weekGoalView, type ChallengeView, type WeekGoalView } from '../weekGoal';
 import { renderInsights } from './insights';
 import { fillReviews } from './reviews';
@@ -32,8 +33,18 @@ export const REPORT_TIPS = 1;
 /** Best sellers named on the summary's goods line. */
 export const REPORT_TOP_SELLERS = 3;
 
-/** Result of a day's autosave, shown in the footer of that day's report. */
-export type SaveStatus = { day: number; ok: true; savedAt: number } | { day: number; ok: false };
+/** Why an autosave did not go through (#161): the footer names it, no toast does. */
+export type SaveFault = 'invalid' | 'quota' | 'storage';
+
+/** Result of a day's autosave, shown in the footer of that day's report; `fault` names why a failed one failed. */
+export type SaveStatus = { day: number; ok: true; savedAt: number } | { day: number; ok: false; fault?: SaveFault };
+
+/** The reason of a failed autosave as one sentence, in the current locale. */
+export function saveFaultText(fault: SaveFault): string {
+  if (fault === 'invalid') return `${t('screens.game.invalidSave')}.`;
+  if (fault === 'quota') return t('screens.game.quotaSave');
+  return t('screens.game.storageFault');
+}
 
 export type ReportTab = 'summary' | 'insights' | 'reviews';
 
@@ -44,7 +55,7 @@ export interface DailyReportOptions {
   dispatch(cmd: Command): boolean;
   /** Tries the autosave again; the footer shows the returned status. */
   onRetrySave?(): SaveStatus;
-  /** Opens a dock panel from an insight's action link (the report closes first). */
+  /** Opens a dock panel from an insight's action link or the "Ngày mai" card (the report closes first: next_day). */
   onOpenPanel?(panel: InsightPanel): void;
   /** The week is scored (state.week.result): the main button opens the week-end screen instead of next_day. */
   onWeekEnd?(): void;
@@ -184,6 +195,24 @@ const TIP_ICON: Record<SuggestionKind, IconId> = {
   upgrade: 'i-upgrades',
 };
 
+/** The dock panel that acts on each tip (#164); a kind left out gets no button on the "Ngày mai" card. */
+export const TIP_PANEL: Readonly<Partial<Record<SuggestionKind, InsightPanel>>> = {
+  restock: 'inventory',
+  hire_barista: 'staff',
+  hire_server: 'staff',
+  hire_cleaner: 'staff',
+  marketing: 'marketing',
+  upgrade: 'upgrades',
+};
+
+const PANEL_NAME: Record<InsightPanel, MessageKey> = {
+  menu: 'report.panel.menu',
+  staff: 'report.panel.staff',
+  upgrades: 'report.panel.upgrades',
+  inventory: 'report.panel.inventory',
+  marketing: 'report.panel.marketing',
+};
+
 function signedMoney(amount: number): string {
   return amount > 0 ? `+${moneyText(amount)}` : moneyText(amount);
 }
@@ -221,6 +250,35 @@ function footLabel(btn: HTMLElement, iconId: IconId, text: string): void {
   setChildren(btn, icon(iconId), h('span', { class: 'rpt-btn-text', text }));
 }
 
+/**
+ * A row that folds its block on a phone (#164): `head` is a button (title,
+ * summary on the right, chevron) shown at ≤ 640 px only, `body` the block,
+ * folded until the head is pressed. From 641 px report.css hides the head
+ * and lays the body out as if it were not there (display: contents), so the
+ * wide summary keeps its columns. The body stays in the DOM while folded.
+ */
+function foldParts(id: string, iconId: IconId, title: string, summary: Child): { head: HTMLElement; body: HTMLElement } {
+  const bodyId = `rpt-fold-${id}`;
+  const head = h(
+    'button',
+    { class: 'rpt-fold-head', attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': bodyId, 'data-fold-head': id } },
+    icon(iconId, { size: 16 }),
+    h('span', { class: 'rpt-fold-title', text: title }),
+    h('span', { class: 'rpt-fold-sum' }, summary),
+    h('span', { class: 'rpt-fold-chev' }, icon('i-chevron-down', { size: 16 })),
+  );
+  const body = h('div', { class: 'rpt-fold-body', id: bodyId });
+  head.addEventListener('click', () => head.setAttribute('aria-expanded', String(head.getAttribute('aria-expanded') !== 'true')));
+  return { head, body };
+}
+
+/** foldParts around `children`, in a section of its own. */
+function fold(id: string, iconId: IconId, title: string, summary: Child, ...children: Child[]): HTMLElement {
+  const { head, body } = foldParts(id, iconId, title, summary);
+  setChildren(body, ...children);
+  return h('section', { class: 'rpt-fold', attrs: { 'data-fold': id } }, head, body);
+}
+
 // ── Figures: profit, revenue, customers, stars with their change ────────────
 
 type FigureId = 'profit' | 'revenue' | 'customersServed' | 'stars';
@@ -248,7 +306,8 @@ function deltaLine(id: FigureId, delta: number | null, vs: 'yesterday' | 'week')
     { class: `rpt-fig-delta is-${dir}`, attrs: { 'data-vs': vs, 'data-delta': dir } },
     icon(DELTA_ICON[dir], { size: 16 }),
     h('b', { text }),
-    ` ${t(vs === 'yesterday' ? 'report.vs.yesterday' : 'report.vs.week')}`,
+    // The phone result card shows the change only (report.css): the words go.
+    h('span', { class: 'rpt-fig-vs', text: ` ${t(vs === 'yesterday' ? 'report.vs.yesterday' : 'report.vs.week')}` }),
   );
 }
 
@@ -278,18 +337,35 @@ function figure(
   );
 }
 
+/**
+ * Figures that went the wrong way (#164), painted red on the phone result
+ * card: customers who left, stars below the start of the day (as shown, to a
+ * tenth), revenue below yesterday's.
+ */
+export function badFigures(r: DailyReport, stats: SummaryStats): ReadonlySet<FigureId> {
+  const bad = new Set<FigureId>();
+  if (r.customersLost > 0) bad.add('customersServed');
+  if (Math.round(r.ratingEnd * 10) < Math.round(r.ratingStart * 10)) bad.add('stars');
+  const revenue = stats.deltas?.find((d) => d.id === 'revenue')?.vsYesterday ?? null;
+  if (revenue !== null && Math.round(revenue) < 0) bad.add('revenue');
+  return bad;
+}
+
 function figures(r: DailyReport, stats: SummaryStats): HTMLElement {
   const result = reportResult(r);
   // A day's profit is no good news while the till is below zero: no green cell then.
   const tone = result.kind === 'profit' && r.money < 0 ? RESULT_CLASS.even : RESULT_CLASS[result.kind];
   const lost = r.customersLost > 0 ? t('report.fig.lost', { n: r.customersLost }) : '';
+  const bad = badFigures(r, stats);
+  const mark = (id: FigureId): Record<string, string> => (bad.has(id) ? { 'data-bad': '' } : {});
+  // The tone is on the block too: on a phone the four cells are one result card in the profit's colour (#164).
   return h(
     'div',
-    { class: 'rpt-figs', attrs: { 'data-block': 'figures' } },
+    { class: `rpt-figs${tone}`, attrs: { 'data-block': 'figures' } },
     figure('profit', [icon(RESULT_ICON[result.kind], { size: 16 }), result.label], result.value, null, stats, { 'data-result': result.kind }, ` is-result${tone}`),
-    figure('revenue', [icon('i-coin', { size: 16 }), t('report.fig.revenue')], moneyText(r.revenue), null, stats),
-    figure('customersServed', [icon('i-people', { size: 16 }), t('report.fig.customers')], `${r.customersServed}/${r.customersArrived}`, `${t('report.fig.customersSub')}${lost}`, stats, { 'data-block': 'customers' }),
-    figure('stars', [icon('i-star', { size: 16 }), t('report.fig.stars')], rating(r.ratingEnd), t('report.fig.starsStart', { stars: rating(r.ratingStart) }), stats, { 'data-block': 'rating' }),
+    figure('revenue', [icon('i-coin', { size: 16 }), t('report.fig.revenue')], moneyText(r.revenue), null, stats, mark('revenue')),
+    figure('customersServed', [icon('i-people', { size: 16 }), t('report.fig.customers')], `${r.customersServed}/${r.customersArrived}`, `${t('report.fig.customersSub')}${lost}`, stats, { 'data-block': 'customers', ...mark('customersServed') }),
+    figure('stars', [icon('i-star', { size: 16 }), t('report.fig.stars')], rating(r.ratingEnd), t('report.fig.starsStart', { stars: rating(r.ratingStart) }), stats, { 'data-block': 'rating', ...mark('stars') }),
   );
 }
 
@@ -317,11 +393,26 @@ function debtBlock(d: ReportDebt): HTMLElement {
 /** The week day and, with a live goal, its revenue, profit and stars bars; otherwise the revenue bar alone. */
 function weekStrip(w: WeekToDate, goal?: WeekGoalView | null): HTMLElement {
   if (goal) {
+    // On a phone the three bars fold under one line: "Tuần 1 · ngày 1/7", the revenue so far / its goal and a thin bar (#164).
+    const revenue = goal.bars.find((b) => b.id === 'revenue');
+    const { head, body } = foldParts(
+      'week',
+      'i-trophy',
+      `${t('report.week.label', { n: w.index })}${t('report.week.day', { day: w.days, days: WEEK_LENGTH })}`,
+      revenue ? `${moneyText(revenue.value)} / ${moneyText(revenue.target)}` : null,
+    );
+    if (revenue) {
+      const fill = h('span', { class: 'rpt-bar-fill' });
+      fill.setAttribute('style', `width:${Math.min(100, revenue.pct)}%`);
+      head.append(h('span', { class: 'rpt-bar-track rpt-week-thin', attrs: { 'aria-hidden': 'true' } }, fill));
+    }
+    setChildren(body, weekGoalBlock(goal));
     return h(
       'div',
       { class: 'rpt-week is-goal', attrs: { 'data-block': 'week' } },
+      head,
       h('span', { class: 'rpt-week-label' }, icon('i-trophy', { size: 16 }), h('b', { text: t('report.week.label', { n: w.index }) }), t('report.week.day', { day: w.days, days: WEEK_LENGTH })),
-      weekGoalBlock(goal),
+      body,
     );
   }
   const pct = Math.round(w.revenueProgress * 100);
@@ -398,7 +489,13 @@ function cashLines(r: DailyReport, reward: number): HTMLElement[] {
 
 function money(r: DailyReport): HTMLElement {
   const reward = missionCash(r);
-  return h(
+  // Folded on a phone: "Thu chi" with the money the day ended on (#164).
+  return fold(
+    'money',
+    'i-coin',
+    t('report.money.title'),
+    t('report.fold.money', { money: r.money }),
+    h(
     'div',
     { class: 'rpt-col' },
     cap('i-coin', t('report.money.title')),
@@ -419,6 +516,7 @@ function money(r: DailyReport): HTMLElement {
     typeof r.rentNext === 'number'
       ? h('p', { class: 'rpt-muted rpt-rent', attrs: { 'data-block': 'rent-next' } }, t('report.money.rentNext'), h('b', { text: moneyText(r.rentNext) }))
       : null,
+    ),
   );
 }
 
@@ -427,6 +525,19 @@ const MISSION_RESULT: Record<Mission['status'], { label: MessageKey; badge: stri
   failed: { label: 'report.mission.failed', badge: 'badge-warn', icon: 'i-warning' },
   active: { label: 'report.mission.active', badge: 'badge-neutral', icon: 'i-clock' },
 };
+
+/** "1/3 đạt · +208 KN": the folded Nhiệm vụ row's summary (#164), the "·" kept off a line start (UX-409); empty for a save without either. */
+function missionsSummary(r: DailyReport): HTMLElement {
+  const parts: string[] = [];
+  if (r.missions?.length) parts.push(t('report.fold.missions', { done: r.missions.filter((m) => m.status === 'completed').length, n: r.missions.length }));
+  if (typeof r.xpGained === 'number') parts.push(t('report.xp.gained', { n: r.xpGained }));
+  return h('span', {}, ...dotJoin(parts));
+}
+
+/** Today's missions in a row that folds on a phone (#164). */
+function missions(r: DailyReport): HTMLElement {
+  return fold('missions', MISSION_ICON, t('report.missions.title'), missionsSummary(r), ...missionsBlock(r));
+}
 
 /** Today's missions, reached or missed, with their rewards, plus the XP earned. Old saves lack both. */
 function missionsBlock(r: DailyReport): HTMLElement[] {
@@ -558,22 +669,51 @@ function eventLine(e: NonNullable<DailyReport['event']>): HTMLElement {
   );
 }
 
-/** Best sellers, then stock-outs, as two items with no "·" between them to be left at a line end (UX-514). */
+/** "Latte 13 ly": the best seller, the folded Bán chạy row's summary (#164). */
+function goodsSummary(r: DailyReport): string {
+  const top = r.topSellers[0];
+  if (!top) return t('report.top.none');
+  return `${itemName(top.id)} ${t(getMenuItem(top.id).category === 'food' ? 'report.top.pieces' : 'report.top.cups', { n: top.qty })}`;
+}
+
+/** Best sellers, then stock-outs, as two items with no "·" between them to be left at a line end (UX-514); folded on a phone (#164). */
 function goodsLine(r: DailyReport): HTMLElement {
-  return h(
-    'div',
-    { class: 'rpt-goods', attrs: { 'data-block': 'goods' } },
-    h('p', { class: 'rpt-line' }, ...topSellers(r)),
-    h('p', { class: 'rpt-line' }, outOfStock(r)),
+  return fold(
+    'goods',
+    'i-cup',
+    t('report.fold.goods'),
+    goodsSummary(r),
+    h(
+      'div',
+      { class: 'rpt-goods', attrs: { 'data-block': 'goods' } },
+      h('p', { class: 'rpt-line' }, ...topSellers(r)),
+      h('p', { class: 'rpt-line' }, outOfStock(r)),
+    ),
   );
 }
 
-/** One tip next to its heading, wrapped whole (UX-519); the Chỉ số tab has the rest. */
-function suggestions(r: DailyReport, weekEnded: boolean): HTMLElement {
+/**
+ * The "Ngày mai" card: one tip next to its heading, wrapped whole (UX-519);
+ * the Chỉ số tab has the rest. #164: second on a phone, under the result
+ * card, with a button that starts the next day and opens the panel the tip
+ * names. No button for a tip without a panel, or once the week is scored
+ * (`onOpenPanel` null: the main button leads to the week end).
+ */
+function suggestions(r: DailyReport, weekEnded: boolean, onOpenPanel: ((panel: InsightPanel) => void) | null = null): HTMLElement {
   const tips = r.suggestions.slice(0, REPORT_TIPS);
+  const panel = tips[0] ? TIP_PANEL[tips[0].kind] : undefined;
+  const go =
+    panel && onOpenPanel && !weekEnded
+      ? h(
+          'button',
+          { class: 'btn btn-secondary rpt-tip-go', attrs: { type: 'button', 'data-action': 'tip-panel', 'data-goto': panel }, on: { click: () => onOpenPanel(panel) } },
+          icon(PANEL_ICON[panel]),
+          h('span', { text: t('report.tips.go', { day: r.day + 1, panel: t(PANEL_NAME[panel]) }) }),
+        )
+      : null;
   return h(
     'div',
-    { class: 'rpt-tips' },
+    { class: 'rpt-tips', attrs: { 'data-block': 'tomorrow' } },
     cap('i-tip', weekEnded ? t('report.tips.nextWeek') : t('report.tips.nextDay', { day: r.day + 1 })),
     tips.length === 0
       ? muted(t('report.tips.none'))
@@ -585,8 +725,11 @@ function suggestions(r: DailyReport, weekEnded: boolean): HTMLElement {
             return h('li', { class: 'rpt-tip', attrs: { 'data-kind': s.kind, title: text } }, icon(TIP_ICON[s.kind], { size: 16 }), h('p', { text }));
           }),
         ),
+    go,
   );
 }
+
+const PANEL_ICON: Record<InsightPanel, IconId> = { menu: 'i-menu', staff: 'i-people', upgrades: 'i-upgrades', inventory: 'i-inventory', marketing: 'i-marketing' };
 
 /** Unlock chips the level-up card shows (one line from 1024 px); the rest is counted as "+N". */
 export const LEVELUP_CHIPS = 3;
@@ -672,12 +815,14 @@ function reducedMotion(doc: Document): boolean {
  * 1280×720 window without scrolling. After the last week day the tip is for
  * next week.
  */
-export function renderSummary(r: DailyReport, weekEnded = false, stats: SummaryStats = NO_STATS): HTMLElement[] {
+export function renderSummary(r: DailyReport, weekEnded = false, stats: SummaryStats = NO_STATS, onOpenPanel: ((panel: InsightPanel) => void) | null = null): HTMLElement[] {
   const band = levelUpBand(r);
+  // #164: the "Ngày mai" card comes right after the figures, so a phone shows result, then tomorrow's fix; from 641 px report.css puts it last again.
   return [
     ...(stats.debt ? [debtBlock(stats.debt)] : []),
     ...(band ? [band] : []),
     figures(r, stats),
+    suggestions(r, weekEnded, onOpenPanel),
     ...(stats.week ? [weekStrip(stats.week, stats.weekGoal)] : []),
     ...(stats.challenge ? [challengeLine(stats.challenge)] : []),
     h(
@@ -687,13 +832,12 @@ export function renderSummary(r: DailyReport, weekEnded = false, stats: SummaryS
       h(
         'div',
         { class: 'rpt-col' },
-        ...missionsBlock(r),
+        missions(r),
         goodsLine(r),
         ...(r.event ? [eventLine(r.event)] : []),
         ...(stats.milestones?.length ? [milestonesLine(stats.milestones)] : []),
       ),
     ),
-    suggestions(r, weekEnded),
   ];
 }
 
@@ -820,20 +964,27 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       setChildren(save);
       save.className = 'rpt-save';
       save.removeAttribute('role');
+      save.removeAttribute('title');
       return;
     }
     if (saveStatus.ok) {
       save.className = 'rpt-save';
       save.setAttribute('role', 'status');
-      setChildren(save, icon('i-ok'), t('report.saved', { day, at: formatSavedAt(saveStatus.savedAt) }));
+      // #164: a phone shows "Đã tự lưu ngày 1" only; the time is in the line's title and in Tải game.
+      const at = t('report.savedAt', { at: formatSavedAt(saveStatus.savedAt) });
+      setChildren(save, icon('i-ok'), t('report.saved', { day }), h('span', { class: 'rpt-save-at', text: at }));
+      save.title = `${t('report.saved', { day })}${at}`;
       return;
     }
     save.className = 'rpt-save is-error';
     save.setAttribute('role', 'alert');
+    save.removeAttribute('title');
     const retry = options.onRetrySave;
+    // #161: the reason is said here, not in a toast over the report.
+    const fault = saveStatus.fault;
     setChildren(
       save,
-      h('p', {}, icon('i-warning'), t('report.saveFailed', { day })),
+      h('p', {}, icon('i-warning'), fault ? t('report.saveFailedWhy', { day, reason: saveFaultText(fault) }) : t('report.saveFailed', { day })),
       retry
         ? h(
             'button',
@@ -854,8 +1005,9 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     );
   }
 
+  const openPanel = options.onOpenPanel ? (panel: InsightPanel): void => options.onOpenPanel?.(panel) : null;
   // Once the week is scored there is no next day: tips are for next week and
-  // the insight links (which start the next day) are dropped.
+  // the insight links and the "Ngày mai" button (which start the next day) are dropped.
   function renderBodies(s: GameState): void {
     const r = s.lastReport ?? null;
     const ended = s.week?.result !== undefined;
@@ -866,8 +1018,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
             debt: reportDebt(s),
             challenge: challengeView(s),
             milestones: reportMilestones(s, r.day),
-          }) : [renderBusy(day)]), consentStrip, consentStatus);
-    setChildren(insights, ...(r ? renderInsights(r, ended ? null : (panel) => options.onOpenPanel?.(panel)) : [renderBusy(day)]));
+          }, ended ? null : openPanel) : [renderBusy(day)]), consentStrip, consentStatus);
+    setChildren(insights, ...(r ? renderInsights(r, ended ? null : openPanel) : [renderBusy(day)]));
   }
 
   // Confetti for a level-up: loaded on first use, thrown once per report over

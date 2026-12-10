@@ -235,14 +235,15 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     }
     return { status: { day, ok: true, savedAt: r.value.file.savedAt }, written: true };
   }
-  /** Why an autosave that did not go through failed, as a toast's text. */
-  function faultText(): string {
-    if (autosaveFault === 'invalid') return `${t('screens.game.invalidSave')}.`;
-    if (autosaveFault === 'quota') return t('screens.game.quotaSave');
-    return t('screens.game.storageFault');
-  }
+  /**
+   * The day's autosave as the report and the week end show it. A failure
+   * names its reason there (#161: no toast over the report); memory-only
+   * storage keeps the footer's own "not kept" line (#85).
+   */
   function runAutosave(game: GameState, day: number): SaveStatus {
-    return writeAutosave(game, day).status;
+    const status = writeAutosave(game, day).status;
+    if (status.ok || autosaveFault === null || autosaveFault === 'memory') return status;
+    return { ...status, fault: autosaveFault === 'invalid' || autosaveFault === 'quota' ? autosaveFault : 'storage' };
   }
   // "Thử lưu lại" on the Daily Report and "Thử lại" on the week end save the same day;
   // each tells the other screen the new result.
@@ -286,11 +287,12 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       return r;
     },
     // An insight's action link leaves the report (next day) and opens the dock panel to act on.
+    // The "Ngày mai" card's button (#164) too: the panel opens on the new day only, never over a report next_day left up.
     onOpenPanel: (panel) => {
-      dispatch({ type: 'next_day' });
+      const ok = dispatch({ type: 'next_day' });
       if (state) hud.update(state);
       syncReport();
-      openOtherPanel(panel);
+      if (ok && !report.visible) openOtherPanel(panel);
     },
     // "Xem tổng kết tuần": the week summary, whose "Sang tuần N+1" starts the next week.
     onWeekEnd: () => {
@@ -697,6 +699,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       const milestone = events.some((e) => e.type === 'regular_milestone');
       const expired = highExpiry.take(state);
       let prepSeen = false;
+      // #161: the day's toasts close when its report or the week end comes up, so none lies over their numbers.
+      let reportUp = false;
       for (const event of events) {
         let toast = event.type === 'regular_arrived' && milestone ? null : toastForEvent(event, state);
         // Day 1: one toast that hides by itself, then the walkouts only count up next to the HUD;
@@ -728,7 +732,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           logPlay('phase', event.phase);
           if (event.phase === 'opening') hintSpeed();
         }
-        else if (event.type === 'week_ended') logPlay('week_end');
+        else if (event.type === 'week_ended') {
+          logPlay('week_end');
+          reportUp = true;
+        }
         else if (event.type === 'event_answered') logPlay('event_answer', undefined, event.answer);
         if (event.type === 'dayEnded') {
           logPlay('day_end');
@@ -737,15 +744,15 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
             syncReport();
             continue;
           }
+          reportUp = true;
           const r = runAutosave(state, event.day);
           lastSaveStatus = r;
           report.setSaveStatus(r);
           weekEnd.setSaveStatus(r);
-          // "Đã tự lưu" is a line in the report's footer, not a toast.
-          // Memory-only storage: the footer says the day is not kept, and saving by hand would not help (#85).
-          if (!r.ok && autosaveFault !== 'memory') toasts.show({ level: 'error', icon: 'i-save', title: t('screens.game.autosaveFailed'), text: faultText() });
+          // "Đã tự lưu", and a failure with its reason (#161), are the report footer's line, not a toast.
         }
       }
+      if (reportUp) toasts.clear();
       // Should the sim's notifies move, the button still shows.
       for (const policy of expired) toasts.show(highExpiryToast(policy, dispatch));
     },

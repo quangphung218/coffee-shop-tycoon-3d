@@ -41,10 +41,12 @@ describe('UX-505 optional Việc', () => {
   it('says every task is done and counts only the required ones', () => {
     const s = readyGame();
     const body = mount(s);
-    const required = dayTasks(s).filter((t) => !t.optional).length;
-    expect(body.textContent).toContain(`Đã xong ${required}/${required} việc`);
+    // #163: every numbered step is done; marketing is not a step.
+    const steps = [...body.querySelectorAll('.prep-steps > [data-task]')];
+    expect(steps.map((el) => el.getAttribute('data-task'))).toEqual(dayTasks(s).filter((t) => !t.optional).map((t) => t.id));
+    expect(steps.every((el) => el.getAttribute('data-done') === 'true')).toBe(true);
     expect(body.textContent).toContain('Mọi việc đã xong. Sẵn sàng đón khách!');
-    expect(body.textContent).not.toContain('việc nên làm');
+    expect(body.textContent).not.toContain('Còn bước');
     // Still listed, with its link.
     expect(body.querySelector('[data-task="marketing"] [data-goto="marketing"]')).not.toBeNull();
   });
@@ -55,6 +57,9 @@ describe('UX-505 optional Việc', () => {
     s.day = 2;
     s.staff = [];
     expect(openTaskCount(s)).toBe(1);
-    expect(mount(s).textContent).toContain('Còn 1 việc nên làm. Vẫn mở cửa được.');
+    const body = mount(s);
+    const n = [...body.querySelectorAll('.prep-steps > [data-task]')].findIndex((el) => el.getAttribute('data-task') === 'staff') + 1;
+    expect(body.textContent).toContain(`Còn bước ${n}. Vẫn mở cửa được.`);
+    expect(body.querySelector('.prep-steps > .is-now')!.getAttribute('data-task')).toBe('staff');
   });
 });

@@ -131,10 +131,10 @@ describe('UX-010 Daily Report at 390 px', () => {
     expect(view.el.querySelectorAll('.rpt-tabs > .rpt-tab')).toHaveLength(3);
   });
 
-  it('puts Sao next to Khách: profit and revenue span the row, the last two cells share one', () => {
+  it('puts Doanh thu, Khách and Sao in one row under the profit, which spans it (#164)', () => {
     const narrow = media(REPORT_CSS, '(max-width: 640px)');
-    expect(rule(narrow, '.rpt-figs')).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
-    expect(rule(narrow, ".rpt-fig.is-result,\n  .rpt-fig[data-fig='revenue']")).toMatch(/grid-column:\s*1 \/ -1/);
+    expect(rule(narrow, '.rpt-figs')).toMatch(/grid-template-columns:\s*minmax\(0, 4fr\) minmax\(0, 3fr\) minmax\(0, 3fr\)/);
+    expect(rule(narrow, '.rpt-figs > .rpt-fig.is-result')).toMatch(/grid-column:\s*1 \/ -1/);
     const state = createNewGame('Quán T26', 'normal', 42);
     state.phase = 'report';
     state.lastReport = report();
@@ -142,7 +142,7 @@ describe('UX-010 Daily Report at 390 px', () => {
     document.body.append(view.el);
     view.update(state, true);
     const figs = [...view.el.querySelectorAll<HTMLElement>('[data-block="figures"] > .rpt-fig')].map((f) => f.dataset.fig);
-    // Khách and Sao are the last two cells, in a 2-column grid after two full rows.
+    // The profit takes the first row; Doanh thu, Khách and Sao share the 3-column one under it.
     expect(figs).toEqual(['profit', 'revenue', 'customersServed', 'stars']);
   });
 });
