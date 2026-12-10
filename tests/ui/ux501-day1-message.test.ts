@@ -38,12 +38,21 @@ function frame(s: Shell): void {
 }
 
 describe('UX-501 Việc on day 1', () => {
-  it('day 1 with no staff: the staff task is done and says hire from day 2', () => {
+  it('day 1 with no staff: the staff task is done and says you serve yourself (#163)', () => {
     const s = createNewGame('Quán Một', 'normal', 7);
     const staff = dayTasks(s).find((t) => t.id === 'staff')!;
     expect(staff.done).toBe(true);
-    expect(staff.detail).toBe('Hôm nay tự phục vụ để học cách làm; tuyển Pha chế từ ngày 2.');
+    expect(staff.detail).toBe('Hôm nay bạn tự phục vụ.');
     expect(dayTasks(s).filter((t) => !t.done).map((t) => t.id)).not.toContain('staff');
+  });
+
+  it('#165: Chơi tự do on day 1 says hiring is open now, never "từ ngày 2"', () => {
+    const s = createNewGame('Quán Tự Do', 'normal', 7, { sandbox: true });
+    const staff = dayTasks(s).find((t) => t.id === 'staff')!;
+    expect(staff.done).toBe(true);
+    expect(staff.detail).toBe('Hôm nay bạn tự phục vụ. Chơi tự do cho tuyển ngay ở Nhân viên.');
+    expect(staff.detail).not.toMatch(/ngày 2/);
+    expect(dayTasks(createNewGame('Quán Một', 'normal', 7)).find((t) => t.id === 'staff')!.detail).not.toMatch(/ngày 2/);
   });
 
   it('day 2 with no staff: the staff task is open again and asks for a Pha chế', () => {

@@ -194,17 +194,19 @@ describe('E-15 day-1 Việc panel order', () => {
     document.body.append(root);
     const ctx: PanelContext = { dispatch: () => true, getState: () => state, close: () => {} };
     const panel = renderTasksPanel(root, ctx);
+    // Blocks top to bottom: the steps, then the folded rows (Quà, Mục tiêu tuần) in document order.
     const order = (): string[] =>
-      [...root.querySelector('.prep')!.children]
-        .map((el): string | null => (el.matches('.gift') ? 'gift' : el.matches('[aria-label="Việc trong ngày"]') ? 'checklist' : el.textContent?.startsWith('Mục tiêu tuần') ? 'goal' : null))
-        .filter((x): x is string => x !== null);
+      [...root.querySelectorAll('[aria-label="Việc trong ngày"], [data-fold-row="gift"], [data-fold-row="week"]')].map((el) =>
+        el.matches('[data-fold-row="gift"]') ? 'gift' : el.matches('[data-fold-row="week"]') ? 'goal' : 'checklist',
+      );
     const first = order();
     state.day = 2;
     panel.update?.(state);
     return [...first, '|', ...order()];
   }
 
-  it('day 1: checklist on top, Quà and Mục tiêu tuần below; day 2: back to Quà first', () => {
-    expect(sections(createNewGame('Quán Việc', 'normal', 7))).toEqual(['checklist', 'gift', 'goal', '|', 'gift', 'goal', 'checklist']);
+  // #163: the "Chuẩn bị ngày N" sheet keeps the steps on top every day; Quà and the week goal are folded rows below.
+  it('checklist on top, Quà and Mục tiêu tuần below, on day 1 and day 2', () => {
+    expect(sections(createNewGame('Quán Việc', 'normal', 7))).toEqual(['checklist', 'gift', 'goal', '|', 'checklist', 'gift', 'goal']);
   });
 });

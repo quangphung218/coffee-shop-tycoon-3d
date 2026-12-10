@@ -1,0 +1,230 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { dispatch as simDispatch } from '../../src/sim';
+import { autoRestockSuggestion, restockPlan } from '../../src/sim/inventory';
+import { createNewGame } from '../../src/sim/state';
+import type { Command, GameState } from '../../src/sim/types';
+import { formatMoney } from '../../src/ui/core/format';
+import type { PanelContext, PanelHandle, PanelRender } from '../../src/ui/hud/panels';
+import { renderInventoryPanel } from '../../src/ui/panels/inventory';
+import { focusRegular, renderTasksPanel, restockAction, revealRegular } from '../../src/ui/panels/tasks';
+
+// #163: Việc during preparation is the one-screen "Chuẩn bị ngày N" sheet:
+// numbered steps with one action each, mission tiles, folded rows and the
+// sticky Mở cửa foot that names the steps left.
+
+const game = (): GameState => createNewGame('Quán Chuẩn Bị', 'normal', 7);
+
+interface Mounted {
+  body: HTMLElement;
+  title: HTMLElement;
+  sent: Command[];
+  handle: PanelHandle;
+}
+
+/** Mounts `render` in a panel shaped like the HUD's (head with an h2, then the body). */
+function mount(state: GameState, render: PanelRender = renderTasksPanel): Mounted {
+  const title = document.createElement('h2');
+  title.textContent = 'Việc';
+  const head = document.createElement('div');
+  head.className = 'panel-head';
+  head.append(title);
+  const body = document.createElement('div');
+  body.className = 'panel-body';
+  const panel = document.createElement('aside');
+  panel.className = 'panel';
+  panel.append(head, body);
+  document.body.append(panel);
+  const sent: Command[] = [];
+  const ctx: PanelContext = {
+    dispatch: (cmd) => {
+      sent.push(cmd);
+      return simDispatch(state, cmd);
+    },
+    getState: () => state,
+    close: () => {},
+  };
+  return { body, title, sent, handle: (render(body, ctx) ?? {}) as PanelHandle };
+}
+
+const q = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string): T => {
+  const el = root.querySelector<T>(sel);
+  if (!el) throw new Error(`missing ${sel}`);
+  return el;
+};
+
+/** Stock by ingredient id. */
+const stock = (s: GameState): Record<string, number> => Object.fromEntries(s.inventory.map((i) => [i.id, i.qty]));
+
+afterEach(() => document.body.replaceChildren());
+
+describe('title', () => {
+  it('names the day during preparation and goes back to "Việc" once open', () => {
+    const state = game();
+    const { title, handle } = mount(state);
+    expect(title.textContent).toBe('Chuẩn bị ngày 1');
+    simDispatch(state, { type: 'start_day' });
+    handle.update!(state);
+    expect(state.phase).not.toBe('preparation');
+    expect(title.textContent).toBe('Việc');
+  });
+});
+
+describe('steps', () => {
+  it('numbers the required tasks, marks the first one not done and names it in the foot', () => {
+    const { body } = mount(game());
+    const steps = [...body.querySelectorAll<HTMLElement>('ol.prep-steps > li')];
+    expect(steps.map((s) => s.getAttribute('data-task'))).toEqual(['menu', 'restock', 'staff']);
+    expect(steps.map((s) => s.getAttribute('data-done'))).toEqual(['true', 'false', 'true']);
+    expect(body.querySelectorAll('.prep-step.is-now')).toHaveLength(1);
+    expect(steps[1]!.classList.contains('is-now')).toBe(true);
+    expect(steps[1]!.getAttribute('aria-current')).toBe('step');
+    expect(q(steps[1]!, '.step-num').textContent).toBe('2');
+    expect(q(steps[2]!, '.item-meta').textContent).toBe('Hôm nay bạn tự phục vụ.');
+    expect(q(body, '.panel-foot .reason').textContent).toBe('Còn bước 2. Vẫn mở cửa được.');
+    // Marketing is optional: in the folded row, not a step.
+    expect(q(body, '[data-fold-row="more"] [data-task="marketing"]')).toBeTruthy();
+  });
+
+  it('gives the menu step a Sửa that opens Menu', () => {
+    const { body } = mount(game());
+    const edit = q<HTMLButtonElement>(body, '[data-task="menu"] .step-act');
+    expect(edit.textContent).toBe('Sửa');
+    expect(edit.getAttribute('data-goto')).toBe('menu');
+  });
+
+  it('shows the weather and the day event on one line', () => {
+    const { body } = mount(game());
+    expect(q(body, '[data-today-line]').textContent).toMatch(/^(Nắng|Mưa|Nóng) · Khai trương: /);
+  });
+});
+
+describe('Nhập gợi ý', () => {
+  it('buys the same lines as Kho\'s "Gợi ý nhập tự động" then "Nhập hàng", and the step turns done', () => {
+    const viaTasks = game();
+    const viaKho = game();
+    expect(stock(viaTasks)).toEqual(stock(viaKho));
+    const before = stock(viaTasks);
+    const plan = restockPlan(viaTasks);
+    expect(plan.buy.length).toBeGreaterThan(0);
+
+    const kho = mount(viaKho, renderInventoryPanel);
+    q<HTMLButtonElement>(kho.body, '[data-action="suggest"]').click();
+    q<HTMLButtonElement>(kho.body, '[data-action="buy"]').click();
+    kho.handle.update?.(viaKho);
+
+    const tasks = mount(viaTasks);
+    const btn = q<HTMLButtonElement>(tasks.body, '[data-task="restock"] [data-action="apply-restock"]');
+    expect(btn.textContent).toBe(`Nhập gợi ý${formatMoney(restockAction(viaTasks).cost)}`);
+    btn.click();
+    expect(tasks.sent).toEqual([{ type: 'apply_restock' }]);
+
+    expect(stock(viaTasks)).toEqual(stock(viaKho));
+    expect(viaTasks.money).toBe(viaKho.money);
+    const bought = Object.fromEntries(Object.entries(stock(viaTasks)).filter(([id, qty]) => qty !== before[id]).map(([id, qty]) => [id, qty - before[id]!]));
+    expect(bought).toEqual(Object.fromEntries(plan.buy.map((l) => [l.id, l.qty])));
+
+    const row = q(tasks.body, '[data-task="restock"]');
+    expect(row.getAttribute('data-done')).toBe('true');
+    expect(row.querySelector('[data-action="apply-restock"]')).toBeNull();
+    expect(q(tasks.body, '.panel-foot .reason').textContent).toBe('Mọi việc đã xong. Sẵn sàng đón khách!');
+  });
+
+  it('is disabled, with how much is missing, when the money does not cover the suggestion', () => {
+    const state = game();
+    state.money = 0;
+    expect(restockPlan(state).skipped.length).toBeGreaterThan(0);
+    const { body, sent } = mount(state);
+    const row = q(body, '[data-task="restock"]');
+    const btn = q<HTMLButtonElement>(row, '[data-action="apply-restock"]');
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(q(row, '.step-why').textContent).toContain(`Thiếu ${formatMoney(autoRestockSuggestion(state).totalCost)} để nhập đủ gợi ý.`);
+    expect(q(row, '.step-why [data-goto="inventory"]').textContent).toBe('Mở Kho');
+    btn.click();
+    expect(sent).toEqual([]);
+  });
+
+  it('turns back on when the money comes in', () => {
+    const state = game();
+    const money = state.money;
+    state.money = 0;
+    const { body, handle } = mount(state);
+    state.money = money;
+    handle.update!(state);
+    expect(q(body, '[data-action="apply-restock"]').getAttribute('aria-disabled')).toBeNull();
+    expect(body.querySelector('.step-why')).toBeNull();
+  });
+});
+
+describe('missions', () => {
+  it('shows each mission as a tile with its goal and reward; a tap opens its full card', () => {
+    const state = game();
+    const { body } = mount(state);
+    const tiles = [...body.querySelectorAll<HTMLButtonElement>('[data-mission-tile]')];
+    expect(tiles).toHaveLength(state.missions.length);
+    const first = state.missions[0]!;
+    expect(q(tiles[0]!, '.mission-tile-reward').textContent).toBe(`+${formatMoney(first.rewardMoney)}`);
+    const list = q(body, `#${tiles[0]!.getAttribute('aria-controls')}`);
+    expect(list.hidden).toBe(true);
+    tiles[0]!.click();
+    const tile = q<HTMLButtonElement>(body, `[data-mission-tile="${first.id}"]`);
+    expect(tile.getAttribute('aria-expanded')).toBe('true');
+    expect(list.hidden).toBe(false);
+    expect(q(list, `[data-mission="${first.id}"]`).hidden).toBe(false);
+    expect([...list.querySelectorAll<HTMLElement>('[data-mission]')].filter((c) => !c.hidden)).toHaveLength(1);
+    tile.click();
+    expect(list.hidden).toBe(true);
+  });
+});
+
+describe('day 1 against day 2', () => {
+  it('day 1 has no regular rows and no "Từ ngày 2" block; day 2 shows the regulars folded with a count', () => {
+    const state = game();
+    const { body, handle } = mount(state);
+    expect(q(body, '[data-regulars]').hidden).toBe(true);
+    expect(body.textContent).not.toContain('Từ ngày 2');
+    // The eight empty "Chưa ghé quán" rows stay out of the sheet (inside the hidden box).
+    expect([...body.querySelectorAll('[data-regular]')].every((r) => r.closest('[hidden]') !== null)).toBe(true);
+    expect(q(body, '[data-fold="more"] .fold-sum').textContent).toBe('tuỳ chọn');
+
+    state.day = 2;
+    handle.update!(state);
+    expect(q(body, '[data-regulars]').hidden).toBe(false);
+    expect(q(body, '[data-fold="more"] .fold-sum').textContent).toBe('0/8 khách quen');
+    // Folded until tapped.
+    const more = q<HTMLButtonElement>(body, '[data-fold="more"]');
+    const fold = q(body, `#${more.getAttribute('aria-controls')}`);
+    expect(fold.hidden).toBe(true);
+    more.click();
+    expect(fold.hidden).toBe(false);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('opens the regulars row when a milestone toast asks for a regular', () => {
+    const state = game();
+    state.day = 3;
+    state.regulars = { co_lan: { visits: 12, firstDay: 2, lastDay: 2 } };
+    revealRegular('co_lan', 1);
+    const { body } = mount(state);
+    expect(q(body, '[data-fold="more"]').getAttribute('aria-expanded')).toBe('true');
+    expect(focusRegular(body, 'co_lan')).toBe(true);
+    expect(document.activeElement).toBe(q(body, '[data-book="co_lan"] .regular-head'));
+  });
+
+  it('focusRegular opens a folded regulars row before focusing it', () => {
+    const state = game();
+    state.day = 3;
+    state.regulars = { co_lan: { visits: 12, firstDay: 2, lastDay: 2 } };
+    const { body } = mount(state);
+    expect(q(body, '[data-fold="more"]').getAttribute('aria-expanded')).toBe('false');
+    expect(focusRegular(body, 'co_lan')).toBe(true);
+    expect(q(body, '[data-fold="more"]').getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(q(body, '[data-book="co_lan"] .regular-head'));
+  });
+
+  it('shows the week goal folded with revenue so far over its target', () => {
+    const { body } = mount(game());
+    expect(q(body, '[data-fold="week"] .fold-title').textContent).toBe('Mục tiêu tuần 1');
+    expect(q(body, '[data-fold="week"] .fold-sum').textContent).toMatch(/^0đ \/ .+/);
+  });
+});
