@@ -866,7 +866,8 @@ async function runViewport(browser, viewport, overflow, shift, report) {
   }
   // That day one tick before its end, played by the sim: after Tiếp tục the
   // browser ends it (dayEnded, autosave) and the Daily Report comes up with its numbers and the autosave line.
-  const { context: rc, page: rp } = await resumeSave(browser, viewport, report, '.rpt-layer:not([hidden]) [data-block="money"]');
+  // #164: the figures, not Thu chi: on a phone the money block is folded (no box) until its row is opened.
+  const { context: rc, page: rp } = await resumeSave(browser, viewport, report, '.rpt-layer:not([hidden]) [data-block="figures"]');
   try {
     await rp.waitForFunction(() => !document.querySelector('.rpt-layer:not([hidden]) [data-block="busy"]') && document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]'));
     await checkScreen(rp, overflow, size, 'Daily Report', REPORT_FRAME);
@@ -927,6 +928,81 @@ async function checkConsentStrip(browser, viewport, save, results) {
       detail: `dải ${m.top?.toFixed(0) ?? '?'}..${m.bottom?.toFixed(0) ?? '?'} px, ${m.hud} khối HUD đo; ${small.count} nút, ${small.out.length} nút nhỏ`,
       fails,
     });
+  } finally {
+    await context.close();
+  }
+}
+
+/** #164: phone sizes where the first screen of the Daily Report must hold the result, tomorrow's fix and Sang ngày mới. */
+const PHONE_REPORT_VIEWPORTS = [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+];
+
+/**
+ * #164 / #161 on the day-1 report: with the summary not scrolled, the
+ * result card ([data-block="figures"]) and the "Ngày mai" card
+ * ([data-block="tomorrow"]) lie whole inside the shown tab body, and Sang
+ * ngày mới inside the viewport; the card does not overflow; each folded row
+ * opens in place without overflow; no toast lies over the tab body (#161).
+ */
+async function checkPhoneReport(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-block="figures"]');
+  try {
+    await page.waitForFunction(() => !document.querySelector('.rpt-layer:not([hidden]) [data-block="busy"]') && document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]'));
+    await settle(page);
+    await shot(page, `report-first-${size}`);
+    const m = await page.evaluate(({ eps }) => {
+      const fails = [];
+      const body = [...document.querySelectorAll('.rpt-layer:not([hidden]) .rpt-body')].find((el) => !el.hidden);
+      if (!body) return { fails: ['no shown .rpt-body'] };
+      const b = body.getBoundingClientRect();
+      const inBox = (r, box) => r.top >= box.top - eps && r.bottom <= box.bottom + eps && r.left >= box.left - eps && r.right <= box.right + eps;
+      const view = { top: 0, left: 0, bottom: innerHeight, right: innerWidth };
+      const out = {};
+      for (const [name, sel, box] of [
+        ['thẻ kết quả', '[data-block="figures"]', b],
+        ['thẻ Ngày mai', '[data-block="tomorrow"]', b],
+        ['Sang ngày mới', '[data-action="next-day"]', view],
+      ]) {
+        const el = document.querySelector(`.rpt-layer:not([hidden]) ${sel}`);
+        const r = el?.getBoundingClientRect();
+        if (!r || r.width <= 1 || r.height <= 1) {
+          fails.push(`${name} (${sel}) not shown`);
+          continue;
+        }
+        out[name] = `${Math.round(r.top)}..${Math.round(r.bottom)}`;
+        if (!inBox(r, box)) fails.push(`${name} ${r.top.toFixed(1)}..${r.bottom.toFixed(1)} not inside ${box === b ? '.rpt-body' : 'the viewport'} ${box.top.toFixed(1)}..${box.bottom.toFixed(1)} without scrolling`);
+      }
+      if (body.scrollTop > 0) fails.push(`.rpt-body scrolled to ${body.scrollTop}`);
+      for (const t of document.querySelectorAll('#ui > .toasts .toast')) {
+        const r = t.getBoundingClientRect();
+        if (r.width > 1 && r.left < b.right - eps && b.left < r.right - eps && r.top < b.bottom - eps && b.top < r.bottom - eps) fails.push(`toast "${t.textContent.trim().slice(0, 40)}" over .rpt-body`);
+      }
+      return { fails, out, body: `${body.clientHeight} / ${body.scrollHeight}` };
+    }, { eps: EPS });
+    results.push({
+      viewport: size,
+      screen: 'Báo cáo ngày: kết quả, Ngày mai, Sang ngày mới không cuộn',
+      pass: m.fails.length === 0,
+      detail: m.out ? `${Object.entries(m.out).map(([k, v]) => `${k} ${v}`).join('; ')}; thân ${m.body} px` : '—',
+      fails: m.fails,
+    });
+    // Each folded row opens in place: the card still holds everything, every button stays a full target.
+    const heads = await page.locator('.rpt-layer:not([hidden]) #rpt-summary [data-fold-head]').all();
+    for (const head of heads) {
+      await head.scrollIntoViewIfNeeded();
+      await head.click();
+    }
+    await checkScreen(page, results, size, `Báo cáo ngày: ${heads.length} dòng gập mở hết`, REPORT_FRAME);
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const small = await page.evaluate(smallButtons, { root: '.rpt-layer:not([hidden])', target, eps: EPS });
+    const open = await page.evaluate(() => [...document.querySelectorAll('.rpt-layer:not([hidden]) #rpt-summary [data-fold-head]')].filter((h) => h.getAttribute('aria-expanded') === 'true' && h.parentElement.querySelector('.rpt-fold-body').getBoundingClientRect().height > 1).length);
+    const fails = [...small.out];
+    if (heads.length < 3) fails.push(`${heads.length} folded rows, expected Thu chi, Nhiệm vụ and Bán chạy at least`);
+    if (open !== heads.length) fails.push(`${heads.length - open} folded rows did not open`);
+    results.push({ viewport: size, screen: 'Báo cáo ngày: dòng gập mở tại chỗ', pass: fails.length === 0, detail: `${open}/${heads.length} dòng mở; ${small.count} nút ≥ ${target} px`, fails });
   } finally {
     await context.close();
   }
@@ -2617,12 +2693,12 @@ async function main() {
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
   const overflow = [];
   const shift = [];
-  // LAYOUT_ONLY=day,hud,event,p25,p27,styles,challenge,consent,menu,reset,small,landscape runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
+  // LAYOUT_ONLY=day,hud,event,p25,p27,prep,styles,challenge,consent,report,menu,reset,small,landscape runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
   const part = (name) => !only || only.includes(name);
   const dayWidths = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
   try {
-    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('menu') || part('reset') || part('landscape') ? await loadTree() : null;
-    const report = part('day') || part('consent') ? firstDaySave(mods) : null;
+    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') ? await loadTree() : null;
+    const report = part('day') || part('consent') || part('report') ? firstDaySave(mods) : null;
     for (const viewport of part('day') ? VIEWPORTS.filter((v) => !dayWidths || dayWidths.includes(v.width)) : []) {
       const size = `${viewport.width}×${viewport.height}`;
       const t0 = Date.now();
@@ -2790,6 +2866,15 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Dải hỏi số liệu ẩn danh', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('report') ? PHONE_REPORT_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkPhoneReport(browser, viewport, report, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Báo cáo ngày trên điện thoại', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     for (const viewport of part('consent') ? DOCK_MODAL_VIEWPORTS : []) {

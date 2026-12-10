@@ -46,9 +46,11 @@ export const viReport = {
   'report.nextDay': 'Sang ngày mới',
   'report.weekEnd': 'Xem tổng kết tuần',
   'report.busy': 'Đang tổng kết ngày {day}…',
-  'report.saved': 'Đã tự lưu ngày {day} · {at}',
+  'report.saved': 'Đã tự lưu ngày {day}',
+  'report.savedAt': ' · {at}',
   'report.saveFailed': 'Chưa tự lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn. Tiến độ ngày {day} sẽ mất nếu đóng tab.',
   'report.saveRetry': 'Thử lưu lại',
+  'report.saveFailedWhy': 'Chưa tự lưu được ngày {day}. {reason}',
 
   // report.ts: figures
   'report.result.none': 'Không có khách',
@@ -123,7 +125,11 @@ export const viReport = {
 
   // report.ts: tips
   'report.tips.nextWeek': 'Gợi ý cho tuần sau:',
-  'report.tips.nextDay': 'Gợi ý cho ngày {day}:',
+  'report.tips.nextDay': 'Ngày mai (ngày {day}):',
+  'report.tips.go': 'Sang ngày {day} và mở {panel}',
+  'report.fold.money': 'Tiền {money:money}',
+  'report.fold.missions': '{done}/{n} đạt',
+  'report.fold.goods': 'Bán chạy',
   'report.tips.none': 'Hôm nay mọi thứ ổn, cứ giữ nhịp này.',
 
   // report.ts: level-up card

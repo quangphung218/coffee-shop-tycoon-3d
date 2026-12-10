@@ -631,6 +631,7 @@ Một kịch bản xuất `default { id, out, base, tags, saves(mods, { isBase, 
 | `coin` | Dừng đồng hồ trang ở khung xu hiện, chạy từng khung tới các tuổi | `ages`, `fps`, `ppm`, `waitMs` |
 | `dusk` | Cảnh chạng vạng: ánh sáng, vũng sáng, bóng một vật bên đường | `settleMs`, `shadow` |
 | `levelup` | Thẻ Lên cấp của Daily Report, khoanh, ghi `file` | `file`, `settleMs` |
+| `report` | Daily Report lúc vừa hiện, còn nguyên toast: khung thẻ kết quả, thẻ gợi ý, nút chính, toast đè thân báo cáo, chiều cao thân (#164, #161) | `waitMs`, `settleMs` |
 | `clock` | Đồng hồ HUD lúc cảnh sẵn sàng và sau `waitMs` (save cũ còn chạy không) | `waitMs` |
 | `machines` (cặp) | Quầy sau cận cảnh: camera phóng quanh `focus`, đo khung trên màn của máy đứng ở từng x của `spots`; bản gốc chụp cùng điểm | `focus`, `ppm`, `spots`, `settleMs` |
 
@@ -641,6 +642,23 @@ Một kịch bản xuất `default { id, out, base, tags, saves(mods, { isBase, 
 3. Nếu thiếu kiểu shot, thêm vào `scripts/lib/shots.mjs` một hàm `(page, t0, opts)`. Không viết `capture-pNN.mjs` mới.
 
 `tests/scripts/capture.test.ts` kiểm mọi kịch bản nạp được và chỉ dùng kiểu shot có thật.
+
+## Ảnh #164 và #161
+
+```sh
+npm run media -- --scenario r164
+```
+
+Kịch bản: `scripts/scenarios/r164.mjs`. Bảng so bản gốc `1768559` (v0.54.0) với bản hiện tại ở 390×664, cỡ iPhone 13 có thanh trình duyệt.
+
+1. Sim của mỗi bản chơi ngày 1 tới 18:30. Ván dùng seed `MEDIA_SEED >>> 0` và tuyển 1 pha chế, 1 phục vụ.
+2. Lệnh đặt cà phê hạt còn 104 g và tốc độ 4x. Hàng sắp hết rồi hết trước giờ đóng cửa, nên có toast cảnh báo và toast lỗi không tự tắt.
+3. Lệnh nạp save qua **Tiếp tục** và chờ Daily Report hiện, khoảng 12 s.
+4. Lệnh chụp màn đầu, chưa cuộn. Chú thích ghi màn đầu có thẻ kết quả, thẻ gợi ý, nút chính không, số toast đè thân báo cáo và chiều cao thân.
+
+Bản hiện tại phải có đủ ba khối trên màn đầu và không toast nào đè thân báo cáo. Nếu sai, lệnh in `!!` và kết thúc với mã 1.
+
+Ảnh JPEG: `docs/media/r164/report-390-before-after-r164.jpg`, bị ghi đè mỗi lần chạy.
 
 ## Ảnh P29
 
