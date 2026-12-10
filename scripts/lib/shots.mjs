@@ -372,6 +372,54 @@ async function levelUpShot(page, t0, { file, settleMs = 1200, timeoutMs = 5000 }
 }
 
 /**
+ * Runs in the page. The Daily Report's first screen (#164, #161): the box
+ * of the result card, the tip card and the main button, whether each lies
+ * whole inside the shown tab body (the button: the viewport) with the body
+ * not scrolled, the body's shown and full height, and the toasts that lie
+ * over the body. A build before #164 has no [data-block="tomorrow"]: its
+ * tip card is .rpt-tips.
+ */
+function reportBoxes() {
+  const layer = '.rpt-layer:not([hidden])';
+  const body = [...document.querySelectorAll(`${layer} .rpt-body`)].find((el) => !el.hidden);
+  const b = body?.getBoundingClientRect();
+  const view = { top: 0, bottom: innerHeight };
+  const boxes = {};
+  for (const [name, sel, inBody] of [
+    ['result', '[data-block="figures"]', true],
+    ['tomorrow', '[data-block="tomorrow"], .rpt-tips', true],
+    ['next', '[data-action="next-day"], [data-action="week-end"]', false],
+  ]) {
+    const r = document.querySelector(`${layer} :is(${sel})`)?.getBoundingClientRect();
+    const box = inBody ? b : view;
+    boxes[name] = r && box ? { x: r.x, y: r.y, w: r.width, h: r.height, seen: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 } : null;
+  }
+  const toasts = [...document.querySelectorAll('#ui > .toasts .toast')]
+    .map((t) => ({ r: t.getBoundingClientRect(), text: t.textContent.trim().replace(/\s+/g, ' ') }))
+    .filter(({ r }) => b && r.width > 1 && r.top < b.bottom && b.top < r.bottom && r.left < b.right && b.left < r.right)
+    .map(({ r, text }) => ({ x: r.x, y: r.y, w: r.width, h: r.height, text }));
+  return { boxes, toasts, body: body ? { client: body.clientHeight, scroll: body.scrollHeight, top: body.scrollTop } : null };
+}
+
+/**
+ * The Daily Report as it comes up (#164, #161): waits up to `waitMs` for
+ * its numbers and its autosave line, then `settleMs` (the card drops in),
+ * and shoots it with the toasts left on screen; reportBoxes reads what the
+ * first screen shows.
+ */
+async function reportShot(page, t0, { waitMs = 90_000, settleMs = 1500 } = {}) {
+  await page.waitForFunction(
+    () => document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]') && !document.querySelector('.rpt-layer:not([hidden]) [data-block="busy"]'),
+    null,
+    { timeout: waitMs },
+  );
+  const shownAfterMs = Date.now() - t0;
+  await sleep(settleMs);
+  const read = await page.evaluate(reportBoxes);
+  return { png: await page.screenshot(), shownAfterMs, ...read };
+}
+
+/**
  * Runs in the page. Screen box (CSS px, in the view drawn) of the machine
  * mesh standing at each x of `spots` ({ name: x }) on the back counter: the
  * meshes ShopView marks `userData.pick = 'machine'`, placed at the layout x.
@@ -502,6 +550,7 @@ export const SHOTS = {
   coin: { run: coinFrames, hooks: [probes.coinHooks] },
   dusk: { run: duskFrame, hooks: [observeThree] },
   levelup: { run: levelUpShot, hooks: [observeThree] },
+  report: { run: reportShot, hooks: [observeThree] },
   clock: { run: clockRun, hooks: [observeThree] },
   machines: { after: machinesShot, before: (page, t0, opts) => machinesShot(page, t0, opts), hooks: [probes.focusHooks] },
 };
