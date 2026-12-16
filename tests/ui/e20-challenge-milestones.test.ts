@@ -121,6 +121,30 @@ describe('UX-205/206 challenge surfacing', () => {
     expect(root.querySelector('[data-block="challenge"]')).toBeNull();
   });
 
+  it('UX-612: the challenge line wraps without a "·" at a line start: one flex item, each "·" kept on the word before it', () => {
+    for (const state of [servedWeek(150), servedWeek(400, 'completed'), servedWeek(20, 'failed')]) {
+      const root = document.createElement('div');
+      root.append(...renderSummary(report(), false, { deltas: null, week: null, challenge: challengeView(state) }));
+      const line = root.querySelector<HTMLElement>('[data-block="challenge"]')!;
+      // .rpt-line is a wrapping flex row: the icon and the words are its only items, so the words never move to a new line as one piece.
+      const items = [...line.children];
+      expect(items).toHaveLength(2);
+      expect(items[0]!.querySelector('[data-icon], svg, use') ?? items[0]!.classList.contains('ic')).toBeTruthy();
+      const words = items[1]!;
+      expect(words.classList.contains('rpt-challenge-text')).toBe(true);
+      // Every "·" sits in a nowrap .dot-keep span, after its word: no break can come before it.
+      const walker = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const text = n.textContent ?? '';
+        if (text.includes('·')) expect(n.parentElement?.closest('.dot-keep') ?? null, JSON.stringify(text)).not.toBeNull();
+      }
+      for (const keep of words.querySelectorAll('.dot-keep')) expect(keep.textContent!, keep.textContent!).toMatch(/^\S.* ·$/);
+      const dots = (line.textContent!.match(/·/g) ?? []).length;
+      expect(words.querySelectorAll('.dot-keep').length).toBe(dots);
+      expect(line.querySelector('b')!.textContent).toMatch(/^Thử thách: /);
+    }
+  });
+
   it('the week-end summary shows the challenge, then "Sang tuần" toasts the next week\'s challenge', () => {
     const { root, shell: s } = boot();
     const game = servedWeek(250, 'active', WEEK_LENGTH);

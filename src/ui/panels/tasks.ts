@@ -11,7 +11,7 @@ import type { DayEventDecision, DayEventId, GameState, MenuItemId, Mission, Miss
 import { todayPlan } from '../../sim/week';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
 import { currentLocale, t } from '../core/i18n';
-import { achievementName, campaignName, dayEventDesc, ingredientName, ingredientUnit, itemName, localMessage, messageLine, roleName, sandboxRulesText } from '../core/names';
+import { achievementName, campaignName, dayEventDesc, ingredientName, ingredientUnit, itemName, messageLine, roleName, sandboxRulesText } from '../core/names';
 import type { MessageKey } from '../../i18n/vi';
 import { money, moneyShort, rating } from '../core/l10n';
 import { DAY_EVENT_ICONS, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
@@ -25,6 +25,7 @@ import type { PanelContext, PanelHandle } from '../hud/panels';
 import { challengeBlock, challengeView, weekGoalBlock, weekGoalView, type ChallengeView } from '../weekGoal';
 import { focusEventDecision, guardStartDay, unansweredEvent } from '../openGuard';
 import { highEndedNow } from '../highExpiry';
+import { suggestionText } from '../report/savedText';
 import { highPriceEndedText } from './menu';
 import { highWageEndedText } from './staff';
 import { dotJoin, linkBtn, openOtherPanel, reasonLine, sender, setReason, withIcon } from './widgets';
@@ -1168,7 +1169,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
             'li',
             { class: 'item item-row' },
             h('span', { class: 'item-icon' }, icon('i-tip', { size: 32 })),
-            h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: (sug.message && localMessage(sug.message)) ?? sug.text })),
+            h('div', { class: 'item-text' }, h('p', { class: 'item-title', text: suggestionText(sug) })),
             linkBtn(t(SUGGESTION_PANEL[sug.kind].link), SUGGESTION_PANEL[sug.kind].panel),
           ),
         ),

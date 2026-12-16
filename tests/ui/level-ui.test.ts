@@ -404,7 +404,8 @@ describe('daily report: missions, XP and level-up', () => {
     const band = q(root, '[data-block="level-up"]');
     expect(band.getAttribute('role')).toBe('status');
     expect(band.closest('[role="dialog"]')).toBeNull();
-    expect(q(band, '.rpt-levelup-title').textContent).toBe('Lên cấp 2 · Quán quen');
+    // The "·" stays on the line of "Lên cấp 2" (NBSP before it), never at a line start (UX-409).
+    expect(q(band, '.rpt-levelup-title').textContent).toBe('Lên cấp 2\u00a0· Quán quen');
 
     const badge = q(band, '[data-block="level-badge"]');
     expect(badge.getAttribute('aria-hidden')).toBe('true');

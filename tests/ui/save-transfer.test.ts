@@ -59,6 +59,8 @@ function button(root: ParentNode, text: string): HTMLButtonElement {
 const importGroup = (root: ParentNode): HTMLElement => q(root, '[data-group="import"]')!;
 const fileInput = (root: ParentNode): HTMLInputElement => q<HTMLInputElement>(importGroup(root), 'input[type="file"]')!;
 const importStatus = (root: ParentNode): HTMLElement => q(importGroup(root), '.status-line')!;
+/** The line under a slot that says what the import did (UX-608). */
+const slotNote = (root: ParentNode, slot: string): HTMLElement | null => q(root, `[data-slot="${slot}"] [data-note="import"]`);
 const pick = (root: ParentNode, slot: string): HTMLButtonElement => q<HTMLButtonElement>(importGroup(root), `[data-import-slot="${slot}"]`)!;
 const askBox = (root: ParentNode): HTMLElement | null => q(importGroup(root), '.confirm');
 
@@ -201,7 +203,9 @@ describe('#130 Nhập file', () => {
     expect(askBox(el)).toBeNull();
     expect(JSON.parse(storage.getItem(saveKey('2'))!).state).toMatchObject({ shopName: 'Quán Xa', day: 12 });
     expect(q(el, '[data-slot="2"]')!.textContent).toContain('Quán Xa');
-    expect(importStatus(el).textContent).toContain('Đã nhập ván Quán Xa vào Ô lưu 2.');
+    // UX-608: said under the slot just written, where focus lands; the foot of the screen says nothing.
+    expect(slotNote(el, '2')!.textContent).toContain('Đã nhập ván Quán Xa vào Ô lưu 2.');
+    expect(importStatus(el).textContent).toBe('');
     expect(document.activeElement).toBe(q(el, '[data-slot="2"] [data-action="load"]'));
     // Back to the Nhập file button for the next file.
     expect(pick(el, '1')).toBeNull();
@@ -293,7 +297,7 @@ describe('#130 Nhập file', () => {
     pick(el, '1').click();
     button(askBox(el)!, 'Ghi đè').click();
     expect(JSON.parse(storage.getItem(saveKey('1'))!).state.shopName).toBe('Quán Xa');
-    expect(importStatus(el).textContent).toContain('Đã nhập ván Quán Xa vào Ô lưu 1.');
+    expect(slotNote(el, '1')!.textContent).toContain('Đã nhập ván Quán Xa vào Ô lưu 1.');
   });
 
   it('a slot that does not load is asked about too', async () => {
@@ -365,8 +369,8 @@ describe('#130 Nhập file', () => {
     const { el } = open(storage);
     await choose(el, fileOf(game('Quán Xa', 12)));
     pick(el, '1').click();
-    expect(importStatus(el).getAttribute('role')).toBe('alert');
-    expect(importStatus(el).textContent).toContain('Không lưu được');
+    expect(slotNote(el, '1')!.getAttribute('role')).toBe('alert');
+    expect(slotNote(el, '1')!.textContent).toContain('Không lưu được');
   });
 
   it('leaving Tải game while choosing a slot and coming back starts over', async () => {

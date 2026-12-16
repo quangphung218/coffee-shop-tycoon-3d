@@ -2332,7 +2332,8 @@ async function checkLoadScreen(browser, viewport, save, results) {
         await page.goto('about:blank');
         await page.goto(`${URL_BASE}#save=${await linkPayload(save.text)}`);
         await page.locator('#boot').waitFor({ state: 'detached' });
-        await page.locator(`${root} [data-group="import"] .save-row`).waitFor();
+        // UX-608: the link's question is in its own block at the top of the screen.
+        await page.locator(`${root} [data-group="link"] .save-row`).waitFor();
       }],
     ];
     for (const [name, file, act] of steps) {
@@ -2349,6 +2350,67 @@ async function checkLoadScreen(browser, viewport, save, results) {
       await checkScreen(page, results, size, name, { frame: root, scrollers: [root] });
       await shot(page, `${file}-${viewport.width}`);
     }
+  } finally {
+    await context.close();
+  }
+}
+
+/** UX-608: the narrowest phone of the designer's report and the phone width of the issue. */
+const LINK_VIEWPORTS = [
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+];
+
+/**
+ * UX-608, device B: a browser with no save opens a `#save=` link. The block
+ * "Ván gửi từ máy khác" is the first block under the title, and its question
+ * and the Ô lưu 1–3 buttons are on screen without scrolling. After Ô lưu 1,
+ * the "Đã nhập …" line is inside that slot's entry and on screen, and the
+ * link block is gone. No overflow at either step.
+ */
+async function checkLinkFirstOpen(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await context.addInitScript(({ settings }) => localStorage.setItem('cst3d:settings', JSON.stringify(settings)), { settings: TEXT_SIZE_SETTINGS });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${URL_BASE}#save=${await linkPayload(save.text)}`);
+    await page.locator('#boot').waitFor({ state: 'detached' });
+    const root = '.ui-screen:not([hidden]) .w-wide';
+    await page.locator(`${root} [data-group="link"] .save-row`).waitFor();
+    await settle(page);
+    const ask = await page.evaluate((root) => {
+      const card = document.querySelector(root);
+      const block = card.querySelector('[data-group="link"]');
+      const first = [...card.querySelectorAll('.slot-group')].find((g) => !g.hidden);
+      const parts = [block.querySelector('.section-title'), block.querySelector('.save-row .label'), ...block.querySelectorAll('[data-import-slot]')];
+      const off = parts
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.top < -0.5 || r.bottom > innerHeight + 0.5)
+        .map(({ el, r }) => `"${el.textContent.trim().slice(0, 40)}" at ${Math.round(r.top)}–${Math.round(r.bottom)} px, screen ${innerHeight} px`);
+      return { first: first === block, off, top: Math.round(block.getBoundingClientRect().top) };
+    }, root);
+    const fails = [...ask.off];
+    if (!ask.first) fails.push('the link block is not the first block of Tải game');
+    results.push({ viewport: size, screen: 'Tải game: link #save= trên máy chưa có save, thấy khối không cần cuộn', pass: fails.length === 0, detail: `khối link ở ${ask.top} px`, fails });
+    await checkScreen(page, results, size, 'Tải game: link #save=, máy chưa có save', { frame: root, scrollers: [root] });
+    await shot(page, `load-link-new-${viewport.width}`);
+
+    await page.locator(`${root} [data-group="link"] [data-import-slot="1"]`).click();
+    const note = page.locator(`${root} [data-slot="1"] [data-note="import"]`);
+    await note.waitFor();
+    await settle(page);
+    const done = await page.evaluate((root) => {
+      const n = document.querySelector(`${root} [data-slot="1"] [data-note="import"]`);
+      const r = n.getBoundingClientRect();
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: innerHeight, linkHidden: document.querySelector(`${root} [data-group="link"]`).hidden };
+    }, root);
+    const doneFails = [];
+    if (done.top < 0 || done.bottom > done.h) doneFails.push(`"Đã nhập" line at ${done.top}–${done.bottom} px, screen ${done.h} px`);
+    if (!done.linkHidden) doneFails.push('the link block still shows after the write');
+    results.push({ viewport: size, screen: 'Tải game: "Đã nhập" dưới Ô lưu 1', pass: doneFails.length === 0, detail: `dòng ở ${done.top}–${done.bottom} px`, fails: doneFails });
+    await checkScreen(page, results, size, 'Tải game: đã nhập từ link', { frame: root, scrollers: [root] });
+    await shot(page, `load-link-done-${viewport.width}`);
   } finally {
     await context.close();
   }
@@ -3267,6 +3329,15 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Tải game', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('menu') ? LINK_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkLinkFirstOpen(browser, viewport, menu, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Tải game: link #save= trên máy chưa có save', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     for (const viewport of part('menu') ? PREPARING_VIEWPORTS : []) {

@@ -7,6 +7,7 @@ import { enReport } from './en/report';
 import { enData } from './en/data';
 import { enSimNames } from './en/simNames';
 import { enRegulars } from './en/regulars';
+import { enLoadGame } from './en/loadGame';
 
 /** The English catalogue (#134): every key of `vi`, no more (a type error otherwise). */
 export const en: Record<MessageKey, string> = {
@@ -18,4 +19,5 @@ export const en: Record<MessageKey, string> = {
   ...enData,
   ...enSimNames,
   ...enRegulars,
+  ...enLoadGame,
 };

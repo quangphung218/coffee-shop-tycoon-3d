@@ -40,8 +40,8 @@ afterEach(() => document.body.replaceChildren());
 describe('UX-507 Tải game names', () => {
   it('splits the list under "Tự lưu" and "Ô lưu" headings', () => {
     const { screen } = open();
-    const heads = [...screen.el.querySelectorAll('h3')].map((x) => x.textContent!.trim());
-    // #130 adds Nhập từ file below the two save groups.
+    const heads = [...screen.el.querySelectorAll('h3')].filter((x) => !x.closest('[hidden]')).map((x) => x.textContent!.trim());
+    // #130 adds Nhập từ file below the two save groups; the link block (UX-608) hides with no #save= link.
     expect(heads).toEqual(['Tự lưu', 'Ô lưu', 'Nhập từ file']);
     const auto = screen.el.querySelector('[data-group="autosave"]')!;
     const manual = screen.el.querySelector('[data-group="manual"]')!;

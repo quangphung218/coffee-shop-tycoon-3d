@@ -29,6 +29,9 @@ Báo cáo tổng hợp từ code và báo cáo các task. Mục nào chưa chạ
 | `/first-staff-hire` | Lần thuê nhân viên đầu tiên của lượt chơi |
 | `/regular-milestone-K` | Khách quen đạt mốc K (1..3) |
 | `/quit-mid-day` | Tab bị ẩn khi ngày đang mở (opening/peak/closing) |
+| `/speed-8x` | Một ngày đang mở chạy ở 8x, không tạm dừng |
+| `/skip-used` | Bắt đầu một lần **Tua đến lúc đóng cửa** |
+| `/lang-en` | Game ở tiếng Anh khi đồng ý là `yes` |
 
 `/quit-mid-day` chỉ gửi nếu `count.js` đã tải sẵn (qua sendBeacon của nó); nếu chưa thì bỏ qua.
 

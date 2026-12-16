@@ -124,24 +124,36 @@ describe('#134 report tips in English', () => {
 });
 
 describe('#134 report tips: old saves and ids gone from the tables', () => {
-  it('a tip saved before #134 (no key) shows its text in every locale', () => {
+  it('a tip saved before #134 (no key) shows its text in vi; en reads it from its kind (UX-605)', () => {
     const old: Suggestion = { kind: 'marketing', text: 'Quán vắng khách: chạy marketing để kéo thêm khách' };
-    setLocale('en');
     expect(suggestionText(old)).toBe(old.text);
+    setLocale('en');
+    expect(suggestionText(old)).toBe('Quiet day: run marketing to draw more customers');
   });
 
-  it('a tip whose id the tables no longer have keeps its stored text, in vi and en', () => {
+  it('every tip kind has an English line without names, for tips saved with text alone (UX-605)', () => {
+    setLocale('en');
+    const kinds = ['restock', 'hire_barista', 'hire_server', 'hire_cleaner', 'marketing', 'upgrade'] as const;
+    for (const kind of kinds) {
+      const text = suggestionText({ kind, text: 'Chữ tiếng Việt' });
+      expect(text, kind).not.toMatch(VIETNAMESE);
+      expect(text, kind).not.toMatch(/[{}]|report\./);
+    }
+  });
+
+  it('a tip whose id the tables no longer have keeps its stored text in vi; en reads it from its kind', () => {
     const gone: Suggestion = { kind: 'restock', text: 'Nhập thêm nguyên liệu cho: Matcha latte', message: { key: 'report.tip.restockItems', params: { items: 'latte,matcha_latte' } } };
     expect(suggestionText(gone)).toBe(gone.text);
     setLocale('en');
-    expect(suggestionText(gone)).toBe(gone.text);
+    expect(suggestionText(gone)).toBe('Restock the ingredients that are running low');
     expect(namedText(gone.message!)).toBe('Nhập thêm nguyên liệu cho: {items}'.replace('{items}', 'latte,matcha_latte'));
   });
 
-  it('a stored key the catalogue no longer has keeps the stored text', () => {
+  it('a stored key the catalogue no longer has: vi keeps the stored text, en reads the kind', () => {
     const gone = { kind: 'marketing', text: 'Quán vắng', message: { key: 'report.tip.removed', params: {} } } as unknown as Suggestion;
-    setLocale('en');
     expect(suggestionText(gone)).toBe('Quán vắng');
+    setLocale('en');
+    expect(suggestionText(gone)).toBe('Quiet day: run marketing to draw more customers');
   });
 
   it('nameParams keeps non-id params, splits lists and refuses unknown ids', () => {
@@ -210,8 +222,17 @@ describe('#134 insight advice', () => {
     }
   });
 
-  it('advice saved before #134 keeps its text', () => {
+  it('advice saved before #134 keeps its text in vi; en reads it from the metric (UX-605)', () => {
+    const old: InsightMetric = { id: 'waste', value: 1, status: 'bad', advice: 'Nhiều đồ đã pha bị bỏ' };
+    expect(adviceText(old)).toBe('Nhiều đồ đã pha bị bỏ');
     setLocale('en');
-    expect(adviceText({ id: 'waste', value: 1, status: 'bad', advice: 'Nhiều đồ đã pha bị bỏ' })).toBe('Nhiều đồ đã pha bị bỏ');
+    expect(adviceText(old)).toBe('Many drinks went to waste: serve faster so customers do not leave after ordering.');
+    for (const id of ['food_cost', 'labor_cost', 'prime_cost', 'seat_fill', 'avg_wait', 'waste', 'abandon_rate'] as const) {
+      const text = adviceText({ id, value: 1, status: 'bad', advice: 'Chữ tiếng Việt' });
+      expect(text, id).not.toMatch(VIETNAMESE);
+      expect(text, id).not.toMatch(/[{}]|report\./);
+    }
+    // No advice stays no advice.
+    expect(adviceText({ id: 'waste', value: 1, status: 'good', advice: '' })).toBe('');
   });
 });
