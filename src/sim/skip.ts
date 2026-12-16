@@ -16,14 +16,33 @@ export const SKIP_ROLES: readonly StaffRole[] = ['barista', 'server', 'cleaner']
 /** Game minutes per step() call while skipping: small, so a frame can stop between calls when its time is up. */
 export const SKIP_CHUNK_MINUTES = 4;
 
-/** Why the day cannot be skipped now, or null when it can. */
+/**
+ * Why the day cannot be skipped now, or null when it can. Day 1 teaches
+ * serving guests yourself (UX-602): with nobody hired yet it says so, not
+ * which roles are missing, so a new player is not sent to hire on day 1.
+ */
 export function skipBlockedMessage(state: GameState): Message | null {
   if (!isOpen(state)) return msg('skip.notOpen');
   // The festival stall worker (#133) is out of the shop: their role is not covered.
-  const missing = SKIP_ROLES.filter((role) => !staffOnFloor(state).some((m) => m.role === role));
+  // The same test as FIRST_DAY_SOLO_ARRIVALS (customers.ts): day 1 with no one hired.
+  if (state.day === 1 && state.staff.length === 0) return msg('skip.dayOneSelfServe');
+  const floor = staffOnFloor(state);
+  const missing = SKIP_ROLES.filter((role) => !floor.some((m) => m.role === role));
   if (missing.length > 0) return msg('skip.missingRoles', { roles: missing.join(',') });
   if (state.playerTasks.length > 0) return msg('skip.playerBusy');
   return null;
+}
+
+/**
+ * A reminder shown on Tua when the day can be skipped but only one Barista
+ * is on the floor, or null. The Barista is the slowest role, so a skipped day
+ * with one loses guests to long waits (product-owner sim: 1 cup a week);
+ * a second one fixes it. It never blocks the skip.
+ */
+export function skipWarningMessage(state: GameState): Message | null {
+  if (skipBlockedMessage(state)) return null;
+  const baristas = staffOnFloor(state).filter((m) => m.role === 'barista').length;
+  return baristas === 1 ? msg('skip.oneBarista') : null;
 }
 
 /** skipBlockedMessage as Vietnamese text, for old readers; the UI shows the message with localMessage. */

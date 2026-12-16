@@ -257,15 +257,15 @@ describe('shell: seed, Chơi tự do and Chơi lại', () => {
     submit(q<HTMLFormElement>(screen, 'form'));
   }
 
-  it('starts on the seed typed in and shows it in the pause menu, with no money button', () => {
+  it('starts on the seed typed in; a plain game shows no seed line and no money button in the pause menu (UX-611)', () => {
     const { root, s } = boot();
     newRun(root, { seed: '2026' });
     expect(s.state!.seed).toBe(2026);
     expect(s.state!.mode).toBeUndefined();
+    expect(s.state!.custom ?? null).toBeNull();
     s.openPause();
     const pause = visible(root);
-    // No-break space before "·": a wrapped line never starts with it.
-    expect(q(pause, '[data-run]').textContent).toBe('Seed 2026\u00a0· Thường');
+    expect(q(pause, '.pause-run').hidden).toBe(true);
     expect(q(pause, '[data-action="sandbox-money"]').hidden).toBe(true);
   });
 
@@ -284,6 +284,7 @@ describe('shell: seed, Chơi tự do and Chơi lại', () => {
     expect(s.state!.money).toBe(5_000_000);
     s.openPause();
     const pause = visible(root);
+    expect(q(pause, '.pause-run').hidden).toBe(false);
     expect(q(pause, '[data-run]').textContent).toMatch(/^Seed \d+\u00a0· Chơi tự do\u00a0· Ván tuỳ chỉnh\u00a0· Vốn 5 tr đ$/);
     const add = q<HTMLButtonElement>(pause, '[data-action="sandbox-money"]');
     expect(add.hidden).toBe(false);
@@ -298,12 +299,14 @@ describe('shell: seed, Chơi tự do and Chơi lại', () => {
     newRun(root, { seed: '2026', customers: '1.5', patience: '0.75' });
     expect(s.state!.custom).toEqual({ startMoney: 2_000_000, customerMult: 1.5, patienceMult: 0.75 });
     s.openPause();
+    expect(q(visible(root), '.pause-run').hidden).toBe(false);
+    // No-break space before "·": a wrapped line never starts with it.
     expect(q(visible(root), '[data-run]').textContent).toBe('Seed 2026\u00a0· Thường\u00a0· Ván tuỳ chỉnh\u00a0· Vốn 2 tr đ\u00a0· Khách ×1,5\u00a0· Kiên nhẫn ×0,75');
   });
 
-  it('copies the seed from the pause menu', async () => {
+  it('copies the seed from the pause menu of a custom game', async () => {
     const { root, s } = boot();
-    newRun(root, { seed: '77' });
+    newRun(root, { seed: '77', customers: '1.5' });
     const writeText = vi.fn().mockResolvedValue(undefined);
     setNavigatorClipboard({ writeText });
     s.openPause();

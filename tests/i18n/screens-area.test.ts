@@ -150,7 +150,7 @@ describe('#134 screens area in English', () => {
       setAssist: vi.fn(),
       onMenu: () => 'Browser storage is full or blocked.',
       subtitle: () => '',
-      run: () => ({ seed: 42, label: 'Free play', sandbox: true }),
+      run: () => ({ seed: 42, label: 'Free play', sandbox: true, custom: false }),
       onAddMoney: () => true,
     });
     screen.onShow?.();

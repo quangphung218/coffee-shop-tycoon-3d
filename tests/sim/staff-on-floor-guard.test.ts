@@ -44,6 +44,7 @@ const ALLOWED: readonly (readonly [string, string, string])[] = [
   ['src/sim/report.ts', 'return state.staff.some((s) => s.role === role);', 'hasRole: suggestions are for tomorrow, the stall worker is back then'],
   ['src/sim/insights.ts', "const hasBarista = state.staff.some((s) => s.role === 'barista');", 'the advice names a role to hire: the stall worker is still on the team'],
   ['src/sim/customers.ts', 'const firstDay = state.day === 1 && state.staff.length === 0 ? FIRST_DAY_SOLO_ARRIVALS : 1;', 'day 1 with no one hired; day 1 has no stall'],
+  ['src/sim/skip.ts', "if (state.day === 1 && state.staff.length === 0) return msg('skip.dayOneSelfServe');", 'day 1 with no one hired, as customers.ts; not a role'],
   ['src/sim/index.ts', 'for (const actor of [...state.customers, ...state.staff]) {', 'positions'],
 ];
 

@@ -5,7 +5,7 @@ import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
 import { isOpen } from '../../sim/clock';
-import { skipBlockedMessage, skipFrame } from '../../sim/skip';
+import { skipBlockedMessage, skipFrame, skipWarningMessage } from '../../sim/skip';
 import { isSandbox } from '../../sim/custom';
 import { createNewGame as createGameState } from '../../sim/state';
 import type { Command, GameEvent, GameState } from '../../sim/types';
@@ -432,10 +432,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       onMenu: quitToMenu,
       // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
       subtitle: () => (state ? [state.shopName, t('screens.common.day', { day: state.day }), formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
-      run: () => (state ? { seed: state.seed, label: runSetupName(state), sandbox: isSandbox(state) } : null),
+      run: () => (state ? { seed: state.seed, label: runSetupName(state), sandbox: isSandbox(state), custom: Boolean(state.custom) } : null),
       skip: () => {
         if (!state || !(state.phase === 'opening' || state.phase === 'peak' || state.phase === 'closing')) return null;
-        return { reason: messageLine(skipBlockedMessage(state)) };
+        return { reason: messageLine(skipBlockedMessage(state)), warning: messageLine(skipWarningMessage(state)) };
       },
       onSkip: () => {
         resume();
