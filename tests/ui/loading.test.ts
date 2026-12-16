@@ -135,39 +135,28 @@ describe('SceneGate', () => {
     expect(line.hidden).toBe(true);
   });
 
-  it('lists every component on the status line, one row each with a status icon and percent', () => {
+  it('shows no component rows while loading, only the bar and message (#179)', () => {
     const gate = new SceneGate({ status: 'loading', progress: 0, slow: false, components: initialComponents() });
     const line = gate.statusLine();
-    const rows = [...line.querySelectorAll<HTMLElement>('.scene-load-list > li')];
+    const list = q(line, '.scene-load-list');
+    const rows = [...list.querySelectorAll<HTMLElement>(':scope > li')];
     expect(rows.map((r) => r.dataset.component)).toEqual(LOAD_COMPONENTS.map((c) => c.id));
-    expect(rows.map((r) => q(r, '.scene-load-label').textContent)).toEqual([
-      'Mã cảnh 3D',
-      'Font',
-      'Icon',
-      'Dựng quán',
-      'Biên dịch shader',
-      'Nhãn và texture',
-    ]);
+    expect(list.hidden).toBe(true);
     for (const row of rows) {
+      expect(row.hidden).toBe(true);
       expect(row.dataset.status).toBe('waiting');
-      expect(q(row, '.scene-load-mark .ic').dataset.icon).toBe('i-dot-empty');
-      expect(q(row, '.scene-load-item-pct').textContent).toBe('0%');
-      expect(q<HTMLButtonElement>(row, 'button').hidden).toBe(true);
+      expect(row.querySelector('.scene-load-item-pct')).toBeNull();
       expect(row.textContent).not.toMatch(EMOJI);
     }
+    expect(q(line, '.scene-load-msg').textContent).toBe(SCENE_LOADING_TEXT);
+    expect(q(line, '[role="progressbar"]').hidden).toBe(false);
 
     gate.setComponent('code', { status: 'loading', progress: 0.5 });
     gate.setComponent('fonts', { status: 'done' });
-    const code = q(line, '[data-component="code"]');
-    expect(code.dataset.status).toBe('loading');
-    expect(q(code, '.scene-load-mark .ic').dataset.icon).toBe('i-busy');
-    expect(q(code, '.scene-load-item-pct').textContent).toBe('50%');
-    expect(q(code, '.sr-only').textContent).toBe(': đang tải');
-    const fonts = q(line, '[data-component="fonts"]');
-    expect(q(fonts, '.scene-load-mark .ic').dataset.icon).toBe('i-check');
-    expect(q(fonts, '.scene-load-item-pct').textContent).toBe('100%');
+    expect(list.hidden).toBe(true);
+    expect(rows.every((r) => r.hidden)).toBe(true);
     // The rows are built once and updated in place.
-    expect(line.querySelector('[data-component="code"]')).toBe(code);
+    expect(line.querySelector('[data-component="code"]')).toBe(rows[0]);
   });
 
   it('weighs the overall percent by component and reads 100 only once every one is done', () => {
@@ -217,6 +206,10 @@ describe('SceneGate', () => {
     const fonts = q(line, '[data-component="fonts"]');
     expect(fonts.dataset.status).toBe('error');
     expect(q(fonts, '.scene-load-mark .ic').dataset.icon).toBe('i-error');
+    expect(q(fonts, '.scene-load-label').textContent).toBe('Font');
+    // Only the failed row shows (#179).
+    expect(q(line, '.scene-load-list').hidden).toBe(false);
+    expect([...line.querySelectorAll<HTMLElement>('.scene-load-list > li')].filter((r) => !r.hidden)).toEqual([fonts]);
     const buttons = [...line.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.hidden);
     expect(buttons).toHaveLength(1);
     expect(buttons[0]!.closest('li')).toBe(fonts);
@@ -227,7 +220,8 @@ describe('SceneGate', () => {
     // Retrying puts it back to loading; the error clears.
     gate.setComponent('fonts', { status: 'loading' });
     expect(gate.state.status).toBe('loading');
-    expect(q<HTMLButtonElement>(fonts, 'button').hidden).toBe(true);
+    expect(fonts.hidden).toBe(true);
+    expect(q(line, '.scene-load-list').hidden).toBe(true);
   });
 
   it('keeps the tips short and emoji-free', () => {

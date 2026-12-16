@@ -1,3 +1,4 @@
+import { isSandbox } from '../../sim/custom';
 import { levelDef } from '../../sim/data/levels';
 import { getMenuItem } from '../../sim/data/menu';
 import { milestoneAt, regularBookEntry } from '../../sim/data/regularMilestones';
@@ -122,6 +123,8 @@ export interface SummaryStats {
   week: WeekToDate | null;
   /** Live week score (weekGoalView): the strip shows its three bars; absent or null keeps the revenue bar alone. */
   weekGoal?: WeekGoalView | null;
+  /** Chơi tự do (#136): the week has no goal, so the strip keeps its label alone, with no bar, target or cups (#177). */
+  sandbox?: boolean;
   /** The shop is counting down to bankruptcy (debtWarning); absent or null otherwise. */
   debt?: ReportDebt | null;
   /** The week's side challenge (challengeView); absent or null hides its line. */
@@ -391,7 +394,9 @@ function debtBlock(d: ReportDebt): HTMLElement {
 // ── Week progress ───────────────────────────────────────────────────────────
 
 /** The week day and, with a live goal, its revenue, profit and stars bars; otherwise the revenue bar alone. */
-function weekStrip(w: WeekToDate, goal?: WeekGoalView | null): HTMLElement {
+function weekStrip(w: WeekToDate, goal?: WeekGoalView | null, sandbox = false): HTMLElement {
+  const label = () => h('span', { class: 'rpt-week-label' }, icon('i-trophy', { size: 16 }), h('b', { text: t('report.week.label', { n: w.index }) }), t('report.week.day', { day: w.days, days: WEEK_LENGTH }));
+  if (sandbox) return h('div', { class: 'rpt-week', attrs: { 'data-block': 'week' } }, label());
   if (goal) {
     // On a phone the three bars fold under one line: "Tuần 1 · ngày 1/7", the revenue so far / its goal and a thin bar (#164).
     const revenue = goal.bars.find((b) => b.id === 'revenue');
@@ -823,7 +828,7 @@ export function renderSummary(r: DailyReport, weekEnded = false, stats: SummaryS
     ...(band ? [band] : []),
     figures(r, stats),
     suggestions(r, weekEnded, onOpenPanel),
-    ...(stats.week ? [weekStrip(stats.week, stats.weekGoal)] : []),
+    ...(stats.week ? [weekStrip(stats.week, stats.weekGoal, stats.sandbox)] : []),
     ...(stats.challenge ? [challengeLine(stats.challenge)] : []),
     h(
       'div',
@@ -1015,7 +1020,9 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     setChildren(summary, ...(r ? renderSummary(r, ended, {
             deltas: dayCompare(s, r),
             week: weekToDate(s),
-            weekGoal: weekGoalView(s),
+            // Chơi tự do (#136) has no week goal: no points, cups or targets, as the Việc sheet (#177).
+            weekGoal: isSandbox(s) ? null : weekGoalView(s),
+            sandbox: isSandbox(s),
             debt: reportDebt(s),
             challenge: challengeView(s),
             milestones: reportMilestones(s, r.day),

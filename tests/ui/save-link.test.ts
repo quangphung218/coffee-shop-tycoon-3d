@@ -220,7 +220,7 @@ describe('#176 opening a #save= link', () => {
     const storage = createMemoryStorage();
     const { root } = boot(storage, await encodeTransfer('not json at all'));
     await settle(root);
-    expect(status(root)).toContain('Không nhận được ván từ link. File không phải JSON');
+    expect(status(root)).toContain('Không nhận được ván từ link. File này không phải bản lưu');
     expect(storage.length).toBe(0);
   });
 

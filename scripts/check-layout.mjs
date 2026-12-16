@@ -1391,9 +1391,45 @@ async function checkPrepSheet(browser, viewport, save, results) {
     results.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1', pass: fails.length === 0, detail: `thân ${m.client} / ${m.scroll} px (${screens} màn, ≤ ${viewport.maxScreens}); ${small.count} nút ≥ ${target} px`, fails });
     await checkScreen(page, results, size, 'Việc: Chuẩn bị ngày 1 (tràn)', PANEL_FRAME);
     await shot(page, `prep-day1-${viewport.width}`);
+    await checkPrepNotice(page, results, size, panel);
   } finally {
     await context.close();
   }
+}
+
+/**
+ * #178: Nhập gợi ý shows the "Đã nhập …" toast. With the sheet scrolled to
+ * its end, no control of the sheet (above its foot) may sit under the toast,
+ * and a tap at the centre of the last one must reach it, not the toast.
+ */
+async function checkPrepNotice(page, results, size, panel) {
+  await page.locator(`${panel} [data-action="apply-restock"]`).click();
+  await page.locator('#ui > .toasts > .toast').first().waitFor();
+  await settle(page);
+  const m = await page.evaluate(({ sel, eps }) => {
+    const body = document.querySelector(`${sel} .panel-body`);
+    body.scrollTop = body.scrollHeight;
+    const toast = document.querySelector('#ui > .toasts > .toast').getBoundingClientRect();
+    const view = body.getBoundingClientRect();
+    const foot = body.querySelector('.panel-foot')?.getBoundingClientRect();
+    const bottom = foot ? foot.top : view.bottom;
+    const controls = [...body.querySelectorAll('button, [role="button"], a[href], input, select')].filter((e) => !e.closest('.panel-foot') && e.checkVisibility());
+    const out = [];
+    let last = null;
+    for (const e of controls) {
+      const r = e.getBoundingClientRect();
+      if (r.bottom <= view.top + eps || r.top >= bottom - eps) continue;
+      if (!last || r.bottom > last.r.bottom) last = { e, r };
+      const over = r.right > toast.left + eps && r.left < toast.right - eps && r.bottom > toast.top + eps && r.top < toast.bottom - eps;
+      if (over) out.push(`"${(e.textContent ?? '').trim().slice(0, 30)}" ${r.top.toFixed(0)}..${r.bottom.toFixed(0)} under the toast ${toast.top.toFixed(0)}..${toast.bottom.toFixed(0)}`);
+    }
+    if (last) {
+      const hit = document.elementFromPoint(last.r.left + last.r.width / 2, last.r.top + last.r.height / 2);
+      if (!hit || !last.e.contains(hit)) out.push(`a tap on "${(last.e.textContent ?? '').trim().slice(0, 30)}" hits ${hit?.className || hit?.tagName}`);
+    }
+    return { out, n: controls.length, toastTop: toast.top, end: body.scrollTop };
+  }, { sel: panel, eps: EPS });
+  results.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1, thông báo nhập hàng', pass: m.out.length === 0, detail: `cuộn tới cuối (${m.end} px); ${m.n} control, toast từ ${m.toastTop.toFixed(0)} px`, fails: m.out });
 }
 
 /** Saves of scripts/capture-p27.mjs: GIFT_DAY morning (staff to train), 09:00 of that day (special order), top shop level (Tem prices). */
@@ -1589,11 +1625,15 @@ async function checkSeasonVariants(browser, viewport, save, results) {
  */
 /** #114: room each slot label keeps inside its tab's content box, CSS px; below it another machine's 1 px rounding runs it past the tab. */
 const SLOT_LABEL_SLACK = 2;
+/** #173: below this .style-list width the slot tabs go two by two (panels.css @container style-list). */
+const SLOT_TWO_ROWS_BELOW = 280;
 
 /**
  * #114: Phong cách quán open on a 768×1024 page, resized through
  * SWEEP_WIDTHS (1024 px high): at each width the four slot tabs share one
- * row (two at LAYOUT_TEXT_SIZE=medium or large, #137), inside the panel body, and each label's text is at least
+ * row (two at LAYOUT_TEXT_SIZE=medium or large, #137, and in a list
+ * narrower than SLOT_TWO_ROWS_BELOW, #173), inside the panel body, each tab
+ * is at least --size-target wide (#173), and each label's text is at least
  * SLOT_LABEL_SLACK narrower than its tab's content box.
  */
 async function checkSlotTabSweep(browser, save, results) {
@@ -1608,13 +1648,16 @@ async function checkSlotTabSweep(browser, save, results) {
       await page.setViewportSize({ width, height: 1024 });
       await settle(page);
       const m = await page.evaluate(
-        ({ panel, slack, eps, rows }) => {
+        ({ panel, slack, eps, oneRow, twoRowsBelow }) => {
           const out = [];
           let least = Infinity;
           const body = document.querySelector(`${panel} .panel-body`).getBoundingClientRect();
+          const list = document.querySelector(`${panel} .style-list`).getBoundingClientRect().width;
+          const target = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44;
+          const rows = oneRow && list >= twoRowsBelow ? 1 : 2;
           const spans = [...document.querySelectorAll(`${panel} [data-seg="style-slot"] .seg-opt span`)];
           const tops = new Set(spans.map((s) => Math.round(s.getBoundingClientRect().top)));
-          if (tops.size !== rows) out.push(`slot tabs in ${tops.size} rows, not ${rows}`);
+          if (tops.size !== rows) out.push(`slot tabs in ${tops.size} rows, not ${rows} (list ${list.toFixed(1)} px)`);
           for (const s of spans) {
             const cs = getComputedStyle(s);
             const content = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -1624,12 +1667,13 @@ async function checkSlotTabSweep(browser, save, results) {
             least = Math.min(least, content - text);
             if (text > content - slack) out.push(`"${s.textContent}" ${text.toFixed(2)} px in ${content.toFixed(2)} px (room ${(content - text).toFixed(2)} < ${slack})`);
             const r = s.getBoundingClientRect();
+            if (r.width < target - eps || r.height < target - eps) out.push(`tab ${s.textContent} ${r.width.toFixed(1)}×${r.height.toFixed(1)} < ${target} px`);
             if (r.left < body.left - eps || r.right > body.right + eps) out.push(`"${s.textContent}" tab ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside the panel body ${body.left.toFixed(1)}..${body.right.toFixed(1)}`);
           }
           return { out, least };
         },
         // "Cỡ chữ" Vừa and Lớn put the four tabs two by two (panels.css, #137).
-        { panel, slack: SLOT_LABEL_SLACK, eps: EPS, rows: TEXT_SIZE === 'small' ? 1 : 2 },
+        { panel, slack: SLOT_LABEL_SLACK, eps: EPS, oneRow: TEXT_SIZE === 'small', twoRowsBelow: SLOT_TWO_ROWS_BELOW },
       );
       least = Math.min(least, m.least);
       if (m.out.length) bad.push(width);

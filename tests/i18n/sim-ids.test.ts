@@ -1,5 +1,4 @@
-import { transformSync } from 'esbuild';
-import { parseAst } from 'rollup/parseAst';
+import ts from 'typescript-5';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Message } from '../../src/i18n/format';
 import { MENU } from '../../src/sim/data/menu';
@@ -141,31 +140,23 @@ const SOURCES: Record<string, string> = Object.fromEntries(
 /** Files of src/sim that may still hold Vietnamese strings, each with its reason. */
 const VIETNAMESE_ALLOWED: Record<string, string> = {};
 
-interface Node {
-  type: string;
-  value?: unknown;
-  [k: string]: unknown;
-}
-
-/** The Vietnamese strings, templates and regexes of a source (comments are gone after esbuild). */
+/**
+ * The Vietnamese strings, templates and regexes of a source. `typescript-5`
+ * parses it (#174: a dev dependency, unlike the esbuild and rollup that only
+ * came with Vite 7), so comments are never nodes. A template part gives its
+ * cooked text, a regex its pattern.
+ */
 function vietnameseStrings(src: string): string[] {
-  const js = transformSync(src, { loader: 'ts', format: 'esm', target: 'esnext' }).code;
+  const sf = ts.createSourceFile('x.ts', src, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
   const out: string[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) return n.forEach(walk);
-    if (typeof n !== 'object' || n === null) return;
-    const node = n as Node;
-    if (node.type === 'Literal') {
-      const regex = (node as { regex?: { pattern: string } }).regex;
-      const text = regex ? regex.pattern : typeof node.value === 'string' ? node.value : '';
-      if (VIETNAMESE.test(text)) out.push(text);
-    } else if (node.type === 'TemplateElement') {
-      const text = (node.value as { cooked?: string }).cooked ?? '';
-      if (VIETNAMESE.test(text)) out.push(text);
-    }
-    for (const [k, v] of Object.entries(node)) if (k !== 'parent') walk(v);
+  const walk = (node: ts.Node): void => {
+    let text = '';
+    if (ts.isRegularExpressionLiteral(node)) text = node.text.slice(1, node.text.lastIndexOf('/'));
+    else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node)) text = node.text;
+    if (VIETNAMESE.test(text)) out.push(text);
+    ts.forEachChild(node, walk);
   };
-  walk(parseAst(js));
+  walk(sf);
   return out;
 }
 
