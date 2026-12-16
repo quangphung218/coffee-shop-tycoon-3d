@@ -8,7 +8,9 @@ import type { GameState, StaffRole } from '../../src/sim/types';
 import { createAnalytics, type AnalyticsEnv } from '../../src/ui/analytics';
 import { LANG_EN, SKIP_USED, SPEED_8X, wireAnalytics } from '../../src/ui/analyticsEvents';
 import { setLocale } from '../../src/ui/core/i18n';
-import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { mountGame } from '../../src/ui/screens/game';
+import { createMenuShell } from '../../src/ui/screens/menuShell';
+import type { Shell } from '../../src/ui/screens/shell';
 
 /**
  * PO report 16/12, task 3: GoatCounter counts how many players run a day at
@@ -133,12 +135,17 @@ describe('balance paths from the game shell', () => {
     a.setConsent(consent);
     const root = document.createElement('div');
     document.body.append(root);
-    shell = createShell({ root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS }, seed: () => 7, analytics: a });
-    return { f, shell };
+    // As createShell, but keeps the game part's relocalize, which the menu shell calls on a new language.
+    const options = { root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS }, seed: () => 7, analytics: a };
+    const menu = createMenuShell(options);
+    const game = mountGame(menu, options);
+    menu.attachGame(game);
+    shell = game;
+    return { f, shell: game };
   }
 
   /** 8x from the HUD, a frame of the open day, a skip, then English from Settings. */
-  function play(s: Shell): void {
+  function play(s: ReturnType<typeof mountGame>): void {
     s.startGame(staffedGame());
     expect(s.dispatch({ type: 'start_day' })).toBe(true);
     expect(s.dispatch({ type: 'set_speed', speed: 8 })).toBe(true);
