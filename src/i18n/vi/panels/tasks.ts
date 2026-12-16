@@ -76,12 +76,12 @@ export const viPanelsTasks = {
   'panels.tasks.stateDone': 'Xong',
   'panels.tasks.stateMissed': 'Hụt',
   'panels.tasks.missionXp': '+{xp} KN',
-  'panels.tasks.mission.serve_customers.short': '≥ {t} khách',
-  'panels.tasks.mission.no_stockout_loss.short': '0 hết hàng',
-  'panels.tasks.mission.food_cost.short': 'Vốn ≤ {t}%',
-  'panels.tasks.mission.sell_food.short': '≥ {t} phần ăn',
-  'panels.tasks.mission.end_rating.short': '≥ {t} sao',
-  'panels.tasks.mission.low_abandon.short': 'Bỏ về ≤ {t}%',
+  'panels.tasks.mission.serve_customers.short': 'Phục vụ {t}\u00a0khách',
+  'panels.tasks.mission.no_stockout_loss.short': 'Không hết hàng',
+  'panels.tasks.mission.food_cost.short': 'Giá vốn ≤\u00a0{t}%',
+  'panels.tasks.mission.sell_food.short': 'Bán {t}\u00a0phần ăn',
+  'panels.tasks.mission.end_rating.short': 'Đánh giá ≥\u00a0{t}\u00a0sao',
+  'panels.tasks.mission.low_abandon.short': 'Khách bỏ về ≤\u00a0{t}%',
   'panels.tasks.missionTile': '{title}: {goal}, thưởng {reward}',
 
   // tasks.ts: the "Chuẩn bị ngày N" sheet (#163)

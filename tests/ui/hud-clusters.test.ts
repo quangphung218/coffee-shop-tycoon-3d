@@ -201,9 +201,10 @@ describe('HUD clusters (P23)', () => {
   it.each<[Phase, number, string]>([
     ['peak', 12 * 60 + 50, 'tới 13:00'],
     ['peak', 17 * 60, 'tới 19:00'],
-    ['opening', 7 * 60, 'tới 11:00'],
-    ['opening', 15 * 60, 'tới 17:00'],
-    ['opening', 19 * 60 + 30, 'tới 20:00'],
+    // Open names the next mark, so it never reads as closing at 11:00 (UX-606).
+    ['opening', 7 * 60, 'cao điểm lúc 11:00'],
+    ['opening', 15 * 60, 'cao điểm lúc 17:00'],
+    ['opening', 19 * 60 + 30, 'đóng cửa lúc 20:00'],
   ])('says when %s at minute %i ends: "%s"', (phase, minute, next) => {
     const state = game();
     state.phase = phase;
@@ -232,7 +233,7 @@ describe('HUD clusters (P23)', () => {
     state.phase = 'opening';
     state.minute = 10 * 60 + 59;
     const { hud, bar } = mountHud(state);
-    expect(q(bar, '[data-stat="phase-next"]').textContent).toBe('tới 11:00');
+    expect(q(bar, '[data-stat="phase-next"]').textContent).toBe('cao điểm lúc 11:00');
     state.phase = 'peak';
     state.minute = 11 * 60;
     hud.update(state);
@@ -244,6 +245,11 @@ describe('HUD clusters (P23)', () => {
     const css = readFileSync('src/ui/styles/ui.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const block = css.slice(css.indexOf('@media (max-width: 480px)'));
     expect(block.slice(0, block.indexOf('}'))).toContain('.ph-next');
+  });
+
+  it('drops the next mark once the row is full (.is-compact), as the short words do (UX-606)', () => {
+    const rule = UI_RULES.find((r) => r.selector.split(',').map((x) => x.trim()).includes('.hud.is-compact .ph-next'));
+    expect(rule?.body).toMatch(/display:\s*none/);
   });
 
   it('shows no note while preparing; the open button says why the clock waits', () => {

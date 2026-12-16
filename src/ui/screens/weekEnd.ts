@@ -650,7 +650,7 @@ function errorName(err: unknown): string {
  * Week summary after the last week day: score, cups and cup reward, revenue
  * and stars against the goal, the figures against the week before (from week
  * 2), revenue per day with the best day marked, and next week's goal and shop
- * level. "Sang tuần N+1" (focused) starts the next week; "Chơi lại" (two
+ * level. "Sang tuần N+1" (focused) starts the next week; "Ván mới" (two
  * clicks) and "Về màn hình chính" (also Esc) leave. A failed autosave adds one light line with
  * "Thử lại" above the buttons.
  */
@@ -666,20 +666,24 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
   let retried = false;
   const nextLabel = h('span', { text: t('report.wk.next') });
   const next = h('button', { class: 'btn btn-primary btn-lg', attrs: { type: 'button', 'data-action': 'next-week' }, on: { click: () => actions.onNextWeek() } }, icon('i-next-day'), nextLabel);
-  // "Chơi lại" drops the running game: the first click arms it for REPLAY_CONFIRM_MS, the second replays.
-  const replayLabel = h('span', { text: t('report.wk.replay') });
-  const replay = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'replay' } }, icon('i-retry'), replayLabel);
+  // "Ván mới" drops the running game: the first click arms it for REPLAY_CONFIRM_MS and names the
+  // game it drops, the second starts a new one. A ghost button the size of Về màn hình chính (UX-609).
+  const replayLabel = h('span', { class: 'rpt-btn-text', text: t('report.wk.replay') });
+  const replay = h('button', { class: 'btn btn-ghost', attrs: { type: 'button', 'data-action': 'replay', 'aria-label': t('report.wk.replay') } }, icon('i-retry'), replayLabel);
   let replayTimer: ReturnType<typeof setTimeout> | null = null;
   const disarmReplay = (): void => {
     if (replayTimer !== null) clearTimeout(replayTimer);
     replayTimer = null;
     replay.removeAttribute('data-armed');
     replayLabel.textContent = t('report.wk.replay');
+    replay.setAttribute('aria-label', t('report.wk.replay'));
   };
   replay.addEventListener('click', () => {
     if (replayTimer === null) {
       replay.setAttribute('data-armed', '');
-      replayLabel.textContent = t('report.wk.replayArmed');
+      const armed = t('report.wk.replayArmed', { shop: actions.getState()?.shopName ?? '' });
+      replayLabel.textContent = armed;
+      replay.setAttribute('aria-label', armed);
       replayTimer = setTimeout(disarmReplay, REPLAY_CONFIRM_MS);
       return;
     }

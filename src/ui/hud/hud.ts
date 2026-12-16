@@ -15,7 +15,7 @@ import { formatClock } from '../core/format';
 import { t } from '../core/i18n';
 import { money as moneyText, moneyShort, moneyTight, rating as ratingText } from '../core/l10n';
 import { fresh } from '../core/fresh';
-import { PHASE_STEPS, phaseLabel } from '../core/phase';
+import { openingNext, PHASE_STEPS, phaseLabel } from '../core/phase';
 import { DAY_EVENT_ICONS, LEVEL_ICON, PHASE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { guardStartDay } from '../openGuard';
@@ -445,6 +445,7 @@ export function createHud(actions: HudActions): Hud {
   const subDay = h('span');
   const subPhase = h('span', { class: 'hud-sub-phase' });
   const phoneSub = h('span', { class: 'hud-sub', attrs: { 'aria-hidden': 'true', 'data-stat': 'sub' } }, subDay, subPhase);
+  // The phone's sub-line (max 9.5rem) keeps the phase name alone: it shows no clock time to misread (UX-606).
   w.text(subDay, (s) => t('hud.day', { day: s.day })).text(subPhase, (s) => t('hud.subPhase', { phase: phaseLabel(s.phase) }));
   w.watch(
     (s) => `${s.phase}|${nextPhaseMinute(s.phase, s.minute) ?? ''}`,
@@ -459,7 +460,8 @@ export function createHud(actions: HudActions): Hud {
       phasePill.dataset.phase = phase;
       setChildren(phasePill, icon(PHASE_ICONS[phase]), h('span', { class: 'ph-label', text: phaseLabel(phase) }));
       const next = nextPhaseMinute(phase, s.minute);
-      const nextText = next === null ? '' : t('hud.phase.until', { at: next });
+      // Open: the next named mark, "cao điểm lúc 11:00" (UX-606); the peak keeps "tới 13:00".
+      const nextText = openingNext(phase, s.minute) ?? (next === null ? '' : t('hud.phase.until', { at: next }));
       phaseNext.textContent = nextText;
       phaseNext.hidden = !nextText;
       const label = nextText ? `${phaseLabel(phase)}, ${nextText}` : phaseLabel(phase);

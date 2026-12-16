@@ -187,6 +187,18 @@ describe('#137 assist in a running game', () => {
     expect(row.hidden).toBe(true);
   });
 
+  it('names the next mark in the pause subtitle while open (UX-606)', () => {
+    const { root } = boot();
+    const state = game();
+    state.phase = 'opening';
+    state.minute = 14 * 60;
+    shell!.startGame(state);
+    shell!.openPause();
+    const sub = q(q(root, '.w-pause'), '.card-sub').textContent ?? '';
+    expect(sub).toContain('14:00\u00a0· Mở cửa\u00a0· cao điểm lúc 17:00');
+    expect(sub).not.toMatch(/sáng/);
+  });
+
   it('switches from the pause screen, and Space on its radios picks instead of resuming', () => {
     const { root } = boot();
     shell!.startGame(game());

@@ -88,6 +88,9 @@ export const viScreens = {
 
   'screens.phase.preparation': 'Chuẩn bị',
   'screens.phase.opening': 'Mở cửa',
+  'screens.phase.rushAt': 'cao điểm lúc {at:clock}',
+  'screens.phase.closesAt': 'đóng cửa lúc {at:clock}',
+  'screens.phase.withNext': '{phase}\u00a0· {next}',
   'screens.phase.peak': 'Cao điểm',
   'screens.phase.closing': 'Đóng cửa',
   'screens.phase.report': 'Tổng kết',

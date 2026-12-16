@@ -1714,10 +1714,14 @@ legend {
 }
 /* From 1024 px up, hud.ts sets .is-compact when the clusters would not fit
    one row as they are (a late-game sum, Tem, an event's name at 1440 px):
-   the same words hide as below 1440 px. */
+   the same words hide as below 1440 px. The next mark beside the phase
+   ("cao điểm lúc 11:00", UX-606) hides too, at a larger "Cỡ chữ" it took the
+   second row; the pill's name and the phase list keep it. Below 1024 px
+   .is-compact is a fitRow step as well. */
 .hud.is-compact .hud-level .xp-num,
 .hud.is-compact .week-chip-label,
-.hud.is-compact .hud-btn .lbl-long {
+.hud.is-compact .hud-btn .lbl-long,
+.hud.is-compact .ph-next {
   display: none;
 }
 /* Tablet and phone: Hôm nay over Tiến độ on the left, Điều khiển on the

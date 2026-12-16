@@ -147,9 +147,11 @@ describe('page icons and build output (#82)', () => {
 });
 
 describe('description, link preview, theme colour and manifest (#92)', () => {
-  it('has a Vietnamese description shared with og:description', () => {
+  it('has a Vietnamese and an English description, shared with og:description', () => {
     const text = meta('description');
     expect(text).toMatch(/quán cà phê/);
+    // A link sent to someone abroad shows an English sentence too (PO item 5).
+    expect(text).toMatch(/coffee shop management game/);
     expect(meta('og:description')).toBe(text);
   });
 
