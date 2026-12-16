@@ -6,14 +6,17 @@
 /** The fragment key of a save link: `…/#save=<payload>`. */
 export const TRANSFER_HASH = '#save=';
 
+/** The payload of a `#save=` address, or null when the address has none. */
+export function readTransfer(loc: Pick<Location, 'hash'>): string | null {
+  return loc.hash.startsWith(TRANSFER_HASH) ? loc.hash.slice(TRANSFER_HASH.length) : null;
+}
+
 /**
- * The payload of a `#save=` link, or null when the address has none. Takes
- * the fragment off the address first, so a reload or a bookmark does not
- * offer the same game again.
+ * Takes a `#save=` fragment off the address once Tải game holds the save, so
+ * a reload or a bookmark does not offer the same game again. Until then a
+ * reload (the game chunk failed to load) still has it. Any other fragment stays.
  */
-export function takeTransfer(loc: Pick<Location, 'hash' | 'pathname' | 'search'>, history: Pick<History, 'replaceState' | 'state'>): string | null {
-  if (!loc.hash.startsWith(TRANSFER_HASH)) return null;
-  const payload = loc.hash.slice(TRANSFER_HASH.length);
+export function clearTransfer(loc: Pick<Location, 'hash' | 'pathname' | 'search'>, history: Pick<History, 'replaceState' | 'state'>): void {
+  if (readTransfer(loc) === null) return;
   history.replaceState(history.state, '', loc.pathname + loc.search);
-  return payload;
 }

@@ -559,8 +559,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     newGame = buildNewGame();
     newGame.restore(typed);
     screens.replace('newGame', newGame);
+    // A link's save still on offer (#176) stays offered in the new language.
+    const link = load.linkPending();
     load = buildLoad();
     screens.replace('load', load);
+    if (link !== null) load.receive(link);
     screens.replace('pause', buildPause());
     weekEnd = buildWeekEnd();
     screens.replace('weekEnd', weekEnd);

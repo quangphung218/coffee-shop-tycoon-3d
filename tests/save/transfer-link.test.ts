@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAVE_VERSION, openSave, saveGame } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { IMPORT_MAX_BYTES, decodeTransfer, encodeTransfer, readImport } from '../../src/save/transfer';
-import { TRANSFER_HASH, takeTransfer } from '../../src/save/transferLink';
+import { TRANSFER_HASH, clearTransfer, readTransfer } from '../../src/save/transferLink';
 import { createNewGame } from '../../src/sim/state';
 import { playDay } from '../integration/helpers';
 
@@ -79,28 +79,29 @@ describe('#176 save link payload', () => {
   });
 });
 
-describe('#176 takeTransfer', () => {
+describe('#176 readTransfer, clearTransfer', () => {
   function page(hash: string) {
     const replaceState = vi.fn();
     return { loc: { hash, pathname: '/coffee-shop-tycoon-3d/', search: '?lang=en' }, history: { state: { k: 1 }, replaceState }, replaceState };
   }
 
-  it('returns the payload and takes the fragment off the address, keeping path and query', () => {
+  it('reads the payload without touching the address; clear takes the fragment off, keeping path and query', () => {
     const p = page(`${TRANSFER_HASH}AbC-_9`);
-    expect(takeTransfer(p.loc, p.history)).toBe('AbC-_9');
+    expect(readTransfer(p.loc)).toBe('AbC-_9');
+    expect(p.replaceState).not.toHaveBeenCalled();
+    clearTransfer(p.loc, p.history);
     expect(p.replaceState).toHaveBeenCalledWith({ k: 1 }, '', '/coffee-shop-tycoon-3d/?lang=en');
   });
 
-  it('returns an empty payload for a bare #save= (Tải game says the link is broken)', () => {
-    const p = page(TRANSFER_HASH);
-    expect(takeTransfer(p.loc, p.history)).toBe('');
-    expect(p.replaceState).toHaveBeenCalledOnce();
+  it('reads an empty payload for a bare #save= (Tải game says the link is broken)', () => {
+    expect(readTransfer(page(TRANSFER_HASH).loc)).toBe('');
   });
 
   it('leaves any other address alone', () => {
     for (const hash of ['', '#', '#settings', '#Save=abc', '#xsave=abc']) {
       const p = page(hash);
-      expect(takeTransfer(p.loc, p.history)).toBeNull();
+      expect(readTransfer(p.loc)).toBeNull();
+      clearTransfer(p.loc, p.history);
       expect(p.replaceState).not.toHaveBeenCalled();
     }
   });

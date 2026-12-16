@@ -42,6 +42,8 @@ export interface ShellOptions {
   analytics?: Analytics;
   /** The `#save=` payload the page was opened with (#176, transferLink.ts): Tải game offers it once the game part is in. */
   transfer?: string | null;
+  /** Tải game holds the `transfer` save now: the address can drop it. */
+  onTransferTaken?(): void;
 }
 
 /** What the game part (game.ts) hands to the menu shell when it is attached. */
@@ -106,6 +108,18 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   let pending: 'newGame' | 'load' | null = null;
   // #176: the save link the page was opened with, offered once.
   let transfer = options.transfer ?? null;
+  /**
+   * Opens Tải game on the link's save once the game part is in and the
+   * player is on the Main Menu; from Cài đặt it waits for Quay lại, as a
+   * button pressed while loading does not pull the player off a screen.
+   */
+  function offerTransfer(): void {
+    if (!game || transfer === null || screens.current !== 'menu') return;
+    const link = transfer;
+    transfer = null;
+    game.openTransfer(link);
+    options.onTransferTaken?.();
+  }
   const root = options.root;
   const scene = options.scene ?? new SceneGate();
 
@@ -171,7 +185,10 @@ export function createMenuShell(options: ShellOptions): MenuShell {
         options.onSettingsChange?.(next);
         if (relocalizing) relocalize(next.language);
       },
-      onBack: () => screens.show(settingsReturn),
+      onBack: () => {
+        screens.show(settingsReturn);
+        offerTransfer();
+      },
       // The patience assist belongs to the running game: no row while there is none.
       assist: {
         get: () => game?.assist() ?? null,
@@ -241,10 +258,8 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       game = next;
       const open = pending;
       pending = null;
-      // No game runs before this, so the link the player opened wins over a button pressed while loading.
-      const link = transfer;
-      transfer = null;
-      if (link !== null) next.openTransfer(link);
+      // The link the player opened wins over a button pressed while loading.
+      if (transfer !== null) offerTransfer();
       else if (open && screens.current === 'menu') screens.show(open);
     },
     dispose() {

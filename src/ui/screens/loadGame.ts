@@ -66,6 +66,8 @@ type ImportSource = 'file' | 'link';
 export interface LoadGameScreen extends Screen {
   /** Reads a `#save=` payload, then asks which of Ô lưu 1–3 it goes into, as Nhập file does. */
   receive(payload: string): void;
+  /** The payload still on offer: not yet written, cancelled, refused or replaced by a picked file. */
+  linkPending(): string | null;
 }
 
 /**
@@ -152,6 +154,8 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
 
   // Only the last file picked is shown: an earlier one still being read is dropped.
   let picks = 0;
+  // #176: the link's save stays on offer (Quay lại, Esc, another screen) until it is written, Huỷ drops it, it is refused or a file is picked.
+  let link: string | null = null;
   function noteImport(ok: boolean, text: string): void {
     importStatus.classList.toggle('is-error', !ok);
     importStatus.setAttribute('role', ok ? 'status' : 'alert');
@@ -167,6 +171,12 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   }
   /** #176: the save of a `#save=` link, read and checked like a picked file; a file picked meanwhile wins. */
   function receive(payload: string): void {
+    link = payload;
+    readLink();
+  }
+  function readLink(): void {
+    const payload = link;
+    if (payload === null) return;
     const pick = ++picks;
     importStatus.classList.remove('is-error');
     importStatus.setAttribute('role', 'status');
@@ -174,20 +184,25 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     decodeTransfer(payload)
       .then((r) => {
         if (pick !== picks) return;
-        if (!r.ok) return importFailed(r.kind, 'link');
+        if (!r.ok) return refuseLink(r.kind);
         const file = readImport(r.text);
         if (file.ok) chooseSlot(file.value, '1', 'link');
-        else importFailed(file.kind, 'link');
+        else refuseLink(file.kind);
       })
       .catch(() => {
-        if (pick === picks) importFailed('broken', 'link');
+        if (pick === picks) refuseLink('broken');
       });
+  }
+  function refuseLink(kind: keyof typeof IMPORT_TEXT): void {
+    link = null;
+    importFailed(kind, 'link');
   }
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
     // Cleared so picking the same file again fires change again.
     fileInput.value = '';
     if (!file) return;
+    link = null;
     const pick = ++picks;
     importStatus.textContent = '';
     if (file.size > IMPORT_MAX_BYTES) return importFailed('too_large');
@@ -219,6 +234,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         attrs: { type: 'button' },
         on: {
           click: () => {
+            if (source === 'link') link = null;
             importIdle();
             pickBtn.focus();
           },
@@ -276,6 +292,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       noteImport(false, r.error.kind === 'invalid' ? t('screens.import.failed', { reason: t(IMPORT_TEXT.broken) }) : t('screens.import.notKept'));
       return;
     }
+    if (source === 'link') link = null;
     render();
     importIdle();
     // The in-memory fallback holds it only until the tab closes (#85).
@@ -426,6 +443,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       importIdle();
       importStatus.textContent = '';
       picks++;
+      readLink();
     },
     // #172: with nothing to load (a new browser), Nhập file is what the player came for.
     initialFocus: () => list.querySelector<HTMLElement>('.btn-primary') ?? pickBtn,
@@ -434,5 +452,6 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       return true;
     },
     receive,
+    linkPending: () => link,
   };
 }

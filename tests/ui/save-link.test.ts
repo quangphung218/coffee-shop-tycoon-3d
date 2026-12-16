@@ -7,14 +7,16 @@ import { encodeTransfer } from '../../src/save/transfer';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
 import { createLoadGame } from '../../src/ui/screens/loadGame';
+import { mountGame } from '../../src/ui/screens/game';
 import { createMainMenu } from '../../src/ui/screens/mainMenu';
+import { createMenuShell, type ShellOptions } from '../../src/ui/screens/menuShell';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 
 // #172: Tải game opens with no save, so Nhập file is reachable on a new browser.
 // #176: a `#save=` link opens Tải game on its save and asks for Ô lưu 1–3.
 
 const T0 = 1_800_000_000_000;
-const shells: Shell[] = [];
+const shells: { dispose(): void }[] = [];
 
 afterEach(() => {
   for (const s of shells.splice(0)) s.dispose();
@@ -52,12 +54,26 @@ async function settle(root: ParentNode): Promise<void> {
   for (let i = 0; i < 50 && status(root).includes('Đang đọc'); i++) await new Promise((r) => setTimeout(r, 5));
 }
 
-function boot(storage: StorageLike, transfer: string | null = null) {
+function boot(storage: StorageLike, transfer: string | null = null, onTransferTaken = vi.fn()) {
   const root = document.createElement('div');
   document.body.append(root);
-  const shell = createShell({ root, storage, settings: { ...DEFAULT_SETTINGS }, seed: () => 7, transfer });
+  const shell: Shell = createShell({ root, storage, settings: { ...DEFAULT_SETTINGS }, seed: () => 7, transfer, onTransferTaken });
   shells.push(shell);
-  return { root, shell };
+  return { root, shell, onTransferTaken };
+}
+
+/** The menu first and the game part later, as main.ts does: `before` runs while the game chunk is still loading. */
+function bootLate(storage: StorageLike, transfer: string, before: (menu: ReturnType<typeof createMenuShell>, root: HTMLElement) => void) {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const onTransferTaken = vi.fn();
+  const options: ShellOptions = { root, storage, settings: { ...DEFAULT_SETTINGS }, seed: () => 7, transfer, onTransferTaken };
+  const menu = createMenuShell(options);
+  shells.push(menu);
+  before(menu, root);
+  const game = mountGame(menu, options);
+  menu.attachGame(game);
+  return { root, menu, game, onTransferTaken };
 }
 
 describe('#172 Tải game on a browser with no save', () => {
@@ -116,6 +132,11 @@ describe('#176 opening a #save= link', () => {
     expect(written.state.shopName).toBe('Quán Điện Thoại');
     expect(written.state.day).toBe(30);
     expect(status(root)).toContain('Đã nhập ván Quán Điện Thoại vào Ô lưu 2');
+    // Written: Tải game opened again does not offer it a second time.
+    button(root, 'Quay lại').click();
+    button(root, 'Tải game').click();
+    await settle(root);
+    expect(q(importGroup(root), '.save-row')).toBeNull();
   });
 
   it('over a filled slot asks first, and Huỷ keeps the slot as it was', async () => {
@@ -193,6 +214,113 @@ describe('#176 opening a #save= link', () => {
     await settle(root);
     await new Promise((r) => setTimeout(r, 20));
     expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán File');
+  });
+
+  it('not JSON in the link: refused with the Nhập file reason', async () => {
+    const storage = createMemoryStorage();
+    const { root } = boot(storage, await encodeTransfer('not json at all'));
+    await settle(root);
+    expect(status(root)).toContain('Không nhận được ván từ link. File không phải JSON');
+    expect(storage.length).toBe(0);
+  });
+
+  it('a slot write that fails says so and keeps the slot choice', async () => {
+    const storage = createMemoryStorage();
+    const { root } = boot(storage, await encodeTransfer(fileOf(game('Quán Bạn', 30))));
+    await settle(root);
+    vi.spyOn(storage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    pick(root, '1').click();
+    expect(status(root)).toContain('Không lưu được');
+    expect(q(importGroup(root), '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
+  });
+
+  it('Quay lại keeps the link save on offer: Tải game opened again asks again; Huỷ drops it', async () => {
+    const storage = createMemoryStorage();
+    const { root, shell } = boot(storage, await encodeTransfer(fileOf(game('Quán Bạn', 30))));
+    await settle(root);
+    button(root, 'Quay lại').click();
+    expect(shell.screen).toBe('menu');
+    button(root, 'Tải game').click();
+    await settle(root);
+    expect(q(importGroup(root), '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
+    expect(document.activeElement).toBe(pick(root, '1'));
+    button(importGroup(root), 'Huỷ').click();
+    button(root, 'Quay lại').click();
+    button(root, 'Tải game').click();
+    await settle(root);
+    expect(q(importGroup(root), '.save-row')).toBeNull();
+    expect(storage.length).toBe(0);
+  });
+
+  it('a refused link is not offered again', async () => {
+    const { root } = boot(createMemoryStorage(), 'not*base64');
+    await settle(root);
+    expect(status(root)).toContain('Link bị hỏng');
+    button(root, 'Quay lại').click();
+    button(root, 'Tải game').click();
+    await settle(root);
+    expect(status(root)).toBe('');
+    expect(q(importGroup(root), '.save-row')).toBeNull();
+  });
+
+  it('a file picked over a link save on offer replaces it for good', async () => {
+    const storage = createMemoryStorage();
+    const { root } = boot(storage, await encodeTransfer(fileOf(game('Quán Link', 30))));
+    await settle(root);
+    const input = q<HTMLInputElement>(importGroup(root), 'input[type="file"]')!;
+    const text = fileOf(game('Quán File', 5));
+    Object.defineProperty(input, 'files', { value: [{ name: 'x.json', size: text.length, text: () => Promise.resolve(text) }], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 0));
+    button(importGroup(root), 'Huỷ').click();
+    button(root, 'Quay lại').click();
+    button(root, 'Tải game').click();
+    await settle(root);
+    expect(q(importGroup(root), '.save-row')).toBeNull();
+  });
+
+  describe('the game part arriving after the menu (main.ts)', () => {
+    it('on the menu: opens Tải game on the link, then the address drops it', async () => {
+      const { root, menu, onTransferTaken } = bootLate(createMemoryStorage(), await encodeTransfer(fileOf(game('Quán Bạn', 30))), (m) => {
+        expect(m.screens.current).toBe('menu');
+      });
+      expect(menu.screens.current).toBe('load');
+      expect(onTransferTaken).toHaveBeenCalledOnce();
+      await settle(root);
+      expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+    });
+
+    for (const pressed of ['Ván mới', 'Tải game'] as const) {
+      it(`the link wins over ${pressed} pressed while loading`, async () => {
+        const { root, menu } = bootLate(createMemoryStorage(), await encodeTransfer(fileOf(game('Quán Bạn', 30))), (_m, r) => button(r, pressed).click());
+        expect(menu.screens.current).toBe('load');
+        await settle(root);
+        expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+      });
+    }
+
+    it('a new language keeps the link save on offer', async () => {
+      const { root, menu, game: g } = bootLate(createMemoryStorage(), await encodeTransfer(fileOf(game('Quán Bạn', 30))), () => undefined);
+      await settle(root);
+      menu.screens.show('menu');
+      g.relocalize();
+      button(root, 'Tải game').click();
+      await settle(root);
+      expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+    });
+
+    it('in Cài đặt: stays there, the address keeps the link; Xong opens Tải game on it', async () => {
+      const { root, menu, onTransferTaken } = bootLate(createMemoryStorage(), await encodeTransfer(fileOf(game('Quán Bạn', 30))), (m) => m.openSettings());
+      expect(menu.screens.current).toBe('settings');
+      expect(onTransferTaken).not.toHaveBeenCalled();
+      button(menu.screens.get('settings')!.el, 'Xong').click();
+      expect(menu.screens.current).toBe('load');
+      expect(onTransferTaken).toHaveBeenCalledOnce();
+      await settle(root);
+      expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+    });
   });
 
   it('without a link the shell opens on the Main Menu as before', () => {
