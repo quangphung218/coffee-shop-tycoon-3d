@@ -30,7 +30,7 @@ describe('mission tiles on a phone at a larger text size (UX-613)', () => {
   it('hides the tile reward and shrinks the goal under 480 px at a larger "Cỡ chữ"', async () => {
     const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readFileSync(path: string, encoding: 'utf8'): string };
     const src = readFileSync('src/ui/panels/panels.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const block = src.match(/@media \(max-width: 480px\) \{\s*html\[data-text-size\] \.mission-goal \{[^}]*\}\s*html\[data-text-size\] \.mission-tile-reward \{([^}]*)\}/);
+    const block = src.match(/@media \(max-width: 480px\) \{\s*html\[data-text-size\] \.mission-tile \{[^}]*\}\s*html\[data-text-size\] \.mission-goal \{[^}]*\}\s*html\[data-text-size\] \.mission-tile-reward \{([^}]*)\}/);
     expect(block, 'phone + larger text rule for the mission tiles').not.toBeNull();
     expect(block![0]).toMatch(/\.mission-goal \{\s*font-size: var\(--font-size-caption\)/);
     expect(block![1]).toMatch(/display: none/);

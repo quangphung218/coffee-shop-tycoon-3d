@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from '../../src/ui/core/i18n';
-import { openingNext, phaseLabelAt } from '../../src/ui/core/phase';
+import { CLOSING_MINUTE, PEAK_WINDOWS } from '../../src/sim/clock';
+import { OPEN_CLOSING_MINUTE, OPEN_PEAK_STARTS, openingNext, phaseLabelAt } from '../../src/ui/core/phase';
 
 // UX-606: "Mở cửa · tới 11:00" read as the shop closing at 11:00. While open the
 // label names the next mark: the next peak, or closing after the last peak.
@@ -23,6 +24,11 @@ describe('opening phase names its next mark (UX-606)', () => {
     setLocale('en');
     expect(phaseLabelAt('opening', minute)).toBe(label);
     expect(label).not.toMatch(/Morning/);
+  });
+
+  it('keeps its copy of the hours equal to the sim clock', () => {
+    expect(OPEN_PEAK_STARTS).toEqual(PEAK_WINDOWS.map(([start]) => start));
+    expect(OPEN_CLOSING_MINUTE).toBe(CLOSING_MINUTE);
   });
 
   it('adds nothing to the other phases', () => {

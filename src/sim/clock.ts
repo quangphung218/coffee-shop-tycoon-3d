@@ -15,9 +15,13 @@ import { nextWeekGoal, rollWeekPlan, todayPlan } from './week';
 /** Finished days kept in `state.history`; older weeks are summed up in `state.week.archive`. */
 export const HISTORY_DAYS = 28;
 
-// The hours live in data/hours.ts (a leaf, read by the UI's phase names too).
-import { CLOSING_MINUTE, PEAK_WINDOWS } from './data/hours';
-export { CLOSING_MINUTE, PEAK_WINDOWS };
+/** Peak windows [start, end) in game minutes: 11:00–13:00 and 17:00–19:00. */
+export const PEAK_WINDOWS: readonly (readonly [number, number])[] = [
+  [11 * 60, 13 * 60],
+  [17 * 60, 19 * 60],
+];
+/** 20:00: no new customers from here on. */
+export const CLOSING_MINUTE = 20 * 60;
 
 export function isPeakMinute(minute: number): boolean {
   return PEAK_WINDOWS.some(([start, end]) => minute >= start && minute < end);
