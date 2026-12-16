@@ -38,11 +38,18 @@ jobs:
   # author's machine. Playwright's Chromium draws WebGL on the CPU here
   # (MEDIA_GPU=any); the checks measure boxes, not frame time.
   # continue-on-error for the first week (#175 rollout); then it becomes required.
+  # #184: the suite runs once per "Cỡ chữ", Nhỏ and Lớn, as two jobs side by
+  # side: one pass takes about 18 minutes here, two in a row would near the
+  # 40-minute limit.
   layout:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        text-size: [small, large]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,3 +81,4 @@ jobs:
         env:
           MEDIA_CHROMIUM: '1'
           MEDIA_GPU: any
+          LAYOUT_TEXT_SIZE: ${{ matrix.text-size }}

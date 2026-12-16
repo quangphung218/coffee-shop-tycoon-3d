@@ -43,6 +43,14 @@ describe('CI workflow (.github/workflows/check.yml)', () => {
     expect(wf).toMatch(/persist-credentials: false/);
   });
 
+  // #184: text size Lớn broke 6 layout checks on phones and no CI run saw it.
+  it('runs the layout suite at Nhỏ and at Lớn, as two jobs side by side', () => {
+    const wf = code(read('.github/workflows/check.yml'));
+    const layout = wf.slice(wf.indexOf('\n  layout:'));
+    expect(layout).toMatch(/^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}text-size: \[small, large\]$/m);
+    expect(layout).toMatch(/^ {8}run: node scripts\/check-layout\.mjs\n {8}env:\n(?: {10}.+\n)* {10}LAYOUT_TEXT_SIZE: \$\{\{ matrix\.text-size \}\}$/m);
+  });
+
   it('uses a Node version Vite 7 supports (20.19+ or 22.12+)', () => {
     const node = Number(/node-version: (\d+)/.exec(code(read('.github/workflows/check.yml')))?.[1]);
     expect(node).toBeGreaterThanOrEqual(22);

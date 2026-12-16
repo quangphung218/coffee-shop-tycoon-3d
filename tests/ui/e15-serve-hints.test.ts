@@ -7,7 +7,7 @@ import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
-import { SERVE_HINT_KEY, SERVE_HINT_TEXT, serveHintTarget, type ServeHintTarget } from '../../src/ui/hud/serveHints';
+import { HINT_EDGE, SERVE_HINT_KEY, SERVE_HINT_TEXT, serveHintTarget, type ServeHintTarget } from '../../src/ui/hud/serveHints';
 import type { PanelContext } from '../../src/ui/hud/panels';
 import { renderTasksPanel } from '../../src/ui/panels/tasks';
 import { ANGRY_HINT } from '../../src/ui/screens/game';
@@ -26,6 +26,9 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+/** Where locateHint puts every target; one test moves it to the screen edge. */
+let hintAt = { x: 100, y: 200 };
+
 function boot(storage: StorageLike, located: ServeHintTarget[] = []): { root: HTMLElement; shell: Shell } {
   shell?.dispose();
   document.body.replaceChildren();
@@ -37,7 +40,7 @@ function boot(storage: StorageLike, located: ServeHintTarget[] = []): { root: HT
     seed: () => 7,
     locateHint: (t) => {
       located.push(t);
-      return { x: 100, y: 200 };
+      return hintAt;
     },
   });
   return { root, shell };
@@ -82,6 +85,29 @@ function openShop(root: HTMLElement, s: Shell): void {
 }
 
 describe('E-15 day-1 serving hints', () => {
+  // #184: "Tap to take orders · 2 walked out" at Lớn is 330 px wide; anchored at
+  // x 232 of a 390 px phone it ran to 397. jsdom has no layout: the widths are set.
+  it('keeps an anchored hint inside the screen, HINT_EDGE from each side', () => {
+    const { root, shell: s } = boot(createMemoryStorage());
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 390 });
+    Object.defineProperty(hintEl(root), 'offsetWidth', { configurable: true, value: 330 });
+    try {
+      s.startGame(createNewGame('Quán Đầu', 'normal', 7));
+      openShop(root, s);
+      for (const [x, left] of [
+        [380, 390 - 165 - HINT_EDGE],
+        [10, 165 + HINT_EDGE],
+        [195, 195],
+      ] as const) {
+        hintAt = { x, y: 200 };
+        until(s, () => shownHint(root) !== null && hintEl(root).style.left === `${left}px`, 30);
+        expect(hintEl(root).style.left).toBe(`${left}px`);
+      }
+    } finally {
+      hintAt = { x: 100, y: 200 };
+    }
+  });
+
   it('new Normal game, no hires, Mở cửa: three labels in order, first customer served before 08:00', () => {
     const storage = createMemoryStorage();
     const located: ServeHintTarget[] = [];
