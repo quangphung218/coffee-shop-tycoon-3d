@@ -1,6 +1,6 @@
 # The gate CLAUDE.md asks for before every commit, run on every PR and on main:
 # `npm run check` = tsc --noEmit → vitest run → vite build.
-# Long or GPU runs (sim:long, layout, perf:frames, media) stay local.
+# Long or GPU runs (sim:long, perf:frames, media) stay local; layout runs on UI PRs (#175).
 name: check
 
 on:
@@ -32,3 +32,45 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+
+  # #175: npm run layout on pull requests that touch the UI. Phone and tablet
+  # layout bugs reached main 10 times because the suite ran only on the
+  # author's machine. Playwright's Chromium draws WebGL on the CPU here
+  # (MEDIA_GPU=any); the checks measure boxes, not frame time.
+  # continue-on-error for the first week (#175 rollout); then it becomes required.
+  layout:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Changed UI files
+        id: ui
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --name-only "$BASE" HEAD | grep -qE '^(src/ui/|src/i18n/|index\.html$|scripts/check-layout\.mjs$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No change under src/ui, src/i18n, index.html or scripts/check-layout.mjs: layout skipped."
+          fi
+      - if: steps.ui.outputs.run == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.ui.outputs.run == 'true'
+        run: npm ci
+      - if: steps.ui.outputs.run == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.ui.outputs.run == 'true'
+        run: npm run build
+      - if: steps.ui.outputs.run == 'true'
+        run: node scripts/check-layout.mjs
+        env:
+          MEDIA_CHROMIUM: '1'
+          MEDIA_GPU: any
