@@ -14,6 +14,8 @@ export const viSimNames = {
   'skip.notOpen': 'Chỉ tua được khi quán đang mở cửa',
   'skip.missingRoles': 'Thiếu {roles}: cần người cho mọi vai mới tua được',
   'skip.playerBusy': 'Bạn còn việc trong hàng: làm xong rồi hãy tua',
+  'skip.dayOneSelfServe': 'Ngày 1 tự phục vụ; tua được khi đã có nhân viên',
+  'skip.oneBarista': 'Chỉ có 1 Pha chế: khi tua, khách chờ đồ uống lâu. Thuê Pha chế thứ hai ở Nhân viên',
 
   // inventory.ts
   'buy.badQty': 'Số lượng không hợp lệ',

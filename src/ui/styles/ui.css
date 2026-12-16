@@ -1577,6 +1577,42 @@ legend {
 .hud-controls .hud-btn-cta {
   min-height: var(--size-target);
 }
+/* UX-602: a locked ghost button (Tua) looks locked as on Tạm dừng: dashed
+   border, pale fill, muted. The ghost rules above outrank .hud-btn[aria-disabled]. */
+.hud-controls .hud-btn[aria-disabled='true']:not(.hud-btn-cta),
+.hud-controls .hud-btn[aria-disabled='true']:not(.hud-btn-cta):hover,
+.hud-controls .hud-btn[aria-disabled='true']:not(.hud-btn-cta):active {
+  background: var(--surface-disabled);
+  color: var(--text-muted);
+  border-style: dashed;
+  border-color: var(--border-disabled);
+  transform: none;
+}
+.hud-controls .hud-btn[aria-disabled='true']:not(.hud-btn-cta) > .ic {
+  opacity: 0.5;
+}
+/* Tua with one Barista (skipWarningMessage): a "!" at the top right, inside
+   the focus ring; the reminder itself is the button's name and tooltip. */
+.hud-skip {
+  position: relative;
+}
+.hud-skip-warn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  background: var(--accent-primary);
+  border: var(--size-outline-sm) solid var(--border-outline);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: var(--font-weight-heavy);
+  line-height: 1;
+  pointer-events: none;
+}
 .hud-controls .hud-btn[aria-expanded='true'] {
   background: var(--surface-selected);
   border-color: var(--border-outline);
@@ -1946,6 +1982,19 @@ legend {
   margin-top: var(--space-1);
   font-size: var(--font-size-sm);
   color: var(--text-muted);
+}
+/* The one-Barista reminder under a Tua that still skips. */
+.pause-skip-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--text-warning);
+}
+.pause-skip-warn > .ic {
+  flex: none;
+  margin-top: 2px;
 }
 
 /* The Daily Report covers the shop: the dock steps out, so its badges

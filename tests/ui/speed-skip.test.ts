@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, loadSettings, saveSettings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { dispatch as simDispatch, step } from '../../src/sim';
-import { createNewGame } from '../../src/sim/state';
+import { createNewGame, generateCandidates, withTraits } from '../../src/sim/state';
 import type { GameState, StaffRole } from '../../src/sim/types';
 import { uniformUnlockToast } from '../../src/ui/hud/events';
 import { createHud, SKIP_LABEL } from '../../src/ui/hud/hud';
@@ -29,10 +29,17 @@ function boot(storage: StorageLike = createMemoryStorage()): { root: HTMLElement
 function staffedGame(roles: readonly StaffRole[] = ['barista', 'server', 'cleaner']): GameState {
   const s = createNewGame('Quán Tua', 'normal', 9);
   s.money = 1e9;
+  if (roles.length > s.candidates.length) {
+    s.candidates = withTraits(s.seed, generateCandidates(s, s.nextId, roles.length, 1));
+    s.nextId += roles.length;
+  }
   for (const role of roles) expect(simDispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role })).toBe(true);
   s.events = [];
   return s;
 }
+
+/** Every floor role covered, two Baristas: Tua with no reminder. */
+const TWO_BARISTAS: readonly StaffRole[] = ['barista', 'barista', 'server', 'cleaner'];
 
 function q<T extends Element = HTMLElement>(root: ParentNode, sel: string): T {
   const el = root.querySelector<T>(sel);
@@ -76,7 +83,7 @@ describe('#132 HUD skip button', () => {
   }
 
   it('shows only while the shop is open', () => {
-    const s = staffedGame();
+    const s = staffedGame(TWO_BARISTAS);
     const { hud, btn } = hudFor(s);
     expect(btn.hidden).toBe(true);
     simDispatch(s, { type: 'start_day' });
@@ -97,6 +104,60 @@ describe('#132 HUD skip button', () => {
     expect(btn.getAttribute('aria-label')).toBe(btn.title);
     btn.click();
     expect(onSkip).toHaveBeenCalledTimes(1);
+    hud.dispose();
+  });
+
+  it('UX-602: day 1 with nobody hired is locked with the self-serve reason, drawn as locked', () => {
+    const s = staffedGame([]);
+    simDispatch(s, { type: 'start_day' });
+    const { hud, btn } = hudFor(s);
+    expect(btn.hidden).toBe(false);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.title).toBe(`${SKIP_LABEL}: Ngày 1 tự phục vụ; tua được khi đã có nhân viên`);
+    expect(btn.getAttribute('aria-label')).toBe(btn.title);
+    expect(q(btn, '.hud-skip-warn').hidden).toBe(true);
+    hud.dispose();
+  });
+
+  it('one Barista with every role covered: live, marked "!", the reminder as tooltip and name', () => {
+    const s = staffedGame();
+    simDispatch(s, { type: 'start_day' });
+    const { hud, btn, onSkip } = hudFor(s);
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    expect(btn.hasAttribute('data-skip-warn')).toBe(true);
+    expect(q(btn, '.hud-skip-warn').hidden).toBe(false);
+    expect(btn.title).toBe(`${SKIP_LABEL}: Chỉ có 1 Pha chế: khi tua, khách chờ đồ uống lâu. Thuê Pha chế thứ hai ở Nhân viên`);
+    expect(btn.getAttribute('aria-label')).toBe(btn.title);
+    btn.click();
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    hud.dispose();
+  });
+
+  it('drops the reminder once a second Barista is hired', () => {
+    const s = staffedGame(['barista', 'server', 'cleaner', 'barista']);
+    // Hired after opening: the watcher picks it up on the next update.
+    const second = s.staff.pop()!;
+    simDispatch(s, { type: 'start_day' });
+    const { hud, btn } = hudFor(s);
+    expect(btn.hasAttribute('data-skip-warn')).toBe(true);
+    s.staff.push(second);
+    hud.update(s);
+    expect(btn.hasAttribute('data-skip-warn')).toBe(false);
+    expect(q(btn, '.hud-skip-warn').hidden).toBe(true);
+    expect(btn.getAttribute('aria-label')).toBe(SKIP_LABEL);
+    hud.dispose();
+  });
+
+  it('brings the reminder back when the shop is down to one Barista again', () => {
+    const s = staffedGame(TWO_BARISTAS);
+    simDispatch(s, { type: 'start_day' });
+    const { hud, btn } = hudFor(s);
+    expect(btn.hasAttribute('data-skip-warn')).toBe(false);
+    const second = s.staff.filter((m) => m.role === 'barista')[1]!;
+    s.staff = s.staff.filter((m) => m !== second);
+    hud.update(s);
+    expect(btn.hasAttribute('data-skip-warn')).toBe(true);
+    expect(btn.title).toContain('Chỉ có 1 Pha chế');
     hud.dispose();
   });
 
@@ -228,11 +289,12 @@ describe('#162 Tua in the pause sheet (game.ts buildPause: skip, onSkip)', () =>
   }
 
   it('resumes and runs to the Daily Report behind the overlay', () => {
-    const { root, shell: s } = openDay();
+    const { root, shell: s } = openDay(TWO_BARISTAS);
     const pause = pauseOf(root);
     expect(s.screen).toBe('pause');
     expect(q(pause, '.pause-skip').hidden).toBe(false);
     expect(q(pause, '[data-skip-reason]').hidden).toBe(true);
+    expect(q(pause, '[data-skip-warn]').hidden).toBe(true);
     q<HTMLButtonElement>(pause, '[data-action="pause-skip"]').click();
     expect(s.screen).toBeNull();
     expect(s.skipping).toBe(true);
@@ -254,6 +316,31 @@ describe('#162 Tua in the pause sheet (game.ts buildPause: skip, onSkip)', () =>
     btn.click();
     expect(s.screen).toBe('pause');
     expect(s.skipping).toBe(false);
+  });
+
+  it('one Barista: the reminder under a button that still skips', () => {
+    const { root, shell: s } = openDay();
+    const pause = pauseOf(root);
+    const btn = q<HTMLButtonElement>(pause, '[data-action="pause-skip"]');
+    const warn = q(pause, '[data-skip-warn]');
+    expect(warn.hidden).toBe(false);
+    expect(warn.textContent).toBe('Chỉ có 1 Pha chế: khi tua, khách chờ đồ uống lâu. Thuê Pha chế thứ hai ở Nhân viên');
+    expect(q(pause, '[data-skip-reason]').hidden).toBe(true);
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    expect(btn.getAttribute('aria-describedby')).toBe(warn.id);
+    btn.click();
+    expect(s.screen).toBeNull();
+    expect(s.skipping).toBe(true);
+  });
+
+  it('UX-602: day 1 with nobody hired says it is a self-serve day', () => {
+    const { root, shell: s } = openDay([]);
+    expect(s.state!.day).toBe(1);
+    const pause = pauseOf(root);
+    const btn = q<HTMLButtonElement>(pause, '[data-action="pause-skip"]');
+    expect(q(pause, '[data-skip-reason]').textContent).toBe('Ngày 1 tự phục vụ; tua được khi đã có nhân viên');
+    expect(q(pause, '[data-skip-warn]').hidden).toBe(true);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('is left out before the shop opens', () => {

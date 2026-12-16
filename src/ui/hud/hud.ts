@@ -6,7 +6,7 @@ import { BANKRUPT_DAYS, debtDaysLeft, debtLimit, isOverDebtLimit } from '../../s
 import { isSandbox } from '../../sim/custom';
 import { DAY_EVENTS } from '../../sim/data/week';
 import * as names from '../core/names';
-import { skipBlockedMessage } from '../../sim/skip';
+import { skipBlockedMessage, skipWarningMessage } from '../../sim/skip';
 import { weekDay, weekIndex } from '../../sim/progression';
 import type { Command, DayEventId, GameState, Phase, StyleSlot, Weather } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
@@ -640,7 +640,10 @@ export function createHud(actions: HudActions): Hud {
   // Skip to closing (#132): shown while the shop is open; when the day cannot
   // be skipped it stays visible but aria-disabled, with the reason as its
   // tooltip and name (a press then shows that reason, see game.ts startSkip).
+  // With one Barista on the floor it stays live, marked "!" with the reminder
+  // to hire a second one as its tooltip and name (skipWarningMessage).
   const skipLabel = t('hud.skip.title');
+  const skipWarn = h('span', { class: 'hud-skip-warn', text: '!', hidden: true, attrs: { 'aria-hidden': 'true' } });
   const skipBtn = h(
     'button',
     {
@@ -650,16 +653,21 @@ export function createHud(actions: HudActions): Hud {
     },
     icon('i-forward'),
     h('span', { class: 'lbl-long', text: t('hud.skip.label') }),
+    skipWarn,
   );
   skipBtn.hidden = true;
   w.watch(
-    (s) => (actions.onSkip ? names.messageLine(skipBlockedMessage(s)) : null),
-    (reason) => {
-      const text = reason ? `${skipLabel}: ${reason}` : skipLabel;
+    (s) => (actions.onSkip ? `${names.messageLine(skipBlockedMessage(s)) ?? ''}\n${names.messageLine(skipWarningMessage(s)) ?? ''}` : '\n'),
+    (key) => {
+      const [reason = '', warning = ''] = key.split('\n');
+      const note = reason || warning;
+      const text = note ? `${skipLabel}: ${note}` : skipLabel;
       skipBtn.title = text;
       skipBtn.setAttribute('aria-label', text);
       if (reason) skipBtn.setAttribute('aria-disabled', 'true');
       else skipBtn.removeAttribute('aria-disabled');
+      skipWarn.hidden = !warning;
+      skipBtn.toggleAttribute('data-skip-warn', Boolean(warning));
     },
   );
   const openBtn = h(
