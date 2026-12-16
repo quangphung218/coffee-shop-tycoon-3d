@@ -3214,11 +3214,95 @@ legend {
   .hud.is-narrowest .hud-controls .hud-btn.speed-cycle {
     padding: 0 var(--space-1);
   }
-  .hud.is-narrowest .hud-progress .hud-val > .ic {
+  /* UX-601: only the coin steps out ("tr" / "₫" already say money). The
+     star keeps its icon: without it "341 tr5,0" read as one number. */
+  .hud.is-narrowest .hud-progress .hud-val:has(> [data-stat='money']) > .ic {
     display: none;
   }
   .hud.is-narrowest .hud-controls .hud-btn-cta {
     padding: 0 var(--space-1);
+  }
+}
+/* UX-601: the two Tiến độ values stay at least 6 px apart at every width and
+   "Cỡ chữ" (scripts/check-layout.mjs, hudValueFails). Placed after the
+   .is-narrow, .is-narrowest and < 390 px rules that set the gap to 0 or 4 px;
+   wider HUDs keep their 8 px. */
+@media (max-width: 389px) {
+  .hud-progress {
+    column-gap: 6px;
+  }
+}
+/* From 390 to 640 px the 6 px gap cost "110M ₫" at Lớn 4 px under "Open":
+   Tiến độ keeps a 4 px edge there, as below 390 px (#184). */
+@media (min-width: 390px) and (max-width: 640px) and (min-height: 501px) {
+  .hud.is-narrowest .hud-cluster.hud-progress:not(.hud-controls) {
+    padding-inline: var(--space-1);
+  }
+}
+@media (max-width: 389px) and (min-height: 501px) {
+  /* The star back in costs 18 px: at 320 px Lớn "Mở cửa" left Tiến độ 9 px
+     short. The star draws at 12 px, 1 px from its number, and the frame
+     keeps a 2 px edge (still inside its rule). */
+  .hud.is-narrowest .hud-progress .hud-val > .ic {
+    width: 12px;
+    height: 12px;
+  }
+  .hud.is-narrowest .hud-progress .hud-val {
+    gap: 1px;
+  }
+  .hud.is-narrowest .hud-cluster.hud-progress:not(.hud-controls) {
+    padding-inline: 2px;
+  }
+  /* A late-game "110 tr" at 320 px Lớn still ran 7 px under "Mở cửa": at a
+     larger "Cỡ chữ" the two values draw at 0.85 of their size (Nhỏ keeps it). */
+  html[data-text-size] .hud.is-narrowest .hud-progress .hud-val > b {
+    font-size: calc(0.85 * var(--font-size-sm));
+  }
+}
+.hud:is(.is-narrow, .is-narrowest) .hud-cluster.hud-progress:not(.hud-controls) {
+  column-gap: 6px;
+}
+/* UX-613: at "Cỡ chữ" Lớn on a phone up to 400 px wide, "Chuẩn bị ngày 67"
+   took two lines (a 75 px head) and pushed the daily gift's Nhận under the
+   360×640 edge; at 390 px "Nhân viên" broke in its rail tab. The panel title
+   draws at --font-size-md in a head packed 4 px closer (Đóng keeps its word),
+   and the rail label at 12 px (as from 360 to 389 px,
+   #184). Nhỏ and Vừa keep their sizes. */
+@media (max-width: 400px) {
+  html[data-text-size='large'] .panel-head {
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+  }
+  html[data-text-size='large'] .panel-head h2 {
+    font-size: var(--font-size-md);
+  }
+}
+@media (min-width: 390px) and (max-width: 400px) and (min-height: 501px) {
+  html[data-text-size='large'] .dock-btn {
+    font-size: 12px;
+  }
+}
+/* UX-603: on a phone up to 400 px wide, a notice with an action ("Đặt lại
+   giá Cao") left its sentence 66 px ("Giá C…"). The sentence takes the
+   first line (2 lines at most), the action goes under it. */
+@media (max-width: 400px) and (min-height: 501px) {
+  .toast:has(.toast-action) {
+    height: auto;
+    min-height: var(--size-notice);
+    padding-block: var(--space-1);
+    border-radius: var(--radius-lg);
+  }
+  .toast:has(.toast-action) .toast-body {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .toast:has(.toast-action) .toast-title {
+    flex: 1 0 100%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
   }
 }
 /* Phone held landscape at 640 px or less (#107): the 4-column dock took two
