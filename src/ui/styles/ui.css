@@ -3183,6 +3183,13 @@ legend {
     column-gap: 6px;
   }
 }
+/* From 390 to 640 px the 6 px gap cost "110M ₫" at Lớn 4 px under "Open":
+   Tiến độ keeps a 4 px edge there, as below 390 px (#184). */
+@media (min-width: 390px) and (max-width: 640px) and (min-height: 501px) {
+  .hud.is-narrowest .hud-cluster.hud-progress:not(.hud-controls) {
+    padding-inline: var(--space-1);
+  }
+}
 @media (max-width: 389px) and (min-height: 501px) {
   /* The star back in costs 18 px: at 320 px Lớn "Mở cửa" left Tiến độ 9 px
      short. The star draws at 12 px, 1 px from its number, and the frame
@@ -3198,9 +3205,9 @@ legend {
     padding-inline: 2px;
   }
   /* A late-game "110 tr" at 320 px Lớn still ran 7 px under "Mở cửa": at a
-     larger "Cỡ chữ" the two values draw at 0.9 of their size (Nhỏ keeps it). */
+     larger "Cỡ chữ" the two values draw at 0.85 of their size (Nhỏ keeps it). */
   html[data-text-size] .hud.is-narrowest .hud-progress .hud-val > b {
-    font-size: calc(0.9 * var(--font-size-sm));
+    font-size: calc(0.85 * var(--font-size-sm));
   }
 }
 .hud:is(.is-narrow, .is-narrowest) .hud-cluster.hud-progress:not(.hud-controls) {
