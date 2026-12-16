@@ -244,6 +244,6 @@ export const enData: Record<keyof typeof viData, string> = {
 
   'data.style.variant': '{name} (edition {n})',
 
-  'data.run.sandbox': 'Sandbox',
+  'data.run.sandbox': 'Free play',
   'data.run.custom': 'Custom game',
 };

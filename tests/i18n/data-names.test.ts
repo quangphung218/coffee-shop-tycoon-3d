@@ -139,7 +139,7 @@ describe('#134 names.ts', () => {
     ];
     for (const s of states) expect(names.runName(s)).toBe(runLabel(s));
     setLocale('en');
-    expect(states.map(names.runName)).toEqual(['Hard', 'Sandbox', 'Normal · Custom game']);
+    expect(states.map(names.runName)).toEqual(['Hard', 'Free play', 'Normal · Custom game']);
   });
 
   it('gives English names with no Vietnamese and no raw key', () => {

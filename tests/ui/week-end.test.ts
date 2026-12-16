@@ -427,7 +427,9 @@ describe('week summary', () => {
     expect(document.activeElement).toBe(next);
     expect(next.textContent).toBe('Sang tuần 2');
     expect([...el.querySelectorAll('.btn-primary')]).toEqual([next]);
-    expect(action(el, 'replay').classList.contains('btn-secondary')).toBe(true);
+    // Ván mới is a ghost button: it drops the game, so it must not look like the way on (UX-609).
+    expect(action(el, 'replay').classList.contains('btn-ghost')).toBe(true);
+    expect(action(el, 'replay').textContent).toBe('Ván mới');
     expect(action(el, 'menu').classList.contains('btn-secondary')).toBe(true);
   });
 
@@ -460,7 +462,7 @@ describe('week summary', () => {
     expect(state.week?.archive).toHaveLength(2);
   });
 
-  it('"Chơi lại" starts day 1 of a new game with the same shop name and difficulty', () => {
+  it('"Ván mới" starts day 1 of a new game with the same shop name and difficulty', () => {
     const finished: GameState[] = [];
     const { root, shell } = boot((g) => finished.push(g));
     const old = atReport(WEEK_LENGTH);
@@ -471,7 +473,8 @@ describe('week summary', () => {
     // The first click only arms it, in place.
     expect(shell.state).toBe(old);
     expect(shell.screen).toBe('weekEnd');
-    expect(replay.textContent).toBe('Bấm lần nữa để bỏ ván');
+    expect(replay.textContent).toBe(`Bấm lần nữa để bỏ ván ${old.shopName}`);
+    expect(replay.getAttribute('aria-label')).toBe(`Bấm lần nữa để bỏ ván ${old.shopName}`);
     expect(replay.hasAttribute('data-armed')).toBe(true);
     replay.click();
 
@@ -486,15 +489,16 @@ describe('week summary', () => {
     expect(finished).toEqual([old]);
   });
 
-  it('"Chơi lại" disarms by itself after a few seconds, keeping the game', () => {
+  it('"Ván mới" disarms by itself after a few seconds, keeping the game', () => {
     vi.useFakeTimers();
     try {
       const { root, shell, state } = openWeekEnd();
       const replay = action(weekEndEl(root), 'replay');
       replay.click();
-      expect(replay.textContent).toBe('Bấm lần nữa để bỏ ván');
+      expect(replay.textContent).toMatch(/^Bấm lần nữa để bỏ ván \S/);
       vi.advanceTimersByTime(REPLAY_CONFIRM_MS);
-      expect(replay.textContent).toBe('Chơi lại');
+      expect(replay.textContent).toBe('Ván mới');
+      expect(replay.getAttribute('aria-label')).toBe('Ván mới');
       expect(replay.hasAttribute('data-armed')).toBe(false);
       // A single click after the reset arms it again rather than replaying.
       replay.click();

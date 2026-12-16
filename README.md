@@ -16,15 +16,29 @@ Trang này dành cho người chơi muốn biết game có gì, và người đ�
   - Game có nhân viên, nâng cấp, cấp quán 1–10, phố xá và save/load.
 - **Ngôn ngữ:** tiếng Việt và English. Lần chạy đầu, game chọn theo ngôn ngữ của trình duyệt. Đổi ở Cài đặt › **Ngôn ngữ / Language**. Tiền tính bằng đồng (ví dụ `25.000đ`).
 
+## English
+
+Coffee Shop Tycoon 3D is a low-poly 3D coffee shop management game.
+You brew drinks, hire staff, and upgrade your shop in the browser.
+
+- Play it at <https://quangphung218.github.io/coffee-shop-tycoon-3d/>. You do not need to install anything.
+- The game uses English when your browser language is English. To change the language, open Settings › **Ngôn ngữ / Language**.
+- One game day takes about 7 minutes. Every 7 days make one week with its own goal.
+- The rest of this page is in Vietnamese. It tells contributors how to run the code.
+
 ## Mục lục
 
-Trang có các mục sau:
+Mục cho người chơi:
 
+- [English](#english)
 - [Tính năng](#tính-năng)
 - [Cài và chạy](#cài-và-chạy)
 - [Cách chơi một ngày](#cách-chơi-một-ngày)
 - [Điều khiển](#điều-khiển)
 - [Lưu game](#lưu-game)
+
+Mục cho người đóng góp:
+
 - [Số liệu ẩn danh](#số-liệu-ẩn-danh)
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 - [Phát triển và kiểm thử](#phát-triển-và-kiểm-thử)
