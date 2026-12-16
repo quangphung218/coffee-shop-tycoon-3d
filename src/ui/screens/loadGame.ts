@@ -1,6 +1,6 @@
 import { MANUAL_SLOTS, deleteSave, isAutosaveSlot, listSlots, openSave, type ManualSlot, type SaveErrorKind, type SaveFile, type SaveSlot, type SlotInfo } from '../../save/save';
 import { isPersistentStorage, type StorageLike } from '../../save/storage';
-import { IMPORT_MAX_BYTES, importSave, readImport, type ImportErrorKind } from '../../save/transfer';
+import { IMPORT_MAX_BYTES, decodeTransfer, importSave, readImport, type ImportErrorKind, type TransferErrorKind } from '../../save/transfer';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
 import { downloadText, saveFileName } from '../core/download';
@@ -48,14 +48,25 @@ const BROKEN_TEXT: Record<SaveErrorKind, MessageKey> = {
 };
 
 /** Why Nhập file took no file (#130); no slot changed. */
-const IMPORT_TEXT: Record<ImportErrorKind | 'too_large' | 'read', MessageKey> = {
+const IMPORT_TEXT: Record<ImportErrorKind | TransferErrorKind | 'too_large' | 'read', MessageKey> = {
   not_json: 'screens.import.notJson',
   not_save: 'screens.import.notSave',
   newer: 'screens.import.newer',
   broken: 'screens.import.broken',
   too_large: 'screens.import.tooLarge',
   read: 'screens.import.read',
+  bad_link: 'screens.transfer.badLink',
+  unsupported: 'screens.transfer.unsupported',
 };
+
+/** Where an imported save came from: a picked file (#130) or a `#save=` link (#176). */
+type ImportSource = 'file' | 'link';
+
+/** Tải game, plus the save of a `#save=` link to offer (#176). */
+export interface LoadGameScreen extends Screen {
+  /** Reads a `#save=` payload, then asks which of Ô lưu 1–3 it goes into, as Nhập file does. */
+  receive(payload: string): void;
+}
 
 /**
  * Load Game: every line's autosave, newest first (no limit, #120), then slots
@@ -63,7 +74,7 @@ const IMPORT_TEXT: Record<ImportErrorKind | 'too_large' | 'read', MessageKey> = 
  * slot says what is wrong and keeps its data; deleting any entry is a
  * separate, confirmed action done in place (focus lands on "Huỷ" first).
  */
-export function createLoadGame(storage: StorageLike, actions: LoadGameActions, scene: SceneGate = new SceneGate()): Screen {
+export function createLoadGame(storage: StorageLike, actions: LoadGameActions, scene: SceneGate = new SceneGate()): LoadGameScreen {
   const titleId = uid('load-title');
   // UX-507: two groups, every line's autosave then Ô lưu 1–3, each under its heading.
   const autoList = h('ul', { class: 'slots stack' });
@@ -149,10 +160,28 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   function importIdle(): void {
     setChildren(importBody, h('p', { class: 'slot-meta', text: t('screens.import.hint') }), h('div', { class: 'slot-actions' }, pickBtn));
   }
-  function importFailed(kind: keyof typeof IMPORT_TEXT): void {
+  function importFailed(kind: keyof typeof IMPORT_TEXT, source: ImportSource = 'file'): void {
     importIdle();
-    noteImport(false, t('screens.import.failed', { reason: t(IMPORT_TEXT[kind]) }));
+    noteImport(false, t(source === 'link' ? 'screens.transfer.failed' : 'screens.import.failed', { reason: t(IMPORT_TEXT[kind]) }));
     pickBtn.focus();
+  }
+  /** #176: the save of a `#save=` link, read and checked like a picked file; a file picked meanwhile wins. */
+  function receive(payload: string): void {
+    const pick = ++picks;
+    importStatus.classList.remove('is-error');
+    importStatus.setAttribute('role', 'status');
+    importStatus.textContent = t('screens.transfer.reading');
+    decodeTransfer(payload)
+      .then((r) => {
+        if (pick !== picks) return;
+        if (!r.ok) return importFailed(r.kind, 'link');
+        const file = readImport(r.text);
+        if (file.ok) chooseSlot(file.value, '1', 'link');
+        else importFailed(file.kind, 'link');
+      })
+      .catch(() => {
+        if (pick === picks) importFailed('broken', 'link');
+      });
   }
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
@@ -180,7 +209,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   });
   const slotPick = (slot: ManualSlot): HTMLElement | null => importBody.querySelector<HTMLElement>(`[data-import-slot="${slot}"]`);
   /** The file reads as a save: which of Ô lưu 1–3 it goes into, or Huỷ. */
-  function chooseSlot(file: SaveFile, focus: ManualSlot = '1'): void {
+  function chooseSlot(file: SaveFile, focus: ManualSlot = '1', source: ImportSource = 'file'): void {
     importStatus.textContent = '';
     const labelId = uid('import-l');
     const cancel = h(
@@ -202,11 +231,18 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       h(
         'div',
         { class: 'save-row', attrs: { role: 'group', 'aria-labelledby': labelId } },
-        h('span', { class: 'label', id: labelId }, icon('i-save'), t('screens.import.which', { shop: file.state.shopName, day: file.state.day })),
+        h(
+          'span',
+          { class: 'label', id: labelId },
+          icon('i-save'),
+          source === 'link'
+            ? t('screens.transfer.which', { shop: file.state.shopName, day: file.state.day, money: moneyShort(file.state.money) })
+            : t('screens.import.which', { shop: file.state.shopName, day: file.state.day }),
+        ),
         ...MANUAL_SLOTS.map((slot) =>
           h(
             'button',
-            { class: 'btn btn-secondary', attrs: { type: 'button', 'data-import-slot': slot, 'aria-label': t('screens.import.into', { n: slot }) }, on: { click: () => pickSlot(file, slot) } },
+            { class: 'btn btn-secondary', attrs: { type: 'button', 'data-import-slot': slot, 'aria-label': t('screens.import.into', { n: slot }) }, on: { click: () => pickSlot(file, slot, source) } },
             t('screens.load.slot', { n: slot }),
           ),
         ),
@@ -216,27 +252,27 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     slotPick(focus)?.focus();
   }
   /** Writes at once into an empty slot; asks first over any game there, checked again at the click. */
-  function pickSlot(file: SaveFile, slot: ManualSlot): void {
+  function pickSlot(file: SaveFile, slot: ManualSlot, source: ImportSource): void {
     const asked = slotOverwrite(slot, storage);
-    if (asked) confirmImport(file, slot, asked);
-    else writeImport(file, slot);
+    if (asked) confirmImport(file, slot, asked, source);
+    else writeImport(file, slot, source);
   }
-  function confirmImport(file: SaveFile, slot: ManualSlot, asked: Overwrite): void {
+  function confirmImport(file: SaveFile, slot: ManualSlot, asked: Overwrite, source: ImportSource): void {
     const { box, cancel } = overwriteBox(slot, asked, {
-      cancel: () => chooseSlot(file, slot),
+      cancel: () => chooseSlot(file, slot, source),
       confirm: () => {
         const now = slotOverwrite(slot, storage);
-        if (overwriteChanged(asked, now)) confirmImport(file, slot, now!);
-        else writeImport(file, slot);
+        if (overwriteChanged(asked, now)) confirmImport(file, slot, now!, source);
+        else writeImport(file, slot, source);
       },
     });
     setChildren(importBody, box);
     cancel.focus();
   }
-  function writeImport(file: SaveFile, slot: ManualSlot): void {
+  function writeImport(file: SaveFile, slot: ManualSlot, source: ImportSource): void {
     const r = importSave(file, slot, storage);
     if (!r.ok) {
-      chooseSlot(file, slot);
+      chooseSlot(file, slot, source);
       noteImport(false, r.error.kind === 'invalid' ? t('screens.import.failed', { reason: t(IMPORT_TEXT.broken) }) : t('screens.import.notKept'));
       return;
     }
@@ -391,10 +427,12 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       importStatus.textContent = '';
       picks++;
     },
-    initialFocus: () => list.querySelector<HTMLElement>('.btn-primary') ?? back,
+    // #172: with nothing to load (a new browser), Nhập file is what the player came for.
+    initialFocus: () => list.querySelector<HTMLElement>('.btn-primary') ?? pickBtn,
     onEscape: () => {
       actions.onBack();
       return true;
     },
+    receive,
   };
 }

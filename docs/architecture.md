@@ -663,6 +663,14 @@ Mỗi slot là JSON:
   - Đọc được thì hỏi ghi vào Ô lưu 1–3. Ô có ván thì hỏi "Ghi đè?" bằng cùng hộp và cùng hàm với Tạm dừng (`slotOverwrite`, `overwriteBox`, `overwriteChanged` ở `src/ui/core/overwrite.ts`). Code kiểm lại lúc bấm ô và lúc bấm "Ghi đè".
   - `importSave` ghi qua `saveGame` với vỏ mới. Consent thống kê là `unasked`: tải ô đó giữ lựa chọn của trình duyệt này, không lấy của máy kia. Cờ `rescue` không theo. `savedAt` lấy của file nhưng không vượt giờ máy này.
   - Chỉ ghi Ô 1–3, không đụng key `line:`. Tải ô đã nhập là một dòng mới như mọi Ô lưu.
+  - Máy chưa có save vẫn mở được Tải game (#172). Nút trên Menu chính không khoá. Dòng dưới nút nói ván từ máy khác nhập ở đây. Không có ô nào tải được thì focus đầu tiên là "Nhập file".
+- **Link chuyển ván `#save=` (#176).**
+  - Payload là text save, nén `deflate-raw` bằng `CompressionStream`, rồi mã hoá base64url không đệm (`encodeTransfer`, `decodeTransfer` ở `src/save/transfer.ts`). Fragment không gửi lên server.
+  - Lúc khởi động, `takeTransfer` (`src/save/transferLink.ts`, không import gì để ở chunk menu) đọc payload và xoá fragment bằng `history.replaceState`. Tải lại trang không hỏi lại.
+  - `menuShell.attachGame` gọi `openTransfer`: mở Tải game và gọi `receive(payload)`. Link thắng nút Ván mới/Tải game bấm lúc game chunk chưa về.
+  - `decodeTransfer` trả `bad_link` khi payload không phải base64url, bị cắt, không phải deflate hoặc không phải UTF-8. Text giải nén vượt 5 MB cũng là `bad_link`, như Nhập file. Trình duyệt không có `DecompressionStream` thì báo `unsupported`.
+  - Text đọc được đi qua `readImport`, rồi hỏi Ô lưu 1–3 với tóm tắt tên quán, ngày, tiền. Từ đây giống hệt Nhập file: cùng hỏi "Ghi đè?", cùng kiểm lại lúc bấm. File chọn trong lúc link đang đọc thì thắng.
+  - Chưa có nút gửi (QR). Save ngày 30 nén còn 13–15 kB, một mã QR chứa tối đa 2.953 byte.
 - `StorageLike` có `length` và `key(i)` (như Web Storage) để liệt kê key `line:`; không có key chỉ mục riêng.
 - `migrate()` nâng lần lượt từng phiên bản qua bảng `MIGRATIONS`, rồi kiểm các trường bắt buộc. Save mới hơn bản game báo `version_unsupported`; JSON hỏng báo `corrupt`; thiếu trường báo `invalid`. Đọc slot không bao giờ sửa hay xóa dữ liệu đã lưu.
 - Sau khi nâng, menu được bổ sung các món có trong `MENU` mà save chưa có, ở trạng thái tắt và giá mặc định. Ví dụ: `frappe` với save viết trước khi có món này. Bước này chạy với mọi save, kể cả save v2. Món đã có giữ nguyên giá và trạng thái bật/tắt. Món mà bản game không còn biết vẫn nằm cuối menu nhưng bị tắt. Món đó bị bỏ khỏi thống kê ngày: `sold`, `outOfStock`, `missedDemand`, `soldRevenue` của `today` và `history`. Món đó cũng bị bỏ khỏi `lastReport`: bán chạy, hết hàng, `insights`, `levelUp`, `specialOrder`. Lý do: sim và Daily Report tra từng món và sẽ throw.

@@ -12,6 +12,7 @@ import './ui/styles/scrollbar.css';
 import type { World } from './render/scene';
 import { browserLanguages, detectLanguage, loadSettings, storedLanguage } from './save/settings';
 import { defaultStorage } from './save/storage';
+import { takeTransfer } from './save/transferLink';
 import { fresh } from './ui/core/fresh';
 import { t } from './ui/core/i18n';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
@@ -114,6 +115,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
       world?.resetCamera();
     },
     scene,
+    // #176: a `#save=` link; off the address at once, read by Tải game.
+    transfer: takeTransfer(location, history),
   };
   const shell = createMenuShell(options);
   hideBoot();
