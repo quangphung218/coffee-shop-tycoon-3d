@@ -40,12 +40,18 @@ export interface ShellOptions {
   scene?: SceneGate;
   /** Anonymous counts (E-23); the shared instance in ui/analytics.ts when omitted. */
   analytics?: Analytics;
+  /** The `#save=` payload the page was opened with (#176, transferLink.ts): Tải game offers it once the game part is in. */
+  transfer?: string | null;
+  /** Tải game holds the `transfer` save now: the address can drop it. */
+  onTransferTaken?(): void;
 }
 
 /** What the game part (game.ts) hands to the menu shell when it is attached. */
 export interface GameMount {
   /** "Tiếp tục" on the Main Menu. */
   continueGame(slot: SaveSlot): void;
+  /** Opens Tải game on the save of a `#save=` link (#176); nothing is written before the player picks a slot. */
+  openTransfer(payload: string): void;
   /** Settings is opening: pauses a running game and returns where Back goes. */
   beforeSettings(): ShellScreen;
   /** A changed setting, before it is applied outside the UI. */
@@ -100,6 +106,20 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   let game: GameMount | null = null;
   // "Ván mới" / "Tải game" pressed before the game part is attached.
   let pending: 'newGame' | 'load' | null = null;
+  // #176: the save link the page was opened with, offered once.
+  let transfer = options.transfer ?? null;
+  /**
+   * Opens Tải game on the link's save once the game part is in and the
+   * player is on the Main Menu; from Cài đặt it waits for Quay lại, as a
+   * button pressed while loading does not pull the player off a screen.
+   */
+  function offerTransfer(): void {
+    if (!game || transfer === null || screens.current !== 'menu') return;
+    const link = transfer;
+    transfer = null;
+    game.openTransfer(link);
+    options.onTransferTaken?.();
+  }
   const root = options.root;
   const scene = options.scene ?? new SceneGate();
 
@@ -165,7 +185,10 @@ export function createMenuShell(options: ShellOptions): MenuShell {
         options.onSettingsChange?.(next);
         if (relocalizing) relocalize(next.language);
       },
-      onBack: () => screens.show(settingsReturn),
+      onBack: () => {
+        screens.show(settingsReturn);
+        offerTransfer();
+      },
       // The patience assist belongs to the running game: no row while there is none.
       assist: {
         get: () => game?.assist() ?? null,
@@ -235,7 +258,9 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       game = next;
       const open = pending;
       pending = null;
-      if (open && screens.current === 'menu') screens.show(open);
+      // The link the player opened wins over a button pressed while loading.
+      if (transfer !== null) offerTransfer();
+      else if (open && screens.current === 'menu') screens.show(open);
     },
     dispose() {
       window.removeEventListener('keydown', onKeyDown);

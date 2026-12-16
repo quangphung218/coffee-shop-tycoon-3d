@@ -2214,24 +2214,41 @@ function wrappedButtons({ root, eps }) {
   return { out, count };
 }
 
+/** #176: the `#save=` payload of a save text, deflate-raw then base64url, as src/save/transfer.ts encodeTransfer. */
+async function linkPayload(text) {
+  const packed = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+  return Buffer.from(packed).toString('base64url');
+}
+
 /**
  * #130 Tải game with the long-named shop in its autosave and in Ô lưu 1:
  * Tải, Xuất file and Xoá of each entry, then Nhập file's slot choice and its
- * "Ghi đè?" box over Ô lưu 1: no overflow, every button ≥ --size-target and
- * on one line.
+ * "Ghi đè?" box over Ô lưu 1, then (#176) the page opened on a `#save=` link
+ * of that game, whose slot choice also names the money: no overflow, every
+ * button ≥ --size-target and on one line.
  */
 async function checkLoadScreen(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
-  const manual = { key: save.key.replace(/auto$/, '1'), text: save.text };
+  const wrapped = JSON.parse(save.text);
+  // #176: Ô lưu 1 holds the same game plus 400 reviews of random letters, so its link never fits one QR code.
+  let seed = 9;
+  const word = () => Array.from({ length: 12 }, () => String.fromCharCode(97 + ((seed = (seed * 1103515245 + 12345) % 2147483648) % 26))).join('');
+  const reviews = Array.from({ length: 400 }, (_, i) => ({ day: 1, stars: 3 + (i % 3), text: word(), author: word() }));
+  const manual = { key: save.key.replace(/auto$/, '1'), text: JSON.stringify({ ...wrapped, state: { ...wrapped.state, reviews: [...(wrapped.state.reviews ?? []), ...reviews] } }) };
+  // Ô lưu 2 holds the same game without its past days, small enough for one QR code.
+  const small = { key: save.key.replace(/auto$/, '2'), text: JSON.stringify({ ...wrapped, state: { ...wrapped.state, history: [], reviews: [], lastReport: null } }) };
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addInitScript(
-    ({ now, save, manual, settings }) => {
+    ({ now, save, manual, small, settings }) => {
       Date.now = () => now;
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
       localStorage.setItem(manual.key, manual.text);
+      localStorage.setItem(small.key, small.text);
+      // No share sheet in the check: Chép link shows, as on a browser without Web Share.
+      delete Navigator.prototype.share;
     },
-    { now: FIXED_NOW, save, manual, settings: TEXT_SIZE_SETTINGS },
+    { now: FIXED_NOW, save, manual, small, settings: TEXT_SIZE_SETTINGS },
   );
   try {
     const page = await context.newPage();
@@ -2243,13 +2260,29 @@ async function checkLoadScreen(browser, viewport, save, results) {
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const steps = [
       ['Tải game: Tải, Xuất file, Xoá, Nhập file', 'load', async () => {}],
+      ['Tải game: Chuyển sang máy khác, link dài', 'load-send-long', async () => {
+        await page.locator(`${root} [data-slot="1"] [data-action="transfer"]`).click();
+        await page.locator(`${root} [data-slot="1"] [data-note="transfer"]`).waitFor();
+      }],
+      ['Tải game: Chuyển sang máy khác, mã QR', 'load-send-qr', async () => {
+        await page.locator(`${root} [data-slot="2"] [data-action="transfer"]`).click();
+        await page.locator(`${root} [data-slot="2"] [data-note="transfer"]`).waitFor();
+      }],
       ['Tải game: Nhập file, chọn ô', 'load-import', async () => {
+        await page.locator(`${root} [data-note="transfer"] button:not([data-action])`).click();
         await page.locator(`${root} [data-group="import"] input[type="file"]`).setInputFiles({ name: 'save.cst3d.json', mimeType: 'application/json', buffer: Buffer.from(save.text) });
         await page.locator(`${root} [data-import-slot="1"]`).waitFor();
       }],
       ['Tải game: Nhập file, hỏi Ghi đè Ô lưu 1', 'load-import-ask', async () => {
         await page.locator(`${root} [data-import-slot="1"]`).click();
         await page.locator(`${root} [data-group="import"] .confirm`).waitFor();
+      }],
+      ['Tải game: link #save=, chọn ô', 'load-link', async () => {
+        // A new load: a goto that changes only the fragment does not reload the page.
+        await page.goto('about:blank');
+        await page.goto(`${URL_BASE}#save=${await linkPayload(save.text)}`);
+        await page.locator('#boot').waitFor({ state: 'detached' });
+        await page.locator(`${root} [data-group="import"] .save-row`).waitFor();
       }],
     ];
     for (const [name, file, act] of steps) {
@@ -2259,6 +2292,9 @@ async function checkLoadScreen(browser, viewport, save, results) {
       const wrapped = await page.evaluate(wrappedButtons, { root, eps: EPS });
       const fails = [...small.out, ...wrapped.out];
       if (file === 'load' && (await page.locator(`${root} [data-action="export"]`).count()) < 2) fails.push('expected Xuất file on the autosave and Ô lưu 1');
+      if (file === 'load-send-long' && (await page.locator(`${root} [data-note="transfer"][data-link="long"] [data-action="copy-link"]`).count()) !== 1) fails.push(`expected the long-link line and Chép link, got ${await page.locator(`${root} [data-note="transfer"]`).evaluate((n) => `${n.dataset.link}: ${[...n.querySelectorAll('button')].map((b) => b.dataset.action ?? 'close').join(', ')}`).catch(() => 'no panel')}`);
+      if (file === 'load-send-qr' && (await page.locator(`${root} [data-note="transfer"][data-link="qr"] svg[role="img"]`).count()) !== 1) fails.push(`expected the QR code for the small save in Ô lưu 2, got ${await page.locator(`${root} [data-note="transfer"]`).evaluate((n) => n.dataset.link).catch(() => 'no panel')}`);
+      if (file === 'load-link' && new URL(page.url()).hash !== '') fails.push(`the address still has ${new URL(page.url()).hash.slice(0, 12)}…`);
       results.push({ viewport: size, screen: `${name}: nút một dòng`, pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
       await checkScreen(page, results, size, name, { frame: root, scrollers: [root] });
       await shot(page, `${file}-${viewport.width}`);

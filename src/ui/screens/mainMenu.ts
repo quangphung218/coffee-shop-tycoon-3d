@@ -1,7 +1,7 @@
 import { listSlotSummaries, slotMoment, type SaveSlot, type SlotInfo } from '../../save/slots';
 import { isPersistentStorage, type StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
-import { h, isAriaDisabled, setAriaDisabled, uid } from '../core/dom';
+import { h, isAriaDisabled, uid } from '../core/dom';
 import { formatClock } from '../core/format';
 import { t } from '../core/i18n';
 import { icon } from '../core/icons';
@@ -98,8 +98,8 @@ export function continueDetailText(slot: Pick<SlotInfo, 'shopName' | 'day'>, mom
 /**
  * Main Menu: Tiếp tục (only with a save, with "Quà ngày N đang chờ" under it
  * while that save's daily gift is unclaimed today), Ván mới, Tải game, Cài đặt.
- * "Tải game" stays visible but aria-disabled with a reason when no slot holds
- * anything. ↑ ↓ move between the buttons.
+ * "Tải game" always opens (#172): with no save, a line under it says that
+ * Nhập file is there. ↑ ↓ move between the buttons.
  */
 export function createMainMenu(storage: StorageLike, actions: MainMenuActions, scene: SceneGate = new SceneGate()): Screen {
   const reasonId = uid('r-noload');
@@ -128,12 +128,13 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     {
       class: 'btn btn-secondary btn-lg btn-block',
       attrs: { type: 'button', 'data-action': 'load' },
-      on: { click: () => !isAriaDisabled(loadBtn) && actions.onLoad() },
+      on: { click: () => actions.onLoad() },
     },
     icon('i-load'),
     menuLabel(t('screens.menu.load')),
   );
-  const loadReason = h('p', { class: 'reason', id: reasonId }, icon('i-lock', { size: 16 }), t('screens.menu.noSaves'));
+  // #172: never locked, so a browser with no save still reaches Nhập file; the line says so.
+  const loadReason = h('p', { class: 'reason', id: reasonId }, icon('i-info', { size: 16 }), t('screens.menu.noSaves'));
   const settingsBtn = h(
     'button',
     { class: 'btn btn-secondary btn-lg btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } },
@@ -189,7 +190,6 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     // "Ván mới" is the main action until there is something to continue.
     newBtn.className = `btn ${latest ? 'btn-secondary' : 'btn-primary'} btn-lg btn-block`;
     const hasAny = slots.some((s) => !s.empty);
-    setAriaDisabled(loadBtn, !hasAny);
     if (hasAny) loadBtn.removeAttribute('aria-describedby');
     else loadBtn.setAttribute('aria-describedby', reasonId);
     loadReason.hidden = hasAny;

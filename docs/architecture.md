@@ -663,6 +663,19 @@ Mỗi slot là JSON:
   - Đọc được thì hỏi ghi vào Ô lưu 1–3. Ô có ván thì hỏi "Ghi đè?" bằng cùng hộp và cùng hàm với Tạm dừng (`slotOverwrite`, `overwriteBox`, `overwriteChanged` ở `src/ui/core/overwrite.ts`). Code kiểm lại lúc bấm ô và lúc bấm "Ghi đè".
   - `importSave` ghi qua `saveGame` với vỏ mới. Consent thống kê là `unasked`: tải ô đó giữ lựa chọn của trình duyệt này, không lấy của máy kia. Cờ `rescue` không theo. `savedAt` lấy của file nhưng không vượt giờ máy này.
   - Chỉ ghi Ô 1–3, không đụng key `line:`. Tải ô đã nhập là một dòng mới như mọi Ô lưu.
+  - Máy chưa có save vẫn mở được Tải game (#172). Nút trên Menu chính không khoá. Dòng dưới nút nói ván từ máy khác nhập ở đây. Không có ô nào tải được thì focus đầu tiên là "Nhập file".
+- **Link chuyển ván `#save=` (#176).**
+  - Payload là text save, nén `deflate-raw` bằng `CompressionStream`, rồi mã hoá base64url không đệm (`encodeTransfer`, `decodeTransfer` ở `src/save/transfer.ts`). Fragment không gửi lên server.
+  - Lúc khởi động, `readTransfer` (`src/save/transferLink.ts`, không import gì để ở chunk menu) đọc payload.
+  - Khi game chunk vào và người chơi đang ở Menu chính, `menuShell` gọi `openTransfer`: mở Tải game và gọi `receive(payload)`. Link thắng nút Ván mới/Tải game bấm lúc game chunk chưa về. Người chơi đang ở Cài đặt thì link chờ tới khi bấm Xong.
+  - Tải game nhận payload thì `clearTransfer` xoá fragment bằng `history.replaceState`. Trước đó, trang tải lại (game chunk lỗi) vẫn còn link.
+  - Tải game giữ ván từ link qua Quay lại, Esc và đổi ngôn ngữ. Ván chỉ hết khi đã ghi vào ô, khi bấm Huỷ, khi bị từ chối, hoặc khi người chơi chọn file khác.
+  - `decodeTransfer` trả `bad_link` khi payload không phải base64url, bị cắt, không phải deflate hoặc không phải UTF-8. Text giải nén vượt 5 MB cũng là `bad_link`, như Nhập file. Trình duyệt không có `DecompressionStream` thì báo `unsupported`.
+  - Text đọc được đi qua `readImport`, rồi hỏi Ô lưu 1–3 với tóm tắt tên quán, ngày, tiền. Từ đây giống hệt Nhập file: cùng hỏi "Ghi đè?", cùng kiểm lại lúc bấm. File chọn trong lúc link đang đọc thì thắng.
+  - Nút "Chuyển sang máy khác" nằm cạnh "Xuất file". Khi bấm, `openSave` đọc ô **lúc bấm**, rồi `encodeTransfer` và `transferUrl` tạo link `#save=`.
+  - Trình duyệt có Web Share (`navigator.share`, `canShare` nhận link) thì mở share sheet ngay. Bảng gửi có nút "Chia sẻ link" để mở lại. Không có Web Share thì bảng có nút "Chép link" (`navigator.clipboard`).
+  - Link ≤ 2.953 byte (`QR_MAX_BYTES`) thì bảng hiện mã QR. `src/ui/core/qr.ts` tự vẽ mã (chế độ byte, version 1–40), không dùng package. Link dài hơn thì bảng chỉ có một câu: gửi link qua app chat, hoặc dùng Xuất file.
+  - Save thật cuối ngày 1 đã dài hơn một mã QR (4.268 ký tự), save ngày 30 khoảng 17.500–19.800 ký tự. Mã QR chỉ hiện với ván rất ngắn.
 - `StorageLike` có `length` và `key(i)` (như Web Storage) để liệt kê key `line:`; không có key chỉ mục riêng.
 - `migrate()` nâng lần lượt từng phiên bản qua bảng `MIGRATIONS`, rồi kiểm các trường bắt buộc. Save mới hơn bản game báo `version_unsupported`; JSON hỏng báo `corrupt`; thiếu trường báo `invalid`. Đọc slot không bao giờ sửa hay xóa dữ liệu đã lưu.
 - Sau khi nâng, menu được bổ sung các món có trong `MENU` mà save chưa có, ở trạng thái tắt và giá mặc định. Ví dụ: `frappe` với save viết trước khi có món này. Bước này chạy với mọi save, kể cả save v2. Món đã có giữ nguyên giá và trạng thái bật/tắt. Món mà bản game không còn biết vẫn nằm cuối menu nhưng bị tắt. Món đó bị bỏ khỏi thống kê ngày: `sold`, `outOfStock`, `missedDemand`, `soldRevenue` của `today` và `history`. Món đó cũng bị bỏ khỏi `lastReport`: bán chạy, hết hàng, `insights`, `levelUp`, `specialOrder`. Lý do: sim và Daily Report tra từng món và sẽ throw.

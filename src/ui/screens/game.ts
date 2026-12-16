@@ -417,7 +417,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     onLoaded: (loaded, slot, text) => startGame(loaded, slot, text),
     onBack: () => screens.show('menu'),
   }, scene);
-  const load = buildLoad();
+  let load = buildLoad();
   screens.add('load', load);
   root.insertBefore(load.el, settingsEl);
   const buildPause = (): ReturnType<typeof createPause> =>
@@ -559,7 +559,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     newGame = buildNewGame();
     newGame.restore(typed);
     screens.replace('newGame', newGame);
-    screens.replace('load', buildLoad());
+    // A link's save still on offer (#176) stays offered in the new language.
+    const link = load.linkPending();
+    load = buildLoad();
+    screens.replace('load', load);
+    if (link !== null) load.receive(link);
     screens.replace('pause', buildPause());
     weekEnd = buildWeekEnd();
     screens.replace('weekEnd', weekEnd);
@@ -768,6 +772,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     showMenu,
     openPause,
     dispose: () => base.dispose(),
+    openTransfer(payload) {
+      screens.show('load');
+      load.receive(payload);
+    },
     continueGame(slot) {
       const r = openSave(slot, storage);
       if (r.ok) startGame(r.value.state, slot, r.value.text);

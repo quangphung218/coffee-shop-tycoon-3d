@@ -162,7 +162,7 @@ describe('New Game', () => {
 });
 
 describe('Main Menu', () => {
-  it('dims Load Game with a reason when there is no save', () => {
+  it('keeps Load Game open with a line when there is no save (#172: Nhập file is in it)', () => {
     const onLoad = vi.fn();
     const storage = createMemoryStorage();
     const menu = createMainMenu(storage, { onContinue: vi.fn(), onNewGame: vi.fn(), onLoad, onSettings: vi.fn() });
@@ -170,12 +170,12 @@ describe('Main Menu', () => {
     menu.onShow?.();
 
     const load = q<HTMLButtonElement>(menu.el, '[data-action="load"]');
-    expect(load.getAttribute('aria-disabled')).toBe('true');
+    expect(load.hasAttribute('aria-disabled')).toBe(false);
     const reasonId = load.getAttribute('aria-describedby');
     expect(reasonId).toBeTruthy();
     expect(document.getElementById(reasonId!)?.textContent).toContain('Chưa có bản lưu');
     load.click();
-    expect(onLoad).not.toHaveBeenCalled();
+    expect(onLoad).toHaveBeenCalledOnce();
     expect(button(menu.el, 'Tiếp tục').hidden).toBe(true);
     expect(button(menu.el, 'Ván mới').classList.contains('btn-primary')).toBe(true);
   });
@@ -193,10 +193,10 @@ describe('Main Menu', () => {
     expect([...menu.el.querySelectorAll('.btn-primary')].filter((b) => !(b as HTMLElement).hidden)).toEqual([newGame]);
 
     const load = q<HTMLButtonElement>(menu.el, '[data-action="load"]');
-    expect(load.getAttribute('aria-disabled')).toBe('true');
+    expect(load.hasAttribute('aria-disabled')).toBe(false);
     const reason = document.getElementById(load.getAttribute('aria-describedby')!);
     expect(reason?.hidden).toBe(false);
-    expect(reason?.querySelector<HTMLElement>('.ic')?.dataset.icon).toBe('i-lock');
+    expect(reason?.querySelector<HTMLElement>('.ic')?.dataset.icon).toBe('i-info');
 
     // ↑ ↓ skip the hidden Continue button.
     newGame.focus();

@@ -45,3 +45,83 @@ export function importSave(file: SaveFile, slot: ManualSlot, storage: StorageLik
   const savedAt = Math.min(file.savedAt || now, now);
   return saveGame(file.state, slot, storage, savedAt, 'unasked');
 }
+
+/*
+ * A save in a link (#176): `…/#save=<payload>`, where the payload is the save
+ * text, deflate-raw (CompressionStream) then base64url. A fragment never goes
+ * to the server. transferLink.ts takes it off the address at start; Tải game
+ * reads it here, then through readImport like Nhập file.
+ */
+
+/** Why a link gave no save text: damaged or cut short, or the browser has no DecompressionStream. */
+export type TransferErrorKind = 'bad_link' | 'unsupported';
+
+export type TransferText = { ok: true; text: string } | { ok: false; kind: TransferErrorKind };
+
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+
+function toBase64Url(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Null when `s` is not unpadded base64url. */
+function fromBase64Url(s: string): Uint8Array | null {
+  if (!BASE64URL.test(s) || s.length % 4 === 1) return null;
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** `bytes` through a (de)compression stream; null when the output passes `max` bytes. Rejects on broken input. */
+async function through(bytes: Uint8Array, stream: CompressionStream | DecompressionStream, max: number): Promise<Uint8Array | null> {
+  const source = new ReadableStream<Uint8Array>({
+    start(c) {
+      c.enqueue(bytes);
+      c.close();
+    },
+  });
+  const reader = source.pipeThrough(stream as ReadableWritablePair<Uint8Array, Uint8Array>).getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+/** The `#save=` payload of a save text. */
+export async function encodeTransfer(text: string): Promise<string> {
+  const packed = await through(new TextEncoder().encode(text), new CompressionStream('deflate-raw'), Infinity);
+  return toBase64Url(packed!);
+}
+
+/** The save text in a `#save=` payload; never more than IMPORT_MAX_BYTES, as Nhập file. */
+export async function decodeTransfer(payload: string): Promise<TransferText> {
+  if (typeof DecompressionStream !== 'function') return { ok: false, kind: 'unsupported' };
+  const packed = fromBase64Url(payload);
+  if (!packed) return { ok: false, kind: 'bad_link' };
+  try {
+    const bytes = await through(packed, new DecompressionStream('deflate-raw'), IMPORT_MAX_BYTES);
+    if (!bytes) return { ok: false, kind: 'bad_link' };
+    return { ok: true, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+  } catch {
+    // Not deflate-raw, cut short, or not UTF-8.
+    return { ok: false, kind: 'bad_link' };
+  }
+}

@@ -1,6 +1,7 @@
 import { MANUAL_SLOTS, deleteSave, isAutosaveSlot, listSlots, openSave, type ManualSlot, type SaveErrorKind, type SaveFile, type SaveSlot, type SlotInfo } from '../../save/save';
 import { isPersistentStorage, type StorageLike } from '../../save/storage';
-import { IMPORT_MAX_BYTES, importSave, readImport, type ImportErrorKind } from '../../save/transfer';
+import { transferUrl } from '../../save/transferLink';
+import { IMPORT_MAX_BYTES, decodeTransfer, encodeTransfer, importSave, readImport, type ImportErrorKind, type TransferErrorKind } from '../../save/transfer';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
 import { downloadText, saveFileName } from '../core/download';
@@ -9,6 +10,7 @@ import { formatSavedAt } from '../core/format';
 import { t } from '../core/i18n';
 import { icon } from '../core/icons';
 import { moneyShort, moneyTitle } from '../core/l10n';
+import { encodeQr, qrSvg } from '../core/qr';
 import { overwriteBox, overwriteChanged, slotOverwrite, type Overwrite } from '../core/overwrite';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
@@ -48,14 +50,27 @@ const BROKEN_TEXT: Record<SaveErrorKind, MessageKey> = {
 };
 
 /** Why Nhập file took no file (#130); no slot changed. */
-const IMPORT_TEXT: Record<ImportErrorKind | 'too_large' | 'read', MessageKey> = {
+const IMPORT_TEXT: Record<ImportErrorKind | TransferErrorKind | 'too_large' | 'read', MessageKey> = {
   not_json: 'screens.import.notSave',
   not_save: 'screens.import.notSave',
   newer: 'screens.import.newer',
   broken: 'screens.import.broken',
   too_large: 'screens.import.tooLarge',
   read: 'screens.import.read',
+  bad_link: 'screens.transfer.badLink',
+  unsupported: 'screens.transfer.unsupported',
 };
+
+/** Where an imported save came from: a picked file (#130) or a `#save=` link (#176). */
+type ImportSource = 'file' | 'link';
+
+/** Tải game, plus the save of a `#save=` link to offer (#176). */
+export interface LoadGameScreen extends Screen {
+  /** Reads a `#save=` payload, then asks which of Ô lưu 1–3 it goes into, as Nhập file does. */
+  receive(payload: string): void;
+  /** The payload still on offer: not yet written, cancelled, refused or replaced by a picked file. */
+  linkPending(): string | null;
+}
 
 /**
  * Load Game: every line's autosave, newest first (no limit, #120), then slots
@@ -63,7 +78,7 @@ const IMPORT_TEXT: Record<ImportErrorKind | 'too_large' | 'read', MessageKey> = 
  * slot says what is wrong and keeps its data; deleting any entry is a
  * separate, confirmed action done in place (focus lands on "Huỷ" first).
  */
-export function createLoadGame(storage: StorageLike, actions: LoadGameActions, scene: SceneGate = new SceneGate()): Screen {
+export function createLoadGame(storage: StorageLike, actions: LoadGameActions, scene: SceneGate = new SceneGate()): LoadGameScreen {
   const titleId = uid('load-title');
   // UX-507: two groups, every line's autosave then Ô lưu 1–3, each under its heading.
   const autoList = h('ul', { class: 'slots stack' });
@@ -139,8 +154,104 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     );
   }
 
+  /*
+   * #176 Chuyển sang máy khác: the slot's bytes at the click as a `#save=`
+   * link. Web Share opens the share sheet at once (and on "Chia sẻ link"),
+   * else "Chép link". A QR code shows only when the link fits one code;
+   * otherwise one line says to send the link by chat or use Xuất file.
+   */
+  let sends = 0;
+  function closeTransfer(): void {
+    list.querySelector('[data-note="transfer"]')?.remove();
+  }
+  function canShare(url: string): boolean {
+    const nav = navigator as Navigator & { share?: unknown; canShare?: (d: ShareData) => boolean };
+    return typeof nav.share === 'function' && (typeof nav.canShare !== 'function' || nav.canShare({ url }));
+  }
+  function share(shop: string, url: string): void {
+    // Cancelled, or no user activation left: the button stays for another try.
+    navigator.share({ title: shop, url }).catch(() => undefined);
+  }
+  function sendSlot(info: SlotInfo, item: HTMLElement, opener: HTMLElement): void {
+    const r = openSave(info.slot, storage);
+    if (!r.ok) return showBroken(item, r.error.kind);
+    const send = ++sends;
+    closeTransfer();
+    const shop = r.value.state.shopName;
+    encodeTransfer(r.value.text).then(
+      (payload) => {
+        if (send !== sends || !item.isConnected) return;
+        const url = transferUrl(location, payload);
+        const sharing = canShare(url);
+        item.append(transferPanel(shop, url, sharing, opener));
+        if (sharing) share(shop, url);
+      },
+      () => {
+        if (send !== sends || !item.isConnected) return;
+        item.append(
+          h('p', { class: 'reason reason-danger', attrs: { role: 'alert', 'data-note': 'transfer', style: 'grid-column:1/-1' } }, icon('i-warning', { size: 16 }), t('screens.transfer.makeFailed')),
+        );
+      },
+    );
+  }
+  function transferPanel(shop: string, url: string, sharing: boolean, opener: HTMLElement): HTMLElement {
+    const qr = encodeQr(url);
+    const status = h('p', { class: 'status-line', attrs: { role: 'status' } });
+    const note = (ok: boolean, text: string): void => {
+      status.classList.toggle('is-error', !ok);
+      status.setAttribute('role', ok ? 'status' : 'alert');
+      setChildren(status, icon(ok ? 'i-ok' : 'i-warning', { size: 16 }), text);
+    };
+    const send = sharing
+      ? h('button', { class: 'btn btn-primary', attrs: { type: 'button', 'data-action': 'share-link' }, on: { click: () => share(shop, url) } }, icon('i-social'), t('screens.transfer.share'))
+      : h(
+          'button',
+          {
+            class: 'btn btn-primary',
+            attrs: { type: 'button', 'data-action': 'copy-link' },
+            on: {
+              click: () => {
+                const copy = navigator.clipboard?.writeText(url) ?? Promise.reject(new Error('no clipboard'));
+                copy.then(
+                  () => note(true, t('screens.transfer.copied')),
+                  () => note(false, t('screens.transfer.copyFailed')),
+                );
+              },
+            },
+          },
+          icon('i-save'),
+          t('screens.transfer.copy'),
+        );
+    const close = h(
+      'button',
+      {
+        class: 'btn btn-secondary',
+        attrs: { type: 'button' },
+        on: {
+          click: () => {
+            closeTransfer();
+            opener.focus();
+          },
+        },
+      },
+      t('screens.common.close'),
+    );
+    const panel = h(
+      'div',
+      { class: 'stack', attrs: { role: 'group', 'aria-label': t('screens.transfer.panel', { shop }), 'data-note': 'transfer', 'data-link': qr ? 'qr' : 'long', style: 'grid-column:1/-1' } },
+      qr ? qrSvg(qr, t('screens.transfer.qrLabel', { shop })) : null,
+      h('p', { class: 'slot-meta', text: t(qr ? 'screens.transfer.scan' : 'screens.transfer.sendLink') }),
+      h('div', { class: 'slot-actions' }, send, close),
+      status,
+    );
+    queueMicrotask(() => send.focus());
+    return panel;
+  }
+
   // Only the last file picked is shown: an earlier one still being read is dropped.
   let picks = 0;
+  // #176: the link's save stays on offer (Quay lại, Esc, another screen) until it is written, Huỷ drops it, it is refused or a file is picked.
+  let link: string | null = null;
   function noteImport(ok: boolean, text: string): void {
     importStatus.classList.toggle('is-error', !ok);
     importStatus.setAttribute('role', ok ? 'status' : 'alert');
@@ -149,16 +260,45 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   function importIdle(): void {
     setChildren(importBody, h('p', { class: 'slot-meta', text: t('screens.import.hint') }), h('div', { class: 'slot-actions' }, pickBtn));
   }
-  function importFailed(kind: keyof typeof IMPORT_TEXT): void {
+  function importFailed(kind: keyof typeof IMPORT_TEXT, source: ImportSource = 'file'): void {
     importIdle();
-    noteImport(false, t('screens.import.failed', { reason: t(IMPORT_TEXT[kind]) }));
+    noteImport(false, t(source === 'link' ? 'screens.transfer.failed' : 'screens.import.failed', { reason: t(IMPORT_TEXT[kind]) }));
     pickBtn.focus();
+  }
+  /** #176: the save of a `#save=` link, read and checked like a picked file; a file picked meanwhile wins. */
+  function receive(payload: string): void {
+    link = payload;
+    readLink();
+  }
+  function readLink(): void {
+    const payload = link;
+    if (payload === null) return;
+    const pick = ++picks;
+    importStatus.classList.remove('is-error');
+    importStatus.setAttribute('role', 'status');
+    importStatus.textContent = t('screens.transfer.reading');
+    decodeTransfer(payload)
+      .then((r) => {
+        if (pick !== picks) return;
+        if (!r.ok) return refuseLink(r.kind);
+        const file = readImport(r.text);
+        if (file.ok) chooseSlot(file.value, '1', 'link');
+        else refuseLink(file.kind);
+      })
+      .catch(() => {
+        if (pick === picks) refuseLink('broken');
+      });
+  }
+  function refuseLink(kind: keyof typeof IMPORT_TEXT): void {
+    link = null;
+    importFailed(kind, 'link');
   }
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
     // Cleared so picking the same file again fires change again.
     fileInput.value = '';
     if (!file) return;
+    link = null;
     const pick = ++picks;
     importStatus.textContent = '';
     if (file.size > IMPORT_MAX_BYTES) return importFailed('too_large');
@@ -180,7 +320,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   });
   const slotPick = (slot: ManualSlot): HTMLElement | null => importBody.querySelector<HTMLElement>(`[data-import-slot="${slot}"]`);
   /** The file reads as a save: which of Ô lưu 1–3 it goes into, or Huỷ. */
-  function chooseSlot(file: SaveFile, focus: ManualSlot = '1'): void {
+  function chooseSlot(file: SaveFile, focus: ManualSlot = '1', source: ImportSource = 'file'): void {
     importStatus.textContent = '';
     const labelId = uid('import-l');
     const cancel = h(
@@ -190,6 +330,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         attrs: { type: 'button' },
         on: {
           click: () => {
+            if (source === 'link') link = null;
             importIdle();
             pickBtn.focus();
           },
@@ -202,11 +343,18 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       h(
         'div',
         { class: 'save-row', attrs: { role: 'group', 'aria-labelledby': labelId } },
-        h('span', { class: 'label', id: labelId }, icon('i-save'), t('screens.import.which', { shop: file.state.shopName, day: file.state.day })),
+        h(
+          'span',
+          { class: 'label', id: labelId },
+          icon('i-save'),
+          source === 'link'
+            ? t('screens.transfer.which', { shop: file.state.shopName, day: file.state.day, money: moneyShort(file.state.money) })
+            : t('screens.import.which', { shop: file.state.shopName, day: file.state.day }),
+        ),
         ...MANUAL_SLOTS.map((slot) =>
           h(
             'button',
-            { class: 'btn btn-secondary', attrs: { type: 'button', 'data-import-slot': slot, 'aria-label': t('screens.import.into', { n: slot }) }, on: { click: () => pickSlot(file, slot) } },
+            { class: 'btn btn-secondary', attrs: { type: 'button', 'data-import-slot': slot, 'aria-label': t('screens.import.into', { n: slot }) }, on: { click: () => pickSlot(file, slot, source) } },
             t('screens.load.slot', { n: slot }),
           ),
         ),
@@ -216,30 +364,31 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     slotPick(focus)?.focus();
   }
   /** Writes at once into an empty slot; asks first over any game there, checked again at the click. */
-  function pickSlot(file: SaveFile, slot: ManualSlot): void {
+  function pickSlot(file: SaveFile, slot: ManualSlot, source: ImportSource): void {
     const asked = slotOverwrite(slot, storage);
-    if (asked) confirmImport(file, slot, asked);
-    else writeImport(file, slot);
+    if (asked) confirmImport(file, slot, asked, source);
+    else writeImport(file, slot, source);
   }
-  function confirmImport(file: SaveFile, slot: ManualSlot, asked: Overwrite): void {
+  function confirmImport(file: SaveFile, slot: ManualSlot, asked: Overwrite, source: ImportSource): void {
     const { box, cancel } = overwriteBox(slot, asked, {
-      cancel: () => chooseSlot(file, slot),
+      cancel: () => chooseSlot(file, slot, source),
       confirm: () => {
         const now = slotOverwrite(slot, storage);
-        if (overwriteChanged(asked, now)) confirmImport(file, slot, now!);
-        else writeImport(file, slot);
+        if (overwriteChanged(asked, now)) confirmImport(file, slot, now!, source);
+        else writeImport(file, slot, source);
       },
     });
     setChildren(importBody, box);
     cancel.focus();
   }
-  function writeImport(file: SaveFile, slot: ManualSlot): void {
+  function writeImport(file: SaveFile, slot: ManualSlot, source: ImportSource): void {
     const r = importSave(file, slot, storage);
     if (!r.ok) {
-      chooseSlot(file, slot);
+      chooseSlot(file, slot, source);
       noteImport(false, r.error.kind === 'invalid' ? t('screens.import.failed', { reason: t(IMPORT_TEXT.broken) }) : t('screens.import.notKept'));
       return;
     }
+    if (source === 'link') link = null;
     render();
     importIdle();
     // The in-memory fallback holds it only until the tab closes (#85).
@@ -361,7 +510,13 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       icon('i-save'),
       t('screens.load.export'),
     );
-    actionsRow.append(loadBtn, exportBtn, del);
+    const sendBtn = h(
+      'button',
+      { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'transfer', 'aria-label': slotActionName(t('screens.transfer.button'), info) }, on: { click: () => sendSlot(info, item, sendBtn) } },
+      icon('i-forward'),
+      t('screens.transfer.button'),
+    );
+    actionsRow.append(loadBtn, exportBtn, sendBtn, del);
     item.append(actionsRow);
     return item;
   }
@@ -390,11 +545,15 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       importIdle();
       importStatus.textContent = '';
       picks++;
+      readLink();
     },
-    initialFocus: () => list.querySelector<HTMLElement>('.btn-primary') ?? back,
+    // #172: with nothing to load (a new browser), Nhập file is what the player came for.
+    initialFocus: () => list.querySelector<HTMLElement>('.btn-primary') ?? pickBtn,
     onEscape: () => {
       actions.onBack();
       return true;
     },
+    receive,
+    linkPending: () => link,
   };
 }
