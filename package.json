@@ -32,7 +32,7 @@
     "probe:events": "vitest run --configLoader runner --config tests/longsim/vitest.probe.config.ts"
   },
   "dependencies": {
-    "@fontsource/nunito": "^5.3.0",
+    "@fontsource/nunito": "^5.3.1",
     "three": "^0.187.0"
   },
   "devDependencies": {
