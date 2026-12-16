@@ -194,6 +194,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     }
     hud.closePanel();
     skipping = true;
+    tracking.onSkip();
     skipOverlay.hidden = false;
     skipClock.textContent = formatClock(state.minute);
     return true;
@@ -551,6 +552,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     report.restore(carry);
     toasts.clear();
     skipText.textContent = t('screens.game.skipping');
+    tracking.onLanguage();
     carryHint.relabel();
     serveNext.relabel();
     serveHints.relabel();

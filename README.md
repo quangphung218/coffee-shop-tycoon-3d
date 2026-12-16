@@ -25,6 +25,7 @@ Trang có các mục sau:
 - [Cách chơi một ngày](#cách-chơi-một-ngày)
 - [Điều khiển](#điều-khiển)
 - [Lưu game](#lưu-game)
+- [Số liệu ẩn danh](#số-liệu-ẩn-danh)
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 - [Phát triển và kiểm thử](#phát-triển-và-kiểm-thử)
 - [Phát hành và version](#phát-hành-và-version)
@@ -174,6 +175,27 @@ Version đang chạy (ví dụ `v0.1.0`) hiện ở chân Màn hình chính và 
   - Chi tiết ở [docs/architecture.md](docs/architecture.md#save-schema).
 - Save từ trước khi có Tem và quà ngày tải bình thường. Tem là 0, chuỗi quà bắt đầu từ ngày 1. Nhân viên ở cấp 1 và có đặc điểm theo seed của ván.
 - Mỗi save có chuỗi quà ngày riêng. Nếu save gần nhất chưa nhận quà hôm nay, Màn hình chính ghi "Quà ngày N đang chờ" dưới **Tiếp tục**.
+
+## Số liệu ẩn danh
+
+Game gửi số đếm ẩn danh lên GoatCounter chỉ khi người chơi chọn **Đồng ý**. Người chơi chọn ở báo cáo ngày 1 hoặc ở **Cài đặt** > **Số liệu ẩn danh**. Mỗi path đếm tối đa một lần mỗi lần tải trang. Danh sách path đủ ở [docs/reports/e23-goatcounter-optin.md](docs/reports/e23-goatcounter-optin.md).
+
+Ba path sau đo số người chơi dùng tốc độ 8x, nút **Tua** và tiếng Anh:
+
+| Path | Đếm khi |
+| --- | --- |
+| `/speed-8x` | Một ngày đang mở chạy ở tốc độ 8x và không tạm dừng. |
+| `/skip-used` | Người chơi bấm **Tua đến lúc đóng cửa** và game bắt đầu tua. |
+| `/lang-en` | Game ở tiếng Anh lúc người chơi đồng ý, hoặc người chơi đổi sang tiếng Anh sau đó. |
+
+Để đọc tỉ lệ:
+
+1. Mở `coffeeshop-qp.goatcounter.com` và chọn khoảng ngày.
+2. Ghi số lượt của `/session-start`. Số này là số lần tải trang có đồng ý.
+3. Ghi số lượt của `/speed-8x`, `/skip-used` và `/lang-en`.
+4. Chia mỗi số ở bước 3 cho số ở bước 2. Kết quả là tỉ lệ lần tải trang có dùng 8x, Tua hoặc tiếng Anh.
+
+Tỉ lệ tính theo lần tải trang, không theo người chơi. Một người tải trang 3 lần được đếm 3 lần.
 
 ## Cấu trúc thư mục
 
