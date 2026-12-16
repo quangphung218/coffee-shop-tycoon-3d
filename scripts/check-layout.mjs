@@ -376,11 +376,36 @@ function hudChipsHidden() {
   return out;
 }
 
+/**
+ * Runs in the page (checkHud), UX-601: no Tiến độ number stands alone. The
+ * rating keeps its star icon at every width and "Cỡ chữ" (only the coin may
+ * step out: "tr" / "₫" say money), and two values side by side in Tiến độ
+ * stay at least `minGap` px apart ("341 tr5,0" read as one number).
+ */
+function hudValueFails({ minGap }) {
+  const out = [];
+  const shown = (el) => el.checkVisibility() && el.getBoundingClientRect().width > 1;
+  const cls = () => [...document.querySelector('.hud').classList].join('.');
+  const star = document.querySelector('.hud .hud-progress .hud-val > .ic[data-icon="i-star"]');
+  if (!star) out.push('rating: no star icon in Tiến độ');
+  else if (!shown(star.parentElement)) out.push(`rating hidden (.hud ${cls()})`);
+  else if (!shown(star)) out.push(`rating without its star icon (.hud ${cls()})`);
+  const vals = [...document.querySelectorAll('.hud .hud-progress > .hud-val, .hud .hud-progress > .hud-level')].filter(shown);
+  for (let i = 1; i < vals.length; i++) {
+    const a = vals[i - 1].getBoundingClientRect();
+    const b = vals[i].getBoundingClientRect();
+    if (b.top >= a.bottom || a.top >= b.bottom) continue; // not on one line
+    const gap = b.left - a.right;
+    if (gap < minGap) out.push(`Tiến độ: "${vals[i - 1].textContent.trim()}" and "${vals[i].textContent.trim()}" ${gap.toFixed(1)} px apart, at least ${minGap} (.hud ${cls()})`);
+  }
+  return out;
+}
+
 async function checkHud(page, results, viewport, screen, maxRows) {
   await settle(page);
   await hudSettled(page);
   const m = await page.evaluate(hudProbe, { eps: EPS });
-  const fails = [...m.fails, ...hudRowFails(m, maxRows), ...(await page.evaluate(hudChipsHidden))];
+  const fails = [...m.fails, ...hudRowFails(m, maxRows), ...(await page.evaluate(hudChipsHidden)), ...(await page.evaluate(hudValueFails, { minGap: 6 - EPS }))];
   await shot(page, `hud-${viewport}-${screen.replace(/[^\p{L}\d]+/gu, '-')}`);
   const event = m.event ? `; sự kiện ${m.event}` : '';
   results.push({ viewport, screen, pass: fails.length === 0, detail: `${m.rows} hàng, cao ${m.height} px; ${m.widths}; ${m.buttons} nút ≥ 44 px${event}`, fails });
@@ -1357,6 +1382,30 @@ function prepSave(mods) {
 }
 
 /**
+ * Runs in the page (checkPrepSheet), UX-613: the head of Việc keeps one line
+ * with a late-game title ("Chuẩn bị ngày 67", put in for the measure and then
+ * put back), and the daily gift's Nhận, when shown, is inside the viewport
+ * without a scroll.
+ */
+function prepHeadFails({ sel, late, eps }) {
+  const out = [];
+  const h2 = document.querySelector(`${sel} .panel-head h2`);
+  if (!h2) return ['panel title not found'];
+  const was = h2.textContent;
+  h2.textContent = late;
+  const lh = parseFloat(getComputedStyle(h2).lineHeight) || parseFloat(getComputedStyle(h2).fontSize) * 1.2;
+  const height = h2.getBoundingClientRect().height;
+  h2.textContent = was;
+  if (height > lh * 1.5) out.push(`panel title "${late}" ${height.toFixed(1)} px high, more than one ${lh.toFixed(1)} px line`);
+  const gift = document.querySelector(`${sel} [data-action="claim-gift-now"]`);
+  if (gift?.checkVisibility()) {
+    const r = gift.getBoundingClientRect();
+    if (r.bottom > innerHeight + eps) out.push(`Nhận quà bottom ${r.bottom.toFixed(1)} > viewport ${innerHeight}`);
+  }
+  return out;
+}
+
+/**
  * #163: Việc as "Chuẩn bị ngày 1". The .panel-body scrolls by at most
  * viewport.maxScreens - 1 screens (none at 390×844), the head names the day,
  * the steps, the Nhập gợi ý button and the Mở cửa foot show, nothing
@@ -1387,6 +1436,7 @@ async function checkPrepSheet(browser, viewport, save, results) {
     if (m.scroll > limit + EPS) fails.push(`.panel-body scrollHeight ${m.scroll} > ${viewport.maxScreens === 1 ? 'clientHeight' : `${viewport.maxScreens} × clientHeight`} ${limit}`);
     const title = L('panels.tasks.prepTitle', { day: 1 });
     if (m.title !== title) fails.push(`panel title "${m.title}", expected "${title}"`);
+    fails.push(...(await page.evaluate(prepHeadFails, { sel: panel, late: L('panels.tasks.prepTitle', { day: 67 }), eps: EPS })));
     const screens = (m.scroll / Math.max(1, m.client)).toFixed(2);
     results.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1', pass: fails.length === 0, detail: `thân ${m.client} / ${m.scroll} px (${screens} màn, ≤ ${viewport.maxScreens}); ${small.count} nút ≥ ${target} px`, fails });
     await checkScreen(page, results, size, 'Việc: Chuẩn bị ngày 1 (tràn)', PANEL_FRAME);
@@ -2879,7 +2929,7 @@ async function checkHudSweep(page, results, label, phase = 'mở cửa') {
       await settle(page);
       const m = await page.evaluate(hudProbe, { eps: EPS });
       sizes++;
-      const f = [...m.fails, ...hudRowFails(m, hudRows({ width }))];
+      const f = [...m.fails, ...hudRowFails(m, hudRows({ width })), ...(await page.evaluate(hudValueFails, { minGap: 6 - EPS }))];
       if (f.length === 0) continue;
       bad.push(`${width}×${height}`);
       fails.push(`${width}×${height}: ${f.join('; ')}`);
