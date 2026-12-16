@@ -430,15 +430,16 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     // The in-memory fallback holds it only until the tab closes (#85).
     const kept = isPersistentStorage(storage);
     const item = manualList.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
-    item?.append(
-      h(
-        'p',
-        { class: `status-line${kept ? '' : ' is-error'}`, attrs: { role: kept ? 'status' : 'alert', 'data-note': 'import', style: 'grid-column:1/-1' } },
-        icon(kept ? 'i-ok' : 'i-warning', { size: 16 }),
-        kept ? t('screens.import.done', { shop: file.state.shopName, n: slot }) : t('screens.import.notKept'),
-      ),
+    const note = h(
+      'p',
+      { class: `status-line${kept ? '' : ' is-error'}`, attrs: { role: kept ? 'status' : 'alert', 'data-note': 'import', style: 'grid-column:1/-1' } },
+      icon(kept ? 'i-ok' : 'i-warning', { size: 16 }),
+      kept ? t('screens.import.done', { shop: file.state.shopName, n: slot }) : t('screens.import.notKept'),
     );
+    item?.append(note);
     item?.querySelector<HTMLElement>('[data-action="load"]')?.focus();
+    // Focus brings the Tải button on screen; the line under it must be too (360×640, Lớn).
+    if (item) note.scrollIntoView?.({ block: 'nearest' });
   }
 
   function confirmDelete(info: SlotInfo, actionsRow: HTMLElement): void {

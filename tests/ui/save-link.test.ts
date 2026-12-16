@@ -381,6 +381,28 @@ describe('#176 opening a #save= link', () => {
       expect(importStatus(root)).toBe('');
     });
 
+    it('scrolls the "Đã nhập" line on screen after focusing the slot (360×640 at Lớn)', async () => {
+      const scrolled: Element[] = [];
+      const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+      const had = Object.getOwnPropertyDescriptor(proto, 'scrollIntoView');
+      Object.defineProperty(proto, 'scrollIntoView', {
+        configurable: true,
+        value(this: Element) {
+          scrolled.push(this);
+        },
+      });
+      try {
+        const { root } = boot(createMemoryStorage(), await encodeTransfer(fileOf(game('Quán Bạn', 30))));
+        await settle(root);
+        scrolled.length = 0;
+        linkPick(root, '1').click();
+        expect(scrolled.at(-1)).toBe(slotNote(root, '1'));
+      } finally {
+        if (had) Object.defineProperty(proto, 'scrollIntoView', had);
+        else delete proto['scrollIntoView'];
+      }
+    });
+
     it('a refused link says why in the link block, not under Nhập từ file', async () => {
       const { root } = boot(createMemoryStorage(), 'not*base64');
       await settle(root);
