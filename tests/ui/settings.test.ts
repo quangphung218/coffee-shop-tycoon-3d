@@ -79,10 +79,12 @@ describe('Settings screen', () => {
     expect(icons).not.toContain('i-pause');
   });
 
-  it('gives every control a one-line purpose', () => {
+  it('gives every control a one-line purpose, except where the label already says it (#179)', () => {
     const screen = open();
+    const bare = ['input[data-setting="language"]', 'input[name="musicVolume"]', 'input[data-setting="cameraKeys"]'].map((sel) => q(screen.el, sel).closest('.set-row'));
     for (const row of screen.el.querySelectorAll('.set-row')) {
-      expect(q(row, '.hint').textContent?.trim().length, row.textContent ?? '').toBeGreaterThan(0);
+      if (bare.includes(row)) expect(row.querySelector('.hint'), row.textContent ?? '').toBeNull();
+      else expect(q(row, '.hint').textContent?.trim().length, row.textContent ?? '').toBeGreaterThan(0);
     }
   });
 

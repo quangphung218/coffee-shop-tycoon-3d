@@ -209,7 +209,7 @@ describe('#130 Nhập file', () => {
   });
 
   const refused: [string, string, string][] = [
-    ['not JSON', 'not json at all', 'File không phải JSON'],
+    ['not JSON', 'not json at all', 'File này không phải bản lưu của game. Hãy chọn file đã xuất từ game này.'],
     ['JSON that is no save', JSON.stringify({ musicVolume: 1 }), 'không phải bản lưu của game'],
     ['a newer game', JSON.stringify({ version: SAVE_VERSION + 1, savedAt: 1, state: game('Q', 1) }), 'phiên bản game mới hơn'],
     ['a broken save', JSON.stringify({ version: SAVE_VERSION, savedAt: 1, state: { ...game('Q', 1), phase: 'night' } }), 'bị hỏng hoặc thiếu thông tin'],

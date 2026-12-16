@@ -138,7 +138,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     actions.onChange({ ...value });
   }
 
-  function range(iconId: IconId, label: string, hint: string, key: 'musicVolume' | 'sfxVolume'): { row: HTMLElement; sync(): void } {
+  function range(iconId: IconId, label: string, hint: string | null, key: 'musicVolume' | 'sfxVolume'): { row: HTMLElement; sync(): void } {
     const id = uid(key);
     const out = h('span', { class: 'range-val', attrs: { 'aria-hidden': 'true' } });
     const input = h('input', { class: 'range', id, attrs: { type: 'range', min: 0, max: 100, step: 5, name: key } });
@@ -155,7 +155,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     const row = h(
       'div',
       { class: 'set-row' },
-      h('div', { class: 'field' }, h('label', { class: 'label', attrs: { for: id } }, icon(iconId), label), h('span', { class: 'hint', text: hint })),
+      h('div', { class: 'field' }, h('label', { class: 'label', attrs: { for: id } }, icon(iconId), label), hint ? h('span', { class: 'hint', text: hint }) : null),
       h('div', { class: 'range-wrap' }, input, out),
     );
     return { row, sync };
@@ -164,7 +164,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   function seg<T extends string | number>(
     iconId: IconId,
     label: string,
-    hint: string,
+    hint: string | null,
     name: string,
     options: readonly { value: T; label: string }[],
     get: () => T,
@@ -181,7 +181,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     const row = h(
       'div',
       { class: 'set-row' },
-      h('div', { class: 'field' }, h('span', { class: 'label', id: labelId }, icon(iconId), label), h('span', { class: 'hint', text: hint })),
+      h('div', { class: 'field' }, h('span', { class: 'label', id: labelId }, icon(iconId), label), hint ? h('span', { class: 'hint', text: hint }) : null),
       h(
         'div',
         { class: 'seg', attrs: { role: 'radiogroup', 'aria-labelledby': labelId } },
@@ -194,7 +194,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   const language = seg(
     'i-social',
     t('screens.settings.language'),
-    t('screens.settings.languageHint'),
+    null,
     'language',
     LANGUAGE_OPTIONS(),
     () => value.language,
@@ -202,7 +202,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   );
   // Each option is read in its own language (lang), whatever the page's is.
   language.row.querySelectorAll<HTMLElement>('.seg-opt span').forEach((span, i) => span.setAttribute('lang', LANGUAGE_OPTIONS()[i]!.value));
-  const music = range('i-music', t('screens.settings.music'), t('screens.settings.musicHint'), 'musicVolume');
+  const music = range('i-music', t('screens.settings.music'), null, 'musicVolume');
   const sfx = range('i-sound', t('screens.settings.sfx'), t('screens.settings.sfxHint'), 'sfxVolume');
   const quality = seg(
     'i-quality',
@@ -249,7 +249,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   const cameraKeys = seg(
     'i-camera',
     t('screens.settings.cameraKeys'),
-    t('screens.settings.cameraKeysHint'),
+    null,
     'cameraKeys',
     CAMERA_KEY_OPTIONS(),
     () => value.cameraKeys,
@@ -386,7 +386,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
   }
 
   // Where blob URLs are missing or refuse the Blob (jsdom, locked-down browsers)
-  // the JSON is still readable in "Xem JSON".
+  // the JSON is still readable in "Xem chi tiết".
   function downloadPlayLog(): void {
     if (downloadText(exportPlayLog(storage), `playlog-${dateStamp(Date.now())}.json`, form)) setChildren(playLogNote);
     else notePlayLog(false, t('screens.settings.playLogNoDownload'));
@@ -435,7 +435,6 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     { class: 'set-group playlog', attrs: { 'aria-labelledby': playLogTitleId } },
     h('p', { class: 'playlog-title', id: playLogTitleId, text: t('screens.settings.playLog') }),
     playLogSummary,
-    h('p', { class: 'hint', text: t('screens.settings.playLogHint') }),
     h('details', { class: 'keys-details playlog-details' }, h('summary', {}, icon('i-chevron-down', { size: 16 }), t('screens.settings.viewJson')), playLogPre),
     h('div', { class: 'playlog-actions' }, exportBtn, clearBtn),
     playLogNote,

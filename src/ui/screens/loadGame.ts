@@ -49,7 +49,7 @@ const BROKEN_TEXT: Record<SaveErrorKind, MessageKey> = {
 
 /** Why Nhập file took no file (#130); no slot changed. */
 const IMPORT_TEXT: Record<ImportErrorKind | 'too_large' | 'read', MessageKey> = {
-  not_json: 'screens.import.notJson',
+  not_json: 'screens.import.notSave',
   not_save: 'screens.import.notSave',
   newer: 'screens.import.newer',
   broken: 'screens.import.broken',

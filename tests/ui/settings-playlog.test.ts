@@ -164,7 +164,7 @@ describe('Settings · Số liệu chơi', () => {
     const screen = openSettings(createMemoryStorage());
     expect(screen.el.querySelector('.playlog-title')?.textContent).toBe('Số liệu chơi');
     expect(screen.el.querySelector('.playlog-summary')?.textContent).toBe('Chưa có dữ liệu');
-    expect(screen.el.textContent).toContain('Chỉ lưu trên máy này, không có thông tin cá nhân');
+    expect(screen.el.textContent).not.toContain('Chỉ lưu trên máy này');
   });
 
   it('sums up where the player last stopped: day, phase and game time', () => {
@@ -176,11 +176,11 @@ describe('Settings · Số liệu chơi', () => {
     expect(summary).toMatch(new RegExp(`^Lần dừng gần nhất: Ngày 1\u00a0· Mở cửa\u00a0· ${formatClock(minute)} \\(giờ game\\)\u00a0· \\d{2}:\\d{2}, \\d{2}/\\d{2}/\\d{4}$`));
   });
 
-  it('shows valid JSON with day, phase, minute and at inside "Xem JSON"', () => {
+  it('shows valid JSON with day, phase, minute and at inside "Xem chi tiết"', () => {
     const storage = createMemoryStorage();
     playToOpening(storage);
     const screen = openSettings(storage);
-    const details = [...screen.el.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent?.includes('Xem JSON'));
+    const details = [...screen.el.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent?.includes('Xem chi tiết'));
     expect(details).toBeDefined();
     const data = JSON.parse(details!.querySelector('pre')!.textContent!) as { entries: Record<string, unknown>[] };
     expect(data.entries.length).toBe(2);
@@ -300,13 +300,13 @@ describe('Settings · Số liệu chơi', () => {
     expect(readPlayLog(storage).length).toBe(2);
   });
 
-  it('downloads playlog-YYYYMMDD.json when blob URLs exist, and points to "Xem JSON" otherwise', () => {
+  it('downloads playlog-YYYYMMDD.json when blob URLs exist, and points to "Xem chi tiết" otherwise', () => {
     const storage = createMemoryStorage();
     playToOpening(storage);
     const screen = openSettings(storage);
-    const exportBtn = button(screen.el, 'Xuất JSON');
+    const exportBtn = button(screen.el, 'Xuất file');
     const note = screen.el.querySelector<HTMLElement>('.playlog-note')!;
-    const failed = 'Không tải được file, hãy chép JSON trong mục Xem JSON';
+    const failed = 'Không tải được file. Hãy chép nội dung trong mục Xem chi tiết.';
 
     const clicks: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {

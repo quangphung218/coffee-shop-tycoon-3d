@@ -152,8 +152,6 @@ const ALLOWED_SAVE_CALLS: Record<string, [count: number, why: string]> = {
 
 const ALLOWED_BROWSER_STORES: Record<string, [count: number, why: string]> = {
   'src/save/storage.ts#defaultStorage#localStorage': [2, 'the one place that hands the browser store out, as a StorageLike (no clear)'],
-  'src/i18n/vi/screens.ts#<top>#localStorage': [1, 'player-facing text in Tải game (screens.load.sub), not code'],
-  'src/i18n/en/screens.ts#<top>#localStorage': [1, 'the same text in English, not code'],
 };
 
 const counts = (allowed: Record<string, [number, string]>): Record<string, number> => Object.fromEntries(Object.entries(allowed).map(([k, [n]]) => [k, n]));

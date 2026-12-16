@@ -4,7 +4,6 @@ import { h } from './dom';
 import { t } from './i18n';
 import { icon, type IconId } from './icons';
 import {
-  componentProgress,
   componentsStatus,
   weightedProgress,
   type LoadComponent,
@@ -24,7 +23,7 @@ export interface SceneLoadState {
   /** What went wrong, shown when status is 'error'. */
   message?: string;
   /**
-   * What is being loaded, one row each on the status line. When not empty,
+   * What is being loaded; a failed one gets a row on the status line. When not empty,
    * status and progress follow from it: ready only once every one is done,
    * error as soon as one failed.
    */
@@ -65,8 +64,8 @@ export type SceneLoadInit = Omit<SceneLoadState, 'components'> & { components?: 
 /**
  * Whether the 3D scene is ready to play in. Buttons that enter the shop
  * (bind) stay aria-disabled with "Đang chuẩn bị N%" until it is, and status
- * lines (statusLine) show the progress, one row per component, the
- * slow-network note and "Thử lại" on what failed. Starts ready, so a shell
+ * lines (statusLine) show the progress, the slow-network note and one row
+ * with "Thử lại" per component that failed. Starts ready, so a shell
  * without a loader (tests) is not gated.
  */
 export class SceneGate {
@@ -112,8 +111,8 @@ export class SceneGate {
   }
 
   /**
-   * Progress bar, message, one row per component (status icon, label, %,
-   * "Thử lại" when it failed) and a tip for a screen; hidden while ready.
+   * Progress bar, message, one row per failed component (status icon, label,
+   * "Thử lại") and a tip for a screen; hidden while ready.
    */
   statusLine(): HTMLElement {
     const msg = h('span', { class: 'scene-load-msg', attrs: { role: 'status' } });
@@ -143,7 +142,7 @@ export class SceneGate {
         list.replaceChildren(...s.components.map((c) => this.componentRow(c, rows)));
       }
       for (const c of s.components) rows.get(c.id)?.(c);
-      list.hidden = s.components.length === 0;
+      list.hidden = !s.components.some((c) => c.status === 'error');
       tip.hidden = failed;
       retry.hidden = !failed || s.components.length > 0;
     };
@@ -156,14 +155,13 @@ export class SceneGate {
   private componentRow(c: LoadComponent, rows: Map<LoadComponentId, (c: LoadComponent) => void>): HTMLElement {
     const mark = h('span', { class: 'scene-load-mark' });
     const state = h('span', { class: 'sr-only' });
-    const pct = h('span', { class: 'scene-load-item-pct' });
     const retry = h(
       'button',
       { class: 'btn btn-secondary scene-load-retry', attrs: { type: 'button' }, on: { click: () => this.onRetry?.(c.id) } },
       icon('i-retry', { size: 16 }),
       t('screens.common.retry'),
     );
-    const row = h('li', { class: 'scene-load-item', attrs: { 'data-component': c.id } }, mark, h('span', { class: 'scene-load-label' }, t(c.label)), state, pct, retry);
+    const row = h('li', { class: 'scene-load-item', attrs: { 'data-component': c.id } }, mark, h('span', { class: 'scene-load-label' }, t(c.label)), state, retry);
     let shown: LoadComponentStatus | null = null;
     rows.set(c.id, (next) => {
       if (shown !== next.status) {
@@ -171,18 +169,13 @@ export class SceneGate {
         row.dataset.status = next.status;
         mark.replaceChildren(icon(STATUS_ICON[next.status], { size: 16 }));
         state.textContent = `: ${t(STATUS_TEXT[next.status])}`;
-        retry.hidden = next.status !== 'error';
+        // Only a failed component gets a row (#179): its name and Thử lại.
+        row.hidden = next.status !== 'error';
+        retry.hidden = row.hidden;
       }
-      pct.textContent = next.status === 'error' ? '' : `${componentPercent(next)}%`;
     });
     return row;
   }
-}
-
-/** Whole percent of one component; 100 only once it is done. */
-export function componentPercent(c: Pick<LoadComponent, 'status' | 'progress'>): number {
-  if (c.status === 'done') return 100;
-  return Math.min(99, Math.floor(componentProgress(c) * 100));
 }
 
 function copyComponents(list: readonly LoadComponent[]): LoadComponent[] {
