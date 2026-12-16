@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalRate, sellPrice, serveCustomer, spawnCustomer } from '../../src/sim/customers';
 import { customerMultiplier } from '../../src/sim/marketing';
-import { skipBlockedReason } from '../../src/sim/skip';
+import { skipBlockedReason, skipWarningMessage } from '../../src/sim/skip';
 import { autoAssignRoles } from '../../src/sim/staff';
 import {
   BULK_DISCOUNT,
@@ -45,7 +45,7 @@ import { dispatch } from '../../src/sim/index';
 import { ingredientPrice, servingCost as servingCostOf, stockOf } from '../../src/sim/inventory';
 import { isNextArrivalVip, isVipDay } from '../../src/sim/specialOrders';
 import { dayScore } from '../../src/sim/rating';
-import { createNewGame } from '../../src/sim/state';
+import { createNewGame, generateCandidates, withTraits } from '../../src/sim/state';
 import type { DayEventId, GameEvent, GameState, IngredientId, StaffRole } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
 import { playDay, runOpenDay } from '../integration/helpers';
@@ -501,6 +501,22 @@ describe('festival stall worker is away from every role in the shop', () => {
     for (const s of [state, declined]) expect(dispatch(s, { type: 'start_day' })).toBe(true);
     expect(skipBlockedReason(declined)).toBeNull();
     expect(skipBlockedReason(state)).toMatch(/^Thiếu Dọn dẹp/);
+  });
+
+  it('reminds to hire a second Barista when one of two Baristas is at the stall', () => {
+    const state = gameOn('street_festival_stall');
+    state.autoAssign = false;
+    // The newest hire works the stall: the second Barista.
+    state.candidates = withTraits(state.seed, generateCandidates(state, state.nextId, 4, 1));
+    state.nextId += 4;
+    hire(state, ['barista', 'server', 'cleaner', 'barista']);
+    const declined = structuredClone(state);
+    expect(dispatch(state, { type: 'answer_event', accept: true })).toBe(true);
+    expect(dispatch(declined, { type: 'answer_event', accept: false })).toBe(true);
+    for (const s of [state, declined]) expect(dispatch(s, { type: 'start_day' })).toBe(true);
+    expect(skipBlockedReason(state)).toBeNull();
+    expect(skipWarningMessage(declined)).toBeNull();
+    expect(skipWarningMessage(state)?.key).toBe('skip.oneBarista');
   });
 
   it('with auto-assign on, hands the roles out again among the staff left in the shop', () => {

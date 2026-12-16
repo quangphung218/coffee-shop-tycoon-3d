@@ -45,6 +45,26 @@ describe('ui.css [hidden]', () => {
   });
 });
 
+describe('ui.css locked HUD button (UX-602)', () => {
+  it('draws a locked ghost button in Điều khiển as the locked .btn of Tạm dừng: dashed, pale, muted', () => {
+    // The ghost rule `.hud-controls .hud-btn:not(.hud-btn-cta)` outranks `.hud-btn[aria-disabled]`, so it needs its own.
+    const all = rules(uiCss);
+    const ghost = all.findIndex((r) => r.selector === '.hud-controls .hud-btn:not(.hud-btn-cta)');
+    const locked = all.findIndex((r) => r.selector.split(',').map((x) => x.trim()).includes(".hud-controls .hud-btn[aria-disabled='true']:not(.hud-btn-cta)"));
+    expect(ghost).toBeGreaterThanOrEqual(0);
+    expect(locked).toBeGreaterThan(ghost);
+    const body = all[locked]!.body;
+    const btn = all.find((r) => r.selector.startsWith(".btn[aria-disabled='true']"))!.body;
+    for (const decl of ['background: var(--surface-disabled)', 'color: var(--text-muted)', 'border-style: dashed', 'border-color: var(--border-disabled)']) {
+      expect(btn).toContain(decl);
+      expect(body).toContain(decl);
+    }
+    // Hover and press keep it locked.
+    expect(all[locked]!.selector).toContain(":not(.hud-btn-cta):hover");
+    expect(all[locked]!.selector).toContain(":not(.hud-btn-cta):active");
+  });
+});
+
 describe('ui.css focus (P17 inset ring)', () => {
   const focus = rules(uiCss).filter((r) => r.selector.includes(':focus-visible'));
 

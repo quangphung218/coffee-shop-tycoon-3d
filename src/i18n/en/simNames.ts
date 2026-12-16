@@ -9,6 +9,8 @@ export const enSimNames: Record<keyof typeof viSimNames, string> = {
   'skip.notOpen': 'You can skip only while the shop is open',
   'skip.missingRoles': 'No {roles}: every role needs someone before you can skip',
   'skip.playerBusy': 'You still have jobs in your queue: finish them before you skip',
+  'skip.dayOneSelfServe': 'Day 1 is self-serve; you can skip once you have staff',
+  'skip.oneBarista': 'Only 1 Barista: during a skip, guests wait long for drinks. Hire a second Barista in Staff',
 
   'buy.badQty': 'Invalid quantity',
   'menu.itemOff': 'This item is off the menu today',
@@ -19,7 +21,7 @@ export const enSimNames: Record<keyof typeof viSimNames, string> = {
 
   'shop.defaultName': 'My coffee shop',
 
-  'custom.sandboxRules': 'Sandbox: no weekly goals, cups, challenges, achievements, Stamps or daily gifts. All items, upgrades and tools are open; debt never ends the game.',
+  'custom.sandboxRules': 'Free play: no weekly goals, cups, challenges, achievements, Stamps or daily gifts. All items, upgrades and tools are open; debt never ends the game.',
   'custom.moneyThousand': '{n}K ₫',
   'custom.moneyMillion': '{n}M ₫',
   'custom.startMoney': 'Start money {money}',
