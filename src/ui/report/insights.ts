@@ -4,9 +4,10 @@ import type { MessageKey } from '../../i18n/vi';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
 import { money, rating } from '../core/l10n';
-import { itemName, localMessage } from '../core/names';
+import { itemName } from '../core/names';
 import { MENU_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
+import { adviceText } from './savedText';
 
 /** The eight KPI cards, left to right; peak_hour drives the chart instead. */
 const KPI_METRICS: MetricId[] = ['food_cost', 'labor_cost', 'prime_cost', 'aov', 'seat_fill', 'avg_wait', 'waste', 'abandon_rate'];
@@ -228,10 +229,7 @@ function actions(ins: Insights, onOpenPanel: ((panel: InsightPanel) => void) | n
   );
 }
 
-/** A metric's advice in the current locale; advice saved before #134 keeps its Vietnamese text. */
-export function adviceText(m: InsightMetric): string {
-  return (m.adviceMessage && localMessage(m.adviceMessage)) ?? m.advice;
-}
+export { adviceText };
 
 function emptyBox(reason: string, title: string, text: string): HTMLElement {
   return h(

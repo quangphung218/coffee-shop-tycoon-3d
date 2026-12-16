@@ -15,6 +15,13 @@ export const viReport = {
   'report.tip.marketing': 'Quán vắng khách: chạy marketing để kéo thêm khách',
   'report.tip.upgradeSeats': 'Ghế hay kín chỗ: nâng cấp {upgrade}',
   'report.tip.upgradeAfford': 'Đủ tiền nâng cấp: {upgrade}',
+  // src/ui/report/savedText.ts (UX-605): a tip saved before #134 has only its kind
+  // and Vietnamese text; another locale shows these lines without names or counts.
+  'report.tip.saved.restock': 'Nhập thêm nguyên liệu sắp hết',
+  'report.tip.saved.hireBarista': 'Khách bỏ về vì chờ lâu: tuyển Pha chế để pha nhanh hơn',
+  'report.tip.saved.hireServer': 'Khách bỏ về vì chờ lâu: tuyển thêm phục vụ',
+  'report.tip.saved.hireCleaner': 'Khách không có bàn sạch để ngồi: tuyển nhân viên dọn dẹp',
+  'report.tip.saved.upgrade': 'Xem bảng Nâng cấp: có nâng cấp nên mua',
 
   // src/sim/insights.ts: advice under a flagged metric
   'report.advice.foodCostItem': 'Chi phí nguyên liệu cao: tăng giá hoặc tắt {item} (biên {margin}%).',
@@ -26,6 +33,9 @@ export const viReport = {
   'report.advice.waitBarista': 'Khách chờ lâu: tuyển Pha chế để pha nhanh hơn.',
   'report.advice.waste': 'Nhiều đồ đã pha bị bỏ: phục vụ nhanh hơn để khách không bỏ về sau khi gọi.',
   'report.advice.abandon': 'Nhiều khách bỏ về: tuyển thêm nhân viên hoặc nhập đủ nguyên liệu để phục vụ kịp.',
+  // src/ui/report/savedText.ts (UX-605): advice saved before #134, in another locale
+  'report.advice.saved.foodCost': 'Chi phí nguyên liệu cao: tăng giá hoặc tắt món có biên thấp.',
+  'report.advice.saved.wait': 'Khách chờ lâu: tuyển thêm nhân viên để phục vụ nhanh hơn.',
 
   // report.ts: consent strip (E-23, UX-407)
   'report.consent.question': 'Gửi số liệu ẩn danh để cải thiện game?',

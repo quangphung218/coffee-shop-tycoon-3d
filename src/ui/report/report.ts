@@ -6,7 +6,7 @@ import { regularById } from '../../sim/data/regulars';
 import { WEEK_LENGTH } from '../../sim/data/week';
 import { debtLimit } from '../../sim/economy';
 import { dayCompare, weekToDate, type StatDelta, type WeekToDate } from '../../sim/stats';
-import type { Command, DailyReport, GameState, InsightPanel, Mission, Suggestion, SuggestionKind } from '../../sim/types';
+import type { Command, DailyReport, GameState, InsightPanel, Mission, SuggestionKind } from '../../sim/types';
 import { formatMessage, formatNumber } from '../../i18n/format';
 import type { MessageKey } from '../../i18n/vi';
 import { assistMark } from '../core/assist';
@@ -14,7 +14,7 @@ import { h, setChildren, trapFocus, Watcher, type Child } from '../core/dom';
 import { formatSavedAt } from '../core/format';
 import { currentLocale, t } from '../core/i18n';
 import { money as moneyText, rating } from '../core/l10n';
-import { itemName, levelName, localMessage, runName, upgradeName } from '../core/names';
+import { itemName, levelName, runName, upgradeName } from '../core/names';
 import { regularName } from '../core/regularNames';
 import { DAY_EVENT_ICONS, LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
@@ -23,6 +23,7 @@ import { MISSION_META, missionValueText } from '../panels/tasks';
 import { dotJoin } from '../panels/widgets';
 import { challengeStyleText, challengeView, weekGoalBlock, weekGoalView, type ChallengeView, type WeekGoalView } from '../weekGoal';
 import { renderInsights } from './insights';
+import { suggestionText } from './savedText';
 import { fillReviews } from './reviews';
 
 /** Newest reviews the summary once listed; reviews now live on the Đánh giá tab only. */
@@ -88,10 +89,7 @@ export function labels<K extends string>(keys: Readonly<Record<K, MessageKey>>):
   return out;
 }
 
-/** A tip's text in the current locale; a tip saved before #134 keeps its Vietnamese text. */
-export function suggestionText(s: Suggestion): string {
-  return (s.message && localMessage(s.message)) ?? s.text;
-}
+export { suggestionText };
 
 export interface DailyReportView {
   /** Full-screen overlay; append it to the #ui root. */
@@ -439,16 +437,28 @@ function weekStrip(w: WeekToDate, goal?: WeekGoalView | null, sandbox = false): 
   );
 }
 
-/** "Thử thách: name · 150/400 · Thưởng +7 Tem · Mở kiểu Biển neon" on one line under the week strip. */
+/**
+ * "Thử thách: name · 150/400 · Thưởng +7 Tem · Mở kiểu Biển neon" under the
+ * week strip. The words are one flex item that wraps inside, each "·" kept on
+ * the line of the word before it (dotJoin), so no line starts with "·" (UX-612).
+ */
 function challengeLine(v: ChallengeView): HTMLElement {
   const status = v.done ? t('report.challenge.done') : v.failed ? t('report.challenge.failed') : t('report.challenge.reward', { n: v.tickets });
   const style = challengeStyleText(v);
+  const name = t('report.challenge.name', { name: v.name });
+  const cut = name.lastIndexOf(' ') + 1;
   return h(
     'p',
     { class: 'rpt-line rpt-challenge', attrs: { 'data-block': 'challenge', 'data-state': v.done ? 'done' : v.failed ? 'failed' : 'active' } },
     icon('i-sparkle', { size: 16 }),
-    h('b', { text: t('report.challenge.name', { name: v.name }) }),
-    h('span', { text: ` · ${v.value}/${v.target} · ${status}${style ? ` · ${style}` : ''}` }),
+    h(
+      'span',
+      { class: 'rpt-challenge-text' },
+      cut > 0 ? h('b', { text: name.slice(0, cut) }) : null,
+      h('span', { class: 'dot-keep' }, h('b', { text: name.slice(cut) }), ' ·'),
+      ' ',
+      ...dotJoin([`${v.value}/${v.target}`, status, ...(style ? [style] : [])]),
+    ),
   );
 }
 
@@ -577,7 +587,7 @@ function missionsBlock(r: DailyReport): HTMLElement[] {
           h('span', { class: `badge ${st.badge}` }, icon(st.icon, { size: 16 }), t(st.label)),
           h('span', { class: 'rpt-strong rpt-mission-name', text: meta.title }),
           h('span', { class: `rpt-mission-reward${m.status === 'completed' ? '' : ' rpt-muted'}`, text: t('report.missions.reward', { xp: m.rewardXp, money: m.rewardMoney }) }),
-          h('span', { class: 'rpt-muted rpt-mission-goal', text: m.status === 'active' ? meta.goal(m.target) : `${missionValueText(m.id, m.progress)} · ${meta.goal(m.target)}` }),
+          h('span', { class: 'rpt-muted rpt-mission-goal' }, ...(m.status === 'active' ? [meta.goal(m.target)] : dotJoin([missionValueText(m.id, m.progress), meta.goal(m.target)]))),
         );
       }),
     ),
@@ -799,7 +809,7 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
     h(
       'div',
       { class: 'rpt-levelup-text' },
-      h('p', { class: 'rpt-levelup-title' }, h('b', { text: t('report.levelUp.title', { n: up.level }) }), ` · ${levelName(levelDef(up.level).level)}`),
+      h('p', { class: 'rpt-levelup-title' }, h('b', { text: t('report.levelUp.title', { n: up.level }) }), `\u00a0· ${levelName(levelDef(up.level).level)}`),
       items.length === 0
         ? h('span', { class: 'rpt-muted', text: t('report.levelUp.nothing') })
         : h('ul', { class: 'rpt-unlocks', attrs: { 'aria-label': t('report.levelUp.unlocks') } }, ...items),

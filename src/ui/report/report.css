@@ -412,6 +412,12 @@
   gap: var(--space-1);
   font-size: var(--font-size-label);
 }
+/* The challenge's words are one flex item that wraps inside, so a wrap
+   never moves a " · …" piece to the start of a line (UX-612). */
+.rpt-challenge-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
 /* Best sellers and stock-outs: two items side by side when they fit, else
    the second wraps under the first; no "·" between them to be left at a line end (UX-514). */
 .rpt-goods {

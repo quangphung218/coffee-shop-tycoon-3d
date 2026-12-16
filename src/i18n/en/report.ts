@@ -10,6 +10,11 @@ export const enReport: Record<keyof typeof viReport, string> = {
   'report.tip.marketing': 'Quiet day: run marketing to draw more customers',
   'report.tip.upgradeSeats': 'Seats are often full: upgrade {upgrade}',
   'report.tip.upgradeAfford': 'You can afford an upgrade: {upgrade}',
+  'report.tip.saved.restock': 'Restock the ingredients that are running low',
+  'report.tip.saved.hireBarista': 'Customers left after a long wait: hire a Barista to make drinks faster',
+  'report.tip.saved.hireServer': 'Customers left after a long wait: hire another server',
+  'report.tip.saved.hireCleaner': 'Customers found no clean table: hire a cleaner',
+  'report.tip.saved.upgrade': 'Check Upgrades: there is an upgrade worth buying',
 
   'report.advice.foodCostItem': 'High ingredient cost: raise the price of {item} or turn it off (margin {margin}%).',
   'report.advice.foodCostIce': 'High ingredient cost: buy an ice maker to cut the cost of ice.',
@@ -20,6 +25,8 @@ export const enReport: Record<keyof typeof viReport, string> = {
   'report.advice.waitBarista': 'Long waits: hire a Barista to make drinks faster.',
   'report.advice.waste': 'Many drinks went to waste: serve faster so customers do not leave after ordering.',
   'report.advice.abandon': 'Many customers left: hire more staff or keep enough stock to serve in time.',
+  'report.advice.saved.foodCost': 'High ingredient cost: raise prices or turn off items with a low margin.',
+  'report.advice.saved.wait': 'Long waits: hire more staff to serve faster.',
 
   'report.consent.question': 'Send anonymous stats to help improve the game?',
   'report.consent.yes': 'Yes',
