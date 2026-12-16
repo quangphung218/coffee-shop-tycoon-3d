@@ -112,6 +112,13 @@ export class Toasts {
     this.el = h('div', { class: 'toasts', attrs: { 'aria-live': 'polite' } });
     // Turning the phone upright drops the older toasts at once.
     this.oneLine?.addEventListener?.('change', () => this.trim());
+    // #178: --toasts-h on the host is the stack's height (0px when empty), so
+    // ui.css can keep a phone panel's last row scrollable above the toast.
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => {
+        this.el.parentElement?.style.setProperty('--toasts-h', `${Math.ceil(this.el.getBoundingClientRect().height)}px`);
+      }).observe(this.el);
+    }
   }
 
   /** Toasts shown at once now: the limit, or one on a phone held upright. */

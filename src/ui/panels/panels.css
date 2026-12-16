@@ -581,6 +581,28 @@ html[data-text-size] .prep .panel-foot > .foot-sum {
 #ui .tasks-prep > .panel-foot > .confirm {
   flex: 1 1 100%;
 }
+/* #178: at "Cỡ chữ" Vừa or Lớn on a phone the sheet ran 51 px past a 390×844
+   screen (#163 wants no scroll there). The step hints keep two lines (the
+   restock list ends "…" anyway), the day line takes the caption size, and
+   the step text and the foot lose a little vertical padding. */
+@media (max-width: 640px) {
+  html[data-text-size] .prep-step .step-text .item-meta {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  html[data-text-size] .prep-step .step-text {
+    padding-block: 2px;
+  }
+  html[data-text-size] .tasks-prep > .prep-today {
+    font-size: var(--font-size-caption);
+  }
+  html[data-text-size] #ui .tasks-prep > .panel-foot {
+    padding-block: var(--space-1);
+  }
+}
 .prep-today {
   line-height: var(--line-height-tight);
 }
@@ -1484,14 +1506,32 @@ html[data-text-size] .week-challenge .week-goal-num[data-challenge='value'] {
    350 px, and kept 1.8 px at 768 px, which a 1 px rounding on another
    machine ate (#114). There the columns take their label's width (still one
    row, the spare room shared evenly) and the label drops its side padding:
-   the tick is out of its line anyway. scripts/check-layout.mjs sweeps the
+   the tick is out of its line anyway. Each tab keeps the 44 px tap target
+   (#173: "Sàn" alone is 25 px of text). scripts/check-layout.mjs sweeps the
    widths from 320 to 1440 px. */
 @media (max-width: 1023px) {
   .styles-panel .seg.seg {
     grid-template-columns: repeat(4, auto);
   }
   .styles-panel .seg-opt span {
+    min-width: var(--size-target);
     padding-inline: 0;
+  }
+}
+/* #173: in a list narrower than 280 px (a 641–740 px page, or a landscape
+   phone) the four labels plus the 44 px "Sàn" tab leave less than 2 px of
+   room, and font metrics move that by a pixel from machine to machine. The
+   tabs go two by two there, as at a larger "Cỡ chữ". The list is the size
+   container, so the rule follows the list's own width, not the page's. */
+.styles-panel .style-list {
+  container: style-list / inline-size;
+}
+@container style-list (max-width: 279.98px) {
+  .styles-panel .seg.seg {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .styles-panel .seg-opt span {
+    padding-inline: var(--space-1);
   }
 }
 /* "Cỡ chữ" Vừa or Lớn (#137): four 115–130 % labels do not fit one row of a
