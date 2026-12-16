@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { dispatch, step } from '../../src/sim';
 import { isOpen } from '../../src/sim/clock';
-import { SKIP_CHUNK_MINUTES, skipBlockedReason, skipFrame } from '../../src/sim/skip';
-import { createNewGame } from '../../src/sim/state';
+import { messageText } from '../../src/sim/notify';
+import { SKIP_CHUNK_MINUTES, skipBlockedReason, skipFrame, skipWarningMessage } from '../../src/sim/skip';
+import { createNewGame, generateCandidates, withTraits } from '../../src/sim/state';
 import type { Difficulty, GameEvent, GameState, StaffRole } from '../../src/sim/types';
 
 /** A new game with one member on each of `roles`, money to spare. */
 function staffed(seed: number, roles: readonly StaffRole[] = ['barista', 'server', 'cleaner'], difficulty: Difficulty = 'normal'): GameState {
   const s = createNewGame('Quán Tua', difficulty, seed);
   s.money = 1e9;
+  if (roles.length > s.candidates.length) {
+    s.candidates = withTraits(s.seed, generateCandidates(s, s.nextId, roles.length, 1));
+    s.nextId += roles.length;
+  }
   for (const role of roles) expect(dispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role })).toBe(true);
   s.events = [];
   return s;
@@ -149,9 +154,24 @@ describe('#132 skipBlockedReason', () => {
     const s = staffed(1, ['barista', 'marketer']);
     expect(dispatch(s, { type: 'start_day' })).toBe(true);
     expect(skipBlockedReason(s)).toBe('Thiếu Phục vụ, Dọn dẹp: cần người cho mọi vai mới tua được');
+    // Day 2 on: nobody hired names every role (day 1 teaches serving yourself, below).
     const none = staffed(1, []);
+    none.day = 2;
     expect(dispatch(none, { type: 'start_day' })).toBe(true);
     expect(skipBlockedReason(none)).toBe('Thiếu Pha chế, Phục vụ, Dọn dẹp: cần người cho mọi vai mới tua được');
+  });
+
+  it('UX-602: day 1 with nobody hired says it is a self-serve day, not which roles to hire', () => {
+    const none = staffed(1, []);
+    expect(none.day).toBe(1);
+    expect(dispatch(none, { type: 'start_day' })).toBe(true);
+    expect(skipBlockedReason(none)).toBe('Ngày 1 tự phục vụ; tua được khi đã có nhân viên');
+    // Someone hired on day 1 (Chơi tự do hires at once): the missing roles again.
+    const one = staffed(1, ['barista']);
+    expect(dispatch(one, { type: 'start_day' })).toBe(true);
+    expect(skipBlockedReason(one)).toBe('Thiếu Phục vụ, Dọn dẹp: cần người cho mọi vai mới tua được');
+    // Before opening, the closed shop is the reason, as on any day.
+    expect(skipBlockedReason(staffed(1, []))).toBe('Chỉ tua được khi quán đang mở cửa');
   });
 
   it('waits for the player’s own queued tasks', () => {
@@ -162,5 +182,35 @@ describe('#132 skipBlockedReason', () => {
     expect(dispatch(s, { type: 'take_order', customerId: c.id })).toBe(true);
     expect(s.playerTasks.length).toBeGreaterThan(0);
     expect(skipBlockedReason(s)).toBe('Bạn còn việc trong hàng: làm xong rồi hãy tua');
+  });
+});
+
+describe('skipWarningMessage: one Barista on a day that can be skipped', () => {
+  const warning = (s: GameState): string | null => {
+    const m = skipWarningMessage(s);
+    return m ? messageText(m) : null;
+  };
+
+  it('reminds to hire a second Barista when the three roles have one Barista', () => {
+    const s = staffed(1);
+    expect(dispatch(s, { type: 'start_day' })).toBe(true);
+    expect(skipBlockedReason(s)).toBeNull();
+    expect(warning(s)).toBe('Chỉ có 1 Pha chế: khi tua, khách chờ đồ uống lâu. Thuê Pha chế thứ hai ở Nhân viên');
+  });
+
+  it('says nothing with two Baristas', () => {
+    const s = staffed(1, ['barista', 'barista', 'server', 'cleaner']);
+    expect(s.staff.filter((m) => m.role === 'barista')).toHaveLength(2);
+    expect(dispatch(s, { type: 'start_day' })).toBe(true);
+    expect(skipBlockedReason(s)).toBeNull();
+    expect(warning(s)).toBeNull();
+  });
+
+  it('says nothing while the skip is blocked: the reason is the one line', () => {
+    const closed = staffed(1);
+    expect(warning(closed)).toBeNull();
+    const missing = staffed(1, ['barista', 'server']);
+    expect(dispatch(missing, { type: 'start_day' })).toBe(true);
+    expect(warning(missing)).toBeNull();
   });
 });

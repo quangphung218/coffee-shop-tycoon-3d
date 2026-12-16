@@ -30,16 +30,20 @@ export interface PauseActions {
   onMenu(force?: boolean): string | null;
   /** "Ngày 12 · 11:42 · Cao điểm" */
   subtitle(): string;
-  /** The running game's seed and kind ("Khó", "Chơi tự do"), shown so it can be shared (#136); null hides the line. */
-  run?(): { seed: number; label: string; sandbox: boolean } | null;
+  /**
+   * The running game's seed and kind ("Khó", "Chơi tự do"), shown so it can
+   * be shared (#136) in Chơi tự do and a custom game only (UX-611); null
+   * hides the line.
+   */
+  run?(): { seed: number; label: string; sandbox: boolean; custom: boolean } | null;
   /** Chơi tự do: adds SANDBOX_MONEY; false when the game refused it. */
   onAddMoney?(): boolean;
   /**
    * "Tua đến lúc đóng cửa" (#132) on the phone's pause screen (#162): null
    * while the shop is not open, else why the day cannot be skipped (null
-   * when it can).
+   * when it can) and the reminder to hire a second Barista (null when none).
    */
-  skip?(): { reason: string | null } | null;
+  skip?(): { reason: string | null; warning?: string | null } | null;
   /** Leaves the pause screen and starts the skip. */
   onSkip?(): void;
   /** Brings the camera back to its home view (the HUD's camera menu on a wider screen). */
@@ -140,10 +144,13 @@ export function createPause(actions: PauseActions): Screen {
     cancel.focus();
   }
   // #162: on a phone held upright the HUD has no Tua and no camera menu;
-  // they are here, with the reason in words when the day cannot be skipped.
+  // they are here, with the reason in words when the day cannot be skipped,
+  // or the one-Barista reminder under a button that still skips.
   // ui.css draws this group on that screen only.
   const skipReasonId = uid('pause-skip');
   const skipReason = h('p', { class: 'pause-skip-reason', id: skipReasonId, attrs: { 'data-skip-reason': '' } });
+  const skipWarnId = uid('pause-skip-warn');
+  const skipWarn = h('p', { class: 'pause-skip-warn', id: skipWarnId, attrs: { 'data-skip-warn': '' } });
   const skipBtn = h(
     'button',
     { class: 'btn btn-secondary btn-block', attrs: { type: 'button', 'data-action': 'pause-skip' } },
@@ -154,7 +161,7 @@ export function createPause(actions: PauseActions): Screen {
     if (skipBtn.getAttribute('aria-disabled') === 'true') return;
     actions.onSkip?.();
   });
-  const skipRow = h('div', { class: 'pause-skip' }, skipBtn, skipReason);
+  const skipRow = h('div', { class: 'pause-skip' }, skipBtn, skipReason, skipWarn);
   const cameraBtn = h(
     'button',
     { class: 'btn btn-secondary btn-block', attrs: { type: 'button', 'data-action': 'pause-camera' } },
@@ -230,7 +237,7 @@ export function createPause(actions: PauseActions): Screen {
       sub.textContent = actions.subtitle();
       const run = actions.run?.() ?? null;
       runSeed = run?.seed ?? null;
-      runRow.hidden = run === null;
+      runRow.hidden = !run || !(run.sandbox || run.custom);
       // A no-break space before each "·", so a wrapped line never starts with it.
       runText.textContent = run ? t('screens.pause.run', { seed: String(run.seed), label: run.label }).replaceAll(' · ', '\u00a0· ') : '';
       moneyBtn.hidden = !run?.sandbox;
@@ -238,12 +245,16 @@ export function createPause(actions: PauseActions): Screen {
       skipRow.hidden = skip === null;
       skipReason.textContent = skip?.reason ?? '';
       skipReason.hidden = !skip?.reason;
+      const warning = skip?.reason ? null : (skip?.warning ?? null);
+      setChildren(skipWarn, ...(warning ? [icon('i-warning', { size: 16 }), warning] : []));
+      skipWarn.hidden = !warning;
       if (skip?.reason) {
         skipBtn.setAttribute('aria-disabled', 'true');
         skipBtn.setAttribute('aria-describedby', skipReasonId);
       } else {
         skipBtn.removeAttribute('aria-disabled');
-        skipBtn.removeAttribute('aria-describedby');
+        if (warning) skipBtn.setAttribute('aria-describedby', skipWarnId);
+        else skipBtn.removeAttribute('aria-describedby');
       }
       status.textContent = '';
       status.classList.remove('is-error');
