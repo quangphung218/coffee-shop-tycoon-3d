@@ -64,6 +64,12 @@ const IMPORT_TEXT: Record<ImportErrorKind | TransferErrorKind | 'too_large' | 'r
 /** Where an imported save came from: a picked file (#130) or a `#save=` link (#176). */
 type ImportSource = 'file' | 'link';
 
+/** Where an import from one source asks for a slot and says what went wrong. */
+interface ImportArea {
+  body: HTMLElement;
+  status: HTMLElement;
+}
+
 /** Tải game, plus the save of a `#save=` link to offer (#176). */
 export interface LoadGameScreen extends Screen {
   /** Reads a `#save=` payload, then asks which of Ô lưu 1–3 it goes into, as Nhập file does. */
@@ -111,12 +117,18 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     importBody,
     importStatus,
   );
+  // UX-608: the save of a `#save=` link is asked about at the top of the screen, under its own heading, not under Nhập từ file.
+  const linkBody = h('div', { class: 'stack' });
+  const linkStatus = h('p', { class: 'status-line', attrs: { role: 'status' } });
+  const linkGroup = h('section', { class: 'slot-group', hidden: true, attrs: { 'data-group': 'link' } }, h('h3', { class: 'section-title', text: t('loadGame.link.title') }), linkBody, linkStatus);
+  const areas: Record<ImportSource, ImportArea> = { file: { body: importBody, status: importStatus }, link: { body: linkBody, status: linkStatus } };
   const back = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, icon('i-back'), t('screens.common.back'));
   const card = h(
     'div',
     { class: 'card w-wide', attrs: { role: 'region', 'aria-labelledby': titleId } },
     h('h2', { id: titleId }, icon('i-load', { size: 32 }), t('screens.menu.load')),
     h('p', { class: 'card-sub', text: t('screens.load.sub') }),
+    linkGroup,
     list,
     importGroup,
     scene.statusLine(),
@@ -252,17 +264,26 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   let picks = 0;
   // #176: the link's save stays on offer (Quay lại, Esc, another screen) until it is written, Huỷ drops it, it is refused or a file is picked.
   let link: string | null = null;
-  function noteImport(ok: boolean, text: string): void {
-    importStatus.classList.toggle('is-error', !ok);
-    importStatus.setAttribute('role', ok ? 'status' : 'alert');
-    setChildren(importStatus, icon(ok ? 'i-ok' : 'i-warning', { size: 16 }), text);
+  function noteImport(source: ImportSource, ok: boolean, text: string): void {
+    const status = areas[source].status;
+    status.classList.toggle('is-error', !ok);
+    status.setAttribute('role', ok ? 'status' : 'alert');
+    setChildren(status, icon(ok ? 'i-ok' : 'i-warning', { size: 16 }), text);
   }
   function importIdle(): void {
     setChildren(importBody, h('p', { class: 'slot-meta', text: t('screens.import.hint') }), h('div', { class: 'slot-actions' }, pickBtn));
   }
-  function importFailed(kind: keyof typeof IMPORT_TEXT, source: ImportSource = 'file'): void {
+  /** No link save on offer: its block hides. */
+  function linkIdle(): void {
+    linkGroup.hidden = true;
+    setChildren(linkBody);
+    linkStatus.textContent = '';
+    linkStatus.classList.remove('is-error');
+    linkStatus.setAttribute('role', 'status');
+  }
+  function importFailed(kind: keyof typeof IMPORT_TEXT): void {
     importIdle();
-    noteImport(false, t(source === 'link' ? 'screens.transfer.failed' : 'screens.import.failed', { reason: t(IMPORT_TEXT[kind]) }));
+    noteImport('file', false, t('screens.import.failed', { reason: t(IMPORT_TEXT[kind]) }));
     pickBtn.focus();
   }
   /** #176: the save of a `#save=` link, read and checked like a picked file; a file picked meanwhile wins. */
@@ -274,9 +295,9 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     const payload = link;
     if (payload === null) return;
     const pick = ++picks;
-    importStatus.classList.remove('is-error');
-    importStatus.setAttribute('role', 'status');
-    importStatus.textContent = t('screens.transfer.reading');
+    linkIdle();
+    linkGroup.hidden = false;
+    linkStatus.textContent = t('screens.transfer.reading');
     decodeTransfer(payload)
       .then((r) => {
         if (pick !== picks) return;
@@ -289,9 +310,14 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         if (pick === picks) refuseLink('broken');
       });
   }
+  /** The link's save cannot be read: its block says why, and Nhập file is the way left (focused without scrolling the reason away). */
   function refuseLink(kind: keyof typeof IMPORT_TEXT): void {
     link = null;
-    importFailed(kind, 'link');
+    importIdle();
+    setChildren(linkBody);
+    noteImport('link', false, t('screens.transfer.failed', { reason: t(IMPORT_TEXT[kind]) }));
+    pickBtn.focus({ preventScroll: true });
+    linkGroup.scrollIntoView?.({ block: 'nearest' });
   }
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
@@ -299,6 +325,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     fileInput.value = '';
     if (!file) return;
     link = null;
+    linkIdle();
     const pick = ++picks;
     importStatus.textContent = '';
     if (file.size > IMPORT_MAX_BYTES) return importFailed('too_large');
@@ -318,10 +345,11 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         if (pick === picks) importFailed('broken');
       });
   });
-  const slotPick = (slot: ManualSlot): HTMLElement | null => importBody.querySelector<HTMLElement>(`[data-import-slot="${slot}"]`);
+  const slotPick = (source: ImportSource, slot: ManualSlot): HTMLElement | null => areas[source].body.querySelector<HTMLElement>(`[data-import-slot="${slot}"]`);
   /** The file reads as a save: which of Ô lưu 1–3 it goes into, or Huỷ. */
   function chooseSlot(file: SaveFile, focus: ManualSlot = '1', source: ImportSource = 'file'): void {
-    importStatus.textContent = '';
+    const area = areas[source];
+    area.status.textContent = '';
     const labelId = uid('import-l');
     const cancel = h(
       'button',
@@ -330,7 +358,10 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         attrs: { type: 'button' },
         on: {
           click: () => {
-            if (source === 'link') link = null;
+            if (source === 'link') {
+              link = null;
+              linkIdle();
+            }
             importIdle();
             pickBtn.focus();
           },
@@ -339,7 +370,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       t('screens.common.cancel'),
     );
     setChildren(
-      importBody,
+      area.body,
       h(
         'div',
         { class: 'save-row', attrs: { role: 'group', 'aria-labelledby': labelId } },
@@ -361,7 +392,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       ),
       h('div', { class: 'slot-actions' }, cancel),
     );
-    slotPick(focus)?.focus();
+    slotPick(source, focus)?.focus();
   }
   /** Writes at once into an empty slot; asks first over any game there, checked again at the click. */
   function pickSlot(file: SaveFile, slot: ManualSlot, source: ImportSource): void {
@@ -378,23 +409,36 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         else writeImport(file, slot, source);
       },
     });
-    setChildren(importBody, box);
+    setChildren(areas[source].body, box);
     cancel.focus();
   }
   function writeImport(file: SaveFile, slot: ManualSlot, source: ImportSource): void {
     const r = importSave(file, slot, storage);
     if (!r.ok) {
       chooseSlot(file, slot, source);
-      noteImport(false, r.error.kind === 'invalid' ? t('screens.import.failed', { reason: t(IMPORT_TEXT.broken) }) : t('screens.import.notKept'));
+      noteImport(source, false, r.error.kind === 'invalid' ? t('screens.import.failed', { reason: t(IMPORT_TEXT.broken) }) : t('screens.import.notKept'));
       return;
     }
-    if (source === 'link') link = null;
+    if (source === 'link') {
+      link = null;
+      linkIdle();
+    }
     render();
     importIdle();
+    importStatus.textContent = '';
+    // UX-608: what happened is said under the slot just written, where focus lands, not at the foot of the screen.
     // The in-memory fallback holds it only until the tab closes (#85).
-    if (isPersistentStorage(storage)) noteImport(true, t('screens.import.done', { shop: file.state.shopName, n: slot }));
-    else noteImport(false, t('screens.import.notKept'));
-    list.querySelector<HTMLElement>(`[data-slot="${slot}"] [data-action="load"]`)?.focus();
+    const kept = isPersistentStorage(storage);
+    const item = manualList.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
+    item?.append(
+      h(
+        'p',
+        { class: `status-line${kept ? '' : ' is-error'}`, attrs: { role: kept ? 'status' : 'alert', 'data-note': 'import', style: 'grid-column:1/-1' } },
+        icon(kept ? 'i-ok' : 'i-warning', { size: 16 }),
+        kept ? t('screens.import.done', { shop: file.state.shopName, n: slot }) : t('screens.import.notKept'),
+      ),
+    );
+    item?.querySelector<HTMLElement>('[data-action="load"]')?.focus();
   }
 
   function confirmDelete(info: SlotInfo, actionsRow: HTMLElement): void {
@@ -544,6 +588,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       render();
       importIdle();
       importStatus.textContent = '';
+      linkIdle();
       picks++;
       readLink();
     },

@@ -43,7 +43,14 @@ const fileOf = (state: GameState, version = SAVE_VERSION): string => JSON.string
 const q = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string): T | null => root.querySelector<T>(sel);
 const importGroup = (root: ParentNode): HTMLElement => q(root, '[data-group="import"]')!;
 const status = (root: ParentNode): string => q(importGroup(root), '.status-line')!.textContent ?? '';
+const importStatus = status;
 const pick = (root: ParentNode, slot: string): HTMLButtonElement => q<HTMLButtonElement>(importGroup(root), `[data-import-slot="${slot}"]`)!;
+// UX-608: the link's save is asked about in its own block at the top of Tải game.
+const linkGroup = (root: ParentNode): HTMLElement => q(root, '[data-group="link"]')!;
+const linkStatus = (root: ParentNode): string => q(linkGroup(root), '.status-line')!.textContent ?? '';
+const linkPick = (root: ParentNode, slot: string): HTMLButtonElement => q<HTMLButtonElement>(linkGroup(root), `[data-import-slot="${slot}"]`)!;
+/** The line under a slot that says what the import did (UX-608). */
+const slotNote = (root: ParentNode, slot: string): HTMLElement | null => q(root, `[data-slot="${slot}"] [data-note="import"]`);
 function button(root: ParentNode, text: string): HTMLButtonElement {
   const b = [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text) && !x.closest('[hidden]'));
   if (!b) throw new Error(`no button "${text}"`);
@@ -51,7 +58,7 @@ function button(root: ParentNode, text: string): HTMLButtonElement {
 }
 /** Waits until the link is read (CompressionStream runs off the task queue). */
 async function settle(root: ParentNode): Promise<void> {
-  for (let i = 0; i < 50 && status(root).includes('Đang đọc'); i++) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 50 && linkStatus(root).includes('Đang đọc'); i++) await new Promise((r) => setTimeout(r, 5));
 }
 
 function boot(storage: StorageLike, transfer: string | null = null, onTransferTaken = vi.fn()) {
@@ -123,20 +130,23 @@ describe('#176 opening a #save= link', () => {
     const { root, shell } = boot(storage, await encodeTransfer(fileOf(game('Quán Điện Thoại', 30, { money: 12_500_000 }))));
     expect(shell.screen).toBe('load');
     await settle(root);
-    const ask = q(importGroup(root), '.save-row')!;
+    const ask = q(linkGroup(root), '.save-row')!;
     expect(ask.textContent).toMatch(/Link có ván Quán Điện Thoại \(ngày 30, 12,5\s?tr/);
-    expect(document.activeElement).toBe(pick(root, '1'));
+    expect(document.activeElement).toBe(linkPick(root, '1'));
     expect(snapshot(storage)).toEqual(before);
-    pick(root, '2').click();
+    linkPick(root, '2').click();
     const written = JSON.parse(storage.getItem(saveKey('2'))!);
     expect(written.state.shopName).toBe('Quán Điện Thoại');
     expect(written.state.day).toBe(30);
-    expect(status(root)).toContain('Đã nhập ván Quán Điện Thoại vào Ô lưu 2');
+    // UX-608: what happened is said under Ô lưu 2, and the link's block is gone.
+    expect(slotNote(root, '2')!.textContent).toContain('Đã nhập ván Quán Điện Thoại vào Ô lưu 2');
+    expect(linkGroup(root).hidden).toBe(true);
+    expect(document.activeElement).toBe(q(root, '[data-slot="2"] [data-action="load"]'));
     // Written: Tải game opened again does not offer it a second time.
     button(root, 'Quay lại').click();
     button(root, 'Tải game').click();
     await settle(root);
-    expect(q(importGroup(root), '.save-row')).toBeNull();
+    expect(q(linkGroup(root), '.save-row')).toBeNull();
   });
 
   it('over a filled slot asks first, and Huỷ keeps the slot as it was', async () => {
@@ -144,13 +154,13 @@ describe('#176 opening a #save= link', () => {
     const mine = seed(storage, '1', game('Quán Của Tôi', 9));
     const { root } = boot(storage, await encodeTransfer(fileOf(game('Quán Bạn', 30))));
     await settle(root);
-    pick(root, '1').click();
-    const box = q(importGroup(root), '.confirm')!;
+    linkPick(root, '1').click();
+    const box = q(linkGroup(root), '.confirm')!;
     expect(box).not.toBeNull();
     expect(storage.getItem(saveKey('1'))).toBe(mine);
     button(box, 'Huỷ').click();
     expect(storage.getItem(saveKey('1'))).toBe(mine);
-    expect(q(importGroup(root), '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
+    expect(q(linkGroup(root), '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
   });
 
   it('asks again when the slot changed between the question and the click (same name, same day, other bytes)', async () => {
@@ -158,13 +168,13 @@ describe('#176 opening a #save= link', () => {
     seed(storage, '1', game('Quán Của Tôi', 9));
     const { root } = boot(storage, await encodeTransfer(fileOf(game('Quán Bạn', 30))));
     await settle(root);
-    pick(root, '1').click();
+    linkPick(root, '1').click();
     // Another tab saves the same game again into Ô lưu 1 while the question is up.
     const later = seed(storage, '1', game('Quán Của Tôi', 9, { money: 1 }));
-    button(q(importGroup(root), '.confirm')!, 'Ghi đè').click();
+    button(q(linkGroup(root), '.confirm')!, 'Ghi đè').click();
     expect(storage.getItem(saveKey('1'))).toBe(later);
-    expect(q(importGroup(root), '.confirm')).not.toBeNull();
-    button(q(importGroup(root), '.confirm')!, 'Ghi đè').click();
+    expect(q(linkGroup(root), '.confirm')).not.toBeNull();
+    button(q(linkGroup(root), '.confirm')!, 'Ghi đè').click();
     expect(JSON.parse(storage.getItem(saveKey('1'))!).state.shopName).toBe('Quán Bạn');
   });
 
@@ -174,7 +184,7 @@ describe('#176 opening a #save= link', () => {
     for (const k of ['seed', 'shopLevel', 'xp', 'missions']) delete old[k];
     const { root } = boot(storage, await encodeTransfer(fileOf(old as unknown as GameState, 1)));
     await settle(root);
-    pick(root, '3').click();
+    linkPick(root, '3').click();
     const written = JSON.parse(storage.getItem(saveKey('3'))!);
     expect(written.version).toBe(SAVE_VERSION);
     expect(written.state.shopName).toBe('Quán Cũ');
@@ -195,10 +205,10 @@ describe('#176 opening a #save= link', () => {
       const { root, shell } = boot(storage, await payload());
       expect(shell.screen).toBe('load');
       await settle(root);
-      expect(status(root)).toContain('Không nhận được ván từ link.');
-      expect(status(root)).toContain(reason);
-      expect(q(importGroup(root), '.status-line')!.getAttribute('role')).toBe('alert');
-      expect(q(importGroup(root), '[data-import-slot]')).toBeNull();
+      expect(linkStatus(root)).toContain('Không nhận được ván từ link.');
+      expect(linkStatus(root)).toContain(reason);
+      expect(q(linkGroup(root), '.status-line')!.getAttribute('role')).toBe('alert');
+      expect(q(linkGroup(root), '[data-import-slot]')).toBeNull();
       expect(document.activeElement).toBe(button(root, 'Nhập file'));
       expect(snapshot(storage)).toEqual(before);
     });
@@ -214,13 +224,14 @@ describe('#176 opening a #save= link', () => {
     await settle(root);
     await new Promise((r) => setTimeout(r, 20));
     expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán File');
+    expect(linkGroup(root).hidden).toBe(true);
   });
 
   it('not JSON in the link: refused with the Nhập file reason', async () => {
     const storage = createMemoryStorage();
     const { root } = boot(storage, await encodeTransfer('not json at all'));
     await settle(root);
-    expect(status(root)).toContain('Không nhận được ván từ link. File này không phải bản lưu');
+    expect(linkStatus(root)).toContain('Không nhận được ván từ link. File này không phải bản lưu');
     expect(storage.length).toBe(0);
   });
 
@@ -231,9 +242,9 @@ describe('#176 opening a #save= link', () => {
     vi.spyOn(storage, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');
     });
-    pick(root, '1').click();
-    expect(status(root)).toContain('Không lưu được');
-    expect(q(importGroup(root), '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
+    linkPick(root, '1').click();
+    expect(linkStatus(root)).toContain('Không lưu được');
+    expect(q(linkGroup(root), '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
   });
 
   it('Quay lại keeps the link save on offer: Tải game opened again asks again; Huỷ drops it', async () => {
@@ -244,25 +255,26 @@ describe('#176 opening a #save= link', () => {
     expect(shell.screen).toBe('menu');
     button(root, 'Tải game').click();
     await settle(root);
-    expect(q(importGroup(root), '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
-    expect(document.activeElement).toBe(pick(root, '1'));
-    button(importGroup(root), 'Huỷ').click();
+    expect(q(linkGroup(root), '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
+    expect(document.activeElement).toBe(linkPick(root, '1'));
+    button(linkGroup(root), 'Huỷ').click();
     button(root, 'Quay lại').click();
     button(root, 'Tải game').click();
     await settle(root);
-    expect(q(importGroup(root), '.save-row')).toBeNull();
+    expect(q(linkGroup(root), '.save-row')).toBeNull();
     expect(storage.length).toBe(0);
   });
 
   it('a refused link is not offered again', async () => {
     const { root } = boot(createMemoryStorage(), 'not*base64');
     await settle(root);
-    expect(status(root)).toContain('Link bị hỏng');
+    expect(linkStatus(root)).toContain('Link bị hỏng');
     button(root, 'Quay lại').click();
     button(root, 'Tải game').click();
     await settle(root);
-    expect(status(root)).toBe('');
-    expect(q(importGroup(root), '.save-row')).toBeNull();
+    expect(linkStatus(root)).toBe('');
+    expect(linkGroup(root).hidden).toBe(true);
+    expect(q(linkGroup(root), '.save-row')).toBeNull();
   });
 
   it('a file picked over a link save on offer replaces it for good', async () => {
@@ -274,11 +286,12 @@ describe('#176 opening a #save= link', () => {
     Object.defineProperty(input, 'files', { value: [{ name: 'x.json', size: text.length, text: () => Promise.resolve(text) }], configurable: true });
     input.dispatchEvent(new Event('change'));
     await new Promise((r) => setTimeout(r, 0));
+    expect(linkGroup(root).hidden).toBe(true);
     button(importGroup(root), 'Huỷ').click();
     button(root, 'Quay lại').click();
     button(root, 'Tải game').click();
     await settle(root);
-    expect(q(importGroup(root), '.save-row')).toBeNull();
+    expect(q(linkGroup(root), '.save-row')).toBeNull();
   });
 
   describe('the game part arriving after the menu (main.ts)', () => {
@@ -289,7 +302,7 @@ describe('#176 opening a #save= link', () => {
       expect(menu.screens.current).toBe('load');
       expect(onTransferTaken).toHaveBeenCalledOnce();
       await settle(root);
-      expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+      expect(q(linkGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
     });
 
     for (const pressed of ['Ván mới', 'Tải game'] as const) {
@@ -297,7 +310,7 @@ describe('#176 opening a #save= link', () => {
         const { root, menu } = bootLate(createMemoryStorage(), await encodeTransfer(fileOf(game('Quán Bạn', 30))), (_m, r) => button(r, pressed).click());
         expect(menu.screens.current).toBe('load');
         await settle(root);
-        expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+        expect(q(linkGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
       });
     }
 
@@ -308,7 +321,7 @@ describe('#176 opening a #save= link', () => {
       g.relocalize();
       button(root, 'Tải game').click();
       await settle(root);
-      expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+      expect(q(linkGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
     });
 
     it('in Cài đặt: stays there, the address keeps the link; Xong opens Tải game on it', async () => {
@@ -319,7 +332,61 @@ describe('#176 opening a #save= link', () => {
       expect(menu.screens.current).toBe('load');
       expect(onTransferTaken).toHaveBeenCalledOnce();
       await settle(root);
-      expect(q(importGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+      expect(q(linkGroup(root), '.save-row')!.textContent).toContain('Quán Bạn');
+    });
+  });
+
+  describe('UX-608 the link block at the top of Tải game', () => {
+    it('is the first block of the screen, under its own heading, above the slots and Nhập từ file', async () => {
+      const storage = createMemoryStorage();
+      const { root } = boot(storage, await encodeTransfer(fileOf(game('Quán Bạn', 30))));
+      await settle(root);
+      const block = linkGroup(root);
+      expect(block.hidden).toBe(false);
+      expect(q(block, '.section-title')!.textContent).toBe('Ván gửi từ máy khác');
+      expect(q(block, '.save-row')!.textContent).toContain('Link có ván Quán Bạn');
+      const card = block.closest('.card')!;
+      const groups = [...card.querySelectorAll<HTMLElement>('.slot-group')].filter((g) => !g.hidden);
+      expect(groups[0]).toBe(block);
+      expect(block.compareDocumentPosition(q(card, '[data-group="manual"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(block.compareDocumentPosition(importGroup(root)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Nhập từ file stays as it is: its hint and button, no question.
+      expect(q(importGroup(root), '.save-row')).toBeNull();
+      expect(q(importGroup(root), '[data-action="import"]')).not.toBeNull();
+    });
+
+    it('hides with no link, and after Huỷ', async () => {
+      const { root } = boot(createMemoryStorage(), await encodeTransfer(fileOf(game('Quán Bạn', 30))));
+      await settle(root);
+      button(linkGroup(root), 'Huỷ').click();
+      expect(linkGroup(root).hidden).toBe(true);
+      expect(document.activeElement).toBe(button(root, 'Nhập file'));
+      const plain = createLoadGame(createMemoryStorage(), { onLoaded: vi.fn(), onBack: vi.fn() });
+      document.body.append(plain.el);
+      plain.onShow?.();
+      expect(linkGroup(plain.el).hidden).toBe(true);
+    });
+
+    it('over a filled slot: the question to overwrite is in the link block; the done line sits under the slot', async () => {
+      const storage = createMemoryStorage();
+      seed(storage, '1', game('Quán Của Tôi', 9));
+      const { root } = boot(storage, await encodeTransfer(fileOf(game('Quán Bạn', 30))));
+      await settle(root);
+      linkPick(root, '1').click();
+      button(q(linkGroup(root), '.confirm')!, 'Ghi đè').click();
+      expect(slotNote(root, '1')!.textContent).toContain('Đã nhập ván Quán Bạn vào Ô lưu 1');
+      expect(slotNote(root, '1')!.getAttribute('role')).toBe('status');
+      expect(slotNote(root, '2')).toBeNull();
+      expect(linkGroup(root).hidden).toBe(true);
+      expect(importStatus(root)).toBe('');
+    });
+
+    it('a refused link says why in the link block, not under Nhập từ file', async () => {
+      const { root } = boot(createMemoryStorage(), 'not*base64');
+      await settle(root);
+      expect(linkGroup(root).hidden).toBe(false);
+      expect(linkStatus(root)).toContain('Link bị hỏng');
+      expect(importStatus(root)).toBe('');
     });
   });
 
