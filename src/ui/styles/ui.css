@@ -3110,9 +3110,10 @@ legend {
 /* The rail label stays one line at every "Cỡ chữ" (#184): at Lớn (15.6 px)
    "Nhân viên" broke in two in its 66 px tab, the rail grew to 93 px and the
    status bar plus rail took more than 25 % of 360×640 (#162); 13 px still
-   broke it. 12 px (Nhỏ's size) at every "Cỡ chữ"; below 360 px the 11 px
-   rule above applies. */
-@media (min-width: 360px) and (max-width: 640px) and (min-height: 501px) {
+   broke it. 12 px (Nhỏ's size) at every "Cỡ chữ" from 360 to 389 px; below
+   360 px the 11 px rule above applies. From 390 px the bar takes less of a
+   taller phone, so Vừa and Lớn keep their size there. */
+@media (min-width: 360px) and (max-width: 389px) and (min-height: 501px) {
   .dock-btn {
     font-size: 12px;
   }
@@ -3150,6 +3151,20 @@ legend {
   }
 }
 @media (max-width: 389px) and (min-height: 501px) {
+  /* #184: the .hud-cluster:not(.hud-controls) padding above outranked the
+     .hud-progress rule, so at 320 px Lớn a late-game sum and the rating ran
+     under Điều khiển. Same weight, later: Tiến độ keeps a 4 px edge, as
+     does Hôm nay on its right. In English "110M ₫" is wider still: the
+     speed button packs its padding to 4 px too (still ≥ 44 px wide). */
+  .hud.is-narrowest .hud-cluster.hud-progress {
+    padding-inline: var(--space-1);
+  }
+  .hud.is-narrowest .hud-cluster.hud-today {
+    padding-right: var(--space-1);
+  }
+  .hud.is-narrowest .hud-controls .hud-btn.speed-cycle {
+    padding: 0 var(--space-1);
+  }
   .hud.is-narrowest .hud-progress .hud-val > .ic {
     display: none;
   }

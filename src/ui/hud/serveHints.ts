@@ -46,6 +46,8 @@ export const SERVE_HINT_TEXT: Readonly<Record<ServeHintStep, string>> = {
 export const LONG_QUEUE_MINUTES = 20;
 /** Steps done, comma separated (e.g. "order,brew"). */
 export const SERVE_HINT_KEY = 'cst3d:hint:serve';
+/** #184: least room, CSS px, between an anchored serve hint and the screen edge. */
+export const HINT_EDGE = 8;
 
 /** What a hint points at: a customer's head, the coffee machine or a table. */
 export type ServeHintTarget = { kind: 'customer'; id: number } | { kind: 'machine' } | { kind: 'table'; id: number };
@@ -148,6 +150,22 @@ export function createServeHints(
     el.hidden = true;
   }
 
+  // #184: a long label (English at Lớn, with the walkout count) anchored near
+  // the edge ran past the screen. The centre stays HINT_EDGE inside each side.
+  // The width is read again only when the label or the text size changes.
+  let widthKey = '';
+  let width = 0;
+  const clampX = (x: number): number => {
+    const key = `${el.textContent}|${document.documentElement.dataset.textSize ?? ''}`;
+    if (key !== widthKey) {
+      widthKey = key;
+      width = el.offsetWidth;
+    }
+    const room = el.parentElement?.clientWidth ?? 0;
+    if (!room || !width) return x;
+    const half = width / 2 + HINT_EDGE;
+    return half * 2 >= room ? room / 2 : Math.min(Math.max(x, half), room - half);
+  };
   return {
     el,
     get step() {
@@ -233,10 +251,10 @@ export function createServeHints(
       // Without a 3D view (or the target off screen) it waits mid-screen.
       const at = locate?.(target) ?? null;
       el.classList.toggle('is-anchored', at !== null);
-      el.style.left = at ? `${Math.round(at.x)}px` : '';
       // Never under the phone's one-line notice band (#162, --hint-floor in ui.css; 0 elsewhere).
       el.style.top = at ? `min(${Math.round(at.y)}px, calc(100% - var(--hint-floor, 0px)))` : '';
       el.hidden = false;
+      el.style.left = at ? `${Math.round(clampX(at.x))}px` : '';
     },
   };
 }

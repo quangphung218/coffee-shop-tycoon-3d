@@ -341,11 +341,25 @@ html[data-text-size] .prep .panel-foot > .foot-sum {
 .menu-row .item-meta {
   line-height: var(--line-height-tight);
 }
+/* #184: at Lớn in English "Price 40,000 ₫ · margin 68%" takes two lines and a
+   row with "Short of …" grew to 127.5 px (limit 125 px at 390 px). */
+html[data-text-size] .item.menu-row {
+  padding-block: 2px;
+}
 .menu-row > .toggle {
   align-self: start;
 }
 .menu-row > .item-status {
   justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+/* #184: "Short of Fresh milk" at Lớn in English was wider than the text
+   column of a 287 px Menu (768 px) and ran past the row; it wraps instead. */
+.menu-row > .item-status > .badge {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
 }
 .menu-row .item-meta .ic {
   margin-right: var(--space-1);

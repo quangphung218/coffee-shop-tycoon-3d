@@ -135,9 +135,27 @@ describe('#137 HUD steps past is-compact', () => {
 // #184: at Lớn on a 360×640 phone the rail grew past #162's 25 %, the Daily
 // Report needed a scroll for Ngày mai (#164). The measured checks: `LAYOUT_TEXT_SIZE=large npm run layout`.
 describe('#184 phone upright at Lớn', () => {
-  it('keeps the rail label at 12 px from 360 px, so "Nhân viên" stays one line', () => {
-    const [block = ''] = mediaBlocks(UI_CSS, '(min-width: 360px) and (max-width: 640px) and (min-height: 501px)');
+  it('keeps the rail label at 12 px from 360 to 389 px only, so "Nhân viên" stays one line', () => {
+    const [block = ''] = mediaBlocks(UI_CSS, '(min-width: 360px) and (max-width: 389px) and (min-height: 501px)');
+    expect(mediaBlocks(UI_CSS, '(min-width: 360px) and (max-width: 640px) and (min-height: 501px)')).toEqual([]);
     expect(valueIn(block, '.dock-btn', 'font-size')).toBe('12px');
+  });
+
+  // The 320 px rule must outrank .hud.is-narrowest .hud-cluster:not(.hud-controls), which set 8 px.
+  it('packs Hôm nay, Tiến độ and the speed button at .is-narrowest below 390 px', () => {
+    const blocks = mediaBlocks(UI_CSS, '(max-width: 389px) and (min-height: 501px)');
+    const last = (sel: string, prop: string): string | undefined => blocks.map((b) => valueIn(b, sel, prop)).filter(Boolean).at(-1);
+    expect(last('.hud.is-narrowest .hud-cluster.hud-progress', 'padding-inline')).toBe('var(--space-1)');
+    expect(last('.hud.is-narrowest .hud-cluster.hud-today', 'padding-right')).toBe('var(--space-1)');
+    expect(last('.hud.is-narrowest .hud-controls .hud-btn.speed-cycle', 'padding')).toBe('0 var(--space-1)');
+    expect(valueIn(topLevel(UI_CSS), '.hud.is-narrowest .hud-cluster:not(.hud-controls)', 'padding-inline')).toBe('var(--space-2)');
+  });
+
+  it('lets the Menu status label wrap in its column, and packs the row at Vừa and Lớn', () => {
+    const css = topLevel(PANELS_CSS);
+    expect(valueIn(css, '.menu-row > .item-status', 'max-width')).toBe('100%');
+    expect(valueIn(css, '.menu-row > .item-status > .badge', 'white-space')).toBe('normal');
+    expect(valueIn(css, 'html[data-text-size] .item.menu-row', 'padding-block')).toBe('2px');
   });
 
   it('packs the Daily Report on a short phone, at Vừa and Lớn only', () => {
