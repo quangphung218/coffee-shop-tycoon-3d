@@ -132,6 +132,27 @@ describe('#137 HUD steps past is-compact', () => {
   });
 });
 
+// #184: at Lớn on a 360×640 phone the rail grew past #162's 25 %, the Daily
+// Report needed a scroll for Ngày mai (#164). The measured checks: `LAYOUT_TEXT_SIZE=large npm run layout`.
+describe('#184 phone upright at Lớn', () => {
+  it('keeps the rail label at 12 px from 360 px, so "Nhân viên" stays one line', () => {
+    const [block = ''] = mediaBlocks(UI_CSS, '(min-width: 360px) and (max-width: 640px) and (min-height: 501px)');
+    expect(valueIn(block, '.dock-btn', 'font-size')).toBe('12px');
+  });
+
+  it('packs the Daily Report on a short phone, at Vừa and Lớn only', () => {
+    const [block = ''] = mediaBlocks(REPORT_CSS, '(max-width: 640px) and (min-height: 501px) and (max-height: 740px)');
+    const rpt = "html[data-text-size] .rpt-layer[data-screen='report']";
+    expect(valueIn(block, `html[data-text-size] .rpt-layer.rpt-layer[data-screen='report']`, 'padding-block')).toBe('var(--space-1)');
+    expect(valueIn(block, `${rpt} .rpt-head h3`, 'font-size')).toBe('var(--font-size-value)');
+    expect(valueIn(block, `${rpt} .rpt-body.is-summary`, 'padding')).toBe('var(--space-1) var(--space-3)');
+    expect(valueIn(block, `${rpt} .rpt-fig.is-result .rpt-fig-value`, 'font-size')).toBe('var(--font-size-lg)');
+    expect(valueIn(block, `${rpt} .rpt-foot`, 'padding-block')).toBe('var(--space-2)');
+    // Nhỏ keeps #164's layout: every selector of the block needs html[data-text-size].
+    for (const m of block.matchAll(/([^{}]+)\{/g)) expect(m[1]!.trim()).toMatch(/^html\[data-text-size\] /);
+  });
+});
+
 describe('#137 a "·" never starts a wrapped line', () => {
   it('joins with a no-break space before the dot in Tạm dừng and Cài đặt', () => {
     expect(SRC('src/ui/screens/game.ts')).toContain(".join('\\u00a0· ')");

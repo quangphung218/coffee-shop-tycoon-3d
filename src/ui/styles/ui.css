@@ -3107,6 +3107,16 @@ legend {
     display: flex;
   }
 }
+/* The rail label stays one line at every "Cỡ chữ" (#184): at Lớn (15.6 px)
+   "Nhân viên" broke in two in its 66 px tab, the rail grew to 93 px and the
+   status bar plus rail took more than 25 % of 360×640 (#162); 13 px still
+   broke it. 12 px (Nhỏ's size) at every "Cỡ chữ"; below 360 px the 11 px
+   rule above applies. */
+@media (min-width: 360px) and (max-width: 640px) and (min-height: 501px) {
+  .dock-btn {
+    font-size: 12px;
+  }
+}
 /* #162 on the narrowest phones: below 390 px Hôm nay packs closer to the
    edge; below 360 px the phase word leaves the sub-line (its icon stays
    beside the clock) and the level ring steps out, as the level chip did
