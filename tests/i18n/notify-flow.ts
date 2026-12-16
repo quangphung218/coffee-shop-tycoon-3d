@@ -8,8 +8,9 @@ import { parseAst } from 'rollup/parseAst';
  * a msg() param is built from back to where it was written.
  *
  * The project's TypeScript (7, native) has no JS API, so: esbuild strips the
- * types, rollup's parser (both come with Vite) gives an ESTree, and a small
- * scope walk resolves names. What it follows from a msg() param:
+ * types, rollup's parser gives an ESTree, and a small scope walk resolves
+ * names. Both are dev dependencies of their own (#174): Vite 8 builds with
+ * Rolldown and no longer brings them. What it follows from a msg() param:
  * - a variable: its initializer and every later assignment to it;
  * - a call: the returns of the called function (and its arguments);
  * - a parameter: the matching argument at every call of the function, or the
