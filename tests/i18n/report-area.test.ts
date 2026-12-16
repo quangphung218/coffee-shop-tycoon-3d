@@ -292,9 +292,9 @@ describe('#134 report area in English: the week end and the share card', () => {
     const state = make();
     const el = open(state);
     expectEnglish(areaText(el, foreignTexts(state)));
-    // The armed "Play again" label too.
+    // The armed "New game" label too, naming the game it drops (UX-609).
     (el.querySelector('[data-action="replay"]') as HTMLElement).click();
-    expect(el.querySelector('[data-action="replay"]')!.textContent).toBe('Click again to drop this game');
+    expect(el.querySelector('[data-action="replay"]')!.textContent).toBe(`Click again to drop ${state.shopName}`);
   });
 
   it('a sandbox week', () => {

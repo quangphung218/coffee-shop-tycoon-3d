@@ -87,7 +87,7 @@ export const viScreens = {
   'screens.overwrite.label': 'Xác nhận ghi đè Ô lưu {n}',
 
   'screens.phase.preparation': 'Chuẩn bị',
-  'screens.phase.opening': 'Mở cửa',
+  'screens.phase.opening': 'Buổi sáng',
   'screens.phase.peak': 'Cao điểm',
   'screens.phase.closing': 'Đóng cửa',
   'screens.phase.report': 'Tổng kết',

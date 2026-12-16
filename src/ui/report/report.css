@@ -1494,6 +1494,14 @@
   html[data-text-size] .rpt-foot-actions.wk-foot-actions > [data-action='menu'] .rpt-btn-text {
     display: none;
   }
+  /* Ván mới matches it (UX-609); armed, it shows "Bấm lần nữa để bỏ ván …" in words. */
+  html[data-text-size] .rpt-foot-actions.wk-foot-actions > [data-action='replay']:not([data-armed]) {
+    flex: none;
+    min-width: var(--size-target);
+  }
+  html[data-text-size] .rpt-foot-actions.wk-foot-actions > [data-action='replay']:not([data-armed]) .rpt-btn-text {
+    display: none;
+  }
 }
 
 /* A short phone held upright at a larger "Cỡ chữ" (#184): at 360×640 and
@@ -1605,6 +1613,12 @@
     min-width: var(--size-target);
   }
   .rpt-foot-actions.wk-foot-actions > [data-action='menu'] .rpt-btn-text {
+    display: none;
+  }
+  .rpt-foot-actions.wk-foot-actions > [data-action='replay']:not([data-armed]) {
+    min-width: var(--size-target);
+  }
+  .rpt-foot-actions.wk-foot-actions > [data-action='replay']:not([data-armed]) .rpt-btn-text {
     display: none;
   }
 }

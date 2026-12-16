@@ -256,7 +256,9 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         if (!m) return;
         const level = staffLevel(m);
         const { exp, next, pct } = expView(m);
-        const expText = next === null ? t('panels.staff.expMax') : t('panels.staff.exp', { exp, next });
+        // Enough XP for the next level: say training is open and lift Đào tạo to the main button (UX-607).
+        const ready = next !== null && exp >= next;
+        const expText = next === null ? t('panels.staff.expMax') : ready ? t('panels.staff.expReady', { level: level + 1 }) : t('panels.staff.exp', { exp, next });
         levelText.textContent = t('panels.staff.level', { level, max: MAX_STAFF_LEVEL, exp: expText });
         barFill.style.width = `${pct}%`;
         bar.setAttribute('aria-valuenow', String(pct));
@@ -267,6 +269,8 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
           level >= MAX_STAFF_LEVEL ? t('panels.staff.trainAria', { name: personName(m.name) }) : t('panels.staff.trainAriaNext', { name: personName(m.name), level: level + 1, price: trainPriceText(m, s) }),
         );
         const block = trainBlock(s, m.id);
+        trainBtn.classList.toggle('btn-primary', ready && !block);
+        trainBtn.classList.toggle('btn-secondary', !(ready && !block));
         setAriaDisabled(trainBtn, !!block);
         setReason(trainWhy, trainBtn, block ? `${block}.` : null);
       },

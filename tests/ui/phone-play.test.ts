@@ -139,12 +139,12 @@ describe('#162 Thêm on the dock', () => {
 });
 
 describe('#162 status bar', () => {
-  it('writes "Ngày 1 · Mở cửa" under the clock for the phone, hidden from a screen reader', () => {
+  it('writes "Ngày 1 · Buổi sáng" under the clock for the phone, hidden from a screen reader', () => {
     const state = game();
     state.phase = 'opening';
     mount(state);
     const sub = q('.hud [data-stat="sub"]');
-    expect(sub.textContent).toBe('Ngày 1 · Mở cửa');
+    expect(sub.textContent).toBe('Ngày 1 · Buổi sáng');
     expect(sub.getAttribute('aria-hidden')).toBe('true');
   });
 

@@ -736,7 +736,8 @@ html[data-text-size] .item.menu-row {
   gap: 0;
   min-width: 0;
   min-height: var(--size-target);
-  padding: 0 var(--space-2);
+  /* A goal in words ("Bán 10 phần ăn", UX-604) takes two lines in a narrow tile. */
+  padding: var(--space-1) var(--space-2);
   background: var(--surface-panel-solid);
   border: var(--size-frame-outline) solid var(--border-outline);
   border-radius: var(--radius-md);

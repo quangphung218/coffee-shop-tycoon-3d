@@ -68,12 +68,12 @@ export const enPanelsTasks: Record<keyof typeof viPanelsTasks, string> = {
   'panels.tasks.mission.end_rating.measure': '{v} stars',
   'panels.tasks.mission.low_abandon': 'Few guests walk out',
   'panels.tasks.mission.low_abandon.goal': 'Goal ≤ {t}% walk-outs',
-  'panels.tasks.mission.serve_customers.short': '≥ {t} guests',
-  'panels.tasks.mission.no_stockout_loss.short': '0 run out',
-  'panels.tasks.mission.food_cost.short': 'Cost ≤ {t}%',
-  'panels.tasks.mission.sell_food.short': '≥ {t} food',
-  'panels.tasks.mission.end_rating.short': '≥ {t} stars',
-  'panels.tasks.mission.low_abandon.short': '≤ {t}% leave',
+  'panels.tasks.mission.serve_customers.short': 'Serve {t}\u00a0guests',
+  'panels.tasks.mission.no_stockout_loss.short': 'No stock-outs',
+  'panels.tasks.mission.food_cost.short': 'Food cost ≤\u00a0{t}%',
+  'panels.tasks.mission.sell_food.short': 'Sell {t}\u00a0food items',
+  'panels.tasks.mission.end_rating.short': 'Rating ≥\u00a0{t}\u00a0stars',
+  'panels.tasks.mission.low_abandon.short': 'Walk-outs ≤\u00a0{t}%',
   'panels.tasks.missionTile': '{title}: {goal}, reward {reward}',
 
   // tasks.ts: the "Prepare day N" sheet (#163)

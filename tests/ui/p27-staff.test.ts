@@ -99,6 +99,33 @@ describe('P27 staff panel', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('100');
   });
 
+  it('says training is open once the XP is enough, and lifts Đào tạo to the main button (UX-607)', () => {
+    const { state, member } = withHire();
+    state.money = 10_000_000;
+    member.exp = STAFF_LEVEL_EXP[1]! * 7;
+    const { body, handle } = mount(state);
+    const row = q(body, `li[data-staff="${member.id}"]`);
+    const btn = q<HTMLButtonElement>(row, '[data-action="train"]');
+    expect(row.textContent).toContain(`Cấp 1/${MAX_STAFF_LEVEL} · Đủ KN\u00a0· đào tạo lên cấp 2 được`);
+    expect(row.textContent).not.toContain(`KN ${STAFF_LEVEL_EXP[1]! * 7}/`);
+    expect(btn.classList.contains('btn-primary')).toBe(true);
+    expect(btn.classList.contains('btn-secondary')).toBe(false);
+
+    // Blocked by something else (no money): the line still says enough XP, the button steps back.
+    state.money = 0;
+    handle!.update!(state);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.classList.contains('btn-primary')).toBe(false);
+    expect(btn.classList.contains('btn-secondary')).toBe(true);
+
+    // Not enough XP: the plain count, a secondary button.
+    member.exp = 10;
+    state.money = 10_000_000;
+    handle!.update!(state);
+    expect(row.textContent).toContain(`KN 10/${STAFF_LEVEL_EXP[1]}`);
+    expect(btn.classList.contains('btn-secondary')).toBe(true);
+  });
+
   it('locks Đào tạo with the canTrain reason', () => {
     const { state, member } = withHire();
     const { body, handle } = mount(state);

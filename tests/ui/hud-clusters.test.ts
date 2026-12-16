@@ -166,7 +166,7 @@ describe('HUD clusters (P23)', () => {
       '11:00–13:00, 17:00–19:00',
       'Từ 20:00 tới khi khách cuối rời đi',
     ]);
-    expect(items.map((li) => visibleText(q(li, '.ph-name')))).toEqual(['Chuẩn bị', 'Mở cửa', 'Cao điểm', 'Đóng cửa']);
+    expect(items.map((li) => visibleText(q(li, '.ph-name')))).toEqual(['Chuẩn bị', 'Buổi sáng', 'Cao điểm', 'Đóng cửa']);
     expect(items.filter((li) => li.getAttribute('aria-current') === 'step').map((li) => li.dataset.phase)).toEqual(['peak']);
     // "· bây giờ" marks the current one in words, not colour alone.
     expect(items.map((li) => !q(li, '.ph-now').hidden)).toEqual([false, false, true, false]);
