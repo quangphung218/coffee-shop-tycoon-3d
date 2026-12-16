@@ -119,6 +119,22 @@
     position: static;
   }
 }
+/* #178: on a phone, while a toast shows, the body scrolls on by the stack's
+   height (--toasts-h, toast.ts) plus the gap, so its last row can move up out
+   from under the toast and a tap reaches it. A foot keeps its sticky place:
+   the room goes above it. Here, not in ui.css, so a later panel rule (the
+   collapsed Phong cách bar) wins whatever order the two files load in. */
+@media (max-width: 640px) {
+  #ui:has(> .toasts > .toast) > .panel > .panel-body {
+    padding-bottom: calc(var(--toasts-h, 0px) + var(--space-2));
+  }
+  #ui:has(> .toasts > .toast) > .panel > .panel-body:has(> .prep > .panel-foot) {
+    padding-bottom: 0;
+  }
+  #ui:has(> .toasts > .toast) > .panel > .panel-body > .prep > :nth-last-child(1 of :not(.panel-foot)) {
+    margin-bottom: calc(var(--toasts-h, 0px) + var(--space-2));
+  }
+}
 .foot-sum {
   display: flex;
   flex-wrap: wrap;

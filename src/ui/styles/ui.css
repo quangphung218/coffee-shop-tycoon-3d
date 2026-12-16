@@ -2098,19 +2098,6 @@ legend {
   #ui:has(> .panel:not([hidden])) > .toasts {
     bottom: calc(var(--dock-h, var(--dock-space)) + var(--space-2) + var(--panel-foot-h, 0px) + var(--space-2));
   }
-  /* #178: while a toast shows, the body scrolls on by the stack's height
-     (--toasts-h, toast.ts) plus the gap, so its last row can move up out
-     from under the toast and a tap reaches it. A foot keeps its sticky
-     place: the room goes above it. */
-  #ui:has(> .toasts > .toast) > .panel > .panel-body {
-    padding-bottom: calc(var(--toasts-h, 0px) + var(--space-2));
-  }
-  #ui:has(> .toasts > .toast) > .panel > .panel-body:has(> .prep > .panel-foot) {
-    padding-bottom: 0;
-  }
-  #ui:has(> .toasts > .toast) > .panel > .panel-body > .prep > :nth-last-child(1 of :not(.panel-foot)) {
-    margin-bottom: calc(var(--toasts-h, 0px) + var(--space-2));
-  }
 }
 /* Cream sticker card; the level shows in the icon chip colour, the icon
    itself and the title colour (not colour alone). */
