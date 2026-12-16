@@ -1033,12 +1033,12 @@ describe('#85 storage that does not last', () => {
       [...root.querySelectorAll<HTMLElement>('.ui-screen:not([hidden]) [data-storage-warning]')].filter((el) => !el.hidden).map((el) => el.textContent).join('|');
     const blocked = tab(volatile()).root;
     expect(shown(blocked)).toBe(warn);
-    expect(blocked.querySelector('.ui-screen:not([hidden])')?.textContent).not.toContain('Lưu trên trình duyệt này');
     button(blocked, 'Ván mới').click();
     expect(shown(blocked)).toBe(warn);
     const normal = tab(createMemoryStorage()).root;
     expect(shown(normal)).toBe('');
-    expect(normal.querySelector('.ui-screen:not([hidden])')?.textContent).toContain('Lưu trên trình duyệt này');
+    // The menu foot no longer says where saves live (#179); Tải game warns instead.
+    expect(normal.querySelector('.ui-screen:not([hidden])')?.textContent).not.toContain('Lưu trên trình duyệt này');
     button(normal, 'Ván mới').click();
     expect(shown(normal)).toBe('');
   });

@@ -652,7 +652,7 @@ Mỗi slot là JSON:
   - Chỗ nhắc `localStorage`/`sessionStorage` ngoài `defaultStorage`.
   - Một lệnh `clear` trên storage.
 - **Xuất và nhập file (#130).**
-  - Tải game có nút "Xuất file" trên mọi mục đọc được (Tự lưu và Ô lưu). Khi bấm, `openSave` đọc ô **lúc bấm** và tải đúng `text` đó thành file `coffee-shop-<tên quán không dấu>-day<N>-<yyyymmdd theo savedAt>.cst3d.json`. Hàm dùng là `downloadText` và `saveFileName` ở `src/ui/core/download.ts`, dùng chung với Xuất JSON số liệu chơi.
+  - Tải game có nút "Xuất file" trên mọi mục đọc được (Tự lưu và Ô lưu). Khi bấm, `openSave` đọc ô **lúc bấm** và tải đúng `text` đó thành file `coffee-shop-<tên quán không dấu>-day<N>-<yyyymmdd theo savedAt>.cst3d.json`. Hàm dùng là `downloadText` và `saveFileName` ở `src/ui/core/download.ts`, dùng chung với nút Xuất file của Số liệu chơi.
   - Trình duyệt không có blob URL thì mục đó báo `role=alert`, không ghi gì.
   - "Nhập file" mở `<input type="file" accept=".json,application/json">` (có `<label>`). File trên 5 MB bị từ chối, không đọc.
   - `readImport` (`src/save/transfer.ts`) phân bốn lỗi:
@@ -720,8 +720,8 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 `sanitizePlayLogEntry` bỏ mọi field khác và dòng sai kiểu, cả khi đọc lại dữ liệu đã lưu. Cài đặt › Số liệu chơi có các mục sau:
 
 - Lần dừng gần nhất.
-- Xem JSON.
-- **Xuất JSON**: tải file `playlog-<YYYYMMDD>.json` từ `exportPlayLog`. File có `version`, `exportedAt`, `entries` và `lastStops` (dòng cuối của mỗi `run`).
+- **Xem chi tiết**: JSON của nhật ký.
+- **Xuất file**: tải file `playlog-<YYYYMMDD>.json` từ `exportPlayLog`. File có `version`, `exportedAt`, `entries` và `lastStops` (dòng cuối của mỗi `run`).
 - **Xoá** (bấm hai lần).
 
 ## Mẹo hiệu năng
@@ -772,10 +772,10 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 - Trang hiện thì resume, kể cả khi đang Tạm dừng. Nhạc chạy tiếp sau ô nhịp đã xếp.
 - Cử chỉ lúc trang ẩn không resume (#80).
 
-- Trong lúc tải, Main Menu, Ván mới và Tải game có dòng tiến độ. Dòng này có thanh tổng %, mỗi thành phần một dòng (icon trạng thái, tên, %) và một mẹo. Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải ô lưu**) bị `aria-disabled`. Các nút đó tô dần theo tổng % và ghi "Đang chuẩn bị N%". **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
+- Trong lúc tải, Main Menu, Ván mới và Tải game có dòng tiến độ. Dòng này có thanh tổng % và một mẹo. Danh sách thành phần không hiện khi tải bình thường (#179). Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải ô lưu**) bị `aria-disabled`. Các nút đó tô dần theo tổng % và ghi "Đang chuẩn bị N%". **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
 - Cảnh sẵn sàng (100%, mở nút vào quán) chỉ khi mọi mục đã xong.
 - Sau 8 s chưa xong: dòng chữ đổi thành "Mạng đang chậm, game vẫn đang tải…".
-- Một mục lỗi: dòng tiến độ báo lỗi, mục đó có nút **Thử lại**. Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: `retryModule` gọi lại `import()` cho cả chunk game và chunk cảnh. Trình duyệt có thể giữ lỗi của module cũ. Vì vậy, nếu vẫn lỗi mà trang trả lời được, code tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
+- Một mục lỗi: dòng tiến độ báo lỗi và hiện riêng dòng của mục đó (icon, tên, nút **Thử lại**). Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: `retryModule` gọi lại `import()` cho cả chunk game và chunk cảnh. Trình duyệt có thể giữ lỗi của module cũ. Vì vậy, nếu vẫn lỗi mà trang trả lời được, code tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
 - Khi đang chơi, quán, mở rộng, khu mới và hình theo bậc đều dựng bằng code. Ba thứ tải giữa game. Thứ nhất là chunk confetti, khi Daily Report đầu tiên có lên cấp. Thứ hai là atlas `tiers`, khi mở bảng Nâng cấp lần đầu. Hai thứ này không có chỉ báo tải; lỗi thì bỏ qua: không confetti, icon giữ bậc 1. Thứ ba là chunk thẻ chia sẻ, khi bấm **Chia sẻ** lần đầu. Dòng trạng thái cạnh nút ghi "Đang tạo ảnh…"; lỗi thì ghi để người chơi bấm lại.
 - Main Menu không tải thêm file nào cho phần lên cấp và bậc. `equipment.ts`, `upgradeFx.ts` nằm trong chunk `src/render`. Confetti và atlas `tiers` chỉ tải như trên. `fresh.ts` và phần atlas bậc của `icons.ts` nằm trong chunk chính nhưng không tải gì khi menu hiện.
 

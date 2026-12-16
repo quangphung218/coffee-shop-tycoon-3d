@@ -151,7 +151,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     next?.focus();
   });
 
-  // Saves live in memory only: say so in place of "Lưu trên trình duyệt này" (#85).
+  // Saves live in memory only: say so above the foot (#85).
   const persistent = isPersistentStorage(storage);
   const card = h(
     'nav',
@@ -168,7 +168,6 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     h(
       'div',
       { class: 'menu-foot' },
-      persistent ? h('span', { text: t('screens.menu.savedHere') }) : null,
       h('span', { class: 'menu-keys' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ` ${t('screens.menu.keyMove')} · `, h('kbd', { text: 'Enter' }), ` ${t('screens.menu.keySelect')}`),
       h('span', { class: 'app-version', text: VERSION_LABEL }),
     ),
