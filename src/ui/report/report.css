@@ -1621,6 +1621,12 @@
   .rpt-foot-actions.wk-foot-actions > [data-action='replay']:not([data-armed]) .rpt-btn-text {
     display: none;
   }
+  /* Armed, "Bấm lần nữa để bỏ ván <tên quán>" wraps inside the row, never past the card. */
+  .rpt-foot-actions.wk-foot-actions > [data-action='replay'][data-armed] {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
 }
 
 /* Reduced motion: the card only fades in, the result strip does not stamp. */
