@@ -166,7 +166,7 @@ describe('HUD clusters (P23)', () => {
       '11:00–13:00, 17:00–19:00',
       'Từ 20:00 tới khi khách cuối rời đi',
     ]);
-    expect(items.map((li) => visibleText(q(li, '.ph-name')))).toEqual(['Chuẩn bị', 'Buổi sáng', 'Cao điểm', 'Đóng cửa']);
+    expect(items.map((li) => visibleText(q(li, '.ph-name')))).toEqual(['Chuẩn bị', 'Mở cửa', 'Cao điểm', 'Đóng cửa']);
     expect(items.filter((li) => li.getAttribute('aria-current') === 'step').map((li) => li.dataset.phase)).toEqual(['peak']);
     // "· bây giờ" marks the current one in words, not colour alone.
     expect(items.map((li) => !q(li, '.ph-now').hidden)).toEqual([false, false, true, false]);
@@ -201,9 +201,10 @@ describe('HUD clusters (P23)', () => {
   it.each<[Phase, number, string]>([
     ['peak', 12 * 60 + 50, 'tới 13:00'],
     ['peak', 17 * 60, 'tới 19:00'],
-    ['opening', 7 * 60, 'tới 11:00'],
-    ['opening', 15 * 60, 'tới 17:00'],
-    ['opening', 19 * 60 + 30, 'tới 20:00'],
+    // Open names the next mark, so it never reads as closing at 11:00 (UX-606).
+    ['opening', 7 * 60, 'cao điểm lúc 11:00'],
+    ['opening', 15 * 60, 'cao điểm lúc 17:00'],
+    ['opening', 19 * 60 + 30, 'đóng cửa lúc 20:00'],
   ])('says when %s at minute %i ends: "%s"', (phase, minute, next) => {
     const state = game();
     state.phase = phase;
@@ -232,7 +233,7 @@ describe('HUD clusters (P23)', () => {
     state.phase = 'opening';
     state.minute = 10 * 60 + 59;
     const { hud, bar } = mountHud(state);
-    expect(q(bar, '[data-stat="phase-next"]').textContent).toBe('tới 11:00');
+    expect(q(bar, '[data-stat="phase-next"]').textContent).toBe('cao điểm lúc 11:00');
     state.phase = 'peak';
     state.minute = 11 * 60;
     hud.update(state);

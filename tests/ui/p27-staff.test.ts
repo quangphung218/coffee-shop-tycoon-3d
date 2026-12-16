@@ -118,6 +118,15 @@ describe('P27 staff panel', () => {
     expect(btn.classList.contains('btn-primary')).toBe(false);
     expect(btn.classList.contains('btn-secondary')).toBe(true);
 
+    // Open: training waits for the next preparation, and the line says so.
+    state.money = 10_000_000;
+    state.phase = 'opening';
+    handle!.update!(state);
+    expect(row.textContent).toContain('Đủ KN\u00a0· đào tạo lên cấp 2 lúc chuẩn bị');
+    expect(row.textContent).not.toContain('được');
+    expect(btn.classList.contains('btn-primary')).toBe(false);
+    state.phase = 'preparation';
+
     // Not enough XP: the plain count, a secondary button.
     member.exp = 10;
     state.money = 10_000_000;

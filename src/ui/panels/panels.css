@@ -737,7 +737,7 @@ html[data-text-size] .item.menu-row {
   min-width: 0;
   min-height: var(--size-target);
   /* A goal in words ("Bán 10 phần ăn", UX-604) takes two lines in a narrow tile. */
-  padding: var(--space-1) var(--space-2);
+  padding: calc(var(--space-1) / 2) var(--space-2);
   background: var(--surface-panel-solid);
   border: var(--size-frame-outline) solid var(--border-outline);
   border-radius: var(--radius-md);
@@ -768,6 +768,18 @@ html[data-text-size] .item.menu-row {
   font-weight: var(--font-weight-heavy);
   color: var(--text-ok);
   font-variant-numeric: tabular-nums;
+}
+/* A phone at a larger "Cỡ chữ": a goal in words takes two lines, and with the
+   reward under it the tiles pushed Quà hằng ngày's Nhận below 360×640 (UX-613).
+   The tile keeps the goal only, a size smaller; the reward stays in its name
+   (aria-label) and in the card a tap opens. */
+@media (max-width: 480px) {
+  html[data-text-size] .mission-goal {
+    font-size: var(--font-size-caption);
+  }
+  html[data-text-size] .mission-tile-reward {
+    display: none;
+  }
 }
 .mission-tile:focus-visible,
 .fold-head:focus-visible {

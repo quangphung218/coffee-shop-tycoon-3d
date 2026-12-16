@@ -249,16 +249,18 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     rowsW.watch(
       (s) => {
         const m = s.staff.find((x) => x.id === member.id);
-        return m ? `${staffLevel(m)}|${Math.floor(staffExp(m))}|${m.wagePerDay}|${trainBlock(s, m.id) ?? ''}` : '';
+        return m ? `${staffLevel(m)}|${Math.floor(staffExp(m))}|${m.wagePerDay}|${trainBlock(s, m.id) ?? ''}|${s.phase === 'preparation' ? 1 : 0}` : '';
       },
       (_, s) => {
         const m = s.staff.find((x) => x.id === member.id);
         if (!m) return;
         const level = staffLevel(m);
         const { exp, next, pct } = expView(m);
-        // Enough XP for the next level: say training is open and lift Đào tạo to the main button (UX-607).
+        // Enough XP for the next level: say training is open (only while preparing, as train_staff) and
+        // lift Đào tạo to the main button (UX-607).
         const ready = next !== null && exp >= next;
-        const expText = next === null ? t('panels.staff.expMax') : ready ? t('panels.staff.expReady', { level: level + 1 }) : t('panels.staff.exp', { exp, next });
+        const readyKey = s.phase === 'preparation' ? 'panels.staff.expReady' : 'panels.staff.expReadyPrep';
+        const expText = next === null ? t('panels.staff.expMax') : ready ? t(readyKey, { level: level + 1 }) : t('panels.staff.exp', { exp, next });
         levelText.textContent = t('panels.staff.level', { level, max: MAX_STAFF_LEVEL, exp: expText });
         barFill.style.width = `${pct}%`;
         bar.setAttribute('aria-valuenow', String(pct));

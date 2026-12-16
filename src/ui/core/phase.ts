@@ -1,5 +1,6 @@
 /** Day phase names, kept free of sim values so Settings can load without the HUD. */
 import type { MessageKey } from '../../i18n/vi';
+import { CLOSING_MINUTE, PEAK_WINDOWS } from '../../sim/data/hours';
 import type { Phase } from '../../sim/types';
 import { t } from './i18n';
 
@@ -27,4 +28,22 @@ export const PHASE_STEPS: readonly { phase: Phase; readonly label: string }[] = 
 export function phaseLabel(phase: Phase): string {
   const key = PHASE_KEYS[phase] as MessageKey | undefined;
   return key ? t(key) : phase;
+}
+
+/**
+ * While open outside a peak, the next named mark (UX-606): "cao điểm lúc 17:00"
+ * before a peak, "đóng cửa lúc 20:00" after the last one; null in other phases.
+ * "Mở cửa · tới 11:00" read as the shop closing at 11:00.
+ */
+export function openingNext(phase: Phase, minute: number): string | null {
+  if (phase !== 'opening') return null;
+  const peak = PEAK_WINDOWS.map(([start]) => start).find((start) => start > minute);
+  if (peak !== undefined) return t('screens.phase.rushAt', { at: peak });
+  return minute < CLOSING_MINUTE ? t('screens.phase.closesAt', { at: CLOSING_MINUTE }) : null;
+}
+
+/** The phase with its next mark when open ("Mở cửa · cao điểm lúc 11:00"), else the phase name alone. */
+export function phaseLabelAt(phase: Phase, minute: number): string {
+  const next = openingNext(phase, minute);
+  return next ? t('screens.phase.withNext', { phase: phaseLabel(phase), next }) : phaseLabel(phase);
 }

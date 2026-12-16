@@ -19,7 +19,8 @@ import { formatClock } from '../core/format';
 import { MAX_TOASTS, Toasts, type ToastInput } from '../core/toast';
 import { createHighExpiryWatch, highExpiryToast, isExpiryNotify } from '../highExpiry';
 import { resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToast } from '../hud/events';
-import { createHud, HUD_SPEEDS, phaseLabel, type Hud } from '../hud/hud';
+import { createHud, HUD_SPEEDS, type Hud } from '../hud/hud';
+import { phaseLabelAt } from '../core/phase';
 import { createCarryHint } from '../hud/carryHint';
 import { createServeHints } from '../hud/serveHints';
 import { createServeNext, SERVE_NEXT_CODE } from '../hud/serveNext';
@@ -430,7 +431,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       setAssist,
       onMenu: quitToMenu,
       // A no-break space before each "·" keeps it at the end of a line, never the start of the next (a larger "Cỡ chữ" wraps it, #137).
-      subtitle: () => (state ? [state.shopName, t('screens.common.day', { day: state.day }), formatClock(state.minute), phaseLabel(state.phase)].join('\u00a0· ') : ''),
+      subtitle: () => (state ? [state.shopName, t('screens.common.day', { day: state.day }), formatClock(state.minute), phaseLabelAt(state.phase, state.minute)].join('\u00a0· ') : ''),
       run: () => (state ? { seed: state.seed, label: runSetupName(state), sandbox: isSandbox(state) } : null),
       skip: () => {
         if (!state || !(state.phase === 'opening' || state.phase === 'peak' || state.phase === 'closing')) return null;

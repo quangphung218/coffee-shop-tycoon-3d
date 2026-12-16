@@ -21,3 +21,18 @@ describe('mission tile goals in words (UX-604)', () => {
     expect(enPanelsTasks['panels.tasks.mission.food_cost.short']).toMatch(/^Food cost /);
   });
 });
+
+describe('mission tiles on a phone at a larger text size (UX-613)', () => {
+  // Two-line goals plus the reward pushed Quà hằng ngày's Nhận below 360×640 at Lớn:
+  // there the tile keeps the goal only (the reward is in its aria-label and its card).
+  const FS_MODULE = 'node:fs';
+
+  it('hides the tile reward and shrinks the goal under 480 px at a larger "Cỡ chữ"', async () => {
+    const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readFileSync(path: string, encoding: 'utf8'): string };
+    const src = readFileSync('src/ui/panels/panels.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const block = src.match(/@media \(max-width: 480px\) \{\s*html\[data-text-size\] \.mission-goal \{[^}]*\}\s*html\[data-text-size\] \.mission-tile-reward \{([^}]*)\}/);
+    expect(block, 'phone + larger text rule for the mission tiles').not.toBeNull();
+    expect(block![0]).toMatch(/\.mission-goal \{\s*font-size: var\(--font-size-caption\)/);
+    expect(block![1]).toMatch(/display: none/);
+  });
+});

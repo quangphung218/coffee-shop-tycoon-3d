@@ -27,7 +27,7 @@ function boot(storage: StorageLike): Shell {
   return shell;
 }
 
-/** New game, then "Buổi sáng" with its events handled like the main loop does. */
+/** New game, then "Mở cửa" with its events handled like the main loop does. */
 function playToOpening(storage: StorageLike): Shell {
   const s = boot(storage);
   s.startGame(createNewGame('Quán Số Liệu', 'normal', 7));
@@ -173,7 +173,7 @@ describe('Settings · Số liệu chơi', () => {
     const minute = s.state!.minute;
     const screen = openSettings(storage);
     const summary = screen.el.querySelector('.playlog-summary')!.textContent!;
-    expect(summary).toMatch(new RegExp(`^Lần dừng gần nhất: Ngày 1\u00a0· Buổi sáng\u00a0· ${formatClock(minute)} \\(giờ game\\)\u00a0· \\d{2}:\\d{2}, \\d{2}/\\d{2}/\\d{4}$`));
+    expect(summary).toMatch(new RegExp(`^Lần dừng gần nhất: Ngày 1\u00a0· Mở cửa\u00a0· cao điểm lúc 11:00\u00a0· ${formatClock(minute)} \\(giờ game\\)\u00a0· \\d{2}:\\d{2}, \\d{2}/\\d{2}/\\d{4}$`));
   });
 
   it('shows valid JSON with day, phase, minute and at inside "Xem chi tiết"', () => {

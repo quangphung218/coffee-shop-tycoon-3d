@@ -85,7 +85,10 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.overwrite.label': 'Confirm overwriting save slot {n}',
 
   'screens.phase.preparation': 'Prep',
-  'screens.phase.opening': 'Morning',
+  'screens.phase.opening': 'Open',
+  'screens.phase.rushAt': 'rush at {at:clock}',
+  'screens.phase.closesAt': 'closes at {at:clock}',
+  'screens.phase.withNext': '{phase}\u00a0· {next}',
   'screens.phase.peak': 'Rush',
   'screens.phase.closing': 'Closing',
   'screens.phase.report': 'Summary',

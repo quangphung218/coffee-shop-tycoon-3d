@@ -244,7 +244,7 @@ stateDiagram-v2
 | Pha | Đồng hồ | Việc chính |
 | --- | --- | --- |
 | `preparation` | Dừng ở 07:00 | Bảng chuẩn bị ở dock giữa đáy; nút **Mở cửa** trên HUD. |
-| `opening` | Chạy | Khách đến theo tốc độ cơ bản. HUD ghi pha này là "Buổi sáng" (UX-606), để khác nút **Mở cửa**. |
+| `opening` | Chạy | Khách đến theo tốc độ cơ bản. HUD ghi kèm mốc kế tiếp có tên: "Mở cửa · cao điểm lúc 11:00", sau cao điểm cuối là "đóng cửa lúc 20:00" (`openingNext`, `src/ui/core/phase.ts`, UX-606). |
 | `peak` | Chạy | Khách đến nhiều hơn. |
 | `closing` | Chạy | Không nhận khách mới. |
 | `report` | Dừng | `closeDay` đã trả lương, cập nhật rating, chấm nhiệm vụ ngày, cộng XP và lên cấp, dựng `DailyReport`, chốt đơn đặc biệt và chấm thành tựu; UI hiện Daily Report (`src/ui/report`). |

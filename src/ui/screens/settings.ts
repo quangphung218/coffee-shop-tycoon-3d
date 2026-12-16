@@ -22,7 +22,7 @@ import { formatClock, formatSavedAt } from '../core/format';
 import { t } from '../core/i18n';
 import { icon, type IconId } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
-import { phaseLabel } from '../core/phase';
+import { phaseLabelAt } from '../core/phase';
 
 export interface SettingsActions {
   /** Called after every change, already saved; apply it to audio, renderer and game. */
@@ -107,10 +107,10 @@ const CAMERA_KEY_OPTIONS = (): readonly { value: CameraKeys; label: string }[] =
 /** How long "Về mặc định" and "Xoá" stay armed waiting for a second click, ms. */
 const RESET_CONFIRM_MS = 3000;
 
-function playLogPhaseLabel(phase: PlayLogPhase): string {
+function playLogPhaseLabel(phase: PlayLogPhase, minute: number): string {
   if (phase === 'menu') return t('screens.menu.title');
   if (phase === 'week_end') return t('screens.settings.weekEnd');
-  return phaseLabel(phase);
+  return phaseLabelAt(phase, minute);
 }
 
 /**
@@ -379,7 +379,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       playLogSummary.removeAttribute('role');
       const last = read.entries.at(-1);
       playLogSummary.textContent = last
-        ? t('screens.settings.playLogLast', { day: last.day, phase: playLogPhaseLabel(last.phase), clock: formatClock(last.minute), at: formatSavedAt(last.at) })
+        ? t('screens.settings.playLogLast', { day: last.day, phase: playLogPhaseLabel(last.phase, last.minute), clock: formatClock(last.minute), at: formatSavedAt(last.at) })
         : t('screens.settings.playLogNone');
     }
     playLogPre.textContent = exportPlayLog(storage);

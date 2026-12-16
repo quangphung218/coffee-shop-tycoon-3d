@@ -498,6 +498,7 @@ describe('week summary', () => {
       expect(replay.textContent).toMatch(/^Bấm lần nữa để bỏ ván \S/);
       vi.advanceTimersByTime(REPLAY_CONFIRM_MS);
       expect(replay.textContent).toBe('Ván mới');
+      expect(replay.getAttribute('aria-label')).toBe('Ván mới');
       expect(replay.hasAttribute('data-armed')).toBe(false);
       // A single click after the reset arms it again rather than replaying.
       replay.click();

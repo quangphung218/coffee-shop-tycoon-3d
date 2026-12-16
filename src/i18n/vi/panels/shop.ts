@@ -129,6 +129,7 @@ export const viPanelsShop = {
   'panels.staff.expMax': 'KN tối đa',
   'panels.staff.exp': 'KN {exp}/{next}',
   'panels.staff.expReady': 'Đủ KN\u00a0· đào tạo lên cấp {level} được',
+  'panels.staff.expReadyPrep': 'Đủ KN\u00a0· đào tạo lên cấp {level} lúc chuẩn bị',
   'panels.staff.level': 'Cấp {level}/{max} · {exp}',
   'panels.staff.levelAria': 'Cấp {level}/{max}, {exp}',
   'panels.staff.busy': 'Bận',

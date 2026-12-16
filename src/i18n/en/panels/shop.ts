@@ -126,6 +126,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.staff.expMax': 'XP maxed',
   'panels.staff.exp': 'XP {exp}/{next}',
   'panels.staff.expReady': 'Enough XP\u00a0· can train to level {level}',
+  'panels.staff.expReadyPrep': 'Enough XP\u00a0· train to level {level} during prep',
   'panels.staff.level': 'Level {level}/{max} · {exp}',
   'panels.staff.levelAria': 'Level {level}/{max}, {exp}',
   'panels.staff.busy': 'Busy',
