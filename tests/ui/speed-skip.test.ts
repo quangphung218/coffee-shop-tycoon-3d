@@ -148,6 +148,19 @@ describe('#132 HUD skip button', () => {
     hud.dispose();
   });
 
+  it('brings the reminder back when the shop is down to one Barista again', () => {
+    const s = staffedGame(TWO_BARISTAS);
+    simDispatch(s, { type: 'start_day' });
+    const { hud, btn } = hudFor(s);
+    expect(btn.hasAttribute('data-skip-warn')).toBe(false);
+    const second = s.staff.filter((m) => m.role === 'barista')[1]!;
+    s.staff = s.staff.filter((m) => m !== second);
+    hud.update(s);
+    expect(btn.hasAttribute('data-skip-warn')).toBe(true);
+    expect(btn.title).toContain('Chỉ có 1 Pha chế');
+    hud.dispose();
+  });
+
   it('is left out when no onSkip is given', () => {
     const s = staffedGame();
     simDispatch(s, { type: 'start_day' });
