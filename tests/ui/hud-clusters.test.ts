@@ -247,6 +247,11 @@ describe('HUD clusters (P23)', () => {
     expect(block.slice(0, block.indexOf('}'))).toContain('.ph-next');
   });
 
+  it('drops the next mark once the row is full (.is-compact), as the short words do (UX-606)', () => {
+    const rule = UI_RULES.find((r) => r.selector.split(',').map((x) => x.trim()).includes('.hud.is-compact .ph-next'));
+    expect(rule?.body).toMatch(/display:\s*none/);
+  });
+
   it('shows no note while preparing; the open button says why the clock waits', () => {
     const { bar } = mountHud(game());
     expect(q(bar, '.hud-note').hidden).toBe(true);
