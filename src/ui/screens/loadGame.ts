@@ -1,6 +1,7 @@
 import { MANUAL_SLOTS, deleteSave, isAutosaveSlot, listSlots, openSave, type ManualSlot, type SaveErrorKind, type SaveFile, type SaveSlot, type SlotInfo } from '../../save/save';
 import { isPersistentStorage, type StorageLike } from '../../save/storage';
-import { IMPORT_MAX_BYTES, decodeTransfer, importSave, readImport, type ImportErrorKind, type TransferErrorKind } from '../../save/transfer';
+import { transferUrl } from '../../save/transferLink';
+import { IMPORT_MAX_BYTES, decodeTransfer, encodeTransfer, importSave, readImport, type ImportErrorKind, type TransferErrorKind } from '../../save/transfer';
 import type { GameState } from '../../sim/types';
 import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
 import { downloadText, saveFileName } from '../core/download';
@@ -9,6 +10,7 @@ import { formatSavedAt } from '../core/format';
 import { t } from '../core/i18n';
 import { icon } from '../core/icons';
 import { moneyShort, moneyTitle } from '../core/l10n';
+import { encodeQr, qrSvg } from '../core/qr';
 import { overwriteBox, overwriteChanged, slotOverwrite, type Overwrite } from '../core/overwrite';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
@@ -150,6 +152,100 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         t('screens.load.exportBlocked'),
       ),
     );
+  }
+
+  /*
+   * #176 Chuyển sang máy khác: the slot's bytes at the click as a `#save=`
+   * link. Web Share opens the share sheet at once (and on "Chia sẻ link"),
+   * else "Chép link". A QR code shows only when the link fits one code;
+   * otherwise one line says to send the link by chat or use Xuất file.
+   */
+  let sends = 0;
+  function closeTransfer(): void {
+    list.querySelector('[data-note="transfer"]')?.remove();
+  }
+  function canShare(url: string): boolean {
+    const nav = navigator as Navigator & { share?: unknown; canShare?: (d: ShareData) => boolean };
+    return typeof nav.share === 'function' && (typeof nav.canShare !== 'function' || nav.canShare({ url }));
+  }
+  function share(shop: string, url: string): void {
+    // Cancelled, or no user activation left: the button stays for another try.
+    navigator.share({ title: shop, url }).catch(() => undefined);
+  }
+  function sendSlot(info: SlotInfo, item: HTMLElement, opener: HTMLElement): void {
+    const r = openSave(info.slot, storage);
+    if (!r.ok) return showBroken(item, r.error.kind);
+    const send = ++sends;
+    closeTransfer();
+    const shop = r.value.state.shopName;
+    encodeTransfer(r.value.text).then(
+      (payload) => {
+        if (send !== sends || !item.isConnected) return;
+        const url = transferUrl(location, payload);
+        const sharing = canShare(url);
+        item.append(transferPanel(shop, url, sharing, opener));
+        if (sharing) share(shop, url);
+      },
+      () => {
+        if (send !== sends || !item.isConnected) return;
+        item.append(
+          h('p', { class: 'reason reason-danger', attrs: { role: 'alert', 'data-note': 'transfer', style: 'grid-column:1/-1' } }, icon('i-warning', { size: 16 }), t('screens.transfer.makeFailed')),
+        );
+      },
+    );
+  }
+  function transferPanel(shop: string, url: string, sharing: boolean, opener: HTMLElement): HTMLElement {
+    const qr = encodeQr(url);
+    const status = h('p', { class: 'status-line', attrs: { role: 'status' } });
+    const note = (ok: boolean, text: string): void => {
+      status.classList.toggle('is-error', !ok);
+      status.setAttribute('role', ok ? 'status' : 'alert');
+      setChildren(status, icon(ok ? 'i-ok' : 'i-warning', { size: 16 }), text);
+    };
+    const send = sharing
+      ? h('button', { class: 'btn btn-primary', attrs: { type: 'button', 'data-action': 'share-link' }, on: { click: () => share(shop, url) } }, icon('i-social'), t('screens.transfer.share'))
+      : h(
+          'button',
+          {
+            class: 'btn btn-primary',
+            attrs: { type: 'button', 'data-action': 'copy-link' },
+            on: {
+              click: () => {
+                const copy = navigator.clipboard?.writeText(url) ?? Promise.reject(new Error('no clipboard'));
+                copy.then(
+                  () => note(true, t('screens.transfer.copied')),
+                  () => note(false, t('screens.transfer.copyFailed')),
+                );
+              },
+            },
+          },
+          icon('i-save'),
+          t('screens.transfer.copy'),
+        );
+    const close = h(
+      'button',
+      {
+        class: 'btn btn-secondary',
+        attrs: { type: 'button' },
+        on: {
+          click: () => {
+            closeTransfer();
+            opener.focus();
+          },
+        },
+      },
+      t('screens.common.close'),
+    );
+    const panel = h(
+      'div',
+      { class: 'stack', attrs: { role: 'group', 'aria-label': t('screens.transfer.panel', { shop }), 'data-note': 'transfer', 'data-link': qr ? 'qr' : 'long', style: 'grid-column:1/-1' } },
+      qr ? qrSvg(qr, t('screens.transfer.qrLabel', { shop })) : null,
+      h('p', { class: 'slot-meta', text: t(qr ? 'screens.transfer.scan' : 'screens.transfer.sendLink') }),
+      h('div', { class: 'slot-actions' }, send, close),
+      status,
+    );
+    queueMicrotask(() => send.focus());
+    return panel;
   }
 
   // Only the last file picked is shown: an earlier one still being read is dropped.
@@ -414,7 +510,13 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       icon('i-save'),
       t('screens.load.export'),
     );
-    actionsRow.append(loadBtn, exportBtn, del);
+    const sendBtn = h(
+      'button',
+      { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'transfer', 'aria-label': slotActionName(t('screens.transfer.button'), info) }, on: { click: () => sendSlot(info, item, sendBtn) } },
+      icon('i-forward'),
+      t('screens.transfer.button'),
+    );
+    actionsRow.append(loadBtn, exportBtn, sendBtn, del);
     item.append(actionsRow);
     return item;
   }

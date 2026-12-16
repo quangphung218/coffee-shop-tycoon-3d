@@ -20,3 +20,8 @@ export function clearTransfer(loc: Pick<Location, 'hash' | 'pathname' | 'search'
   if (readTransfer(loc) === null) return;
   history.replaceState(history.state, '', loc.pathname + loc.search);
 }
+
+/** The link that opens this game on a `#save=` payload: same page, no query, no other fragment. */
+export function transferUrl(loc: Pick<Location, 'origin' | 'pathname'>, payload: string): string {
+  return `${loc.origin}${loc.pathname}${TRANSFER_HASH}${payload}`;
+}
