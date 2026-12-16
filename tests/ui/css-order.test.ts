@@ -230,8 +230,9 @@ describe('game-*.css loads before index-*.css', () => {
     expect(compare(specificity(layer!.selector), specificity(screen!.selector))).toBeGreaterThan(0);
   });
 
-  // Compares every rule pair: about 1 s alone, past the 5 s default under the full parallel run.
-  it('gives every panel and report rule the same winner as when game CSS came last', { timeout: 20_000 }, () => {
+  // Compares every rule pair: 3–4 s alone, past the 5 s default under the full
+  // parallel run, and 27 s in `npm run check` on the shared machine at load 38 (#184).
+  it('gives every panel and report rule the same winner as when game CSS came last', { timeout: 60_000 }, () => {
     expect(flipped()).toEqual([]);
   });
 });
