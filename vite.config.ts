@@ -163,6 +163,9 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     // English is a lazy chunk (#191): load it once so tests can setLocale('en') at once.
     setupFiles: ['tests/setup/locales.ts'],
+    // Sim tests are CPU-bound: one that takes 1 s alone took 10 s at load 50 and
+    // broke Vitest's default 5 s. A test with its own timeout keeps it.
+    testTimeout: 60_000,
     // Default (cores - 1) workers peak at ~1.5 GB on the 16 GB dev Mac while
     // several agents test at once; 4 workers peak ~0.9 GB for ~15% more time.
     // VITEST_MAX_WORKERS (set by the agent host) still wins.

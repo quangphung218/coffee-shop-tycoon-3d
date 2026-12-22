@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES as DIFFICULTY_DEFS } from '../../src/sim/data/difficulty';
 import { MARKETING } from '../../src/sim/data/marketing';
-import { WEEK_GOALS, WEEK_LENGTH } from '../../src/sim/data/week';
+import { WEEK_GOALS, WEEK_LENGTH, weekUnlockDay } from '../../src/sim/data/week';
 import { totalWages } from '../../src/sim/economy';
 import { dispatch, nextUpgradeCost } from '../../src/sim/index';
 import { policyLevel } from '../../src/sim/policies';
@@ -45,6 +45,8 @@ interface Strategy {
    * tonight's wages; 'daily' starts every campaign the money covers each morning.
    */
   marketing: 'none' | 'odd' | 'daily';
+  /** Turns each calendar item on the morning it opens, before the restock, as "Bán thử" does (#214); off when absent. */
+  newItems?: boolean;
 }
 
 /** a–e are sensible play; f ('chơi tồi') plays badly. */
@@ -62,6 +64,13 @@ const BAD = 'f_bad';
 const HARD_LOW_SHARE = 0.3;
 /** a–e games with 3 cups per difficulty after E-03, before rent; rent and WEEK_PROFIT_SHARE keep them within ±5. */
 const THREE_CUPS_E03: Readonly<Record<Difficulty, number>> = { easy: 16, normal: 7, hard: 1 };
+
+/**
+ * a–e games with 3 cups when each new item goes on sale the morning it opens
+ * (#214), measured with the goals of #210; kept within ±5 too. On Easy and
+ * Normal 24 is every game of b–e: a_basic, who hires nobody, never gets 3 cups.
+ */
+const THREE_CUPS_NEW_ITEMS: Readonly<Record<Difficulty, number>> = { easy: 24, normal: 24, hard: 9 };
 
 interface WeekRow {
   revenue: number;
@@ -94,6 +103,8 @@ interface WeekRow {
 function playMorning(state: GameState, s: Strategy, weekDay: number, track: () => void): void {
   // E-28: High expires after 7 days, so it is set again whenever it has lapsed (never inside one 7-day week).
   if (s.price !== 'standard' && policyLevel(state, 'price') !== s.price) expect(dispatch(state, { type: 'set_policy', policy: 'price', level: s.price })).toBe(true);
+  // Day 1 opens the starter menu, not a new item.
+  for (const itemId of s.newItems && weekDay > 1 ? weekUnlockDay(weekDay)!.unlocks.menu : []) expect(dispatch(state, { type: 'set_menu_item', itemId, enabled: true })).toBe(true);
   dispatch(state, { type: 'apply_restock' });
   track();
   if (s.hire === 'one' && weekDay === 1) {
@@ -343,6 +354,18 @@ describe('P22 strategies: 3 difficulties × 6 strategies × 6 seeds', { timeout:
       for (const [name, s] of Object.entries(STRATEGIES)) {
         SEEDS.forEach((seed, i) => expect(playWeek(d, seed, s), `${d}/${name} seed ${seed}`).toEqual(runs.get(`${d}/${name}`)![i]));
       }
+    }
+  });
+});
+
+describe('P22 a–e with each new item on sale the morning it opens (#214)', { timeout: 300_000 }, () => {
+  it('never bankrupts them, and keeps the 3-cup game count within 5 of the measured one on each difficulty', () => {
+    for (const d of DIFFICULTIES) {
+      const rows = SENSIBLE.flatMap((name) => SEEDS.map((seed) => playWeek(d, seed, { ...STRATEGIES[name]!, newItems: true })));
+      const three = rows.filter((r) => r.trophies === 3).length;
+      console.log(`${d}, new items on: a–e 3 cups in ${three}/${rows.length} games (#214: ${THREE_CUPS_NEW_ITEMS[d]})`);
+      expect(rows.filter((r) => r.bankrupt), d).toEqual([]);
+      expect(Math.abs(three - THREE_CUPS_NEW_ITEMS[d]), d).toBeLessThanOrEqual(5);
     }
   });
 });

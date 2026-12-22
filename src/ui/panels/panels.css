@@ -623,6 +623,10 @@ html[data-text-size] .item.menu-row {
     line-clamp: 2;
     overflow: hidden;
   }
+  /* #214: the new item's price is at the end of its hint, so that one is never cut. */
+  html[data-text-size] .prep-step:has(> [data-action='try-item']) .step-text .item-meta {
+    display: block;
+  }
   html[data-text-size] .prep-step .step-text {
     padding-block: 2px;
   }
