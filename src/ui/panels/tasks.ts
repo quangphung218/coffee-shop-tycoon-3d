@@ -1,7 +1,7 @@
 import { isSandbox } from '../../sim/custom';
 import { isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
 import { GROUP_FROM_MINUTE, GROUP_SIZE, GROUP_UNTIL_MINUTE, RECENT_DAYS, STALL_FEE_SHARE, bulkOfferIngredient, bulkOfferPrice, bulkOfferServings, groupOfferItem, groupRefund, groupUnitPrice, stallCups, stallFee, stallOfferItem, stallWorker } from '../../sim/dayEvents';
-import { autoRestockSuggestion, canMake, restockPlan } from '../../sim/inventory';
+import { autoRestockSuggestion, canMake, restockPlan, restockedFor } from '../../sim/inventory';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
 import { achievementProgress, giftPreview, parseDateKey, type AchievementProgress } from '../../sim/retention';
@@ -45,6 +45,13 @@ export interface DayTask {
 
 export { stockMakesNoDish } from '../openGuard';
 
+/** Text of the restock step once done: "enough" only when the stock covers the guests expected (#195). */
+const RESTOCK_DONE = {
+  guests: 'panels.tasks.restockDone',
+  solo: 'panels.tasks.restockDoneSolo',
+  sales: 'panels.tasks.restockDoneSales',
+} as const;
+
 /** Today's checklist, read from the state. Unfinished tasks never block opening. */
 export function dayTasks(state: GameState): DayTask[] {
   const enabled = state.menu.filter((m) => m.enabled);
@@ -83,7 +90,10 @@ export function dayTasks(state: GameState): DayTask[] {
       title: t('panels.tasks.restockTitle'),
       done: restock.length === 0,
       warn: locked.length > 0,
-      detail: restock.length === 0 ? t('panels.tasks.restockDone') : sentence(t('panels.tasks.restockNeed', { names: names(restock.map((l) => ingredientName(l.id))) })),
+      detail:
+        restock.length === 0
+          ? t(RESTOCK_DONE[restockedFor(state)])
+          : sentence(t('panels.tasks.restockNeed', { names: names(restock.map((l) => ingredientName(l.id))) })),
       panel: 'inventory',
       link: t('panels.tasks.openInventory'),
     },

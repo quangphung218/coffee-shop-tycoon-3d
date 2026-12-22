@@ -234,14 +234,15 @@ function seatPos(state: GameState, table: Table): Vec2 {
  * base × rating × marketing × weather × day event (× an accepted festival
  * stall, #133) × hour × difficulty (× the custom game's customerMult) × price
  * policy × menu prices (menuPriceArrivalMult) (× decor appeal plus the +sao past saturation, ratingBonusAppeal)
- * (× day-1 solo), in customers per minute.
+ * (× day-1 solo), in customers per minute. `peak` defaults to the current
+ * phase; expectedArrivals (demand.ts) asks for both to add up a whole day.
  */
-export function arrivalRate(state: GameState): number {
+export function arrivalRate(state: GameState, peak: boolean = state.phase === 'peak'): number {
   const rating = Math.max(0.2, state.rating / 3);
   const marketing = customerMultiplier(state);
   const weather = WEATHER_ARRIVALS[state.weather];
   const event = dayArrivalMult(state) * eventArrivalMult(state);
-  const hour = state.phase === 'peak' ? PEAK_MULT : 1;
+  const hour = peak ? PEAK_MULT : 1;
   const difficulty = DIFFICULTIES[state.difficulty].customerMult * customMult(state, 'customerMult');
   const price = priceArrivalMult(state) * menuPriceArrivalMult(state);
   const effect = totalUpgradeEffect(state.upgrades);
@@ -250,9 +251,16 @@ export function arrivalRate(state: GameState): number {
   return BASE_ARRIVALS_PER_MINUTE * rating * marketing * weather * event * hour * difficulty * price * appeal * firstDay;
 }
 
+/** How much a customer wants the item: popularity × weather × pastry case (food) × the persona's taste × its own price. */
+export function orderWeight(state: GameState, id: MenuItemId, persona?: Persona): number {
+  const def = getMenuItem(id);
+  const boost = def.category === 'food' ? 1 + totalUpgradeEffect(state.upgrades).foodAppeal : 1;
+  const taste = persona?.itemWeights[id] ?? 1;
+  return def.popularity * WEATHER_TEMPERATURE[state.weather][def.temperature] * boost * taste * itemDemandMult(state, id);
+}
+
 /**
- * Picks an item weighted by popularity, weather and its own price
- * (itemDemandMult), among enabled items that
+ * Picks an item by orderWeight, among enabled items that
  * are in stock. When every enabled item is out of stock the customer still
  * wants one of them and will leave angry at the counter. Null if the menu is empty.
  * Items left out for empty stock add their share of the full weight to
@@ -263,13 +271,7 @@ export function pickOrder(state: GameState, persona?: Persona): MenuItemId | nul
   const enabled = state.menu.filter((m) => m.enabled).map((m) => m.id);
   if (enabled.length === 0) return null;
   const inStock = enabled.filter((id) => canMake(state, id));
-  const foodBoost = 1 + totalUpgradeEffect(state.upgrades).foodAppeal;
-  const weightOf = (id: MenuItemId): number => {
-    const def = getMenuItem(id);
-    const boost = def.category === 'food' ? foodBoost : 1;
-    const taste = persona?.itemWeights[id] ?? 1;
-    return def.popularity * WEATHER_TEMPERATURE[state.weather][def.temperature] * boost * taste * itemDemandMult(state, id);
-  };
+  const weightOf = (id: MenuItemId): number => orderWeight(state, id, persona);
   const pool = inStock.length > 0 ? inStock : enabled;
   const picked = pool[weightedIndex(state, pool.map(weightOf))] ?? null;
   if (picked && inStock.length > 0 && inStock.length < enabled.length) recordMissed(state, enabled, inStock, picked, weightOf);
@@ -301,6 +303,12 @@ function recordMissed(
   missed[picked] = (missed[picked] ?? 0) - moved;
 }
 
+/** Chance that a customer adds one of `foods`: the persona's, × the pastry case, × the foods' mean price demand. */
+export function addOnChance(state: GameState, persona: Persona, foods: readonly MenuItemId[]): number {
+  const total = foods.reduce((s, id) => s + itemDemandMult(state, id), 0);
+  return Math.min(1, persona.foodChance * (1 + totalUpgradeEffect(state.upgrades).foodAppeal) * (total / foods.length));
+}
+
 /**
  * Picks a food to add alongside the drink when the persona orders one: an
  * enabled, in-stock food other than the drink itself, consumed now like the
@@ -319,7 +327,7 @@ export function maybeAddOn(state: GameState, customer: Customer): void {
   const weights = foods.map((id) => itemDemandMult(state, id));
   const total = weights.reduce((s, w) => s + w, 0);
   // The pastry case puts food on show, so more customers add something to eat.
-  const chance = Math.min(1, persona.foodChance * (1 + totalUpgradeEffect(state.upgrades).foodAppeal) * (total / foods.length));
+  const chance = addOnChance(state, persona, foods);
   if (chance <= 0 || addOnRoll(state.seed, customer.id) >= chance) return;
   // With every weight 1 this is foods[floor(pick × n)], the even pick of before.
   const target = addOnPick(state.seed, customer.id) * total;

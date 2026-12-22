@@ -135,11 +135,16 @@ function customerHash(seed: number, id: number, salt: number): number {
   return h >>> 0;
 }
 
-/** The persona of customer `id`, weighted by the hour and the weather. */
-export function pickPersona(seed: number, id: number, minute: number, weather: Weather): PersonaId {
+/** Weight of each persona, in PERSONA_IDS order, for a customer who comes in at `minute`. */
+export function personaWeights(minute: number, weather: Weather): number[] {
   const hourly = HOUR_WEIGHTS[timeBucket(minute)];
   const weatherAdj = WEATHER_PERSONA[weather];
-  const weights = PERSONA_IDS.map((p) => hourly[p] * (weatherAdj[p] ?? 1));
+  return PERSONA_IDS.map((p) => hourly[p] * (weatherAdj[p] ?? 1));
+}
+
+/** The persona of customer `id`, weighted by the hour and the weather. */
+export function pickPersona(seed: number, id: number, minute: number, weather: Weather): PersonaId {
+  const weights = personaWeights(minute, weather);
   const total = weights.reduce((s, w) => s + w, 0);
   let r = (customerHash(seed, id, PERSONA_SALT) / UNIT) * total;
   for (let i = 0; i < PERSONA_IDS.length; i++) {

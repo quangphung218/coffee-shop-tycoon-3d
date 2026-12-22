@@ -7,6 +7,7 @@ import type { Command, GameState } from '../../src/sim/types';
 import { formatMoney } from '../../src/ui/core/format';
 import type { PanelContext, PanelHandle, PanelRender } from '../../src/ui/hud/panels';
 import { renderInventoryPanel } from '../../src/ui/panels/inventory';
+import { playDay } from '../integration/helpers';
 import { focusRegular, renderTasksPanel, restockAction, revealRegular } from '../../src/ui/panels/tasks';
 
 // #163: Việc during preparation is the one-screen "Chuẩn bị ngày N" sheet:
@@ -128,6 +129,46 @@ describe('Nhập gợi ý', () => {
     expect(row.getAttribute('data-done')).toBe('true');
     expect(row.querySelector('[data-action="apply-restock"]')).toBeNull();
     expect(q(tasks.body, '.panel-foot .reason').textContent).toBe('Mọi việc đã xong. Sẵn sàng đón khách!');
+  });
+
+  it('says "kho đủ" only for the staff on hand, and takes it back on a later hire (#195)', () => {
+    const state = game();
+    const { body, handle } = mount(state);
+    const row = (): HTMLElement => q(body, '[data-task="restock"]');
+    q<HTMLButtonElement>(row(), '[data-action="apply-restock"]').click();
+    // Alone, the list is one person's pace: more guests may come than it covers.
+    expect(row().getAttribute('data-done')).toBe('true');
+    expect(row().textContent).toContain('đã nhập đủ gợi ý cho một người phục vụ');
+    expect(row().textContent).not.toContain('kho đủ');
+    simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role: 'barista' });
+    handle.update!(state);
+    expect(row().getAttribute('data-done')).toBe('false');
+    expect(row().textContent).not.toContain('Xong');
+    q<HTMLButtonElement>(row(), '[data-action="apply-restock"]').click();
+    expect(row().getAttribute('data-done')).toBe('true');
+    expect(row().textContent).toContain('kho đủ cho lượng khách dự kiến');
+    // Enough for one Barista may not be enough once a marketer brings more guests.
+    simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role: 'marketer' });
+    handle.update!(state);
+    expect(row().getAttribute('data-done')).toBe('false');
+    expect(row().textContent).not.toContain('kho đủ');
+  });
+
+  it('does not say "kho đủ" on day 2 for a list sized from a solo day 1 (#195)', () => {
+    for (const roles of [[], ['barista'], ['barista', 'server', 'cleaner']] as const) {
+      const state = game();
+      simDispatch(state, { type: 'apply_restock' });
+      playDay(state);
+      simDispatch(state, { type: 'next_day' });
+      simDispatch(state, { type: 'apply_restock' });
+      const { body, handle } = mount(state);
+      for (const role of roles) simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role });
+      handle.update!(state);
+      const row = q(body, '[data-task="restock"]');
+      expect(row.getAttribute('data-done')).toBe('true');
+      expect(row.textContent, roles.join('+')).toContain('đã nhập đủ gợi ý theo lượng bán gần nhất');
+      expect(row.textContent).not.toContain('kho đủ');
+    }
   });
 
   it('is disabled, with how much is missing, when the money does not cover the suggestion', () => {

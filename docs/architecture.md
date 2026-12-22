@@ -489,7 +489,27 @@ Code ở `src/sim/dayEvents.ts`; mục dữ liệu ở `DAY_EVENTS` (`src/sim/da
 | --- | --- |
 | Món có nhu cầu quan sát > 0 | `sold` + `outOfStock` + `missedDemand` của món, không âm. |
 | Món đang bật mà nhu cầu quan sát = 0 (mới bật, hay bị ẩn vì hết hàng) | Mức nền: tổng nhu cầu quan sát của ngày tham chiếu × `popularity` món / tổng `popularity` các món đang bật. |
-| Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0 | Như mức nền, với tổng là `DAY_ONE_SERVINGS` theo độ khó. |
+| Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán không có nhân viên | Như mức nền, với tổng là `DAY_ONE_SERVINGS` theo độ khó (nhịp một người tự phục vụ). |
+| Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán có nhân viên | `modelDemand` (`src/sim/demand.ts`, #195). |
+
+`modelDemand` ước số ly từ mô hình khách, theo thứ tự:
+
+1. `expectedArrivals` cộng `arrivalRate` của mọi giờ mở cửa. Số này gồm thưởng khai trương, marketing, giá bán và sao của quán.
+2. `serviceCapacity` tính số khách tối đa mà người chơi và các Pha chế phục vụ được. Quán không có Phục vụ thì mỗi khách tốn thêm phút bưng nước.
+3. Số khách dự kiến là số nhỏ hơn trong hai số trên.
+4. Số khách chia theo món bằng `orderWeight` và gu từng nhóm khách (`personaWeights`), cùng công thức với `pickOrder`. Món ăn gọi kèm (`addOnChance`) được cộng thêm.
+
+Tuyển hoặc cho nghỉ nhân viên trong ngày 1 làm `modelDemand` đổi, nên gợi ý nhập và nhãn ở bảng Kho đổi theo.
+
+Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và bảng Kho, ở mọi ngày:
+
+| Kết quả | Khi nào | Câu ở bảng Việc |
+| --- | --- | --- |
+| `guests` | Kho đủ cho `modelDemand` của hôm nay, cộng `RESTOCK_BUFFER`. | "kho đủ cho lượng khách dự kiến" |
+| `solo` | Kho ít hơn mức trên, chưa có ngày bán nào và quán không có nhân viên. | "đã nhập đủ gợi ý cho một người phục vụ" |
+| `sales` | Các trường hợp còn lại, gồm mọi lúc sau giờ đóng cửa. | "đã nhập đủ gợi ý theo lượng bán gần nhất" |
+
+Hàm này chỉ chọn câu chữ. Lượng gợi ý từ ngày 2 vẫn theo `expectedDemand`.
 
 `DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ. Cách tính khi `pickOrder` chỉ chọn trong các món còn làm được:
 
@@ -509,7 +529,7 @@ Không rút thêm số ngẫu nhiên. Save cũ thiếu trường này coi như `
 | `level` | `out` khi hết; `low` khi ít hơn `need` hoặc dưới ngưỡng cố định `lowStock`; còn lại `ok`. |
 | `cups` | Số ly của cơ cấu món hôm nay mà kho còn đủ; `null` khi menu không dùng nguyên liệu đó. |
 
-Kết quả cache theo state. Hàm chỉ tính lại khi tồn kho, menu, pha, ngày hay khung 15 phút game đổi, nên gọi mỗi khung được. Ba chỗ cùng đọc hàm này: nhãn Đủ / Sắp hết / Hết trong bảng Kho, huy hiệu dock Kho (`lowStockCount`) và toast `low_stock`. Bảng Kho đang mở cập nhật theo sim qua `Watcher`, không cần bấm Gợi ý.
+Kết quả cache theo state. Hàm chỉ tính lại khi tồn kho, menu, pha, ngày, khung 15 phút game hay `modelDemand` đổi, nên gọi mỗi khung được. Ba chỗ cùng đọc hàm này: nhãn Đủ / Sắp hết / Hết trong bảng Kho, huy hiệu dock Kho (`lowStockCount`) và toast `low_stock`. Bảng Kho đang mở cập nhật theo sim qua `Watcher`, không cần bấm Gợi ý.
 
 ### Chỉ số kinh doanh
 
