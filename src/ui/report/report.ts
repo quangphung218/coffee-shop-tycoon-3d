@@ -1092,7 +1092,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     (r, s) => {
       endConfetti();
       day = r?.day ?? s.day;
-      title.textContent = t('report.title', { day, shop: s.shopName });
+      // The title attribute keeps the whole name where a phone held landscape cuts it to two lines (#204).
+      title.title = title.textContent = t('report.title', { day, shop: s.shopName });
       // Opening hours never change, so the line names only the difficulty, or Chơi tự do / Ván tuỳ chỉnh (#136).
       sub.textContent = runName(s);
       assisted.show(r?.assisted === true);
