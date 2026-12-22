@@ -50,6 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         text-size: [small, large]
+        jobs: ['1', '2', '3']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,3 +83,4 @@ jobs:
           MEDIA_CHROMIUM: '1'
           MEDIA_GPU: any
           LAYOUT_TEXT_SIZE: ${{ matrix.text-size }}
+          LAYOUT_JOBS: ${{ matrix.jobs }}
