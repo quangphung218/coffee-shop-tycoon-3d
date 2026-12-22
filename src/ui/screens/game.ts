@@ -779,6 +779,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       screens.show('load');
       load.receive(payload);
     },
+    transferWaiting: () => toasts.show({ key: 'transfer', replace: true, level: 'info', icon: 'i-load', title: t('loadGame.link.waiting'), text: t('loadGame.link.waitingText'), visibleMs: 8000 }),
     continueGame(slot) {
       const r = openSave(slot, storage);
       if (r.ok) startGame(r.value.state, slot, r.value.text);
