@@ -3,6 +3,8 @@ import { CLOSING_MINUTE } from './clock';
 import { DIFFICULTIES } from './data/difficulty';
 import { INGREDIENTS, getIngredient } from './data/ingredients';
 import { getMenuItem } from './data/menu';
+import { staffOnFloor } from './dayEvents';
+import { modelDemand } from './demand';
 import { itemDemandMult } from './menuPrice';
 import { totalUpgradeEffect } from './data/upgrades';
 import { DAY_START_MINUTE } from './state';
@@ -31,7 +33,11 @@ export function servingCost(state: GameState, itemId: MenuItemId): number {
 /** Safety margin added on top of the expected usage when restocking. */
 export const RESTOCK_BUFFER = 0.2;
 
-/** Servings expected on day 1, before there are sales to learn from. */
+/**
+ * Servings a player alone plans for on day 1, before there are sales to learn
+ * from: the pace of serving by hand, not every guest who comes. A shop with
+ * staff plans from modelDemand instead (#195).
+ */
 export const DAY_ONE_SERVINGS: Readonly<Record<Difficulty, number>> = {
   easy: 60,
   normal: 50,
@@ -179,17 +185,32 @@ function observedDemand(day: DayStats): Partial<Record<MenuItemId, number>> {
   return demand;
 }
 
+/** observedDemand of the reference day; empty before a day has asked for anything. */
+function referenceDemand(state: GameState): Partial<Record<MenuItemId, number>> {
+  const ref = referenceDay(state);
+  return ref ? observedDemand(ref) : {};
+}
+
+function totalServings(demand: Partial<Record<MenuItemId, number>>): number {
+  return Object.values(demand).reduce<number>((s, n) => s + (n ?? 0), 0);
+}
+
+/** True when no day has sales to learn from yet and staff serve the guests: the plan comes from modelDemand (#195). */
+function plansFromModel(state: GameState): boolean {
+  return staffOnFloor(state).length > 0 && totalServings(referenceDemand(state)) <= 0;
+}
+
 /**
  * Expected servings per enabled item for the next day: what the reference
  * day asked for. An enabled item it did not ask for at all (just switched on,
- * or never offered) gets its popularity share (at its own price) of that day's servings, or of
- * the day-1 default before there is a day with servings.
+ * or never offered) gets its popularity share (at its own price) of that day's servings. Before
+ * there is a day with servings: modelDemand with staff, or shares of DAY_ONE_SERVINGS alone.
  */
 export function expectedDemand(state: GameState): Partial<Record<MenuItemId, number>> {
+  if (plansFromModel(state)) return modelDemand(state);
   const enabled = state.menu.filter((m) => m.enabled).map((m) => m.id);
-  const ref = referenceDay(state);
-  const observed = ref ? observedDemand(ref) : {};
-  const servings = Object.values(observed).reduce<number>((s, n) => s + (n ?? 0), 0);
+  const observed = referenceDemand(state);
+  const servings = totalServings(observed);
   const total = servings > 0 ? servings : DAY_ONE_SERVINGS[state.difficulty];
   // Popularity at the item's own price (#131), as customers pick it.
   const pull = (id: MenuItemId) => getMenuItem(id).popularity * itemDemandMult(state, id);
@@ -204,8 +225,8 @@ export function expectedDemand(state: GameState): Partial<Record<MenuItemId, num
 
 /**
  * What to buy for tomorrow: expected usage from the previous day's sales
- * (day-1 default by difficulty) plus a 20% buffer, minus current stock,
- * rounded up to whole packs.
+ * (day 1: modelDemand with staff, DAY_ONE_SERVINGS alone) plus a 20% buffer,
+ * minus current stock, rounded up to whole packs.
  */
 export function autoRestockSuggestion(state: GameState): RestockSuggestion {
   const usage = new Map<IngredientId, number>();
@@ -251,8 +272,9 @@ const outlookCache = new WeakMap<GameState, { key: string; value: Readonly<Recor
 /**
  * Stock level per ingredient against the demand left today: "out" at zero,
  * "low" below that demand or below the fixed warning level, else "ok".
- * Cached per state until stock, menu or the 15-minute clock bucket changes,
- * so callers can ask every frame.
+ * Cached per state until stock, menu or the 15-minute clock bucket, or
+ * the modelDemand of a shop with no sales yet (hiring on day 1, #195) changes, so
+ * callers can ask every frame.
  */
 export function stockOutlook(state: GameState): Readonly<Record<IngredientId, StockOutlook>> {
   const enabled = state.menu.filter((m) => m.enabled).map((m) => m.id);
@@ -264,6 +286,7 @@ export function stockOutlook(state: GameState): Readonly<Record<IngredientId, St
     state.history.length,
     state.difficulty,
     Math.floor(state.minute / OUTLOOK_BUCKET),
+    plansFromModel(state) ? Object.values(modelDemand(state)).join(',') : '',
   ].join('|');
   const hit = outlookCache.get(state);
   if (hit?.key === key) return hit.value;

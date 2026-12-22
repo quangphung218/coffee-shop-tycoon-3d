@@ -130,6 +130,21 @@ describe('Nhập gợi ý', () => {
     expect(q(tasks.body, '.panel-foot .reason').textContent).toBe('Mọi việc đã xong. Sẵn sàng đón khách!');
   });
 
+  it('takes back "kho đủ" when someone is hired after the restock (#195)', () => {
+    const state = game();
+    const { body, handle } = mount(state);
+    const row = (): HTMLElement => q(body, '[data-task="restock"]');
+    q<HTMLButtonElement>(row(), '[data-action="apply-restock"]').click();
+    expect(row().textContent).toContain('kho đủ cho lượng khách dự kiến');
+    simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role: 'barista' });
+    handle.update!(state);
+    expect(row().getAttribute('data-done')).toBe('false');
+    expect(row().textContent).not.toContain('kho đủ cho lượng khách dự kiến');
+    q<HTMLButtonElement>(row(), '[data-action="apply-restock"]').click();
+    expect(row().getAttribute('data-done')).toBe('true');
+    expect(row().textContent).toContain('kho đủ cho lượng khách dự kiến');
+  });
+
   it('is disabled, with how much is missing, when the money does not cover the suggestion', () => {
     const state = game();
     state.money = 0;
