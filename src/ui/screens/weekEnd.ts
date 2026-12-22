@@ -1,10 +1,10 @@
 import { CHALLENGE_FIRST_WEEK } from '../../sim/data/challenges';
 import { isSandbox } from '../../sim/custom';
-import { LEVELS, MAX_SHOP_LEVEL, unlocksBetween, xpToReach } from '../../sim/data/levels';
+import { LEVELS, MAX_SHOP_LEVEL, xpToReach } from '../../sim/data/levels';
 import { UPGRADES } from '../../sim/data/upgrades';
 import { goalProfitTarget, upgradeAmortizeWeeks, WEEK_REWARD_MIN_CUPS, weekGoal, weekReward } from '../../sim/data/week';
 import { profit as dayProfit } from '../../sim/economy';
-import { isUnlocked, weekIndex } from '../../sim/progression';
+import { isUnlocked, levelUnlocks, weekIndex } from '../../sim/progression';
 import { bestDay, weekCompare, type StatId, type WeekCompare } from '../../sim/stats';
 import { nextUpgradeCost, nextUpgradeTicketCost, upgradeBlockedReason } from '../../sim/upgrades';
 import { nextWeekGoal, SCORE_PROFIT, SCORE_REVENUE, SCORE_STARS, weekCups } from '../../sim/week';
@@ -414,12 +414,12 @@ function daysBlock(r: WeekResult, best: number | null, startDay = 1): HTMLElemen
 
 // ── Next week ───────────────────────────────────────────────────────────────
 
-/** What the next shop level brings: new items, or one more level on a few upgrades. */
+/** What the next shop level brings: items still locked (the calendar opened the others, #211), or one more level on a few upgrades. */
 function nextLevelLine(state: GameState): HTMLElement {
   const level = state.shopLevel;
   if (level >= MAX_SHOP_LEVEL) return h('p', { attrs: { 'data-next': 'level' } }, icon('i-level', { size: 16 }), h('span', { text: t('report.wk.maxLevel') }));
   const def = LEVELS[level]!;
-  const names = unlockNames(unlocksBetween(level, level + 1));
+  const names = unlockNames(levelUnlocks(state, level + 1));
   const bonus = Object.keys(def.maxLevelBonus ?? {}).map((id) => upgradeName(id as UpgradeId)).join(', ');
   // "mở Mở rộng diện tích" reads twice: a name that itself starts with the verb of report.wk.opens takes report.wk.opensMore instead (UX-214).
   const opensWord = `${t('report.wk.opens', { names: '' }).trim()} `.toLocaleLowerCase();

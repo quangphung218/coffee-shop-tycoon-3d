@@ -219,6 +219,19 @@ export function todayPlan(state: GameState): DayPlan | null {
   return plan.find((p) => p.day === weekDay(state)) ?? null;
 }
 
+/**
+ * Plan of the next day, for the evening's report (#213): the plan
+ * startNextDay will find in the morning. After the scored last day it is day 1
+ * of the next week. Drawn from hashes of the seed (rollWeekPlan), so it never
+ * advances `state.rngState`. Null when the game has no week plan.
+ */
+export function tomorrowPlan(state: GameState): DayPlan | null {
+  const week = state.week;
+  if (!week) return null;
+  if (week.result) return rollWeekPlan(state.seed, weekIndex(state) + 1)[0] ?? null;
+  return week.plan.find((p) => p.day === weekDay(state) + 1) ?? null;
+}
+
 /** Today's event multiplier on customer arrivals; 1 without a plan. */
 export function dayArrivalMult(state: GameState): number {
   const plan = todayPlan(state);

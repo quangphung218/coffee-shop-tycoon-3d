@@ -1013,7 +1013,9 @@ const PHONE_REPORT_VIEWPORTS = [
  * #164 / #161 on the day-1 report: with the summary not scrolled, the
  * result card ([data-block="figures"]) and the "Ngày mai" card
  * ([data-block="tomorrow"]) lie whole inside the shown tab body, and Sang
- * ngày mới inside the viewport; the card does not overflow; each folded row
+ * ngày mới inside the viewport. At a larger "Cỡ chữ" on a short phone
+ * only the card's new lines must (#213: what opens, the weather and event);
+ * its tip and button may need a scroll; the card does not overflow; each folded row
  * opens in place without overflow; no toast lies over the tab body (#161).
  */
 /** #166: widths where the report's footer gives the save line little room (641 px en at a large "Cỡ chữ" wrapped it). */
@@ -1064,7 +1066,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
     await page.waitForFunction(() => !document.querySelector('.rpt-layer:not([hidden]) [data-block="busy"]') && document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]'));
     await settle(page);
     await shot(page, `report-first-${size}`);
-    const m = await page.evaluate(({ eps }) => {
+    const m = await page.evaluate(({ eps, wholeCard }) => {
       const fails = [];
       const body = [...document.querySelectorAll('.rpt-layer:not([hidden]) .rpt-body')].find((el) => !el.hidden);
       if (!body) return { fails: ['no shown .rpt-body'] };
@@ -1074,7 +1076,9 @@ async function checkPhoneReport(browser, viewport, save, results) {
       const out = {};
       for (const [name, sel, box] of [
         ['thẻ kết quả', '[data-block="figures"]', b],
-        ['thẻ Ngày mai', '[data-block="tomorrow"]', b],
+        ...(wholeCard ? [['thẻ Ngày mai', '[data-block="tomorrow"]', b]] : []),
+        ['dòng Mở khoá', '[data-block="tomorrow-unlocks"]', b],
+        ['dòng thời tiết', '[data-block="tomorrow-plan"]', b],
         ['Sang ngày mới', '[data-action="next-day"]', view],
       ]) {
         const el = document.querySelector(`.rpt-layer:not([hidden]) ${sel}`);
@@ -1092,7 +1096,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
         if (r.width > 1 && r.left < b.right - eps && b.left < r.right - eps && r.top < b.bottom - eps && b.top < r.bottom - eps) fails.push(`toast "${t.textContent.trim().slice(0, 40)}" over .rpt-body`);
       }
       return { fails, out, body: `${body.clientHeight} / ${body.scrollHeight}` };
-    }, { eps: EPS });
+    }, { eps: EPS, wholeCard: TEXT_SIZE === 'small' || viewport.height > 740 });
     results.push({
       viewport: size,
       screen: 'Báo cáo ngày: kết quả, Ngày mai, Sang ngày mới không cuộn',
@@ -1343,7 +1347,8 @@ async function checkMenuCompact(browser, viewport, save, results) {
 /**
  * P25 level-up report (card, unlock chips, confetti): no overflow, every
  * button ≥ --size-target, and at 1280×720 the summary tab fits without
- * scrolling.
+ * scrolling. On a phone the result card and Sang ngày mới stay in the first
+ * view (#213: this evening also has the fullest "Ngày mai" card).
  */
 async function checkLevelUpReport(browser, viewport, save, day, results) {
   const size = `${viewport.width}×${viewport.height}`;
@@ -1361,6 +1366,18 @@ async function checkLevelUpReport(browser, viewport, save, day, results) {
       return { h: Math.round(el.getBoundingClientRect().height), chips: el.querySelectorAll('.rpt-unlock').length };
     });
     const fails = [...small.out];
+    if (viewport.width <= 640) {
+      fails.push(...(await page.evaluate(({ eps }) => {
+        const box = (sel) => document.querySelector(`.rpt-layer:not([hidden]) ${sel}`)?.getBoundingClientRect();
+        const body = box('#rpt-summary');
+        const figs = box('[data-block="figures"]');
+        const next = box('[data-action="next-day"]');
+        const out = [];
+        if (!body || !figs || figs.height <= 1 || figs.top < body.top - eps || figs.bottom > body.bottom + eps) out.push(`result card ${figs?.top.toFixed(1)}..${figs?.bottom.toFixed(1)} not inside #rpt-summary ${body?.top.toFixed(1)}..${body?.bottom.toFixed(1)} without scrolling`);
+        if (!next || next.height <= 1 || next.bottom > innerHeight + eps) out.push(`Sang ngày mới bottom ${next?.bottom.toFixed(1)} below the viewport ${innerHeight}`);
+        return out;
+      }, { eps: EPS })));
+    }
     // At a larger "Cỡ chữ" (#137) the report may scroll at 1280×720; it must still not overflow (checkScreen above).
     const mustFit = viewport.width === 1280 && viewport.height === 720 && TEXT_SIZE === 'small';
     if (mustFit && fold > 0) fails.push(`the summary scrolls ${fold} px at 1280×720`);
@@ -3438,6 +3455,7 @@ async function main() {
       try {
         await checkMenuCompact(browser, viewport, p25.morning, overflow);
         await checkLevelUpReport(browser, viewport, p25.levelUp, p25.levelUpDay, overflow);
+        if (viewport.width === 390) await checkLevelUpReport(browser, { width: 360, height: 640 }, p25.levelUp, p25.levelUpDay, overflow);
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'P25: Menu gọn, thẻ lên cấp', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
