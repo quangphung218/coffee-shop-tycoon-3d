@@ -37,20 +37,21 @@ jobs:
   # layout bugs reached main 10 times because the suite ran only on the
   # author's machine. Playwright's Chromium draws WebGL on the CPU here
   # (MEDIA_GPU=any); the checks measure boxes, not frame time.
-  # continue-on-error for the first week (#175 rollout); then it becomes required.
+  # Required on main since 2026-12-23: in the first week each of the 3 FAILs was a
+  # real layout bug (PRs #185, #187, #210).
+  # vi and en: #196 and #204 broke in English only.
   # #184: the suite runs once per "Cỡ chữ", Nhỏ and Lớn, as two jobs side by
-  # side: one pass takes about 18 minutes here, two in a row would near the
-  # 40-minute limit.
+  # side: one pass takes 16 to 36 minutes here, depending on the runner.
   # #192: LAYOUT_JOBS=3 takes 27 % less time than 1 on the same runner (4 cores,
   # 16 GB). Compare values on one runner only: two runners differ by more.
   layout:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    continue-on-error: true
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        locale: [vi, en]
         text-size: [small, large]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,10 +63,10 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --name-only "$BASE" HEAD | grep -qE '^(src/ui/|src/i18n/|index\.html$|scripts/check-layout\.mjs$)'; then
+          if git diff --name-only "$BASE" HEAD | grep -qE '^(src/ui/|src/i18n/|index\.html$|scripts/check-layout\.mjs$|scripts/lib/)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No change under src/ui, src/i18n, index.html or scripts/check-layout.mjs: layout skipped."
+            echo "No change under src/ui, src/i18n, index.html, scripts/check-layout.mjs or scripts/lib: layout skipped."
           fi
       - if: steps.ui.outputs.run == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -83,5 +84,6 @@ jobs:
         env:
           MEDIA_CHROMIUM: '1'
           MEDIA_GPU: any
+          LAYOUT_LOCALE: ${{ matrix.locale }}
           LAYOUT_TEXT_SIZE: ${{ matrix.text-size }}
           LAYOUT_JOBS: '3'

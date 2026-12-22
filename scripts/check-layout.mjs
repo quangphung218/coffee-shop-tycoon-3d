@@ -1111,7 +1111,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
         if (r.width > 1 && r.left < b.right - eps && b.left < r.right - eps && r.top < b.bottom - eps && b.top < r.bottom - eps) fails.push(`toast "${t.textContent.trim().slice(0, 40)}" over .rpt-body`);
       }
       return { fails, out, body: `${body.clientHeight} / ${body.scrollHeight}` };
-    }, { eps: EPS, wholeCard: TEXT_SIZE === 'small' || viewport.height > 740 });
+    }, { eps: EPS, wholeCard: TEXT_SIZE !== 'large' || viewport.height > 740 });
     results.push({
       viewport: size,
       screen: 'Báo cáo ngày: kết quả, Ngày mai, Sang ngày mới không cuộn',

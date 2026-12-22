@@ -44,11 +44,15 @@ describe('CI workflow (.github/workflows/check.yml)', () => {
   });
 
   // #184: text size Lớn broke 6 layout checks on phones and no CI run saw it.
-  it('runs the layout suite at Nhỏ and at Lớn, as two jobs side by side', () => {
+  // #196 and #204 broke in English only; #175: a red layout run blocks the merge; #192: three parts at a time.
+  it('runs the layout suite in vi and en, at Nhỏ and at Lớn, and a failure is not ignored', () => {
     const wf = code(read('.github/workflows/check.yml'));
     const layout = wf.slice(wf.indexOf('\n  layout:'));
-    expect(layout).toMatch(/^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}text-size: \[small, large\]$/m);
+    expect(layout).toMatch(/^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}locale: \[vi, en\]\n {8}text-size: \[small, large\]$/m);
     expect(layout).toMatch(/^ {8}run: node scripts\/check-layout\.mjs\n {8}env:\n(?: {10}.+\n)* {10}LAYOUT_TEXT_SIZE: \$\{\{ matrix\.text-size \}\}$/m);
+    expect(layout).toMatch(/^ {10}LAYOUT_LOCALE: \$\{\{ matrix\.locale \}\}$/m);
+    expect(layout).toMatch(/^ {10}LAYOUT_JOBS: '3'$/m);
+    expect(layout).not.toMatch(/continue-on-error/);
   });
 
   it('uses a Node version Vite 7 supports (20.19+ or 22.12+)', () => {
