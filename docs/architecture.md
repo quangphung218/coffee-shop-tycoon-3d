@@ -116,14 +116,15 @@ Khi có `webglcontextlost`:
 
 1. `watchContextLoss` gọi `preventDefault()`, để trình duyệt được khôi phục context.
 2. `menuShell.sceneLost()` gọi `beforeSceneLost()` của phần game. Nếu ngày đang chạy, game mở Tạm dừng như khi ẩn tab.
-3. `ScreenManager.cover()` thay màn đang mở bằng màn `sceneLost` (`src/ui/screens/sceneLost.ts`). Mỗi lúc chỉ có một hộp thoại.
+3. `createRenderer` giải phóng environment map cũ. Nếu giải phóng sau khi context trở lại, Chrome in một cảnh báo cho mỗi object GL cũ.
+4. `ScreenManager.cover()` thay màn đang mở bằng màn `sceneLost` (`src/ui/screens/sceneLost.ts`). Mỗi lúc chỉ có một hộp thoại.
 
 Nút **Tải lại trang** tự lưu ván bằng `writeAutosave`, rồi tải lại trang. Nếu không lưu được, màn này hỏi trước. Bản lưu chỉ nằm trong bộ nhớ (#85) cũng tính là không lưu được, vì tải lại trang sẽ mất bản đó.
 
 Khi có `webglcontextrestored`:
 
 1. three dựng lại state GL. Geometry, texture canvas và shader được nạp lại ở lần vẽ kế tiếp.
-2. `createRenderer` giải phóng environment map cũ và dựng map mới. Map này được vẽ trên GPU, nên three không tự nạp lại được.
+2. `createRenderer` dựng environment map mới. Map này được vẽ trên GPU, nên three không tự nạp lại được.
 3. `RenderGate.invalidate()` cho vẽ lại một khung, kể cả khi đang tạm dừng.
 4. `menuShell.sceneRestored()` gọi `ScreenManager.uncover()` để mở lại màn đã bị thay. Hàm này không gọi `onShow`, nên file đang chọn ở Tải game và seed ở Ván mới được giữ. Nếu ngày đang chạy lúc mất context, màn đó là Tạm dừng. Ngày chỉ chạy tiếp khi người chơi bấm **Tiếp tục**.
 

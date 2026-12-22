@@ -161,14 +161,21 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
     resizeListener?.(w, h);
   }
 
+  // A lost context empties the environment map, which was drawn on the GPU
+  // (#207). It is freed while the context is gone, on Thấp too, so a later Vừa
+  // or Cao does not get the empty one: once the context is back, Chrome warns
+  // about every GL object of the old one that is deleted.
+  function onContextLost(): void {
+    environment.dispose();
+  }
   // The renderer's own listener, added in its constructor, has set up its GL
   // state again by now. three uploads geometry, canvas textures and programs by
-  // itself; the environment map was drawn on the GPU and is gone (#207). It is
-  // dropped on Thấp too, so a later Vừa or Cao does not get the empty one.
+  // itself. The dispose is for a map built by setQuality() with no context.
   function onContextRestored(): void {
     environment.dispose();
     scene.environment = environment.forQuality(quality);
   }
+  canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
@@ -196,6 +203,7 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
     dispose(): void {
       observer?.disconnect();
       window.removeEventListener('resize', resize);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       environment.dispose();
       renderer.dispose();

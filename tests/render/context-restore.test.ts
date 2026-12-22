@@ -39,8 +39,9 @@ async function setup(quality: Quality) {
   const canvas = Object.assign(new EventTarget(), { clientWidth: 800, clientHeight: 600 });
   const { createRenderer } = await import('../../src/render/scene/renderer');
   const view = createRenderer(canvas as unknown as HTMLCanvasElement, quality);
+  const lose = (): boolean => canvas.dispatchEvent(new Event('webglcontextlost'));
   const restore = (): boolean => canvas.dispatchEvent(new Event('webglcontextrestored'));
-  return { view, maps, restore };
+  return { view, maps, lose, restore };
 }
 
 afterEach(() => {
@@ -51,10 +52,13 @@ afterEach(() => {
 
 describe('environment map after a WebGL context restore (#207)', () => {
   it.each(['medium', 'high'] as const)('is built again on %s, at the same intensity, and the old one is freed', async (quality) => {
-    const { view, maps, restore } = await setup(quality);
+    const { view, maps, lose, restore } = await setup(quality);
     const intensity = view.scene.environmentIntensity;
     expect(intensity).toBeGreaterThan(0);
     for (let n = 1; n <= 4; n++) {
+      lose();
+      // Freed with the context gone: later, Chrome warns about each old GL object.
+      expect(maps.freed).toEqual(maps.built);
       restore();
       expect(maps.built).toHaveLength(n + 1);
       expect(view.scene.environment).toBe(maps.built[n]);
@@ -65,14 +69,26 @@ describe('environment map after a WebGL context restore (#207)', () => {
   });
 
   it('is not built on low, and one left from medium is not used again', async () => {
-    const { view, maps, restore } = await setup('medium');
+    const { view, maps, lose, restore } = await setup('medium');
     view.setQuality('low');
+    lose();
     restore();
     expect(view.scene.environment).toBeNull();
     expect(maps.built).toHaveLength(1);
     expect(maps.freed).toEqual(maps.built);
     view.setQuality('medium');
     expect(maps.built).toHaveLength(2);
+    expect(view.scene.environment).toBe(maps.built[1]);
+  });
+
+  it('a map built with no context (quality raised meanwhile) is built again too', async () => {
+    const { view, maps, lose, restore } = await setup('low');
+    lose();
+    view.setQuality('medium');
+    expect(maps.built).toHaveLength(1);
+    restore();
+    expect(maps.built).toHaveLength(2);
+    expect(maps.freed).toEqual(maps.built.slice(0, 1));
     expect(view.scene.environment).toBe(maps.built[1]);
   });
 
