@@ -842,6 +842,83 @@ html[data-text-size] .item.menu-row {
     transition: none;
   }
 }
+/* #196: from 641 to 1023 px the sheet is a side panel of 42vw (269–380 px).
+   Three mission tiles side by side cut "stars" or "+100.000đ" in the middle,
+   so there each tile takes a row: goal left, reward right. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .mission-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  .mission-tile {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .mission-tile-reward {
+    flex: none;
+  }
+}
+/* Under 880 px (panel under 370 px): a step's action goes below its text, a fold's sum
+   below its title and a card's status below its name. Beside them the text
+   kept 0–70 px and broke at any letter. */
+@media (min-width: 641px) and (max-width: 879px) {
+  .prep-step {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .prep-step > :is(.step-act, .link-btn) {
+    grid-column: 2;
+    justify-self: start;
+    margin-bottom: var(--space-2);
+  }
+  .fold-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 var(--space-2);
+    padding-block: var(--space-1);
+  }
+  .fold-head > .ic {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+  }
+  .fold-head > .fold-chevron {
+    grid-column: 3;
+  }
+  .fold-title {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .fold-sum {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .tasks-prep .item-row:not(.regular-row):has(> .item-status) {
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+      'icon text'
+      '. status'
+      '. control'
+      '. more';
+  }
+  /* A regular keeps no empty rows (UX-304): the page row only when open. */
+  .tasks-prep .item.item-row.regular-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+      'icon text'
+      '. status';
+  }
+  .tasks-prep .item.item-row.regular-row.is-open {
+    grid-template-areas:
+      'icon text'
+      '. status'
+      '. more';
+  }
+  .tasks-prep .item-row > .item-status {
+    justify-self: start;
+  }
+}
 /* Sổ khách quen (E-18, E-22): one .item-row per regular; its third line holds four
    milestone cells that share the width, so 390 px never scrolls sideways; each cell is a full tap
    target and opens the story line under the row in place. */
