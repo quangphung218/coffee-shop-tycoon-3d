@@ -2,11 +2,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { dispatch as simDispatch } from '../../src/sim';
 import { sellPrice } from '../../src/sim/customers';
+import { groupOfferItem } from '../../src/sim/dayEvents';
 import { itemCost } from '../../src/sim/insights';
 import { itemPriceBand } from '../../src/sim/menuPrice';
+import { HIGH_PRICE_DAYS } from '../../src/sim/policies';
 import { createNewGame } from '../../src/sim/state';
 import type { Command, Difficulty, GameState } from '../../src/sim/types';
 import { formatMoney } from '../../src/ui/core/format';
+import { highEndedNow, menuBadge } from '../../src/ui/highExpiry';
 import type { PanelContext, PanelHandle } from '../../src/ui/hud/panels';
 import { ITEM_PRICE_DEAR_TEXT, ITEM_PRICE_LOCKED_HINT, renderMenuPanel } from '../../src/ui/panels/menu';
 import { playDay } from '../integration/helpers';
@@ -136,5 +139,66 @@ describe('#131 Giá từng món in the Menu panel', () => {
     expect(parts(row(body, 'latte'))).toEqual([`Vốn ${formatMoney(cost)}`, `lãi ${formatMoney(sellPrice(s, 'latte') - cost)}/ly`, 'hôm qua chưa bán']);
     // The stepper keeps the price the player sets, before Mức giá.
     expect(q(row(body, 'latte'), '.step-value').textContent).toBe('40.000đ');
+  });
+
+  /** A morning with a group booking offered, and the drink it wants. */
+  function groupMorning(): { s: GameState; item: string } {
+    const s = game();
+    s.week!.plan[0] = { day: 1, weather: 'sunny', event: 'group_booking' };
+    return { s, item: groupOfferItem(s)! };
+  }
+
+  it('locks the drink a group prepaid and Mức giá with the reason (#208), and leaves the other items open', () => {
+    const { s, item } = groupMorning();
+    const { body, sent, handle } = mount(s);
+    const up = q<HTMLButtonElement>(row(body, item), '[data-step="up"]');
+    const why = q(body, '[data-section="item-prices"] .reason');
+    const seg = q(body, '[data-seg="price"]');
+    expect(up.getAttribute('aria-disabled')).toBeNull();
+    expect(why.hidden).toBe(true);
+
+    expect(simDispatch(s, { type: 'answer_event', accept: true })).toBe(true);
+    handle.update!(s);
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toMatch(/^Khách đoàn đã trả trước .+, mai mới đổi được giá món này\.$/);
+    for (const step of ['up', 'down']) {
+      const btn = q<HTMLButtonElement>(row(body, item), `[data-step="${step}"]`);
+      expect(btn.getAttribute('aria-disabled')).toBe('true');
+      expect(btn.getAttribute('aria-describedby')).toBe(why.id);
+      btn.click();
+    }
+    expect(seg.getAttribute('aria-disabled')).toBe('true');
+    expect(q(body, '[data-policy="price"] .setting-text > .reason:not([data-notice])').textContent).toMatch(/^Khách đoàn đã trả trước .+, mai mới đổi được Mức giá\.$/);
+    const low = q<HTMLInputElement>(seg, 'input[data-value="low"]');
+    low.checked = true;
+    low.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(q<HTMLInputElement>(seg, 'input[data-value="standard"]').checked).toBe(true);
+    expect(sent).toEqual([]);
+
+    const other = s.menu.find((m) => m.enabled && m.id !== item)!.id;
+    expect(q(row(body, other), '[data-step="up"]').getAttribute('aria-disabled')).toBeNull();
+    // Open: the usual reason takes over.
+    simDispatch(s, { type: 'start_day' });
+    handle.update!(s);
+    expect(why.textContent).toBe(ITEM_PRICE_LOCKED_HINT);
+  });
+
+  it('does not offer to set High again while a group booking holds Mức giá (#208)', () => {
+    const { s } = groupMorning();
+    s.highPriceEndedDay = s.day;
+    const { body, handle } = mount(s);
+    const notice = q(body, '[data-notice="price-ended"]');
+    expect(notice.hidden).toBe(false);
+    expect(highEndedNow(s, 'price')).toBe(true);
+    expect(menuBadge(s)).toBe(1);
+    expect(simDispatch(s, { type: 'answer_event', accept: true })).toBe(true);
+    handle.update!(s);
+    expect(notice.hidden).toBe(true);
+    expect(highEndedNow(s, 'price')).toBe(false);
+    expect(menuBadge(s)).toBe(0);
+    // High on its last day: nothing to renew today either.
+    s.policies = { ...s.policies!, price: 'high' };
+    s.highPriceSinceDay = s.day - HIGH_PRICE_DAYS + 1;
+    expect(menuBadge(s)).toBe(0);
   });
 });

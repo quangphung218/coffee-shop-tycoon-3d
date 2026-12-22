@@ -246,6 +246,7 @@ function migrateSteps(raw: unknown): Result<SaveFile> {
   cleanDayEvents(file.state);
   cleanStyles(file.state);
   cleanAssist(file.state);
+  cleanNewItems(file.state);
   keepE18Milestones(file.state);
   cleanRegularChain(file.state);
   cleanReviewTexts(file.state);
@@ -505,6 +506,18 @@ function cleanAssist(state: GameState): void {
   if (Array.isArray(raw.customers)) marked.push(...raw.customers);
   if (Array.isArray(raw.history)) marked.push(...raw.history);
   for (const m of marked) if (isObject(m) && m.assisted !== undefined && m.assisted !== true) delete m.assisted;
+}
+
+/**
+ * Keeps the answered "Bán thử" offers (#214) readable: saves from before it
+ * have none (no version bump: the field is optional). Anything but a list is
+ * dropped, and so are ids the menu catalogue does not know.
+ */
+function cleanNewItems(state: GameState): void {
+  const answered: unknown = state.newItemsAnswered;
+  if (answered === undefined) return;
+  if (Array.isArray(answered)) state.newItemsAnswered = [...new Set(answered)].filter((id) => MENU.some((m) => m.id === id));
+  else delete state.newItemsAnswered;
 }
 
 /**

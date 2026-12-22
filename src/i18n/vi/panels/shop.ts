@@ -22,6 +22,7 @@ export const viPanelsShop = {
   'panels.menu.highEnded': 'Đặt lại giá Cao để giữ thêm {days} ngày.',
   'panels.menu.highReset': 'Đặt lại giá Cao',
   'panels.menu.policyLocked': 'Đổi lúc chuẩn bị ngày mai.',
+  'panels.menu.policyBooked': 'Khách đoàn đã trả trước {item}, mai mới đổi được Mức giá.',
   // menu.ts: unlock labels, shared with Nâng cấp
   'panels.menu.unlockDayBadge': 'Mở ngày {day}',
   'panels.menu.unlockDayReason': 'Mở khoá vào ngày {day} của tuần.',
@@ -38,6 +39,7 @@ export const viPanelsShop = {
   'panels.menu.itemPriceIntro':
     'Đặt giá từng món từ {min}% đến {max}% giá gốc. Món đắt ít người gọi, trên {walkout}% có khách bỏ về; giá cả menu cao thì ít khách vào. Mức giá Rẻ/Cao tính thêm trên giá này.',
   'panels.menu.itemPriceLocked': 'Đổi giá lúc chuẩn bị ngày mai.',
+  'panels.menu.itemPriceBooked': 'Khách đoàn đã trả trước {item}, mai mới đổi được giá món này.',
   'panels.menu.dear': 'Đắt',
   'panels.menu.metaCost': 'Vốn {cost:money}',
   'panels.menu.metaProfit': 'lãi {profit:money}/ly',
