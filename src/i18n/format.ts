@@ -1,5 +1,4 @@
 import { formatClock, formatMoney } from '../ui/core/format';
-import { en } from './en';
 import { vi, type MessageKey } from './vi';
 
 /**
@@ -42,7 +41,35 @@ export interface Message {
   params?: MessageParams;
 }
 
-export const CATALOGUES: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { vi, en };
+type Catalogue = Readonly<Record<MessageKey, string>>;
+
+const catalogues: { vi: Catalogue } & Partial<Record<Locale, Catalogue>> = { vi };
+
+/** The catalogues in memory: `vi` always, `en` once loadLocale('en') is done (#191). */
+export const CATALOGUES: Readonly<typeof catalogues> = catalogues;
+
+export function localeReady(locale: Locale): boolean {
+  return catalogues[locale] !== undefined;
+}
+
+let loadingEn: Promise<void> | null = null;
+
+/**
+ * Loads the catalogue of `locale` when it is not in memory yet. English is its
+ * own chunk (#191), so a Vietnamese player never downloads it. Rejects when the
+ * chunk does not arrive; the next call asks for it again.
+ */
+export function loadLocale(locale: Locale): Promise<void> {
+  if (localeReady(locale)) return Promise.resolve();
+  loadingEn ??= import('./en')
+    .then((m) => {
+      catalogues.en = m.en;
+    })
+    .finally(() => {
+      loadingEn = null;
+    });
+  return loadingEn;
+}
 
 const INTL_TAG: Record<Locale, string> = { vi: 'vi-VN', en: 'en-US' };
 
@@ -141,9 +168,13 @@ function fill(locale: Locale, template: string, params: MessageParams): string {
   return out + template.slice(i);
 }
 
-/** The catalogue string of `key` in `locale`, its placeholders filled from `params`. */
+/**
+ * The catalogue string of `key` in `locale`, its placeholders filled from
+ * `params`. All Vietnamese, numbers too, while the catalogue of `locale` is not loaded.
+ */
 export function formatMessage(locale: Locale, key: MessageKey, params: MessageParams = {}): string {
-  return fill(locale, CATALOGUES[locale][key], params);
+  const catalogue = catalogues[locale];
+  return catalogue ? fill(locale, catalogue[key], params) : fill('vi', vi[key], params);
 }
 
 /**

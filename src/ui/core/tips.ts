@@ -1,4 +1,4 @@
-import { LOCALES, formatMessage, type Locale } from '../../i18n/format';
+import { LOCALES, formatMessage, localeReady, type Locale } from '../../i18n/format';
 import type { MessageKey } from '../../i18n/vi';
 import { t } from './i18n';
 import { isTouchScreen } from './keyHint';
@@ -46,12 +46,14 @@ export interface BootTexts {
 /**
  * The #boot screen's texts in every language: vite.config.ts writes them
  * into index.html, whose boot script picks the player's language before
- * the game's code runs.
+ * the game's code runs. Call loadLocale() for each language first (#191):
+ * throws rather than write Vietnamese texts under `en`.
  */
 export function bootTexts(): Record<Locale, BootTexts> {
   const lines = (l: Locale, keys: readonly MessageKey[]): string[] => keys.map((key) => formatMessage(l, 'screens.load.tip', { tip: formatMessage(l, key) }));
   const out = {} as Record<Locale, BootTexts>;
   for (const l of LOCALES) {
+    if (!localeReady(l)) throw new Error(`bootTexts: catalogue ${l} is not loaded`);
     out[l] = {
       opening: formatMessage(l, 'screens.boot.opening'),
       retry: formatMessage(l, 'screens.common.retry'),

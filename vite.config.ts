@@ -1,6 +1,7 @@
 import type { Plugin, Rollup } from 'vite';
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json';
+import { LOCALES, loadLocale } from './src/i18n/format';
 import { GOATCOUNTER_ENDPOINT, GOATCOUNTER_SCRIPT } from './src/ui/analytics';
 import { bootTexts } from './src/ui/core/tips';
 
@@ -10,16 +11,19 @@ type AssetList = [string, number][];
 const hostEnv = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
 /** Placeholders in the boot script of index.html. */
-const ASSETS_SLOT = '/*CST_ASSETS*/ { boot: [], scene: [] }';
+const ASSETS_SLOT = '/*CST_ASSETS*/ { boot: [], scene: [], en: [] }';
+/** The English catalogue, loaded with import() (loadLocale in src/i18n/format.ts). */
+const EN_MODULE = '/src/i18n/en.ts';
 const BOOT_SLOT = '/*CST_BOOT*/ {}';
 
 /**
  * [file, bytes] for what the Main Menu needs (the entry chunk, its static
- * imports and their CSS) and for the lazy 3D scene (every chunk reached from
- * the entry's dynamic imports, minus those). src/ui/core/loadProgress.ts
- * turns them into progress.
+ * imports and their CSS), for the lazy 3D scene (every chunk reached from
+ * the entry's dynamic imports, minus those) and for the English catalogue
+ * (#191), which only the boot script of an English player preloads.
+ * src/ui/core/loadProgress.ts turns them into progress.
  */
-export function loadingAssets(bundle: Rollup.OutputBundle): { boot: AssetList; scene: AssetList } {
+export function loadingAssets(bundle: Rollup.OutputBundle): { boot: AssetList; scene: AssetList; en: AssetList } {
   const chunks = Object.values(bundle).filter((o): o is Rollup.OutputChunk => o.type === 'chunk');
   const byName = new Map(chunks.map((c) => [c.fileName, c]));
   const bytes = (text: string): number => new TextEncoder().encode(text).length;
@@ -43,10 +47,13 @@ export function loadingAssets(bundle: Rollup.OutputBundle): { boot: AssetList; s
     return [...seen];
   };
   const entry = chunks.find((c) => c.isEntry);
-  if (!entry) return { boot: [], scene: [] };
+  if (!entry) return { boot: [], scene: [], en: [] };
   const boot = collect([entry.fileName], new Set());
-  const scene = collect(entry.dynamicImports, new Set(boot));
-  return { boot: boot.map((f) => [f, size(f)]), scene: scene.map((f) => [f, size(f)]) };
+  const isEn = (file: string): boolean => byName.get(file)?.facadeModuleId?.endsWith(EN_MODULE) ?? false;
+  const scene = collect(entry.dynamicImports.filter((f) => !isEn(f)), new Set(boot));
+  const en = collect(entry.dynamicImports.filter(isEn), new Set(boot));
+  const sized = (files: readonly string[]): AssetList => files.map((f) => [f, size(f)]);
+  return { boot: sized(boot), scene: sized(scene), en: sized(en) };
 }
 
 /** 'sha256-…' of an inline script's text, as CSP hashes it (UTF-8 bytes). */
@@ -105,7 +112,10 @@ function loadingScreen(): Plugin {
     name: 'cst-loading-screen',
     // After vite:build-html, so generateBundle sees the emitted index.html.
     enforce: 'post',
-    transformIndexHtml: (html) => html.replace(BOOT_SLOT, JSON.stringify(bootTexts())),
+    async transformIndexHtml(html) {
+      await Promise.all(LOCALES.map(loadLocale));
+      return html.replace(BOOT_SLOT, JSON.stringify(bootTexts()));
+    },
     async generateBundle(_options, bundle) {
       const page = bundle['index.html'];
       if (!page || page.type !== 'asset' || typeof page.source !== 'string') return;
@@ -151,6 +161,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // English is a lazy chunk (#191): load it once so tests can setLocale('en') at once.
+    setupFiles: ['tests/setup/locales.ts'],
     // Default (cores - 1) workers peak at ~1.5 GB on the 16 GB dev Mac while
     // several agents test at once; 4 workers peak ~0.9 GB for ~15% more time.
     // VITEST_MAX_WORKERS (set by the agent host) still wins.

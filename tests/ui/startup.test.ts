@@ -2,11 +2,55 @@
 import { describe, expect, it, vi } from 'vitest';
 import { initialComponents } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
-import { gameFrame, guardFrame, MENU_SPIN, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from '../../src/ui/core/startup';
+import { gameFrame, guardFrame, MENU_SPIN, once, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, whenIdle } from '../../src/ui/core/startup';
 
 // Vitest stubs .css imports; read src/main.ts through a dynamically named node:fs import (repo root is vitest's cwd).
 const FS_MODULE = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readFileSync(path: string, encoding: 'utf8'): string };
+
+describe('whenIdle (#194)', () => {
+  it('uses requestIdleCallback with a timeout, and setTimeout where Safari has none', () => {
+    const fn = vi.fn();
+    const requestIdleCallback = vi.fn((cb: () => void, _options: { timeout: number }) => cb());
+    const setTimeout = vi.fn((cb: () => void, _ms: number) => cb());
+    whenIdle(fn, { requestIdleCallback, setTimeout });
+    expect(requestIdleCallback.mock.calls[0]![1].timeout).toBeGreaterThan(0);
+    expect(setTimeout).not.toHaveBeenCalled();
+    expect(fn).toHaveBeenCalledTimes(1);
+    whenIdle(fn, { setTimeout });
+    expect(setTimeout).toHaveBeenCalledTimes(1);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('prepareAudioWhenIdle (#194)', () => {
+  const page = (hidden: boolean): EventTarget & { hidden: boolean } => Object.assign(new EventTarget(), { hidden });
+
+  it('prepares the audio in idle time, not at once', () => {
+    const tasks: (() => void)[] = [];
+    const prepare = vi.fn();
+    prepareAudioWhenIdle(page(false), () => ({ prepare }), (fn) => tasks.push(fn));
+    expect(prepare).not.toHaveBeenCalled();
+    tasks.shift()!();
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(tasks).toHaveLength(0);
+  });
+
+  it('a page hidden when the idle time comes prepares nothing until it is shown', () => {
+    const doc = page(true);
+    const tasks: (() => void)[] = [];
+    const prepare = vi.fn();
+    prepareAudioWhenIdle(doc, () => ({ prepare }), (fn) => tasks.push(fn));
+    tasks.shift()!();
+    expect(prepare).not.toHaveBeenCalled();
+    doc.hidden = false;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    tasks.shift()!();
+    expect(prepare).toHaveBeenCalledTimes(1);
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(tasks).toHaveLength(0);
+  });
+});
 
 describe('watchAudioUnlock', () => {
   const tap = (target: EventTarget): void => void target.dispatchEvent(new Event('pointerdown'));

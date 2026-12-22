@@ -165,6 +165,15 @@ describe('main chunk static import graph (src/main.ts)', () => {
     expect(hits, `banned files on the main chunk:\n${hits.join('\n')}`).toEqual([]);
   });
 
+  it('leaves the English catalogue to import(), on the main and the game chunk (#191)', () => {
+    for (const entry of [ENTRY, 'src/game.ts']) {
+      const g = walk(entry);
+      const hits = [...g.parent.keys()].filter((f) => f === 'src/i18n/en.ts' || f.startsWith('src/i18n/en/')).map((f) => chain(g, f));
+      expect(hits, `English catalogue on a chunk every player loads:\n${hits.join('\n')}`).toEqual([]);
+    }
+    expect(readFileSync('src/i18n/format.ts', 'utf8')).toContain("import('./en')");
+  });
+
   it('reaches the menu shell, main menu, settings and slot summaries', () => {
     for (const f of ['src/ui/screens/menuShell.ts', 'src/ui/screens/mainMenu.ts', 'src/ui/screens/settings.ts', 'src/save/slots.ts', 'src/save/lines.ts']) {
       expect(graph.parent.has(f), `${f} not reached from ${ENTRY}`).toBe(true);

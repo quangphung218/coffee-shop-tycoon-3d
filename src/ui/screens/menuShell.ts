@@ -6,7 +6,8 @@ import { readTransfer } from '../../save/transferLink';
 import type { GameState, StyleSlot } from '../../sim/types';
 import { analytics as sharedAnalytics, type Analytics } from '../analytics';
 import { setAnalyticsConsent } from '../analyticsEvents';
-import { setLocale } from '../core/i18n';
+import { localeReady } from '../../i18n/format';
+import { currentLocale, setLocale } from '../core/i18n';
 import { SceneGate } from '../core/sceneGate';
 import type { LocateHint } from '../hud/serveHints';
 import { ScreenManager } from '../core/screens';
@@ -173,10 +174,11 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   }
   applyTextSize(settings);
   // "Ngôn ngữ / Language" (#134): the locale and <html lang>, before the
-  // first screen is built below, as the text size.
+  // first screen is built below, as the text size. Vietnamese while the
+  // catalogue of `lang` did not load (#191); `settings` keeps the player's choice.
   function applyLanguage(lang: Language): void {
-    setLocale(lang);
-    root.ownerDocument.documentElement.lang = lang;
+    setLocale(localeReady(lang) ? lang : 'vi');
+    root.ownerDocument.documentElement.lang = currentLocale();
   }
   applyLanguage(settings.language);
 
@@ -198,18 +200,20 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       onNewGame: () => openGameScreen('newGame'),
       onLoad: () => openGameScreen('load'),
       onSettings: () => openSettings(),
-    }, scene);
+    }, scene, { languageFailed: currentLocale() !== settings.language });
   screens.add('menu', buildMenu());
   const buildSettings = (): ReturnType<typeof createSettings> =>
     createSettings(storage, settings, {
       onChange: (next) => {
-        const relocalizing = next.language !== settings.language;
+        const picked = next.language !== settings.language;
         settings = next;
         game?.onSettingsChange(next);
         applyReducedMotion(next);
         applyTextSize(next);
         options.onSettingsChange?.(next);
-        if (relocalizing) relocalize(next.language);
+        // The menu's languageFailed line follows the choice even when the page keeps its language.
+        if (picked && screens.current !== 'menu') screens.replace('menu', buildMenu());
+        syncLanguage();
       },
       onBack: () => {
         screens.show(settingsReturn);
@@ -249,6 +253,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   function sceneRestored(): void {
     if (screens.current !== 'sceneLost') return;
     screens.uncover();
+    syncLanguage();
     // A link pasted under the notice (#198): offered now on Tải game too, not only on the menu.
     offerTransfer();
   }
@@ -270,7 +275,19 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       screens.show('settings');
       settingsScreen.showSaved(saved);
       settingsScreen.el.querySelector<HTMLInputElement>('input[data-setting="language"]:checked')?.focus();
-    } else if (screens.current === 'menu') screens.show('menu');
+    } else if (screens.current === 'menu' || screens.current === 'pause') screens.show(screens.current);
+  }
+
+  /**
+   * Puts the page in the language of `settings` once its catalogue is in.
+   * A catalogue that arrives late (#191) may find any screen open: only the
+   * Main Menu, Settings and Pause are built again under the player, as they
+   * hold nothing half done. Elsewhere (a picked file in Tải game, a name being
+   * typed, the open shop) it waits until one of the three shows.
+   */
+  function syncLanguage(): void {
+    if (!localeReady(settings.language) || settings.language === currentLocale()) return;
+    if (screens.current === 'menu' || screens.current === 'settings' || screens.current === 'pause') relocalize(settings.language);
   }
 
   function onKeyDown(e: KeyboardEvent): void {
@@ -299,8 +316,12 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   // A link that waited is offered on every way back to the Main Menu, once show() and its
   // caller are done (it shows another screen), and told on every way into the shop.
   screens.onChange((name) => {
-    if (name === 'menu') queueMicrotask(offerTransfer);
-    else if (name === null) tellTransfer();
+    if (name === null) tellTransfer();
+    else
+      queueMicrotask(() => {
+        syncLanguage();
+        if (name === 'menu') offerTransfer();
+      });
   });
   // Scroll areas show their thin bar while scrolling (scrollbar.css).
   const stopScrollActivity = trackScrollActivity(root.ownerDocument);

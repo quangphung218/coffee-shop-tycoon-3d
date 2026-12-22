@@ -2200,6 +2200,35 @@ async function checkMainMenu(browser, viewport, save, results) {
 }
 
 /**
+ * #191: English chosen but its chunk does not arrive. The Main Menu opens in
+ * Vietnamese with the two-language line in view without scrolling; picking
+ * English again in Settings shows the error in the foot. Nothing overflows.
+ */
+async function checkLanguageFailed(browser, viewport, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const vi = (key) => i18n.formatMessage('vi', key);
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await context.addInitScript(({ settings }) => localStorage.setItem('cst3d:settings', JSON.stringify({ ...settings, language: 'en' })), { settings: TEXT_SIZE_SETTINGS });
+  try {
+    const page = await context.newPage();
+    await page.route(/\/assets\/en-[^/]*\.js$/, (r) => r.abort());
+    await page.goto(URL_BASE);
+    await page.locator('#boot').waitFor({ state: 'detached' });
+    await settle(page);
+    const line = await page.locator('nav.w-menu [data-language-failed]').boundingBox();
+    const fails = !line ? ['no languageFailed line'] : line.y + line.height > viewport.height + EPS ? [`line ends at y=${Math.round(line.y + line.height)}, below the ${viewport.height} px screen`] : [];
+    results.push({ viewport: size, screen: 'Màn hình chính: lỗi tải tiếng Anh', pass: fails.length === 0, detail: line ? `dòng lỗi y=${Math.round(line.y)}` : 'không có dòng lỗi', fails });
+    await checkScreen(page, results, size, 'Màn hình chính: lỗi tải tiếng Anh', { frame: 'nav.w-menu', scrollers: ['nav.w-menu'] });
+    await page.getByRole('button', { name: vi('screens.menu.settings') }).click();
+    await page.locator('.settings-sheet .seg-opt', { hasText: 'English' }).click();
+    await page.locator('.settings-foot .status-line.is-error').waitFor();
+    await checkScreen(page, results, size, 'Cài đặt: lỗi tải tiếng Anh', { frame: '.settings-sheet', scrollers: ['.settings-sheet', '.settings-body'] });
+  } finally {
+    await context.close();
+  }
+}
+
+/**
  * Ca 22 (#120): Tạm dừng's "Ghi đè?" box over Ô lưu 1 holding a shop named
  * with SHOP_NAME_MAX characters (menuSave, also the autosave Tiếp tục opens):
  * the question and its Huỷ / Ghi đè buttons stay inside the pause card, no
@@ -3589,6 +3618,14 @@ async function main() {
       }
     }
     const menu = part('menu') ? menuSave(mods) : null;
+    for (const viewport of part('menu') ? [{ width: 568, height: 320 }, { width: 320, height: 568 }, { width: 390, height: 844 }] : []) {
+      try {
+        await checkLanguageFailed(browser, viewport, overflow);
+      } catch (err) {
+        console.error(`${viewport.width}×${viewport.height}: ${err.stack ?? err}`);
+        overflow.push({ viewport: `${viewport.width}×${viewport.height}`, screen: 'Lỗi tải tiếng Anh', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
     for (const viewport of part('menu') ? MENU_VIEWPORTS : []) {
       const size = `${viewport.width}×${viewport.height}`;
       try {

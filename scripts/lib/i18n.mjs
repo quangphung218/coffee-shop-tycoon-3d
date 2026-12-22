@@ -7,7 +7,10 @@ export async function loadCatalogue(root) {
   const { createServer } = await import('vite');
   const vite = await createServer({ root, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false } });
   try {
-    return await vite.ssrLoadModule('/src/i18n/format.ts');
+    const format = await vite.ssrLoadModule('/src/i18n/format.ts');
+    // English loads on demand (#191); without it formatMessage('en') answers in Vietnamese.
+    await format.loadLocale('en');
+    return format;
   } finally {
     await vite.close();
   }

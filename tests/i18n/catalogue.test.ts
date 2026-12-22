@@ -136,7 +136,7 @@ describe('#134 catalogue', () => {
     expect(en['screens.settings.languageEn']).toBe('English');
     expect(vi['screens.settings.languageEn']).toBe('English');
     // The group title carries both names, so either reader finds it.
-    for (const l of ['vi', 'en'] as const) expect(CATALOGUES[l]['screens.settings.language']).toMatch(/Ngôn ngữ.*Language|Language.*Ngôn ngữ/);
+    for (const l of ['vi', 'en'] as const) expect(CATALOGUES[l]!['screens.settings.language']).toMatch(/Ngôn ngữ.*Language|Language.*Ngôn ngữ/);
   });
 
   it('plurals, numbers and money follow the locale', () => {

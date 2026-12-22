@@ -118,7 +118,17 @@ describe('loadingAssets (vite.config.ts)', () => {
     ]);
   });
 
+  it('lists the English catalogue on its own: not part of the menu or the scene progress (#191)', () => {
+    const chunk = (fileName: string, code: string, extra: Record<string, unknown> = {}) => ({ type: 'chunk', fileName, code, isEntry: false, imports: [], dynamicImports: [], facadeModuleId: null, ...extra });
+    const bundle = {
+      'assets/main.js': chunk('assets/main.js', 'aaaa', { isEntry: true, dynamicImports: ['assets/en-1.js', 'assets/scene.js'] }),
+      'assets/en-1.js': chunk('assets/en-1.js', 'english', { imports: ['assets/main.js'], facadeModuleId: '/repo/src/i18n/en.ts' }),
+      'assets/scene.js': chunk('assets/scene.js', 'scene', { facadeModuleId: '/repo/src/render/scene/index.ts' }),
+    };
+    expect(loadingAssets(bundle as never)).toEqual({ boot: [['assets/main.js', 4]], scene: [['assets/scene.js', 5]], en: [['assets/en-1.js', 7]] });
+  });
+
   it('gives empty lists without an entry chunk', () => {
-    expect(loadingAssets({} as never)).toEqual({ boot: [], scene: [] });
+    expect(loadingAssets({} as never)).toEqual({ boot: [], scene: [], en: [] });
   });
 });

@@ -310,7 +310,7 @@ describe('boot screen in index.html', () => {
   it('fills the bar from the files loaded, not a timed animation', () => {
     expect(INDEX_HTML).not.toContain('boot-fill');
     expect(INDEX_HTML).toContain("observe({ type: 'resource', buffered: true })");
-    expect(INDEX_HTML).toContain('/*CST_ASSETS*/ { boot: [], scene: [] }');
+    expect(INDEX_HTML).toContain('/*CST_ASSETS*/ { boot: [], scene: [], en: [] }');
     expect(INDEX_HTML).toContain('/*CST_BOOT*/ {}');
     expect(INDEX_HTML).toContain('Mạng đang chậm, game vẫn đang tải…');
   });
