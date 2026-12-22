@@ -19,7 +19,7 @@ import { t } from './ui/core/i18n';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
-import { gameFrame, guardFrame, once, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from './ui/core/startup';
+import { gameFrame, guardFrame, once, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
 
 /** Game minutes per real second at 1x: a 07:00–21:00 day in about 7 minutes. */
@@ -134,6 +134,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     // #176: a `#save=` link, read by Tải game; off the address once Tải game holds it.
     transfer: readTransfer(location),
     onTransferTaken: () => clearTransfer(location, history),
+    reload,
   };
   const shell = createMenuShell(options);
   hideBoot();
@@ -160,6 +161,9 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   });
   // Errors show on the loading list through loadWorld.
   gameModule.then(useGame).catch(() => undefined);
+
+  // #205: with the WebGL context gone the frames below draw nothing, so the day waits under a notice.
+  watchContextLoss(canvas, { lost: () => shell.sceneLost(), restored: () => shell.sceneRestored() });
 
   let last = performance.now();
   const frame = guardFrame((now) => {

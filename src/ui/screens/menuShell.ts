@@ -13,9 +13,10 @@ import type { LocateHint } from '../hud/serveHints';
 import { ScreenManager } from '../core/screens';
 import { trackScrollActivity } from '../core/scrollActivity';
 import { createMainMenu } from './mainMenu';
+import { createSceneLost } from './sceneLost';
 import { createSettings } from './settings';
 
-export type ShellScreen = 'menu' | 'newGame' | 'load' | 'settings' | 'pause' | 'weekEnd' | 'bankrupt';
+export type ShellScreen = 'menu' | 'newGame' | 'load' | 'settings' | 'pause' | 'weekEnd' | 'bankrupt' | 'sceneLost';
 
 export interface ShellOptions {
   /** The #ui overlay element. */
@@ -46,6 +47,8 @@ export interface ShellOptions {
   transfer?: string | null;
   /** Tải game holds the `transfer` save now: the address can drop it. */
   onTransferTaken?(): void;
+  /** Loads the page again ("Tải lại trang" while the 3D scene is gone); location.reload when omitted. */
+  reload?(): void;
 }
 
 /** What the game part (game.ts) hands to the menu shell when it is attached. */
@@ -58,6 +61,12 @@ export interface GameMount {
   transferWaiting(): void;
   /** Settings is opening: pauses a running game and returns where Back goes. */
   beforeSettings(): ShellScreen;
+  /** The WebGL context is gone (#205): opens Tạm dừng over a day in play, as a hidden tab does; any other screen stays. */
+  beforeSceneLost(): void;
+  /** A game is running that saveForReload() would autosave. */
+  savesOnReload(): boolean;
+  /** Autosaves the running game before the page reloads; null when it is kept (or there is none), else why not. */
+  saveForReload(): string | null;
   /** A changed setting, before it is applied outside the UI. */
   onSettingsChange(settings: Settings): void;
   /** The player chose in Settings whether to send anonymous counts (E-23); applies and saves it. */
@@ -98,6 +107,10 @@ export interface MenuShell {
    * opens its screen now, unless the player has left the menu since.
    */
   attachGame(game: GameMount): void;
+  /** The browser took the WebGL context away (#205): the notice covers the open screen, or Tạm dừng of a day in play. */
+  sceneLost(): void;
+  /** The context is back: the notice gives way to the screen it covered, as the player left it. */
+  sceneRestored(): void;
   dispose(): void;
 }
 
@@ -218,6 +231,30 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   let settingsScreen = buildSettings();
   screens.add('settings', settingsScreen);
 
+  const buildSceneLost = (): ReturnType<typeof createSceneLost> =>
+    createSceneLost({
+      saves: () => game?.savesOnReload() ?? false,
+      onReload: (force = false) => {
+        const error = force ? null : (game?.saveForReload() ?? null);
+        if (error === null) (options.reload ?? (() => window.location.reload()))();
+        return error;
+      },
+    });
+  screens.add('sceneLost', buildSceneLost());
+
+  function sceneLost(): void {
+    // Lost again before it came back: the notice must not cover itself.
+    if (screens.current === 'sceneLost') return;
+    game?.beforeSceneLost();
+    screens.cover('sceneLost');
+  }
+  function sceneRestored(): void {
+    if (screens.current !== 'sceneLost') return;
+    screens.uncover();
+    // A link pasted under the notice (#198): offered now on Tải game too, not only on the menu.
+    offerTransfer();
+  }
+
   /**
    * A new language (#134), applied at once without a reload: the menu and
    * Settings are built again in their places, then the game part rebuilds
@@ -229,6 +266,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     const saved = settingsScreen.lastSaved;
     settingsScreen = buildSettings();
     screens.replace('settings', settingsScreen);
+    screens.replace('sceneLost', buildSceneLost());
     game?.relocalize();
     if (screens.current === 'settings') {
       screens.show('settings');
@@ -284,6 +322,8 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       return game !== null;
     },
     openSettings,
+    sceneLost,
+    sceneRestored,
     changeSettings: (patch) => settingsScreen.apply(patch),
     attachGame(next) {
       game = next;

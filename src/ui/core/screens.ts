@@ -36,6 +36,8 @@ export function screenLayer(content: HTMLElement, options: ScreenOptions): HTMLE
 export class ScreenManager<Name extends string> {
   private readonly screens = new Map<Name, Screen>();
   private active: Name | null = null;
+  /** The screen under the one cover() shows, and what had the focus there. */
+  private under: { name: Name; focus: Element | null } | null = null;
   private readonly listeners: ((name: Name | null) => void)[] = [];
 
   constructor(private readonly root: HTMLElement) {}
@@ -69,6 +71,11 @@ export class ScreenManager<Name extends string> {
     return this.active;
   }
 
+  /** The screen cover() hid, the current one when nothing covers it. */
+  get covered(): Name | null {
+    return this.under?.name ?? this.active;
+  }
+
   get(name: Name): Screen | undefined {
     return this.screens.get(name);
   }
@@ -79,13 +86,45 @@ export class ScreenManager<Name extends string> {
   }
 
   show(name: Name | null): void {
+    this.under = null;
+    const screen = this.swap(name);
+    if (!screen) return;
+    screen.onShow?.();
+    this.focusFirst(screen);
+  }
+
+  /**
+   * Shows `name` in place of the current screen for a while (#205). uncover()
+   * brings that one back as it was: no onShow(), which would drop what the
+   * player had half done there (a picked file in Tải game, the shown seed).
+   */
+  cover(name: Name): void {
+    const under = this.active === null ? null : { name: this.active, focus: this.root.ownerDocument.activeElement };
+    this.show(name);
+    this.under = under;
+  }
+
+  /** Ends cover(): the covered screen again, with its focus. */
+  uncover(): void {
+    const under = this.under;
+    this.under = null;
+    const screen = this.swap(under?.name ?? null);
+    if (!screen) return;
+    if (under?.focus instanceof HTMLElement && screen.el.contains(under.focus)) under.focus.focus();
+    else this.focusFirst(screen);
+  }
+
+  /** Makes `name` the one screen on the page and tells the listeners. */
+  private swap(name: Name | null): Screen | undefined {
     for (const [n, s] of this.screens) if (n !== name) s.el.hidden = true;
     this.active = name;
     const screen = name === null ? undefined : this.screens.get(name);
     if (screen) screen.el.hidden = false;
     for (const fn of this.listeners) fn(name);
-    if (!screen) return;
-    screen.onShow?.();
+    return screen;
+  }
+
+  private focusFirst(screen: Screen): void {
     const target = screen.initialFocus?.() ?? screen.el.querySelector<HTMLElement>('button, input');
     target?.focus();
   }

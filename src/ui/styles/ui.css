@@ -149,6 +149,9 @@ button:not([aria-disabled='true'], :disabled):active .ic,
 .w-pause {
   max-width: 400px;
 }
+.w-lost {
+  max-width: 400px;
+}
 /* "Khách kiên nhẫn hơn" (#137) sits right above the rule before "Về màn hình
    chính": no second line under it. */
 .w-pause .pause-assist {

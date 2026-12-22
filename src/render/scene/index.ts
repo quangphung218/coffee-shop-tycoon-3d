@@ -123,7 +123,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     // Resizing the canvas clears it.
     gate.invalidate();
   });
-  // A lost and restored WebGL context comes back blank.
+  // A lost and restored WebGL context comes back blank; createRenderer builds the environment map again.
   canvas.addEventListener('webglcontextrestored', () => gate.invalidate());
 
   function sync(state: GameState, alpha: number): void {

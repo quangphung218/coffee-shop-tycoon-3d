@@ -78,6 +78,26 @@ export function prepareAudioWhenIdle(
   ask();
 }
 
+/**
+ * Watches the 3D canvas for a WebGL context the browser takes away (GPU
+ * reset, low memory on a phone) and gives back (#205). preventDefault on the
+ * loss is what allows the browser to restore it. Returns a function that
+ * stops listening.
+ */
+export function watchContextLoss(canvas: EventTarget, on: { lost(): void; restored(): void }): () => void {
+  const lost = (e: Event): void => {
+    e.preventDefault();
+    on.lost();
+  };
+  const restored = (): void => on.restored();
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restored);
+  return () => {
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', restored);
+  };
+}
+
 /** One menu frame of the camera spin; none with reduced motion (setting or OS), so the background holds still. */
 export function spinMenuCamera(world: { rotateCamera(dYaw: number): void; reducedMotion(): boolean } | null, dt: number): void {
   if (!world || world.reducedMotion()) return;
