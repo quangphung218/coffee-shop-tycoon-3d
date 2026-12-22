@@ -243,12 +243,12 @@
     <script>
       // Boot progress from the files the page really loads, no timer. The
       // build replaces the empty lists (vite.config.ts): window.__cstAssets
-      // holds [file, bytes] for the Main Menu (boot) and the 3D scene (scene,
-      // read by src/ui/core/loadProgress.ts); the texts and tips in both
+      // holds [file, bytes] for the Main Menu (boot), the 3D scene (scene,
+      // read by src/ui/core/loadProgress.ts) and the English catalogue (en); the texts and tips in both
       // languages come from the catalogue (bootTexts in src/ui/core/tips.ts).
       // A failed script or stylesheet shows "Thử lại".
       (function () {
-        var assets = (window.__cstAssets = /*CST_ASSETS*/ { boot: [], scene: [] });
+        var assets = (window.__cstAssets = /*CST_ASSETS*/ { boot: [], scene: [], en: [] });
         var texts = /*CST_BOOT*/ {};
         // The language (#134): the one saved in Settings, else the browser's
         // first (detectLanguage in src/save/settings.ts); set before the first paint.
@@ -264,6 +264,19 @@
           lang = langs.length && /^vi\b/i.test(langs[0]) ? 'vi' : 'en';
         }
         document.documentElement.lang = lang;
+        // #191: the menu of an English player waits for the English catalogue, so ask for
+        // it now, not once the game script has run. data-optional: the menu opens in
+        // Vietnamese without it, so a failure is not "Thử lại" (see 'error' below).
+        if (lang === 'en') {
+          assets.en.forEach(function (f) {
+            assets.boot.push(f);
+            var link = document.createElement('link');
+            link.rel = 'modulepreload';
+            link.href = './' + f[0];
+            link.setAttribute('data-optional', '');
+            document.head.appendChild(link);
+          });
+        }
         var T = texts[lang] || {};
         var tips = T.tips || [];
         // Tips about keys only where there is a keyboard (#201): the query of TOUCH_MEDIA in src/ui/core/keyHint.ts.
@@ -329,7 +342,7 @@
           'error',
           function (e) {
             var t = e.target;
-            var file = t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK');
+            var file = t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK') && !t.hasAttribute('data-optional');
             var ours = e.filename && e.filename.indexOf(location.origin) === 0;
             if (file || ours) fail();
           },

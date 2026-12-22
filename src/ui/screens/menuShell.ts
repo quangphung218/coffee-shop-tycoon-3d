@@ -6,7 +6,8 @@ import { readTransfer } from '../../save/transferLink';
 import type { GameState, StyleSlot } from '../../sim/types';
 import { analytics as sharedAnalytics, type Analytics } from '../analytics';
 import { setAnalyticsConsent } from '../analyticsEvents';
-import { setLocale } from '../core/i18n';
+import { localeReady } from '../../i18n/format';
+import { currentLocale, setLocale } from '../core/i18n';
 import { SceneGate } from '../core/sceneGate';
 import type { LocateHint } from '../hud/serveHints';
 import { ScreenManager } from '../core/screens';
@@ -160,10 +161,11 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   }
   applyTextSize(settings);
   // "Ngôn ngữ / Language" (#134): the locale and <html lang>, before the
-  // first screen is built below, as the text size.
+  // first screen is built below, as the text size. Vietnamese while the
+  // catalogue of `lang` did not load (#191); `settings` keeps the player's choice.
   function applyLanguage(lang: Language): void {
-    setLocale(lang);
-    root.ownerDocument.documentElement.lang = lang;
+    setLocale(localeReady(lang) ? lang : 'vi');
+    root.ownerDocument.documentElement.lang = currentLocale();
   }
   applyLanguage(settings.language);
 
@@ -185,12 +187,12 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       onNewGame: () => openGameScreen('newGame'),
       onLoad: () => openGameScreen('load'),
       onSettings: () => openSettings(),
-    }, scene);
+    }, scene, { languageFailed: currentLocale() !== settings.language });
   screens.add('menu', buildMenu());
   const buildSettings = (): ReturnType<typeof createSettings> =>
     createSettings(storage, settings, {
       onChange: (next) => {
-        const relocalizing = next.language !== settings.language;
+        const relocalizing = localeReady(next.language) && next.language !== currentLocale();
         settings = next;
         game?.onSettingsChange(next);
         applyReducedMotion(next);

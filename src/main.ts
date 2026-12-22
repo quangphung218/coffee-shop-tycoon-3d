@@ -10,15 +10,16 @@ import './ui/styles/tokens.css';
 import './ui/styles/ui.css';
 import './ui/styles/scrollbar.css';
 import type { World } from './render/scene';
-import { browserLanguages, detectLanguage, loadSettings, storedLanguage } from './save/settings';
-import { defaultStorage } from './save/storage';
+import { browserLanguages, detectLanguage, loadSettings, storedLanguage, type Settings } from './save/settings';
+import { defaultStorage, type StorageLike } from './save/storage';
 import { clearTransfer, readTransfer } from './save/transferLink';
+import { loadLocale, localeReady } from './i18n/format';
 import { fresh } from './ui/core/fresh';
 import { t } from './ui/core/i18n';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
-import { gameFrame, guardFrame, once, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from './ui/core/startup';
+import { gameFrame, guardFrame, once, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
 
 /** Game minutes per real second at 1x: a 07:00–21:00 day in about 7 minutes. */
@@ -56,7 +57,27 @@ async function online(): Promise<boolean> {
 
 const reload = (): void => location.reload();
 
-function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
+/**
+ * Reads the settings, loads the catalogue of the player's language and starts.
+ * Vietnamese is in this chunk, so it starts at once. English is its own chunk
+ * (#191), which index.html preloads; if it does not arrive, the menu opens in
+ * Vietnamese and says so (createMenuShell).
+ */
+function openMenu(canvas: HTMLCanvasElement, ui: HTMLElement): void {
+  const storage = defaultStorage();
+  const settings = loadSettings(storage);
+  // First run (no language saved yet): the browser's language, as index.html's boot screen chose (#134).
+  // createMenuShell applies it before the menu is built, like the text size.
+  if (storedLanguage(storage) === null) settings.language = detectLanguage(browserLanguages());
+  const go = (): void => start(canvas, ui, storage, settings);
+  if (localeReady(settings.language)) go();
+  else
+    void loadLocale(settings.language)
+      .catch((err: unknown) => console.error('Language failed to load', err))
+      .then(go);
+}
+
+function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike, settings: Settings): void {
   // The game (sim, HUD, panels, report, audio) and three.js with the 3D world
   // load as separate chunks, asked for once the menu has painted so their
   // parse never lands in the menu's first frame.
@@ -83,11 +104,6 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
   };
   void painted.then(fetchFonts);
   const assets = readAssets();
-  const storage = defaultStorage();
-  const settings = loadSettings(storage);
-  // First run (no language saved yet): the browser's language, as index.html's boot screen chose (#134).
-  // createMenuShell applies it before the menu is built, like the text size.
-  if (storedLanguage(storage) === null) settings.language = detectLanguage(browserLanguages());
   let world: World | null = null;
   // Set once the game chunk is in.
   let sim: GameModule | null = null;
@@ -212,6 +228,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement): void {
         world = w;
         canvas.classList.add('is-ready');
         performance.mark('cst:world');
+        prepareAudioWhenIdle(document, () => audio);
         void enableHdIcons();
       })
       .catch((err: unknown) => {
@@ -244,6 +261,6 @@ if (canvas instanceof HTMLCanvasElement && ui) {
     canvas.classList.add('is-ready');
     void import('./render/actors/preview').then((m) => m.startActorsPreview(canvas, ui));
   } else {
-    start(canvas, ui);
+    openMenu(canvas, ui);
   }
 }

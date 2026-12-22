@@ -36,6 +36,11 @@ export function storageBlockedLine(): HTMLElement {
   return h('p', { class: 'hint', attrs: { role: 'note', 'data-storage-warning': '' } }, icon('i-warning', { size: 16 }), t('screens.menu.storageBlocked'));
 }
 
+/** The player's language did not load (#191): the menu is in Vietnamese, this line in both languages. */
+function languageFailedLine(): HTMLElement {
+  return h('p', { class: 'hint', attrs: { role: 'alert', 'data-language-failed': '' } }, icon('i-warning', { size: 16 }), t('screens.menu.languageFailed'));
+}
+
 export interface MainMenuActions {
   onContinue(slot: SaveSlot): void;
   onNewGame(): void;
@@ -102,7 +107,7 @@ export function continueDetailText(slot: Pick<SlotInfo, 'shopName' | 'day'>, mom
  * "Tải game" always opens (#172): with no save, a line under it says that
  * Nhập file is there. ↑ ↓ move between the buttons.
  */
-export function createMainMenu(storage: StorageLike, actions: MainMenuActions, scene: SceneGate = new SceneGate()): Screen {
+export function createMainMenu(storage: StorageLike, actions: MainMenuActions, scene: SceneGate = new SceneGate(), notes: { languageFailed?: boolean } = {}): Screen {
   const reasonId = uid('r-noload');
   let continueSlot: SaveSlot | null = null;
 
@@ -166,6 +171,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     ),
     list,
     persistent ? null : storageBlockedLine(),
+    notes.languageFailed ? languageFailedLine() : null,
     scene.statusLine(),
     h(
       'div',

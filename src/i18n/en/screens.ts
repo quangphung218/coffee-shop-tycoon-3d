@@ -153,6 +153,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.challenge.barLabel': 'Challenge {name}',
 
   'screens.menu.storageBlocked': 'This browser blocks storage: the game is lost when you close the tab',
+  'screens.menu.languageFailed': 'English did not load. Check the network, then reload the page.',
   'screens.menu.openNow': 'open now',
   'screens.menu.continue': 'Continue',
   'screens.menu.newGame': 'New game',
@@ -287,6 +288,8 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.settings.language': 'Language / Ngôn ngữ',
   'screens.settings.languageVi': 'Tiếng Việt',
   'screens.settings.languageEn': 'English',
+  'screens.settings.languageLoading': 'Loading English…',
+  'screens.settings.languageFailed': 'English did not load. Check the network, then pick it again.',
   'screens.settings.cameraKeys': 'Camera keys',
   'screens.settings.rotate': 'Camera rotate speed',
   'screens.settings.rotateHint': 'When you drag the mouse or hold a rotate key.',
