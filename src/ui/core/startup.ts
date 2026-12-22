@@ -45,6 +45,31 @@ export function watchAudioVisibility(doc: EventTarget & { readonly hidden: boole
   return () => doc.removeEventListener('visibilitychange', sync);
 }
 
+/** Throws `err` outside any promise, so the page's 'error' event sees it. */
+function throwToPage(err: unknown): void {
+  setTimeout(() => {
+    throw err;
+  });
+}
+
+/**
+ * Runs `go` once the player's language is in: at once when it already is,
+ * after `load` otherwise. A language that does not arrive does not stop the
+ * game. An error in `go` goes to `raise` in both cases: index.html's loading
+ * screen listens to 'error' only, so an error left in the promise would keep
+ * an English player on that screen with no Try again (#191).
+ */
+export function openInLanguage(ready: boolean, load: () => Promise<unknown>, go: () => void, raise: (err: unknown) => void = throwToPage): void {
+  if (ready) {
+    go();
+    return;
+  }
+  void load()
+    .catch((err: unknown) => console.error('Language failed to load', err))
+    .then(go)
+    .catch(raise);
+}
+
 /** Idle work runs at the latest this long after it was asked for, ms. */
 const IDLE_TIMEOUT_MS = 2000;
 /** Safari has no requestIdleCallback: wait this long instead, past the first frames of the 3D scene, ms. */

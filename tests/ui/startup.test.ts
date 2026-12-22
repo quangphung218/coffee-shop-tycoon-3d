@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { initialComponents } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
-import { gameFrame, guardFrame, MENU_SPIN, once, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, whenIdle } from '../../src/ui/core/startup';
+import { gameFrame, guardFrame, MENU_SPIN, once, openInLanguage, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, whenIdle } from '../../src/ui/core/startup';
 
 // Vitest stubs .css imports; read src/main.ts through a dynamically named node:fs import (repo root is vitest's cwd).
 const FS_MODULE = 'node:fs';
@@ -20,6 +20,51 @@ describe('whenIdle (#194)', () => {
     whenIdle(fn, { setTimeout });
     expect(setTimeout).toHaveBeenCalledTimes(1);
     expect(fn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('openInLanguage (#191)', () => {
+  it('starts at once when the language is in', () => {
+    const load = vi.fn(() => Promise.resolve());
+    const go = vi.fn();
+    openInLanguage(true, load, go);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('waits for the language, then starts once', async () => {
+    let arrive = (): void => {};
+    const go = vi.fn();
+    openInLanguage(false, () => new Promise<void>((resolve) => { arrive = resolve; }), go);
+    await Promise.resolve();
+    expect(go).not.toHaveBeenCalled();
+    arrive();
+    await vi.waitFor(() => expect(go).toHaveBeenCalledTimes(1));
+  });
+
+  it('starts even when the language does not arrive', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const go = vi.fn();
+    const raise = vi.fn();
+    openInLanguage(false, () => Promise.reject(new Error('offline')), go, raise);
+    await vi.waitFor(() => expect(go).toHaveBeenCalledTimes(1));
+    expect(log).toHaveBeenCalled();
+    expect(raise).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('an error while starting reaches the page, so the loading screen can offer Try again', async () => {
+    const err = new Error('start');
+    const raise = vi.fn();
+    openInLanguage(false, () => Promise.resolve(), () => { throw err; }, raise);
+    await vi.waitFor(() => expect(raise).toHaveBeenCalledWith(err));
+  });
+
+  it('main.ts opens the menu through openInLanguage and prepares the audio once the scene is in', () => {
+    const src = readFileSync('src/main.ts', 'utf8');
+    expect(src).toMatch(/openInLanguage\(localeReady\(settings\.language\), \(\) => loadLocale\(settings\.language\), \(\) => start\(/);
+    expect(src.match(/\bstart\(canvas/g)).toHaveLength(2); // its declaration and the call above
+    expect(src).toMatch(/performance\.mark\('cst:world'\);\s*prepareAudioWhenIdle\(document, \(\) => audio\);/);
   });
 });
 

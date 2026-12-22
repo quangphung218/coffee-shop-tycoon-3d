@@ -19,7 +19,7 @@ import { t } from './ui/core/i18n';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
-import { gameFrame, guardFrame, once, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss } from './ui/core/startup';
+import { gameFrame, guardFrame, once, openInLanguage, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
 
 /** Game minutes per real second at 1x: a 07:00–21:00 day in about 7 minutes. */
@@ -69,12 +69,7 @@ function openMenu(canvas: HTMLCanvasElement, ui: HTMLElement): void {
   // First run (no language saved yet): the browser's language, as index.html's boot screen chose (#134).
   // createMenuShell applies it before the menu is built, like the text size.
   if (storedLanguage(storage) === null) settings.language = detectLanguage(browserLanguages());
-  const go = (): void => start(canvas, ui, storage, settings);
-  if (localeReady(settings.language)) go();
-  else
-    void loadLocale(settings.language)
-      .catch((err: unknown) => console.error('Language failed to load', err))
-      .then(go);
+  openInLanguage(localeReady(settings.language), () => loadLocale(settings.language), () => start(canvas, ui, storage, settings));
 }
 
 function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike, settings: Settings): void {
