@@ -2136,7 +2136,7 @@ async function checkLanguageFailed(browser, viewport, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const vi = (key) => i18n.formatMessage('vi', key);
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  await context.addInitScript((settings) => localStorage.setItem('cst3d:settings', JSON.stringify(settings)), { ...TEXT_SIZE_SETTINGS, language: 'en' });
+  await context.addInitScript(({ settings }) => localStorage.setItem('cst3d:settings', JSON.stringify({ ...settings, language: 'en' })), { settings: TEXT_SIZE_SETTINGS });
   try {
     const page = await context.newPage();
     await page.route(/\/assets\/en-[^/]*\.js$/, (r) => r.abort());
