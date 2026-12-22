@@ -1151,6 +1151,16 @@ legend {
   gap: var(--space-2);
   align-items: center;
 }
+/* #203: "Chuyển sang máy khác" stays on one line from 320 px at every "Cỡ
+   chữ". Up to 400 px it gives up side padding, then text size: never under
+   16 px, the size of "Cỡ chữ" Nhỏ. */
+@media (max-width: 400px) {
+  .slot-actions > .btn[data-action='transfer'] {
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+    font-size: min(var(--font-size-md), max(16px, 5vw));
+  }
+}
 .slot-empty {
   border-style: dashed;
   border-color: var(--border-strong);
