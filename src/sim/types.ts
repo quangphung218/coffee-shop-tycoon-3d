@@ -965,6 +965,8 @@ export interface GameState {
   lastReport?: DailyReport | null;
   /** The current week of a new game; absent in older saves, which unlock by shop level only. */
   week?: WeekState;
+  /** Week-1 calendar items whose "Bán thử" offer the player used or passed over (#214); absent in older saves and before the first one. */
+  newItemsAnswered?: MenuItemId[];
   /** Price and wage decisions; absent (older saves) = standard. */
   policies?: Policies;
   /** Day the High price policy was last set; High reverts to Standard HIGH_PRICE_DAYS days later. Absent unless price is High. */

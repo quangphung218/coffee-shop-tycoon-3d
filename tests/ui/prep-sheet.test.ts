@@ -254,6 +254,90 @@ describe('Nhập gợi ý', () => {
   });
 });
 
+describe('Bán thử (#214)', () => {
+  /** The morning of day 2: Cappuccino opens, off. */
+  const day2 = (): GameState => {
+    const state = game();
+    simDispatch(state, { type: 'apply_restock' });
+    playDay(state);
+    simDispatch(state, { type: 'next_day' });
+    return state;
+  };
+  const menuRow = (body: HTMLElement): HTMLElement => q(body, '[data-task="menu"]');
+  const tryBtn = (body: HTMLElement): HTMLButtonElement | null => body.querySelector<HTMLButtonElement>('[data-action="try-item"]');
+
+  it('offers the new item with its price in step 1, instead of Sửa', () => {
+    const { body } = mount(day2());
+    const row = menuRow(body);
+    expect(q(row, '.item-meta').textContent).toBe(`Món mới: Cappuccino, giá ${formatMoney(40_000)}/ly`);
+    expect(tryBtn(row)!.textContent).toBe('Bán thử');
+    expect(tryBtn(row)!.getAttribute('aria-label')).toBe('Bán thử Cappuccino');
+    expect(row.querySelectorAll('button')).toHaveLength(1);
+    expect(row.classList.contains('is-now')).toBe(true);
+    expect(row.querySelector('.badge-warn')).toBeNull();
+    // Passing it over never blocks opening.
+    expect(q(body, '[data-action="open"]').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('one tap puts the item on sale, step 2 is next and its sum takes in the new ingredients', () => {
+    const state = day2();
+    const { body, sent } = mount(state);
+    const before = restockAction(state).cost;
+    tryBtn(body)!.click();
+    expect(sent).toEqual([{ type: 'set_menu_item', itemId: 'cappuccino', enabled: true }]);
+    expect(tryBtn(body)).toBeNull();
+    const row = menuRow(body);
+    expect(row.getAttribute('data-done')).toBe('true');
+    expect(q(row, '.item-meta').textContent).toBe('Xong · 5 món đang bán, có Cappuccino.');
+    expect(q(row, '.step-act').textContent).toBe('Sửa');
+    const restock = q(body, '[data-task="restock"]');
+    expect(restock.classList.contains('is-now')).toBe(true);
+    const cost = restockAction(state).cost;
+    expect(cost).toBeGreaterThan(before);
+    expect(q(restock, '.step-act-sum').textContent).toBe(formatMoney(cost));
+    expect(document.activeElement).toBe(q(restock, '[data-action="apply-restock"]'));
+    q<HTMLButtonElement>(restock, '[data-action="apply-restock"]').click();
+    expect(stock(state).cacao).toBeGreaterThan(0);
+    expect(menuRow(body).getAttribute('data-done')).toBe('true');
+  });
+
+  it('is gone once the shop opens, and stays gone when the item is turned off again', () => {
+    const state = day2();
+    const { body, handle } = mount(state);
+    tryBtn(body)!.click();
+    simDispatch(state, { type: 'set_menu_item', itemId: 'cappuccino', enabled: false });
+    handle.update!(state);
+    expect(tryBtn(body)).toBeNull();
+
+    const passed = day2();
+    const other = mount(passed);
+    simDispatch(passed, { type: 'start_day' });
+    other.handle.update!(passed);
+    expect(tryBtn(other.body)).toBeNull();
+    expect(q(menuRow(other.body), '.item-meta').textContent).not.toContain('Món mới');
+  });
+
+  it('says a new item on sale lacks ingredients once the shop is open without the restock', () => {
+    const state = day2();
+    const { body, handle } = mount(state);
+    tryBtn(body)!.click();
+    simDispatch(state, { type: 'start_day' });
+    handle.update!(state);
+    expect(menuRow(body).getAttribute('data-done')).toBe('false');
+    expect(q(menuRow(body), '.item-meta').textContent).toContain('thiếu nguyên liệu');
+  });
+
+  it('prices food per phần, and does not offer anything on day 1', () => {
+    expect(tryBtn(mount(game()).body)).toBeNull();
+    document.body.replaceChildren();
+    const state = day2();
+    // The morning cake opens.
+    state.day = state.week!.startedDay + 5;
+    const { body } = mount(state);
+    expect(q(menuRow(body), '.item-meta').textContent).toBe(`Món mới: Bánh ngọt, giá ${formatMoney(35_000)}/phần`);
+  });
+});
+
 describe('missions', () => {
   it('shows each mission as a tile with its goal and reward; a tap opens its full card', () => {
     const state = game();

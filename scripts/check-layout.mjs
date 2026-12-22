@@ -1553,6 +1553,61 @@ function prepDay2Save(mods) {
   return saveText(mods.save, state, FIXED_NOW);
 }
 
+/** The morning of day 3 after day 2 played without its new item (#214): Nước cam opens. */
+function prepDay3Save(mods) {
+  const { state } = JSON.parse(prepDay2Save(mods).text);
+  state.events = [];
+  mods.sim.dispatch(state, { type: 'apply_restock' });
+  mods.sim.dispatch(state, { type: 'start_day' });
+  for (let i = 0; i < 3000 && state.phase !== 'report'; i++) mods.sim.step(state, 1);
+  mods.sim.dispatch(state, { type: 'next_day' });
+  if (state.phase !== 'preparation' || state.day !== 3) throw new Error(`expected the morning of day 3, got ${state.phase} day ${state.day}`);
+  state.events = [];
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
+/** Screens of the "Bán thử" check (#214): the phones, the narrowest side panel and desktop. */
+const OFFER_VIEWPORTS = [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 641, height: 1024 }, { width: 1280, height: 720 }];
+
+/**
+ * #214: step 1 of the morning a new item opens, before and after a tap on
+ * "Bán thử": the button and the step texts show whole (no word cut, no line
+ * clamped away), nothing overflows and the buttons keep --size-target. The
+ * tap leaves Sửa in step 1 and Nhập gợi ý in the marked step 2.
+ */
+async function checkNewItemOffer(browser, viewport, day, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const panel = '#ui > .panel:not([hidden])';
+  const { context, page } = await resumeSave(browser, viewport, save, 'nav.dock');
+  try {
+    await openPanel(page, 'tasks');
+    const tryBtn = page.locator(`${panel} [data-action="try-item"]`);
+    await tryBtn.waitFor();
+    for (const tapped of [false, true]) {
+      if (tapped) {
+        await tryBtn.click();
+        await page.locator(`${panel} [data-task="restock"].is-now [data-action="apply-restock"]`).waitFor();
+        await page.locator(`${panel} [data-task="menu"].is-done [data-goto="menu"]`).waitFor();
+      }
+      await settle(page);
+      const screen = `Việc: ngày ${day}, ${tapped ? 'sau khi bấm Bán thử' : 'mời Bán thử'}`;
+      const words = await page.evaluate(cutWords, { root: `${panel} .prep-steps` });
+      const clamped = await page.evaluate((sel) => {
+        const e = document.querySelector(`${sel} [data-task="menu"] .item-meta`);
+        return e.scrollHeight > e.clientHeight + 1 ? [`"${e.textContent}" cut: ${e.scrollHeight} px of text in ${e.clientHeight} px`] : [];
+      }, panel);
+      const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+      const small = await page.evaluate(smallButtons, { root: panel, target, eps: EPS });
+      const fails = [...words.out, ...clamped, ...small.out];
+      results.push({ viewport: size, screen, pass: fails.length === 0, detail: `${words.count} từ; ${small.count} nút ≥ ${target} px`, fails });
+      await checkScreen(page, results, size, `${screen} (tràn)`, PANEL_FRAME);
+      await shot(page, `new-item-day${day}-${tapped ? 'after' : 'offer'}-${viewport.width}`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 /**
  * #196: no word of Việc as "Chuẩn bị ngày N" is cut in the middle at
  * 768×1024 and across PREP_WORD_WIDTHS, first with the rows folded, then
@@ -3488,6 +3543,17 @@ async function main() {
       } catch (err) {
         console.error(`${name}: ${err.stack ?? err}`);
         overflow.push({ viewport: '768×1024', screen: `Việc: ${name}: từ không bị bẻ`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const [day, save] of part('prep') ? [[2, prepDay2Save(mods)], [3, prepDay3Save(mods)]] : []) {
+      for (const viewport of OFFER_VIEWPORTS) {
+        const size = `${viewport.width}×${viewport.height}`;
+        try {
+          await checkNewItemOffer(browser, viewport, day, save, overflow);
+        } catch (err) {
+          console.error(`${size}: ${err.stack ?? err}`);
+          overflow.push({ viewport: size, screen: `Việc: ngày ${day}, mời Bán thử`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+        }
       }
     }
     const styles = part('styles') ? stylesSave(mods) : null;

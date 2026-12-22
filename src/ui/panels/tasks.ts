@@ -2,6 +2,9 @@ import { isSandbox } from '../../sim/custom';
 import { isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
 import { GROUP_FROM_MINUTE, GROUP_SIZE, GROUP_UNTIL_MINUTE, RECENT_DAYS, STALL_FEE_SHARE, bulkOfferIngredient, bulkOfferPrice, bulkOfferServings, groupOfferItem, groupRefund, groupUnitPrice, stallCups, stallFee, stallOfferItem, stallWorker } from '../../sim/dayEvents';
 import { autoRestockSuggestion, canMake, restockPlan, restockedFor } from '../../sim/inventory';
+import { sellPrice } from '../../sim/customers';
+import { getMenuItem } from '../../sim/data/menu';
+import { newItemOffer, newItemToday } from '../../sim/newItem';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
 import { achievementProgress, giftPreview, parseDateKey, type AchievementProgress } from '../../sim/retention';
@@ -41,6 +44,8 @@ export interface DayTask {
   link: string;
   /** Listed but never counted: not in the Việc badge, "Đã xong x/y" or "Còn N việc nên làm" (UX-505). */
   optional?: boolean;
+  /** #214: today's new item, off and not answered yet; the menu step then offers "Bán thử" instead of "Sửa". */
+  tryItem?: MenuItemId;
 }
 
 export { stockMakesNoDish } from '../openGuard';
@@ -64,6 +69,10 @@ export function dayTasks(state: GameState): DayTask[] {
   const sentence = (text: string): string => (text.endsWith('…') ? text : `${text}.`);
   // UX-501: day 1 is self-service; hiring is a task from day 2.
   const selfServe = state.staff.length === 0 && state.day === 1;
+  // #214: step 1 offers today's new item. Once it is on sale the menu is chosen; what it lacks is the restock step's to buy.
+  const offer = newItemOffer(state);
+  const today = state.phase === 'preparation' ? newItemToday(state) : null;
+  const tried = restock.length > 0 ? (enabled.find((m) => m.id === today)?.id ?? null) : null;
 
   // #133: an unanswered decision is a task (and +1 on the Việc badge): opening without an answer declines it.
   const event = unansweredEvent(state);
@@ -74,14 +83,18 @@ export function dayTasks(state: GameState): DayTask[] {
     {
       id: 'menu',
       title: t('panels.tasks.menuTitle'),
-      done: enabled.length > 0 && locked.length === 0,
-      warn: enabled.length === 0 || locked.length > 0,
-      detail:
-        enabled.length === 0
-          ? t('panels.tasks.menuNone')
-          : locked.length > 0
-            ? t('panels.tasks.menuLocked', { names: names(locked.map((m) => itemName(m.id))) })
-            : t('panels.tasks.menuDone', { n: enabled.length }),
+      done: !offer && (tried !== null || (enabled.length > 0 && locked.length === 0)),
+      warn: !offer && !tried && (enabled.length === 0 || locked.length > 0),
+      ...(offer ? { tryItem: offer } : {}),
+      detail: offer
+        ? t(getMenuItem(offer).category === 'food' ? 'panels.tasks.menuNewFood' : 'panels.tasks.menuNew', { name: itemName(offer), price: sellPrice(state, offer) })
+        : tried
+          ? t('panels.tasks.menuDoneNew', { n: enabled.length, name: itemName(tried) })
+          : enabled.length === 0
+            ? t('panels.tasks.menuNone')
+            : locked.length > 0
+              ? t('panels.tasks.menuLocked', { names: names(locked.map((m) => itemName(m.id))) })
+              : t('panels.tasks.menuDone', { n: enabled.length }),
       panel: 'menu',
       link: t('panels.tasks.openMenu'),
     },
@@ -877,8 +890,18 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     guardStartDay({ host: foot, before: why, getState: ctx.getState, start: () => send({ type: 'start_day' }), back: openBtn });
   });
 
-  /** The step's one action: Sửa (Menu), Nhập gợi ý (Kho's suggestion), or the panel link. */
+  /** The step's one action: Bán thử (today's new item, #214), Sửa (Menu), Nhập gợi ý (Kho's suggestion), or the panel link. */
   const stepAction = (task: DayTask, s: GameState): HTMLElement[] => {
+    const { tryItem } = task;
+    if (tryItem) {
+      const btn = h('button', { class: 'btn btn-primary btn-sm step-act', attrs: { type: 'button', 'data-action': 'try-item', 'aria-label': t('panels.tasks.tryItemSr', { name: itemName(tryItem) }) }, text: t('panels.tasks.tryItem') });
+      btn.addEventListener('click', () => {
+        send({ type: 'set_menu_item', itemId: tryItem, enabled: true });
+        // The rebuilt list has no Bán thử: focus goes to the step marked now, or Sửa.
+        (list.querySelector<HTMLElement>('.is-now > :is(.step-act, .link-btn)') ?? list.querySelector<HTMLElement>('[data-task="menu"] > .step-act'))?.focus();
+      });
+      return [btn];
+    }
     if (task.id === 'menu') {
       return [h('button', { class: 'btn btn-secondary btn-sm step-act', attrs: { type: 'button', 'data-goto': 'menu' }, on: { click: () => openOtherPanel('menu') } }, t('panels.tasks.editMenu'))];
     }

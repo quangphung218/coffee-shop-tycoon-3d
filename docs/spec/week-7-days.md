@@ -31,6 +31,12 @@ Luật của lịch:
 
 Sáng mỗi ngày có mở khoá, sim phát sự kiện `week_unlocks` (`day`, `unlocks`) để giao diện báo.
 
+Món mới mặc định tắt. Sáng ngày món mở, bước 1 của bảng Chuẩn bị mời **Bán thử** (#214):
+
+- Một lần chạm bật món. "Nhập gợi ý" khi đó mua cả nguyên liệu của món.
+- Người chơi có thể bỏ qua lời mời và mở cửa. Lời mời của món đó không hiện lại.
+- Món cần dụng cụ mà quán chưa có thì không có lời mời.
+
 Tối hôm trước, thẻ Ngày mai của báo cáo ngày ghi những thứ lịch sắp mở. Thẻ bỏ thứ cấp quán đã mở. Thẻ cũng ghi thời tiết và sự kiện của ngày kế. Từ tuần 2, thẻ chỉ còn dòng thời tiết và sự kiện.
 
 ## Mở khoá theo cấp hoặc theo ngày
