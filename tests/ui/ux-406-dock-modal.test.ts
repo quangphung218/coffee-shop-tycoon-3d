@@ -73,7 +73,7 @@ describe('UX-406 dock vs open Settings dialog', () => {
     expect(src).toContain("import { dockAboveModal } from './lib/probes.mjs';");
     expect(src).toMatch(/async function checkDockVsModal\(/);
     expect(src).toContain('page.evaluate(dockAboveModal)');
-    expect(src).toMatch(/part\('consent'\) \? DOCK_MODAL_VIEWPORTS/);
+    expect(src).toMatch(/job\('consent:dock', async \([^)]*\) => \{\n\s*for \(const viewport of DOCK_MODAL_VIEWPORTS\)/);
   });
 
   describe('dockAboveModal probe', () => {

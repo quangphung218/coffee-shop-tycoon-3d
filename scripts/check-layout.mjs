@@ -104,7 +104,12 @@
 // --size-target. The restored context brings Tạm dừng back, the day still paused.
 // LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, lost, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
-// can be split; the default runs everything.
+// can be split; the default runs everything. A part name that does not exist
+// stops the run.
+// LAYOUT_JOBS=<n> (#192) runs up to n parts at the same time in the one
+// browser; the default is 1, for a machine shared with other work. The tables
+// keep the same rows in the same order. A part that throws or measures
+// nothing is a FAIL row with its name.
 // Holds the machine's perf lock (scripts/lib/perf-lock.mjs) while Chrome is
 // open: it shares the GPU with perf:frames and measure-startup, so it waits
 // for a running measurement (PERF_LOCK_WAIT_S) and keeps one from starting
@@ -122,6 +127,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { BROWSER_ARGS, launchBrowser } from './lib/browser.mjs';
+import { jobLimit, pickJobs, runJobs } from './lib/jobs.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { foreignBuildError, isOwnBuild } from './lib/preview.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
@@ -1262,10 +1268,18 @@ function wrappedText({ sel, eps }) {
   return { out, count };
 }
 
+/**
+ * Runs `load` after the one before it has ended. Each playSaves starts a Vite
+ * server that writes the same node_modules/.vite, so two jobs must not start
+ * theirs together (LAYOUT_JOBS > 1).
+ */
+let viteTurn = Promise.resolve();
+const inViteTurn = (load) => (viteTurn = viteTurn.then(() => load(), () => load()));
+
 /** Morning save of day 3 (Nước cam opens, no Cam) and the report of the first level-up, from scripts/capture-p25.mjs. */
 async function p25Saves() {
   const { playSaves } = await import('./capture-p25.mjs');
-  const s = await playSaves(ROOT);
+  const s = await inViteTurn(() => playSaves(ROOT));
   return { morning: s.saves.morning, levelUp: s.saves.levelUp, levelUpDay: s.levelUpDay };
 }
 
@@ -1589,7 +1603,7 @@ async function checkPrepWords(browser, name, save, results) {
 /** Saves of scripts/capture-p27.mjs: GIFT_DAY morning (staff to train), 09:00 of that day (special order), top shop level (Tem prices). */
 async function p27Saves() {
   const { playSaves } = await import('./capture-p27.mjs');
-  const s = await playSaves(ROOT);
+  const s = await inViteTurn(() => playSaves(ROOT));
   return { morning: s.saves.morning, tasks: s.saves.tasks, shop: s.saves.shop };
 }
 
@@ -3420,313 +3434,351 @@ function printTable(title, rows) {
   }
 }
 
-async function main() {
-  // One Chrome on the GPU at a time: wait for a running measurement, and keep one from starting while this runs.
-  const only = process.env.LAYOUT_ONLY?.split(',');
-  const lock = await acquirePerfLock(ROOT, { label: `check-layout${only ? ` LAYOUT_ONLY=${only.join(',')}` : ''}` });
-  console.log(`Cỡ chữ: ${TEXT_SIZE_LABEL} (LAYOUT_TEXT_SIZE)`);
-  console.log(`Ngôn ngữ: ${LOCALE} (LAYOUT_LOCALE hoặc --locale)`);
-  i18n = await loadCatalogue(ROOT);
-  const server = await startPreview();
-  const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
-  const overflow = [];
-  const shift = [];
-  // LAYOUT_ONLY=day,hud,event,p25,p27,prep,styles,challenge,consent,report,menu,reset,small,landscape,rail,lost runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
-  const part = (name) => !only || only.includes(name);
-  const dayWidths = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
-  try {
-    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') ? await loadTree() : null;
-    const report = part('day') || part('consent') || part('report') ? firstDaySave(mods) : null;
-    for (const viewport of part('day') ? VIEWPORTS.filter((v) => !dayWidths || dayWidths.includes(v.width)) : []) {
+const job = (name, run) => ({ name, run });
+
+/** LAYOUT_ONLY: the parts to run; undefined = all. */
+const ONLY = process.env.LAYOUT_ONLY ? process.env.LAYOUT_ONLY.split(',') : undefined;
+/** LAYOUT_JOBS: how many of JOBS run at the same time (#192). */
+const LIMIT = jobLimit(process.env.LAYOUT_JOBS);
+/** LAYOUT_DAY_WIDTHS=390 narrows the day runs. */
+const DAY_WIDTHS = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
+
+/**
+ * Every check, in the order the tables list them. A job is named after its
+ * LAYOUT_ONLY part ("menu"), or "part:piece" when the part is several jobs.
+ * Jobs share the browser and nothing else: each opens its own contexts,
+ * builds its own saves and pushes to its own `overflow` and `shift`, so up to
+ * LAYOUT_JOBS of them can run at the same time.
+ */
+const JOBS = [
+  job('day', async ({ browser, report, overflow, shift, out }) => {
+    for (const viewport of VIEWPORTS.filter((v) => !DAY_WIDTHS || DAY_WIDTHS.includes(v.width))) {
       const size = `${viewport.width}×${viewport.height}`;
       const t0 = Date.now();
       try {
         await runViewport(browser, viewport, overflow, shift, report);
-        console.log(`${size} done in ${Math.round((Date.now() - t0) / 1000)} s`);
+        out.log(`${size} done in ${Math.round((Date.now() - t0) / 1000)} s`);
       } catch (err) {
         // The screens measured so far keep their rows; the run still fails.
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'chạy kịch bản', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('hud') ? HUD_ONLY : []) {
+  }),
+  job('hud', async ({ browser, overflow, out }) => {
+    for (const viewport of HUD_ONLY) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await runHudOnly(browser, viewport, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'HUD', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const eventSaves = part('event') ? { start: eventDaySave(mods, false), late: eventDaySave(mods, true) } : null;
-    for (const viewport of part('event') ? EVENT_DAY : []) {
+  }),
+  job('event:hud', async ({ browser, mods, overflow, out }) => {
+    const eventSaves = { start: eventDaySave(mods, false), late: eventDaySave(mods, true) };
+    for (const viewport of EVENT_DAY) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await runEventDay(browser, viewport, overflow, viewport.late ? eventSaves.late : eventSaves.start);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'HUD (ngày sự kiện)', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const decisionSave = part('event') ? eventDaySave(mods, false, DECISION_EVENT) : null;
-    for (const viewport of part('event') ? DECISION_DAY : []) {
+  }),
+  job('event:decision', async ({ browser, mods, overflow, out }) => {
+    const decisionSave = eventDaySave(mods, false, DECISION_EVENT);
+    for (const viewport of DECISION_DAY) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await runDecisionDay(browser, viewport, overflow, decisionSave);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Việc (sự kiện chọn)', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const p25 = part('p25') ? await p25Saves() : null;
-    for (const viewport of part('p25') ? P25_VIEWPORTS : []) {
+  }),
+  job('p25', async ({ browser, overflow, out }) => {
+    const p25 = await p25Saves();
+    for (const viewport of P25_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkMenuCompact(browser, viewport, p25.morning, overflow);
         await checkLevelUpReport(browser, viewport, p25.levelUp, p25.levelUpDay, overflow);
         if (viewport.width === 390) await checkLevelUpReport(browser, { width: 360, height: 640 }, p25.levelUp, p25.levelUpDay, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'P25: Menu gọn, thẻ lên cấp', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const p27 = part('p27') ? await p27Saves() : null;
-    for (const viewport of part('p27') ? P25_VIEWPORTS : []) {
+  }),
+  job('p27', async ({ browser, overflow, out }) => {
+    const p27 = await p27Saves();
+    for (const viewport of P25_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkP27Panels(browser, viewport, p27, overflow);
         if (viewport.width === 768) await checkPrepWords(browser, 'Chuẩn bị ngày (P27, có khách quen)', { ...p27.morning, shot: 'p27' }, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'P27: Việc, Nhân viên, Nâng cấp', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const prep = part('prep') ? prepSave(mods) : null;
-    for (const viewport of part('prep') ? PREP_VIEWPORTS : []) {
+  }),
+  job('prep', async ({ browser, mods, overflow, out }) => {
+    const prep = prepSave(mods);
+    for (const viewport of PREP_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkPrepSheet(browser, viewport, prep, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const [name, save] of part('prep') ? [['Chuẩn bị ngày 1', { ...prep, shot: 'day1' }], ['Chuẩn bị ngày 2', { ...prepDay2Save(mods), shot: 'day2' }]] : []) {
+    for (const [name, save] of [['Chuẩn bị ngày 1', { ...prep, shot: 'day1' }], ['Chuẩn bị ngày 2', { ...prepDay2Save(mods), shot: 'day2' }]]) {
       try {
         await checkPrepWords(browser, name, save, overflow);
       } catch (err) {
-        console.error(`${name}: ${err.stack ?? err}`);
+        out.error(`${name}: ${err.stack ?? err}`);
         overflow.push({ viewport: '768×1024', screen: `Việc: ${name}: từ không bị bẻ`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const styles = part('styles') ? stylesSave(mods) : null;
-    const seasonStyles = part('styles') ? seasonSave(mods) : null;
-    const variantStyles = part('styles') ? variantSave(mods) : null;
-    for (const viewport of part('styles') ? P25_VIEWPORTS : []) {
+  }),
+  job('styles', async ({ browser, mods, overflow, out }) => {
+    const styles = stylesSave(mods);
+    const seasonStyles = seasonSave(mods);
+    const variantStyles = variantSave(mods);
+    for (const viewport of P25_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkStylesPanel(browser, viewport, styles, overflow);
         await checkSeasonBlock(browser, viewport, seasonStyles, overflow);
         await checkSeasonVariants(browser, viewport, variantStyles, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Phong cách quán', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    if (part('styles')) {
-      try {
-        await checkSlotTabSweep(browser, styles, overflow);
-      } catch (err) {
-        console.error(`slot tab sweep: ${err.stack ?? err}`);
-        overflow.push({ viewport: '320–1440 px', screen: 'Phong cách quán: tab ô quét bề ngang', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
-      }
+    try {
+      await checkSlotTabSweep(browser, styles, overflow);
+    } catch (err) {
+      out.error(`slot tab sweep: ${err.stack ?? err}`);
+      overflow.push({ viewport: '320–1440 px', screen: 'Phong cách quán: tab ô quét bề ngang', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
     }
-    const challenge = part('challenge') ? challengeSave(mods) : null;
-    for (const viewport of part('challenge') ? P25_VIEWPORTS : []) {
+  }),
+  job('challenge', async ({ browser, mods, overflow, out }) => {
+    const challenge = challengeSave(mods);
+    for (const viewport of P25_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkChallengeBar(browser, viewport, challenge, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Việc: thử thách tuần', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const menu = part('menu') ? menuSave(mods) : null;
-    for (const viewport of part('menu') ? [{ width: 568, height: 320 }, { width: 320, height: 568 }, { width: 390, height: 844 }] : []) {
+  }),
+  job('menu:main', async ({ browser, mods, overflow, out }) => {
+    const menu = menuSave(mods);
+    for (const viewport of [{ width: 568, height: 320 }, { width: 320, height: 568 }, { width: 390, height: 844 }]) {
       try {
         await checkLanguageFailed(browser, viewport, overflow);
       } catch (err) {
-        console.error(`${viewport.width}×${viewport.height}: ${err.stack ?? err}`);
+        out.error(`${viewport.width}×${viewport.height}: ${err.stack ?? err}`);
         overflow.push({ viewport: `${viewport.width}×${viewport.height}`, screen: 'Lỗi tải tiếng Anh', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('menu') ? MENU_VIEWPORTS : []) {
+    for (const viewport of MENU_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkMainMenu(browser, viewport, menu, overflow);
         await checkOverwriteAsk(browser, viewport, menu, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Màn hình chính', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const sandbox = part('menu') ? sandboxSave(mods) : null;
-    for (const viewport of part('menu') ? LOAD_VIEWPORTS : []) {
+  }),
+  job('menu:new-game', async ({ browser, mods, overflow, out }) => {
+    const sandbox = sandboxSave(mods);
+    for (const viewport of LOAD_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkNewGameCustom(browser, viewport, overflow);
         await checkSandboxPause(browser, viewport, sandbox, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Ván mới: Tuỳ chỉnh / Tạm dừng: Chơi tự do', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('menu') ? LOAD_VIEWPORTS : []) {
+  }),
+  job('menu:load', async ({ browser, mods, overflow, out }) => {
+    const menu = menuSave(mods);
+    for (const viewport of LOAD_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkA11ySettings(browser, viewport, menu, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Cài đặt: Trợ năng', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
       try {
         await checkLoadScreen(browser, viewport, menu, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Tải game', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('menu') ? LINK_VIEWPORTS : []) {
+    for (const viewport of LINK_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkLinkFirstOpen(browser, viewport, menu, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Tải game: link #save= trên máy chưa có save', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('menu') ? PREPARING_VIEWPORTS : []) {
+    for (const viewport of PREPARING_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkContinuePreparing(browser, viewport, menu, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục lúc đang tải 3D', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const lostSave = part('lost') ? menuSave(mods) : null;
-    for (const viewport of part('lost') ? LOAD_VIEWPORTS : []) {
+  }),
+  job('lost', async ({ browser, mods, overflow, out }) => {
+    const lostSave = menuSave(mods);
+    for (const viewport of LOAD_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkSceneLost(browser, viewport, lostSave, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: '#205: cảnh 3D đã dừng', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    const resetSave = part('reset') ? highExpirySave(mods) : null;
-    for (const viewport of part('reset') ? MENU_VIEWPORTS : []) {
+  }),
+  job('reset', async ({ browser, mods, overflow, out }) => {
+    const resetSave = highExpirySave(mods);
+    for (const viewport of MENU_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkResetButtons(browser, viewport, resetSave, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Toast hết Cao', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('consent') ? CONSENT_VIEWPORTS : []) {
+  }),
+  job('consent:strip', async ({ browser, report, overflow, out }) => {
+    for (const viewport of CONSENT_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkConsentStrip(browser, viewport, report, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Dải hỏi số liệu ẩn danh', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('report') ? PHONE_REPORT_VIEWPORTS : []) {
+  }),
+  job('report', async ({ browser, report, overflow, out }) => {
+    for (const viewport of PHONE_REPORT_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkPhoneReport(browser, viewport, report, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Báo cáo ngày trên điện thoại', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('report') ? SAVE_LINE_VIEWPORTS : []) {
+    for (const viewport of SAVE_LINE_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkSaveLine(browser, viewport, report, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Báo cáo: dòng lưu', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('consent') ? DOCK_MODAL_VIEWPORTS : []) {
+  }),
+  job('consent:dock', async ({ browser, report, overflow, out }) => {
+    for (const viewport of DOCK_MODAL_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkDockVsModal(browser, viewport, report, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Dock dưới Cài đặt đang mở', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('rail') ? RAIL_VIEWPORTS : []) {
+  }),
+  job('rail', async ({ browser, overflow, out }) => {
+    for (const viewport of RAIL_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkRail(browser, viewport, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Rail điện thoại dọc', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    if (part('rail')) {
-      try {
-        await checkWalkoutHint(browser, overflow);
-      } catch (err) {
-        console.error(`walkout hint: ${err.stack ?? err}`);
-        overflow.push({ viewport: '390×844', screen: '#160: serve hint và số khách bỏ đi', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
-      }
+    try {
+      await checkWalkoutHint(browser, overflow);
+    } catch (err) {
+      out.error(`walkout hint: ${err.stack ?? err}`);
+      overflow.push({ viewport: '390×844', screen: '#160: serve hint và số khách bỏ đi', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
     }
-    for (const viewport of part('small') ? LANDSCAPE : []) {
+  }),
+  job('small:panels', async ({ browser, overflow, out }) => {
+    for (const viewport of LANDSCAPE) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkLandscapePanels(browser, viewport, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Ngang: bảng', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('small') ? NARROW : []) {
+    for (const viewport of NARROW) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkNarrow(browser, viewport, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'HUD hẹp', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    if (part('landscape')) {
-      try {
-        await runHudSweep(browser, eventDaySave(mods, true), overflow);
-      } catch (err) {
-        console.error(`HUD sweep: ${err.stack ?? err}`);
-        overflow.push({ viewport: '320–1440 px', screen: 'HUD quét bề ngang', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
-      }
+  }),
+  job('landscape:hud', async ({ browser, mods, overflow, out }) => {
+    try {
+      await runHudSweep(browser, eventDaySave(mods, true), overflow);
+    } catch (err) {
+      out.error(`HUD sweep: ${err.stack ?? err}`);
+      overflow.push({ viewport: '320–1440 px', screen: 'HUD quét bề ngang', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
     }
-    for (const viewport of part('landscape') ? LANDSCAPE : []) {
+  }),
+  job('landscape:dock', async ({ browser, overflow, out }) => {
+    for (const viewport of LANDSCAPE) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkLandscapeDock(browser, viewport, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Ngang: dock', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
+  }),
+  job('landscape:report', async ({ browser, mods, overflow, out }) => {
     let weekEnd = null;
     try {
-      weekEnd = part('landscape') ? weekEndSave(mods) : null;
+      weekEnd = weekEndSave(mods);
     } catch (err) {
-      console.error(`week-end save: ${err.stack ?? err}`);
+      out.error(`week-end save: ${err.stack ?? err}`);
       overflow.push({ viewport: '—', screen: 'Ngang: save cuối tuần', pass: false, detail: 'không dựng được', fails: [String(err.message ?? err).split('\n')[0]] });
     }
     for (const viewport of weekEnd ? LANDSCAPE_REPORT : []) {
@@ -3734,32 +3786,52 @@ async function main() {
       try {
         await checkLandscapeReport(browser, viewport, weekEnd, overflow);
       } catch (err) {
-        console.error(`${size}: ${err.stack ?? err}`);
+        out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Ngang: báo cáo', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of part('small') ? KEY_HINT_SCREENS : []) {
+  }),
+  job('small:touch', async ({ browser, overflow, out }) => {
+    for (const viewport of KEY_HINT_SCREENS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkKeyHints(browser, viewport, overflow);
       } catch (err) {
-        console.error(`key hints ${size}: ${err.stack ?? err}`);
+        out.error(`key hints ${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: '#202: gợi ý phím', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    if (part('small')) {
-      try {
-        await checkPinch(browser, overflow);
-      } catch (err) {
-        console.error(`pinch: ${err.stack ?? err}`);
-        overflow.push({ viewport: '390×844', screen: 'Kẹp hai ngón', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
-      }
+    try {
+      await checkPinch(browser, overflow);
+    } catch (err) {
+      out.error(`pinch: ${err.stack ?? err}`);
+      overflow.push({ viewport: '390×844', screen: 'Kẹp hai ngón', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
     }
+  }),
+];
+
+async function main() {
+  const jobs = pickJobs(JOBS, ONLY);
+  // One Chrome on the GPU at a time: wait for a running measurement, and keep one from starting while this runs.
+  const lock = await acquirePerfLock(ROOT, { label: `check-layout${ONLY ? ` LAYOUT_ONLY=${ONLY.join(',')}` : ''}` });
+  console.log(`Cỡ chữ: ${TEXT_SIZE_LABEL} (LAYOUT_TEXT_SIZE)`);
+  console.log(`Ngôn ngữ: ${LOCALE} (LAYOUT_LOCALE hoặc --locale)`);
+  console.log(`Số phần chạy cùng lúc: ${LIMIT} (LAYOUT_JOBS)`);
+  i18n = await loadCatalogue(ROOT);
+  const server = await startPreview();
+  const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
+  const part = (name) => !ONLY || ONLY.includes(name);
+  let rows;
+  try {
+    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') ? await loadTree() : null;
+    const report = part('day') || part('consent') || part('report') ? firstDaySave(mods) : null;
+    rows = await runJobs(jobs, { limit: LIMIT, ctx: { browser, mods, report } });
   } finally {
     await browser.close();
     server?.kill();
     lock.release();
   }
+  const { overflow, shift } = rows;
   printTable('Tràn ngang', overflow);
   printTable('CLS bảng Kho', shift);
   const failed = [...overflow, ...shift].filter((r) => !r.pass).length;
