@@ -6,6 +6,7 @@ import { h, setChildren, uid } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
 import { t } from '../core/i18n';
 import { icon } from '../core/icons';
+import { keyHint } from '../core/keyHint';
 import { overwriteBox, overwriteChanged, type Overwrite } from '../core/overwrite';
 import { screenLayer, type Screen } from '../core/screens';
 
@@ -63,7 +64,7 @@ export function createPause(actions: PauseActions): Screen {
     { class: 'btn btn-primary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onResume() } },
     icon('i-speed-1'),
     t('screens.menu.continue'),
-    h('kbd', { text: 'Space' }),
+    keyHint(h('kbd', { text: 'Space' })),
   );
   const saveLabelId = uid('save-l');
   const saveRow = h(

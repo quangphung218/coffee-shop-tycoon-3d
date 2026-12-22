@@ -91,7 +91,7 @@ describe('#134 boot screen language', () => {
         expect(lang).toBe(want);
         expect(boot.querySelector('.boot-text').textContent).toBe(bootTexts()[want].opening);
         expect(boot.querySelector('.boot-retry').textContent).toBe(bootTexts()[want].retry);
-        expect(bootTexts()[want].tips).toContain(boot.querySelector('.boot-tip').textContent);
+        expect([...bootTexts()[want].tips, ...bootTexts()[want].keyTips]).toContain(boot.querySelector('.boot-tip').textContent);
       });
     }
   }
@@ -106,7 +106,8 @@ describe('#134 boot screen language', () => {
   it('writes English texts and tips with no Vietnamese letter in en', () => {
     const VIETNAMESE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
     const en = bootTexts().en;
-    for (const text of [en.opening, en.retry, en.failed, en.slow, ...en.tips]) expect(text).not.toMatch(VIETNAMESE);
+    for (const text of [en.opening, en.retry, en.failed, en.slow, ...en.tips, ...en.keyTips]) expect(text).not.toMatch(VIETNAMESE);
     expect(en.tips.length).toBe(bootTexts().vi.tips.length);
+    expect(en.keyTips.length).toBe(bootTexts().vi.keyTips.length);
   });
 });
