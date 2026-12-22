@@ -49,6 +49,24 @@ export function isUnlocked(state: GameState, kind: 'menu' | 'upgrade', id: MenuI
   return weekIndex(state) > 1 ? day !== Infinity : weekDay(state) >= day;
 }
 
+/**
+ * The part of `unlocks` the player cannot use yet. The level table and the
+ * week-1 calendar list many of the same items, so every "this opens" list goes
+ * through here and never names one that is open already (#211).
+ */
+export function stillLocked(state: GameState, unlocks: Unlocks): Unlocks {
+  return {
+    menu: unlocks.menu.filter((id) => !isUnlocked(state, 'menu', id)),
+    upgrades: unlocks.upgrades.filter((id) => !isUnlocked(state, 'upgrade', id)),
+    tools: unlocks.tools.filter((id) => !isUnlocked(state, 'upgrade', id)),
+  };
+}
+
+/** What the next shop levels, up to `level`, open that is still locked now. Call before `state.shopLevel` changes. */
+export function levelUnlocks(state: GameState, level: number): Unlocks {
+  return stillLocked(state, unlocksBetween(state.shopLevel, level));
+}
+
 interface MissionSpec {
   /** Goal value for a shop level. */
   target: (level: number) => number;
@@ -235,7 +253,7 @@ export function scoreProgression(state: GameState): ProgressionResult {
 
   const newLevel = levelForXp(state.xp);
   if (newLevel > state.shopLevel) {
-    const unlocks = unlocksBetween(state.shopLevel, newLevel);
+    const unlocks = levelUnlocks(state, newLevel);
     state.shopLevel = newLevel;
     state.events.push({ type: 'level_up', level: newLevel, unlocks });
     return { xpGained, levelUp: { level: newLevel, unlocks } };

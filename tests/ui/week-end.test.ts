@@ -314,7 +314,10 @@ describe('week summary', () => {
     const levelEl = next.querySelector<HTMLElement>('[data-next="level"]')!;
     const level = levelEl.textContent ?? '';
     expect(level).toContain('Cấp 2 · Quán quen: mở');
-    expect(level).toContain('Cappuccino');
+    expect(level).toContain('Máy espresso 2 group');
+    // #211: the week-1 calendar opened these on day 2.
+    expect(level).not.toContain('Cappuccino');
+    expect(level).not.toContain('Máy xay hạt');
     // The colon stays with its label.
     expect(levelEl.querySelector('.wk-next-label')?.textContent).toBe('Cấp 2 · Quán quen:');
   });

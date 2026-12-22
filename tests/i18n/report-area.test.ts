@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WEEK_LENGTH, weekGoal } from '../../src/sim/data/week';
-import { grantWeekReward } from '../../src/sim/progression';
+import { grantWeekReward, levelUnlocks } from '../../src/sim/progression';
 import { buildDailyReport } from '../../src/sim/report';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { DailyReport, GameState, MissionId, Review } from '../../src/sim/types';
 import { rollWeekPlan, scoreWeek, summarizeWeek } from '../../src/sim/week';
 import { setLocale } from '../../src/ui/core/i18n';
 import { regularName } from '../../src/ui/core/names';
-import { unlocksBetween } from '../../src/sim/data/levels';
 import { challengeStyleName, unlockNames } from '../../src/ui/hud/events';
 import { DAY_EVENT_LABELS, WEATHER_LABELS } from '../../src/ui/hud/hud';
 import { MISSION_META, missionValueText } from '../../src/ui/panels/tasks';
@@ -69,7 +68,7 @@ function foreignTexts(state: GameState): string[] {
     UPGRADE_CHARGE_LABEL.toLowerCase(),
     `${UPGRADE_CHARGE_LABEL.charAt(0).toLowerCase()}${UPGRADE_CHARGE_LABEL.slice(1)}`,
     // The next level's unlocks and the next challenge style (src/ui/hud/events.ts).
-    unlockNames(unlocksBetween(level, level + 1)),
+    unlockNames(levelUnlocks(state, level + 1)),
     challengeStyleName(state) ?? '',
   ];
 }
