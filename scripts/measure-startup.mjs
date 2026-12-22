@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures how fast the production build shows the Main Menu, in headless Chrome.
 //
-//   node scripts/measure-startup.mjs [--base <git-ref>] [--runs <n>] [--fps | --fps-only] [--quality medium|high]
+//   node scripts/measure-startup.mjs [--base <git-ref>] [--runs <n>] [--fps | --fps-only] [--quality medium|high] [--locale vi|en]
 //
 // Builds the working tree (and <git-ref> with --base), serves each build with
 // `vite preview`, loads it with an empty cache and prints chunk sizes and the
@@ -9,6 +9,9 @@
 // each PROFILES entry: desktop unthrottled, mobile network + CPU 4x, and the
 // same on a 390×844 @3x touch phone screen. Builds are served from $PORT
 // (default 4173) upwards, one port per build.
+// The startup table opens the game in Vietnamese, or English with --locale en
+// (the saved `language` setting): Chrome on macOS ignores --lang, so the page
+// would otherwise follow the machine, and English loads one chunk more (#191).
 // --fps also plays day 1 on Easy at 4x up to the peak phase at each FPS_QUALITIES
 // graphics setting, <n> times per build taking turns between builds, and prints
 // the median over runs of the average frame rate across FPS_SECONDS of play and
@@ -101,13 +104,16 @@ const PROBE = `window.__cst = new Promise((resolve) => {
 });`;
 
 function parseArgs(argv) {
-  const args = { base: null, runs: 3, fps: false, qualities: FPS_QUALITIES };
+  const args = { base: null, runs: 3, fps: false, qualities: FPS_QUALITIES, locale: 'vi' };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--base') args.base = argv[++i];
     else if (argv[i] === '--runs') args.runs = Math.max(1, Number(argv[++i]) || 1);
     else if (argv[i] === '--fps') args.fps = true;
     else if (argv[i] === '--fps-only') args.fps = args.fpsOnly = true;
-    else if (argv[i] === '--quality') {
+    else if (argv[i] === '--locale') {
+      args.locale = argv[++i];
+      if (!['vi', 'en'].includes(args.locale)) throw new Error('--locale must be vi or en');
+    } else if (argv[i] === '--quality') {
       const q = argv[++i];
       if (!FPS_QUALITIES.includes(q)) throw new Error(`--quality must be one of ${FPS_QUALITIES.join(', ')}`);
       args.qualities = [q];
@@ -206,7 +212,7 @@ function launchChrome(path, profileDir) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function measureOnce(cdp, url, profile) {
+async function measureOnce(cdp, url, profile, locale) {
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const s = (method, params) => cdp.send(method, params, sessionId);
@@ -229,6 +235,7 @@ async function measureOnce(cdp, url, profile) {
       await s('Emulation.setTouchEmulationEnabled', { enabled: true });
     }
     await s('Page.addScriptToEvaluateOnNewDocument', { source: PROBE });
+    await s('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.protocol.startsWith('http')) localStorage.setItem('cst3d:settings', '{"language":"${locale}"}');` });
     await s('Page.navigate', { url });
     const deadline = Date.now() + TIMEOUT_MS;
     while (Date.now() < deadline) {
@@ -394,7 +401,7 @@ async function main() {
     chrome = launchChrome(chromePath, profileDir);
     cdp = await connect(await chrome.wsUrl);
     const gpu = await gpuName(cdp);
-    console.log(`Chrome: ${chromePath}\nWebGL: ${gpu}\nRuns per cell: ${args.runs} (median)\n`);
+    console.log(`Chrome: ${chromePath}\nWebGL: ${gpu}\nRuns per cell: ${args.runs} (median)\nLanguage: ${args.locale}\n`);
     if (isSoftwareGl(gpu)) {
       if (process.env.MEDIA_GPU !== 'any') throw new Error(`WebGL runs in software (${gpu}): the numbers would say nothing; set MEDIA_GPU=any to measure anyway`);
       console.log('!! WebGL runs in software: every frame is CPU-bound.\n');
@@ -411,7 +418,7 @@ async function main() {
       for (const profile of PROFILES) {
         for (const b of builds) {
           const runs = [];
-          for (let i = 0; i < args.runs; i++) runs.push(await measureOnce(cdp, b.url, profile));
+          for (let i = 0; i < args.runs; i++) runs.push(await measureOnce(cdp, b.url, profile, args.locale));
           const pick = (k) => median(runs.map((r) => (r ? (r[k] ?? null) : null)));
           console.log(`| ${b.label} | ${profile.name} | ${ms(pick('fcp'))} | ${ms(pick('menu'))} | ${ms(pick('world'))} |`);
         }
