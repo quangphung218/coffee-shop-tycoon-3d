@@ -8,7 +8,7 @@ import {
   upgradeUnlockLevel,
 } from './data/levels';
 import { MENU } from './data/menu';
-import { dayUnlockDay, weekReward } from './data/week';
+import { dayUnlockDay, weekReward, weekUnlockDay } from './data/week';
 import { ingredientCostUsed } from './economy';
 import { nextRating } from './rating';
 import { mulberry32 } from './rng';
@@ -65,6 +65,12 @@ export function stillLocked(state: GameState, unlocks: Unlocks): Unlocks {
 /** What the next shop levels, up to `level`, open that is still locked now. Call before `state.shopLevel` changes. */
 export function levelUnlocks(state: GameState, level: number): Unlocks {
   return stillLocked(state, unlocksBetween(state.shopLevel, level));
+}
+
+/** What the week-1 calendar opens tomorrow morning that is still locked tonight (#213). Empty from week 2, when the whole calendar is open. */
+export function tomorrowUnlocks(state: GameState): Unlocks {
+  const entry = state.week && weekUnlockDay(weekDay(state) + 1);
+  return stillLocked(state, entry?.unlocks ?? { menu: [], upgrades: [], tools: [] });
 }
 
 interface MissionSpec {

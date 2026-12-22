@@ -158,16 +158,17 @@ describe('#184 phone upright at Lớn', () => {
     expect(valueIn(css, 'html[data-text-size] .item.menu-row', 'padding-block')).toBe('2px');
   });
 
-  it('packs the Daily Report on a short phone, at Vừa and Lớn only', () => {
+  it('packs the Daily Report on a short phone; the title and the profit shrink at Vừa and Lớn only', () => {
     const [block = ''] = mediaBlocks(REPORT_CSS, '(max-width: 640px) and (min-height: 501px) and (max-height: 740px)');
-    const rpt = "html[data-text-size] .rpt-layer[data-screen='report']";
-    expect(valueIn(block, `html[data-text-size] .rpt-layer.rpt-layer[data-screen='report']`, 'padding-block')).toBe('var(--space-1)');
-    expect(valueIn(block, `${rpt} .rpt-head h3`, 'font-size')).toBe('var(--font-size-value)');
+    const rpt = ".rpt-layer[data-screen='report']";
+    // #213: the Ngày mai card grew by two lines, so Nhỏ packs its padding as well.
+    expect(valueIn(block, `.rpt-layer${rpt}`, 'padding-block')).toBe('var(--space-1)');
     expect(valueIn(block, `${rpt} .rpt-body.is-summary`, 'padding')).toBe('var(--space-1) var(--space-3)');
-    expect(valueIn(block, `${rpt} .rpt-fig.is-result .rpt-fig-value`, 'font-size')).toBe('var(--font-size-lg)');
     expect(valueIn(block, `${rpt} .rpt-foot`, 'padding-block')).toBe('var(--space-2)');
-    // Nhỏ keeps #164's layout: every selector of the block needs html[data-text-size].
-    for (const m of block.matchAll(/([^{}]+)\{/g)) expect(m[1]!.trim()).toMatch(/^html\[data-text-size\] /);
+    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-head h3`, 'font-size')).toBe('var(--font-size-value)');
+    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-fig.is-result .rpt-fig-value`, 'font-size')).toBe('var(--font-size-lg)');
+    // Nhỏ keeps #164's type sizes: a font-size of the block needs html[data-text-size].
+    for (const m of block.matchAll(/([^{}]+)\{([^}]*)\}/g)) if (m[2]!.includes('font-size')) expect(m[1]!.trim()).toMatch(/^html\[data-text-size\] /);
   });
 });
 

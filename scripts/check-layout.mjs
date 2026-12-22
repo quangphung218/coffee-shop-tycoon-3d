@@ -1008,7 +1008,9 @@ const PHONE_REPORT_VIEWPORTS = [
  * #164 / #161 on the day-1 report: with the summary not scrolled, the
  * result card ([data-block="figures"]) and the "Ngày mai" card
  * ([data-block="tomorrow"]) lie whole inside the shown tab body, and Sang
- * ngày mới inside the viewport; the card does not overflow; each folded row
+ * ngày mới inside the viewport. At a larger "Cỡ chữ" on a short phone
+ * only the card's new lines must (#213: what opens, the weather and event);
+ * its tip and button may need a scroll; the card does not overflow; each folded row
  * opens in place without overflow; no toast lies over the tab body (#161).
  */
 /** #166: widths where the report's footer gives the save line little room (641 px en at a large "Cỡ chữ" wrapped it). */
@@ -1059,7 +1061,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
     await page.waitForFunction(() => !document.querySelector('.rpt-layer:not([hidden]) [data-block="busy"]') && document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]'));
     await settle(page);
     await shot(page, `report-first-${size}`);
-    const m = await page.evaluate(({ eps }) => {
+    const m = await page.evaluate(({ eps, wholeCard }) => {
       const fails = [];
       const body = [...document.querySelectorAll('.rpt-layer:not([hidden]) .rpt-body')].find((el) => !el.hidden);
       if (!body) return { fails: ['no shown .rpt-body'] };
@@ -1069,7 +1071,9 @@ async function checkPhoneReport(browser, viewport, save, results) {
       const out = {};
       for (const [name, sel, box] of [
         ['thẻ kết quả', '[data-block="figures"]', b],
-        ['thẻ Ngày mai', '[data-block="tomorrow"]', b],
+        ...(wholeCard ? [['thẻ Ngày mai', '[data-block="tomorrow"]', b]] : []),
+        ['dòng Mở khoá', '[data-block="tomorrow-unlocks"]', b],
+        ['dòng thời tiết', '[data-block="tomorrow-plan"]', b],
         ['Sang ngày mới', '[data-action="next-day"]', view],
       ]) {
         const el = document.querySelector(`.rpt-layer:not([hidden]) ${sel}`);
@@ -1087,7 +1091,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
         if (r.width > 1 && r.left < b.right - eps && b.left < r.right - eps && r.top < b.bottom - eps && b.top < r.bottom - eps) fails.push(`toast "${t.textContent.trim().slice(0, 40)}" over .rpt-body`);
       }
       return { fails, out, body: `${body.clientHeight} / ${body.scrollHeight}` };
-    }, { eps: EPS });
+    }, { eps: EPS, wholeCard: TEXT_SIZE === 'small' || viewport.height > 740 });
     results.push({
       viewport: size,
       screen: 'Báo cáo ngày: kết quả, Ngày mai, Sang ngày mới không cuộn',

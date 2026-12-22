@@ -226,6 +226,7 @@ describe('#134 report area in English: the Daily Report', () => {
       debt: { money: -2_000_000, limit: 3_000_000, daysLeft: 2, hints: [] },
       challenge: { name: 'Busy week', description: '', value: 150, target: 400, done: false, failed: false, tickets: 7, style: null, best: null },
       milestones: [{ name: regularName('co_lan'), milestone: 1, tickets: 1 }],
+      tomorrow: { unlocks: { menu: ['mocha'], upgrades: ['paintings', 'lights'], tools: ['dishwasher'] }, plan: { day: 4, weather: 'hot', event: 'supplier_hike' } },
     };
     for (const ended of [false, true]) {
       const root = document.createElement('div');
