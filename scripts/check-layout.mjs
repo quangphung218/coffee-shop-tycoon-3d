@@ -77,7 +77,9 @@
 // 360×740, 375×667 and 480×854 the HUD check runs before and while open; at all of
 // these no HUD text sits under Điều khiển and no dock word breaks across
 // lines or leaves its button; at 390×844 a two-finger pinch on the 3D view
-// leaves visualViewport.scale at 1.
+// leaves visualViewport.scale at 1. #202 (same part): with touch at 390×844
+// and 768×1024 no .key-hint and no kbd shows on the Main Menu, Cài đặt and
+// Tạm dừng; at 1280×800 with a mouse every one of them does.
 // Phone landscape and the HUD at every width (part "landscape", issues #106
 // #107 #109): in the open phase the HUD check runs at every width from 320
 // to 1440 px (10 px steps and each breakpoint's edge, 375 and 800 px high),
@@ -2982,6 +2984,52 @@ async function checkWalkoutHint(browser, results) {
   }
 }
 
+/** #202: touch screens where no key hint may show, and a computer where each one must. */
+const KEY_HINT_SCREENS = [
+  { width: 390, height: 844, touch: true },
+  { width: 768, height: 1024, touch: true },
+  { width: 1280, height: 800, touch: false },
+];
+
+/**
+ * #202: the touch block of ui.css against the real cascade. On the Main Menu,
+ * Cài đặt and Tạm dừng every keyHint() element and every <kbd> is hidden on a
+ * touch screen and shown with a mouse (Phím tắt opened first).
+ */
+async function checkKeyHints(browser, { touch, ...viewport }, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = touch ? await phoneContext(browser, viewport) : await browser.newContext({ viewport });
+  if (!touch) await context.addInitScript(({ settings }) => localStorage.setItem('cst3d:settings', JSON.stringify(settings)), { settings: QUIET_SETTINGS });
+  try {
+    const page = await context.newPage();
+    const check = async (screen, root) => {
+      await page.locator(root).waitFor();
+      const m = await page.evaluate((root) => {
+        const hints = [...document.querySelector(root).querySelectorAll('.key-hint, kbd')];
+        const name = (el) => (el.textContent ?? '').trim().slice(0, 40);
+        return { shown: hints.filter((el) => el.checkVisibility()).map(name), hidden: hints.filter((el) => !el.checkVisibility()).map(name) };
+      }, root);
+      const wrong = touch ? m.shown : m.hidden;
+      const fails = wrong.map((text) => `"${text}" ${touch ? 'shows on a touch screen' : 'is hidden with a mouse'}`);
+      if (m.shown.length + m.hidden.length === 0) fails.push(`no key hint under ${root}`);
+      results.push({ viewport: size, screen: `#202: gợi ý phím, ${screen}`, pass: fails.length === 0, detail: `${touch ? 'cảm ứng' : 'chuột'}: ${m.shown.length} hiện, ${m.hidden.length} ẩn`, fails });
+    };
+    await page.goto(URL_BASE);
+    await page.locator('#boot').waitFor({ state: 'detached' });
+    await check('Main Menu', '.ui-screen:not([hidden]) .w-menu');
+    await page.getByRole('button', { name: L('screens.menu.settings'), exact: true }).click();
+    // Open Phím tắt: a shut <details> hides its rows by itself.
+    await page.locator('.settings-sheet .key-hint details').evaluate((d) => void (d.open = true));
+    await check('Cài đặt', '.ui-screen:not([hidden]) .settings-sheet');
+    await startDayOne(page);
+    await page.locator('.hud [data-action="pause"]').click();
+    await check('Tạm dừng', '.ui-screen:not([hidden]) .w-pause');
+    await shot(page, `pause-keys-${viewport.width}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** #77: the phone the pinch runs on. */
 const PINCH_PHONE = { width: 390, height: 844 };
 
@@ -3553,6 +3601,15 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Ngang: báo cáo', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('small') ? KEY_HINT_SCREENS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkKeyHints(browser, viewport, overflow);
+      } catch (err) {
+        console.error(`key hints ${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: '#202: gợi ý phím', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     if (part('small')) {

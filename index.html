@@ -266,6 +266,9 @@
         document.documentElement.lang = lang;
         var T = texts[lang] || {};
         var tips = T.tips || [];
+        // Tips about keys only where there is a keyboard (#201): the query of TOUCH_MEDIA in src/ui/core/keyHint.ts.
+        var touch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+        if (!touch) tips = tips.concat(T.keyTips || []);
         var boot = document.getElementById('boot');
         var text = boot.querySelector('.boot-text');
         var pct = boot.querySelector('.boot-pct');

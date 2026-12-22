@@ -5,6 +5,7 @@ import { h, isAriaDisabled, uid } from '../core/dom';
 import { formatClock } from '../core/format';
 import { t } from '../core/i18n';
 import { icon } from '../core/icons';
+import { keyHint } from '../core/keyHint';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
 import { localDateKey } from '../core/today';
@@ -169,7 +170,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     h(
       'div',
       { class: 'menu-foot' },
-      h('span', { class: 'menu-keys' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ` ${t('screens.menu.keyMove')} · `, h('kbd', { text: 'Enter' }), ` ${t('screens.menu.keySelect')}`),
+      keyHint(h('span', {}, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ` ${t('screens.menu.keyMove')} · `, h('kbd', { text: 'Enter' }), ` ${t('screens.menu.keySelect')}`)),
       h('span', { class: 'app-version', text: VERSION_LABEL }),
     ),
   );

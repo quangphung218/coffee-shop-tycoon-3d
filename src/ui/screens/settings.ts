@@ -21,6 +21,7 @@ import { dateStamp, downloadText } from '../core/download';
 import { formatClock, formatSavedAt } from '../core/format';
 import { t } from '../core/i18n';
 import { icon, type IconId } from '../core/icons';
+import { keyHint } from '../core/keyHint';
 import { screenLayer, type Screen } from '../core/screens';
 import { phaseLabelAt } from '../core/phase';
 
@@ -276,8 +277,8 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     () => value.gameSpeed,
     (s) => commit({ gameSpeed: s }),
   );
-  // A touch screen has no number keys: the hint hides with the Điều khiển group (UX-517).
-  speed.row.querySelector('.hint')?.classList.add('set-hint-keys');
+  // A touch screen has no number keys (UX-517).
+  keyHint(speed.row.querySelector('.hint')!);
 
   // Neither option is checked until the player answers (consent 'unasked').
   const consentActions = actions.consent;
@@ -448,14 +449,15 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     const id = uid('set-group');
     return h('section', { class: 'set-group', attrs: { 'aria-labelledby': id, 'data-group': 'language' } }, h('p', { class: 'section-title', id, text: t('screens.settings.language') }), language.row);
   }
-  // UX-412: camera keys, mouse rotate speed and shortcuts mean nothing on a touch screen; ui.css hides the group there.
-  const controls = group(
-    t('screens.settings.controls'),
-    cameraKeys.row,
-    rotate.row,
-    h('details', { class: 'keys-details' }, h('summary', {}, icon('i-chevron-down', { size: 16 }), t('screens.settings.shortcuts')), keysList),
+  // UX-412: camera keys, mouse rotate speed and shortcuts mean nothing on a touch screen.
+  const controls = keyHint(
+    group(
+      t('screens.settings.controls'),
+      cameraKeys.row,
+      rotate.row,
+      h('details', { class: 'keys-details' }, h('summary', {}, icon('i-chevron-down', { size: 16 }), t('screens.settings.shortcuts')), keysList),
+    ),
   );
-  controls.classList.add('set-group-keys');
 
   // Title and footer stay put; only .settings-body scrolls (see ui.css).
   const done = h('button', { class: 'btn btn-primary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, t('screens.settings.done'));

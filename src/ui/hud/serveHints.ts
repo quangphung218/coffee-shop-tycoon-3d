@@ -2,6 +2,7 @@ import type { Command, GameState } from '../../sim/types';
 import type { StorageLike } from '../../save/storage';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
+import { keyHint } from '../core/keyHint';
 import { SERVE_NEXT_KEY_LABEL } from './serveNext';
 
 /**
@@ -110,7 +111,7 @@ export function createServeHints(
 ): ServeHints {
   const el = h('div', { class: 'serve-hint', hidden: true, attrs: { role: 'status', 'aria-live': 'polite' } });
   const text = h('span');
-  const keyText = h('span', { class: 'serve-hint-key' });
+  const keyText = keyHint(h('span', { class: 'serve-hint-key' }));
   // #160: while the label shows, the day-1 walkout count joins it ("· 2 đã
   // bỏ đi") in place of its own box, so the two never cover each other.
   const walkText = h('span', { class: 'serve-hint-walkouts', hidden: true });

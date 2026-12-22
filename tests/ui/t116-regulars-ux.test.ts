@@ -131,11 +131,10 @@ describe('T-116 Khách quen UX', () => {
 
   it('UX-412: Settings\' Điều khiển (keyboard) group is hidden on touch screens', () => {
     const screen = createSettings(createMemoryStorage(), { ...DEFAULT_SETTINGS }, { onChange: vi.fn(), onBack: vi.fn() });
-    const group = screen.el.querySelector<HTMLElement>('.set-group-keys')!;
+    const group = screen.el.querySelector<HTMLElement>('.set-group.key-hint')!;
     expect(group.querySelector('.section-title')!.textContent).toBe('Điều khiển');
     expect(group.querySelector('.keys-details')).not.toBeNull();
-    const touch = css(UI_CSS).match(/@media \(hover: none\), \(pointer: coarse\) \{([\s\S]*?)\n\}/)![1]!;
-    expect(touch).toMatch(/\.set-group-keys\s*\{[^}]*display:\s*none/);
+    // The touch block that hides .key-hint: tests/ui/touch-key-hints.test.ts.
   });
 
   it('UX-413: a week-end next-week line keeps its icon on the first text line', () => {

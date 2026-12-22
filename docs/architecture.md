@@ -763,7 +763,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
 ### Khởi động
 
-1. `index.html` vẽ màn hình chờ `#boot` ngay khi HTML tới, không chờ font. Màn này dùng CSS và SVG inline: linh vật ly, thanh tiến độ, % và một mẹo chơi. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
+1. `index.html` vẽ màn hình chờ `#boot` ngay khi HTML tới, không chờ font. Màn này dùng CSS và SVG inline: linh vật ly, thanh tiến độ, % và một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
 2. Script inline dưới `#boot` lấp thanh theo file đã tải xong (Resource Timing), tính theo dung lượng: chunk chính và CSS. Sau 5 s chưa xong thì dòng chữ đổi thành "Mạng đang chậm…". Nếu script hoặc stylesheet tải lỗi, màn chờ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
 3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
    - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
@@ -892,6 +892,7 @@ Thêm `--headed` để đo frame time trên cửa sổ có vsync; headless chỉ
   - `tests/sim/layout-writes.test.ts` quét `src/` và chặn chỗ ghi mới ở hàm khác.
   - Phiên bản nằm ngoài state, nên save không đổi. State vừa nạp hay clone dùng chung layout theo chữ ký nâng cấp và bàn.
   - Bot `d_manage` 20 tuần: 6,56 s xuống 5,41 s; một lần gọi: khoảng 3,7 µs xuống khoảng 17 ns.
+- Gợi ý phím (keycap `<kbd>`, câu nêu tên phím) bọc trong `keyHint(...)` (`src/ui/core/keyHint.ts`, #202). Khối `@media (hover: none), (pointer: coarse)` trong `ui.css` ẩn `.key-hint` và `kbd` cho mọi màn. Không thêm class riêng cho từng màn. Chữ chọn trong code (mẹo màn tải) thì hỏi `isTouchScreen()`. Test: `tests/ui/touch-key-hints.test.ts`.
 - UI dựng DOM một lần bằng `h()` và cập nhật qua `Watcher` (`src/ui/core/dom.ts`); khung hình không đổi gì thì không chạm DOM. Daily Report chỉ dựng lại khi `state.lastReport` đổi.
 - Bàn, ghế, đồ trang trí trong quán và nhà, cây, đèn ngoài phố dùng `InstancedMesh` với vật liệu dùng chung.
 - Nhân vật dựng từ khối low-poly có khớp, animation viết bằng code, lấy từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.

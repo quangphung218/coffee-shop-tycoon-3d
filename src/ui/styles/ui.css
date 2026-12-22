@@ -501,17 +501,11 @@ kbd {
   gap: var(--space-2) var(--space-4);
   justify-content: space-between;
 }
-/* A touch screen has no arrow keys or Enter to press: no key hint there. */
+/* A touch screen has no keys to press: every keyboard hint hides here, by
+   keyHint() in core/keyHint.ts (#202). No class per screen. */
 @media (hover: none), (pointer: coarse) {
-  .menu-keys {
-    display: none;
-  }
-  /* Settings' Điều khiển group (camera keys, mouse rotate, Phím tắt) too
-     (UX-412), and the "phím 1 / 2 / 3" hint under Tốc độ mặc định (UX-517). */
-  .set-group-keys {
-    display: none;
-  }
-  .set-hint-keys {
+  .key-hint,
+  kbd {
     display: none;
   }
 }
