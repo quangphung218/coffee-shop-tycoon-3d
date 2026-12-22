@@ -992,7 +992,15 @@ Số đo trên Mac M2 8 nhân, 16 GB, Chrome trên GPU, 551 kiểm tra, 3 lượ
 | 1 | 308, 309, 316 s | khoảng 1,5 GB |
 | 3 | 119, 121, 120 s | khoảng 2,3 GB |
 
-Trên CI, runner vẽ WebGL bằng CPU nên chạy nhiều phần cùng lúc không nhanh hơn. Job `layout` giữ mặc định 1.
+Trên CI (4 nhân, 16 GB), WebGL vẽ bằng CPU nên mức giảm ít hơn. Bảng sau đo 120 kiểm tra trên cùng một runner:
+
+| `LAYOUT_JOBS` | Cỡ chữ Nhỏ | Cỡ chữ Lớn |
+| --- | --- | --- |
+| 1 | 291, 289 s | 291 s |
+| 2 | 250 s | 248 s |
+| 3 | 214 s | 211, 211 s |
+
+Job `layout` trong `check.yml` dùng 3. Khi đo lại, so các giá trị trên cùng một runner, vì hai runner chênh nhau nhiều hơn mức giảm này.
 
 - Bảng kết quả giữ nguyên thứ tự và số kiểm tra ở mọi giá trị `LAYOUT_JOBS`.
 - Khi `LAYOUT_JOBS` lớn hơn 1, log của mỗi phần in thành một khối lúc phần đó xong.
