@@ -155,6 +155,7 @@ export const viScreens = {
   'screens.challenge.barLabel': 'Thử thách {name}',
 
   'screens.menu.storageBlocked': 'Trình duyệt đang chặn bộ nhớ: ván chơi sẽ mất khi đóng tab',
+  'screens.menu.languageFailed': 'Không tải được tiếng Anh, tạm dùng tiếng Việt. / English did not load. Check the network, then reload the page.',
   'screens.menu.openNow': 'đang mở cửa',
   'screens.menu.continue': 'Tiếp tục',
   'screens.menu.newGame': 'Ván mới',
@@ -297,6 +298,8 @@ export const viScreens = {
   'screens.settings.language': 'Ngôn ngữ / Language',
   'screens.settings.languageVi': 'Tiếng Việt',
   'screens.settings.languageEn': 'English',
+  'screens.settings.languageLoading': 'Đang tải tiếng Anh…',
+  'screens.settings.languageFailed': 'Không tải được tiếng Anh. Kiểm tra mạng rồi chọn lại, hoặc tải lại trang.',
   'screens.settings.cameraKeys': 'Kiểu phím camera',
   'screens.settings.rotate': 'Tốc độ xoay camera',
   'screens.settings.rotateHint': 'Khi kéo chuột và giữ phím xoay.',

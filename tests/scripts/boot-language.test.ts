@@ -96,6 +96,48 @@ describe('#134 boot screen language', () => {
     }
   }
 
+  // #191: the built page lists the English catalogue; the boot script asks for it early, for English only.
+  function runBuilt(lang: Language) {
+    const links: Record<string, string>[] = [];
+    const errors: ((e: unknown) => void)[] = [];
+    const boot = el();
+    const document = {
+      getElementById: () => boot,
+      documentElement: { lang: '' },
+      createElement: () => {
+        const link: Record<string, unknown> = {};
+        link.setAttribute = (k: string, v: string) => void (link[k] = v);
+        return link;
+      },
+      head: { appendChild: (l: Record<string, string>) => links.push(l) },
+    };
+    const window: Record<string, unknown> = { addEventListener: (type: string, fn: (e: unknown) => void) => type === 'error' && errors.push(fn) };
+    const script = BOOT_SCRIPT.replace('/*CST_ASSETS*/ { boot: [], scene: [], en: [] }', '{"boot":[["assets/index-x.js",10]],"scene":[],"en":[["assets/en-x.js",5]]}');
+    new Function('window', 'document', 'localStorage', 'navigator', 'location', 'setTimeout', 'PerformanceObserver', script)(
+      window, document, stored({ language: lang }), {}, { origin: 'http://x' }, () => 0, undefined,
+    );
+    /** The resource error of a <link>, as the capture listener sees it. */
+    const linkError = (attrs: string[]): void => errors.forEach((fn) => fn({ target: { tagName: 'LINK', hasAttribute: (a: string) => attrs.includes(a) } }));
+    return { links, boot, linkError, assets: window.__cstAssets as { boot: unknown[] } };
+  }
+
+  it('preloads the English catalogue and counts it in the percent for an English player only', () => {
+    const en = runBuilt('en');
+    expect(en.links.map((l) => [l.rel, l.href])).toEqual([['modulepreload', './assets/en-x.js']]);
+    expect(en.assets.boot).toEqual([['assets/index-x.js', 10], ['assets/en-x.js', 5]]);
+    const vn = runBuilt('vi');
+    expect(vn.links).toEqual([]);
+    expect(vn.assets.boot).toEqual([['assets/index-x.js', 10]]);
+  });
+
+  it('a failed preload of the catalogue does not end the boot; a failed stylesheet still does', () => {
+    const { links, boot, linkError } = runBuilt('en');
+    linkError(Object.keys(links[0]!));
+    expect(boot.classList.contains('is-failed')).toBe(false);
+    linkError([]);
+    expect(boot.classList.contains('is-failed')).toBe(true);
+  });
+
   it('reads the saved language first, then the browser', () => {
     expect(runBoot(stored({ language: 'vi' }), NAVIGATORS['en-US']!).lang).toBe('vi');
     expect(runBoot(stored({ language: 'en' }), NAVIGATORS['vi-VN']!).lang).toBe('en');

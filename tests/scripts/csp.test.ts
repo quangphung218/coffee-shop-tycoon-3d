@@ -25,7 +25,7 @@ async function sha256(text: string): Promise<string> {
 function builtLike(): string {
   return fs
     .readFileSync('index.html', 'utf8')
-    .replace('/*CST_ASSETS*/ { boot: [], scene: [] }', '{"boot":[["assets/index-x.js",1000]],"scene":[]}')
+    .replace('/*CST_ASSETS*/ { boot: [], scene: [], en: [] }', '{"boot":[["assets/index-x.js",1000]],"scene":[]}')
     .replace('/*CST_BOOT*/ {}', '{"vi":{"opening":"Đang mở quán…","tips":["Mẹo: một"]},"en":{"opening":"Opening the shop…","tips":["Tip: one"]}}')
     .replace('<script type="module" src="/src/main.ts"></script>', '<script type="module" crossorigin src="./assets/index-x.js"></script>');
 }

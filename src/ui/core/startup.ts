@@ -45,6 +45,39 @@ export function watchAudioVisibility(doc: EventTarget & { readonly hidden: boole
   return () => doc.removeEventListener('visibilitychange', sync);
 }
 
+/** Idle work runs at the latest this long after it was asked for, ms. */
+const IDLE_TIMEOUT_MS = 2000;
+/** Safari has no requestIdleCallback: wait this long instead, past the first frames of the 3D scene, ms. */
+const NO_IDLE_API_MS = 500;
+
+type IdleHost = {
+  requestIdleCallback?: (fn: () => void, options: { timeout: number }) => unknown;
+  setTimeout: (fn: () => void, ms: number) => unknown;
+};
+
+/** Runs `fn` once when the main thread is free. */
+export function whenIdle(fn: () => void, host: IdleHost = globalThis as unknown as IdleHost): void {
+  if (typeof host.requestIdleCallback === 'function') host.requestIdleCallback(() => fn(), { timeout: IDLE_TIMEOUT_MS });
+  else host.setTimeout(() => fn(), NO_IDLE_API_MS);
+}
+
+/**
+ * Creates the AudioContext in idle time, so the first tap does not wait for
+ * it (#194). A page opened in a background tab waits until it is shown.
+ */
+export function prepareAudioWhenIdle(
+  doc: EventTarget & { readonly hidden: boolean },
+  getAudio: () => { prepare(): void } | null,
+  idle: (fn: () => void) => void = whenIdle,
+): void {
+  const ask = (): void =>
+    idle(() => {
+      if (doc.hidden) doc.addEventListener('visibilitychange', ask, { once: true });
+      else getAudio()?.prepare();
+    });
+  ask();
+}
+
 /**
  * Watches the 3D canvas for a WebGL context the browser takes away (GPU
  * reset, low memory on a phone) and gives back (#205). preventDefault on the

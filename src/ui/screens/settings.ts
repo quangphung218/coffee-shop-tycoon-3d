@@ -13,13 +13,13 @@ import {
 import { clearPlayLog, exportPlayLog, readPlayLogStatus, type PlayLogPhase } from '../../save/playlog';
 import type { AnalyticsConsent } from '../../save/save';
 import type { StorageLike } from '../../save/storage';
-import { formatMessage } from '../../i18n/format';
+import { formatMessage, loadLocale, localeReady } from '../../i18n/format';
 import { VERSION_LABEL } from '../../version';
 import { assistRow } from '../core/assist';
 import { h, setChildren, uid } from '../core/dom';
 import { dateStamp, downloadText } from '../core/download';
 import { formatClock, formatSavedAt } from '../core/format';
-import { t } from '../core/i18n';
+import { currentLocale, t } from '../core/i18n';
 import { icon, type IconId } from '../core/icons';
 import { keyHint } from '../core/keyHint';
 import { screenLayer, type Screen } from '../core/screens';
@@ -139,6 +139,40 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     actions.onChange({ ...value });
   }
 
+  /** The language picked while its catalogue is still on its way (#191). */
+  let loadingLanguage: Language | null = null;
+
+  /**
+   * Applies a language once its catalogue is in, so no frame shows the new
+   * choice in the old words. If it does not load, the language stays as it is.
+   */
+  function pickLanguage(lang: Language): void {
+    loadingLanguage = null;
+    if (localeReady(lang)) {
+      commit({ language: lang });
+      return;
+    }
+    loadingLanguage = lang;
+    status.classList.remove('is-error');
+    setChildren(status, icon('i-info', { size: 16 }), t('screens.settings.languageLoading'));
+    loadLocale(lang).then(
+      () => {
+        // Another choice since then wins.
+        if (loadingLanguage !== lang) return;
+        loadingLanguage = null;
+        commit({ language: lang });
+      },
+      (err: unknown) => {
+        console.error('Language failed to load', err);
+        if (loadingLanguage !== lang) return;
+        loadingLanguage = null;
+        language.sync();
+        status.classList.add('is-error');
+        setChildren(status, icon('i-warning', { size: 16 }), t('screens.settings.languageFailed'));
+      },
+    );
+  }
+
   function range(iconId: IconId, label: string, hint: string | null, key: 'musicVolume' | 'sfxVolume'): { row: HTMLElement; sync(): void } {
     const id = uid(key);
     const out = h('span', { class: 'range-val', attrs: { 'aria-hidden': 'true' } });
@@ -198,9 +232,16 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     null,
     'language',
     LANGUAGE_OPTIONS(),
-    () => value.language,
-    (lang) => commit({ language: lang }),
+    // What the page shows: not value.language, whose catalogue may have failed to load (#191).
+    () => loadingLanguage ?? currentLocale(),
+    pickLanguage,
   );
+  // English chosen but shown in Vietnamese (its catalogue failed, #191): Tiếng Việt is
+  // already checked, so choosing it fires no change event, only a click.
+  language.row.addEventListener('click', (e) => {
+    const input = e.target;
+    if (input instanceof HTMLInputElement && input.value === currentLocale() && input.value !== value.language) pickLanguage(input.value as Language);
+  });
   // Each option is read in its own language (lang), whatever the page's is.
   language.row.querySelectorAll<HTMLElement>('.seg-opt span').forEach((span, i) => span.setAttribute('lang', LANGUAGE_OPTIONS()[i]!.value));
   const music = range('i-music', t('screens.settings.music'), null, 'musicVolume');

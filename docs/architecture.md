@@ -220,12 +220,12 @@ Nếu UI cần biết chuyện gì vừa xảy ra, thêm biến thể `GameEvent
 | File | Vai trò |
 | --- | --- |
 | `src/i18n/vi.ts` | Danh mục tiếng Việt, nguồn của mọi khoá (`MessageKey`). |
-| `src/i18n/en.ts` | Danh mục tiếng Anh. Thiếu hay thừa một khoá so với `vi` là lỗi `tsc`. |
-| `src/i18n/format.ts` | `formatMessage(locale, key, params)`, thuần, không DOM. Chỗ trống: `{x}` (chuỗi giữ nguyên, số theo ngôn ngữ, không nhóm nghìn), `{x:money}` (vi: `25.000đ`, en: `25,000 ₫`), `{x:clock}` (`11:42`), `{x, plural, one {…} other {…}}` (`Intl.PluralRules`). |
+| `src/i18n/en.ts` | Danh mục tiếng Anh, chunk riêng `en-*.js` (#191). Thiếu hay thừa một khoá so với `vi` là lỗi `tsc`. Không import tĩnh file này từ `src/`. |
+| `src/i18n/format.ts` | `formatMessage(locale, key, params)`, thuần, không DOM. Chỗ trống: `{x}` (chuỗi giữ nguyên, số theo ngôn ngữ, không nhóm nghìn), `{x:money}` (vi: `25.000đ`, en: `25,000 ₫`), `{x:clock}` (`11:42`), `{x, plural, one {…} other {…}}` (`Intl.PluralRules`). `loadLocale('en')` tải danh mục tiếng Anh. Trước khi tải xong, `formatMessage('en', …)` trả câu tiếng Việt. |
 | `src/sim/notify.ts` | Chỗ duy nhất trong sim phát `notify`: `notify(state, level, msg(key, params))`. `messageText` cho câu tiếng Việt của các hàm lý do cũ (`canTrain`, `styleBlockedReason`…). |
 | `src/sim/messageNames.ts` | Tham số mang id thay cho tên (`NAME_PARAMS`): `item`, `ingredient`, `unit`, `upgrade`, `need`, `style`, `campaign`, `uniform`, `role`, `event`; danh sách `items`, `ingredients`, `roles` nối id bằng `,`. Tham số `person` giữ tên nhân viên như đã lưu. `namedText(m)` điền tên tiếng Việt từ danh mục `vi` cho `text` mà sim còn lưu. `viName`, `viText` cho sim đọc chữ tiếng Việt của một id. |
 | `src/ui/core/names.ts` | Tên và mô tả của bảng dữ liệu theo ngôn ngữ đang chọn (`itemName`, `upgradeName`, `styleName`, `challengeText`, `runName`…), đọc khoá `data.<bảng>.<id>.name`/`.desc`. `localMessage(m)` dịch một `Message` có tham số mang id và đưa `person` qua `personName`. `spendLabel(e)` viết dòng chi tiền từ `id`, `level`, `person` của sự kiện `spend`. `reviewText(r)` viết câu đánh giá từ `textId`. |
-| `src/ui/core/i18n.ts` | `t(key, params)` theo ngôn ngữ đang chọn; mặc định `vi`. `setLocale` đổi ngôn ngữ. |
+| `src/ui/core/i18n.ts` | `t(key, params)` theo ngôn ngữ đang chọn; mặc định `vi`. `setLocale` đổi ngôn ngữ; gọi `loadLocale` trước. |
 | `src/ui/core/personName.ts`, `src/ui/core/regularNames.ts` | Tên người game tự đặt (nhân viên, khách quen, tác giả review). Ở `vi` giữ nguyên. Ở `en` bỏ dấu (`latinize`) và bỏ từ xưng hô ("Cô Lan" → "Lan"). Tên quán người chơi đặt thì không đổi. |
 | `src/ui/core/l10n.ts` | `money`, `moneyShort`, `moneyTitle`, `rating`: số đứng riêng trong UI theo ngôn ngữ đang chọn. Trong câu của danh mục thì dùng `{x:money}`. |
 
@@ -791,6 +791,10 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 2. Script inline dưới `#boot` lấp thanh theo file đã tải xong (Resource Timing), tính theo dung lượng: chunk chính và CSS. Sau 5 s chưa xong thì dòng chữ đổi thành "Mạng đang chậm…". Nếu script hoặc stylesheet tải lỗi, màn chờ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
 3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
    - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
+   - Ngôn ngữ là `en`: `main.ts` chờ `loadLocale('en')` rồi mới dựng menu (#191). Script inline đã thêm `modulepreload` cho chunk `en-*.js`, nên chunk đó tải song song với chunk chính.
+   - Chunk `en-*.js` không tới: menu hiện bằng tiếng Việt và có dòng báo lỗi. Lựa chọn `en` đã lưu vẫn giữ, lần mở sau tải lại.
+   - Đổi sang English trong Cài đặt: màn cũ giữ nguyên tới khi chunk tới, rồi mọi màn đổi trong một bước. Tải lỗi thì giữ tiếng Việt và báo ở dòng trạng thái.
+   - Chunk có thể tới khi người chơi đã sang Ván mới, Tải game hoặc vào quán. Khi đó `syncLanguage` (`menuShell.ts`) đổi ngôn ngữ ở lần Main Menu, Cài đặt hoặc Tạm dừng hiện tiếp theo. Nhờ vậy, nội dung đang nhập không mất.
    - `--font-scale` là 1, 1,15 hoặc 1,3 theo Cài đặt › Trợ năng › Cỡ chữ. Mọi `--font-size-*` trong `tokens.css` nhân với biến này. `#boot` dùng px cố định, không theo cỡ chữ.
    - Main Menu đọc tóm tắt slot bằng `listSlotSummaries`, không nâng cấp hay ghi save. Tóm tắt có tên quán, ngày, tiền, giờ lưu, ngày nhận quà gần nhất và chuỗi quà trong `retention.login`.
    - Dòng "Quà ngày N đang chờ" dưới **Tiếp tục** so ngày đó với ngày trên máy, không import sim. Hàm dùng là `localDateKey` trong `src/ui/core/today.ts` và `pendingGiftDay` trong `mainMenu.ts`.
@@ -805,12 +809,13 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
    Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy sim, chỉ bỏ qua phần vẽ.
 5. Sau `cst:world`, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)).
 
-Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có hai danh sách:
+Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có ba danh sách:
 
 - `boot`: cho Main Menu.
 - `scene`: mọi file đến từ `import()` của chunk chính. Đó là chunk game kèm CSS của nó, chunk dùng chung, `src/render` và `three`.
+- `en`: danh mục tiếng Anh. Script inline cộng danh sách này vào `boot` khi ngôn ngữ là `en`. `scripts/check-dist.mjs` kiểm chunk này không lẫn vào chunk khác.
 
-Lúc `npm run dev` hai danh sách rỗng: thanh màn chờ đứng yên, thanh cảnh 3D chỉ nhảy theo bước.
+Lúc `npm run dev` ba danh sách rỗng: thanh màn chờ đứng yên, thanh cảnh 3D chỉ nhảy theo bước.
 
 Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `src/ui/core/loadProgress.ts`, hiện bằng `src/ui/core/sceneGate.ts`). Mỗi mục có trạng thái chờ, đang tải, xong hoặc lỗi và tiến độ 0–1; tổng % là trung bình có trọng số.
 
@@ -823,7 +828,16 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 | Biên dịch shader (`shaders`) | 15 | `onStep('shaders', f)` của `world.prepare()` (`compileAsync`) |
 | Nhãn và texture (`labels`) | 10 | `onStep('labels', f)` của `world.prepare()`: tăng theo từng texture nhãn đã `initTexture`, xong sau khung warm-up |
 
-Âm thanh tổng hợp bằng Web Audio, không có file, nên không có trong danh sách. `AudioContext` chỉ tạo ở cử chỉ đầu tiên. `watchAudioUnlock` nghe `pointerdown`, `pointerup`, `keydown` trong suốt thời gian trang mở. Hàm gọi `unlock()` mỗi khi `audio.running()` là false, vì iOS có thể suspend hay interrupt context bất cứ lúc nào (#90).
+Âm thanh tổng hợp bằng Web Audio, không có file, nên không có trong danh sách.
+
+`AudioContext` đầu tiên của trình duyệt chặn main thread khoảng 145 ms (#194). Vì vậy, `prepareAudioWhenIdle` gọi `audio.prepare()` lúc rảnh, sau `cst:world`:
+
+- `prepare()` chỉ tạo context và hai bus. Hàm không gọi `resume()` và không phát nhạc.
+- Safari không có `requestIdleCallback`: `whenIdle` dùng `setTimeout` 500 ms.
+- Trang đang ẩn thì chưa tạo context; hàm chờ tới khi trang hiện.
+- `running()` là false tới khi có `unlock()`, kể cả khi trình duyệt cho context chạy ngay.
+
+Cử chỉ đầu tiên gọi `unlock()`: nhạc bắt đầu và context resume. Nếu chưa có context, `unlock()` tự tạo. `watchAudioUnlock` nghe `pointerdown`, `pointerup`, `keydown` trong suốt thời gian trang mở. Hàm gọi `unlock()` mỗi khi `audio.running()` là false, vì iOS có thể suspend hay interrupt context bất cứ lúc nào (#90).
 
 `watchAudioVisibility` gọi `audio.setHidden()` theo `visibilitychange`:
 
@@ -847,6 +861,7 @@ Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo d�
 | Chunk (`npm run build`) hoặc file nguồn | Raw | Gzip | Tải khi |
 | --- | --- | --- | --- |
 | `index-*.js` (chunk chính; từ `public/icons3d/atlas.json` chỉ lấy số đo lưới) | 44,7 kB | 17,5 kB | Ngay khi mở trang, cần cho Main Menu |
+| `en-*.js` (`src/i18n/en.ts`, #191; đo ở v0.57.2) | 104,5 kB | 30,2 kB | Chỉ khi ngôn ngữ là `en`: ngay khi mở trang, hoặc khi chọn English trong Cài đặt |
 | `index-*.css` | 58,6 kB | 10,2 kB | Ngay khi mở trang |
 | `game-*.js` (`src/game.ts`) | 197,0 kB | 65,6 kB | Sau khi Main Menu đã vẽ |
 | `game-*.css` (`src/ui/panels/panels.css`, `src/ui/report/report.css`) | 44,8 kB | 7,2 kB | Cùng chunk game |
