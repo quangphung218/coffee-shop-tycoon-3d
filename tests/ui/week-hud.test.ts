@@ -181,3 +181,11 @@ describe('week unlock toast', () => {
     expect(t!.text).toContain('Nước cam');
   });
 });
+
+describe('level-up notice (#211)', () => {
+  it('counts what the level opened; with nothing left to open it only cheers', () => {
+    const unlocks = { menu: [], upgrades: ['fast_machine' as const], tools: [] };
+    expect(toastForEvent({ type: 'level_up', level: 2, unlocks }, game())?.text).toBe('Mở khoá 1 nâng cấp.');
+    expect(toastForEvent({ type: 'level_up', level: 5, unlocks: { menu: [], upgrades: [], tools: [] } }, game())?.text).toBe('Quán của bạn ngày càng lớn mạnh!');
+  });
+});
