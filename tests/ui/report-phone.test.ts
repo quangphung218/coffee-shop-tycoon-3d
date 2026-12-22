@@ -106,6 +106,76 @@ describe('#164 Daily Report order: result, then tomorrow', () => {
   });
 });
 
+describe('#197 a new Daily Report opens at the top', () => {
+  type Tab = 'summary' | 'insights' | 'reviews';
+  const body = (el: ParentNode, tab: Tab): HTMLElement => q(el, `#rpt-${tab}`);
+
+  /** jsdom stores any scrollTop; a browser ignores the write while the element is not shown and keeps the old offset. */
+  function scrollLikeABrowser(el: HTMLElement): void {
+    for (const b of el.querySelectorAll<HTMLElement>('.rpt-body')) {
+      let top = 0;
+      Object.defineProperty(b, 'scrollTop', {
+        configurable: true,
+        get: () => (b.closest('[hidden]') ? 0 : top),
+        set: (v: number) => {
+          if (!b.closest('[hidden]')) top = v;
+        },
+      });
+    }
+  }
+
+  /** Day 3's report with every tab scrolled down, back on Tổng kết. */
+  function scrolled() {
+    const m = mount(atReport(report()));
+    scrollLikeABrowser(m.el);
+    for (const tab of ['insights', 'reviews', 'summary'] as const) {
+      m.view.showTab(tab);
+      body(m.el, tab).scrollTop = 300;
+    }
+    return m;
+  }
+
+  function expectTops({ view, el }: ReturnType<typeof mount>, top: number): void {
+    for (const tab of ['summary', 'insights', 'reviews'] as const) {
+      view.showTab(tab);
+      expect(body(el, tab).scrollTop, tab).toBe(top);
+    }
+  }
+
+  it('opens the next day on Tổng kết at the top, Chỉ số and Đánh giá too', () => {
+    const m = scrolled();
+    m.view.showTab('reviews');
+    const next = atReport(report({ day: 4 }));
+    m.view.update(next, false);
+    m.view.update(next, true);
+    expect(m.view.tab).toBe('summary');
+    expect(body(m.el, 'summary').scrollTop).toBe(0);
+    expectTops(m, 0);
+  });
+
+  it('goes to the top when the report is filled while it already shows', () => {
+    const m = scrolled();
+    m.view.update(atReport(report({ day: 4 })), true);
+    expect(body(m.el, 'summary').scrollTop).toBe(0);
+    expectTops(m, 0);
+  });
+
+  it('keeps each tab where the player left it within one report', () => {
+    const state = atReport(report());
+    const m = mount(state);
+    scrollLikeABrowser(m.el);
+    expectTops(m, 0);
+    for (const tab of ['insights', 'reviews', 'summary'] as const) {
+      m.view.showTab(tab);
+      body(m.el, tab).scrollTop = 300;
+    }
+    // Hidden behind another screen and back: still the same report.
+    m.view.update(state, false);
+    m.view.update(state, true);
+    expectTops(m, 300);
+  });
+});
+
 describe('#164 "Ngày mai" button', () => {
   it('starts the next day and opens the panel the tip names', () => {
     const opened: InsightPanel[] = [];
