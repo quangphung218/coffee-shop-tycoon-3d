@@ -25,6 +25,8 @@ const OLD: [MessageKey, MessageParams, string][] = [
   ['policy.prepOnly', {}, 'Chỉ đổi mức giá/lương lúc chuẩn bị'],
   ['policy.highPriceEnded', { days: 7 }, `Giá cao đã hết sau ${7} ngày, quán về giá thường`],
   ['policy.highWageEnded', { days: 7 }, `Lương cao đã hết sau ${7} ngày, quán về lương thường`],
+  ['policy.groupBooked', { item: 'Latte' }, 'Khách đoàn đã trả trước Latte, mai mới đổi được Mức giá'],
+  ['price.groupBooked', { item: 'Latte' }, 'Khách đoàn đã trả trước Latte, mai mới đổi được giá món này'],
   ['price.prepOnly', {}, 'Chỉ đổi giá món lúc chuẩn bị'],
   ['price.offBand', { item: 'Latte', min: 25000, max: 1250000, step: 1000 }, `Giá ${'Latte'} đặt từ ${formatMoney(25000)} đến ${formatMoney(1250000)}, mỗi bước ${formatMoney(1000)}`],
   ['buy.noMoney', { upgrade: 'Sữa tươi' }, `Không đủ tiền mua ${'Sữa tươi'}`],

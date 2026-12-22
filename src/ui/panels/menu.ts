@@ -3,11 +3,11 @@ import { MENU } from '../../sim/data/menu';
 import { dayUnlockDay } from '../../sim/data/week';
 import { sellPrice } from '../../sim/customers';
 import { itemCost } from '../../sim/insights';
-import { ITEM_PRICE_MAX_RATIO, ITEM_PRICE_MIN_RATIO, ITEM_PRICE_STEP, ITEM_WALKOUT_FROM_RATIO, itemPrice, itemPriceBand } from '../../sim/menuPrice';
+import { ITEM_PRICE_MAX_RATIO, ITEM_PRICE_MIN_RATIO, ITEM_PRICE_STEP, ITEM_WALKOUT_FROM_RATIO, itemPrice, itemPriceBand, itemPriceLock } from '../../sim/menuPrice';
 import { stockOf } from '../../sim/inventory';
-import { canChangePolicy, HIGH_PRICE_DAYS, HIGH_PRICE_WALKOUT, highPriceDaysLeft, highPriceJustEnded, policyLevel, PREMIUM_FROM_RATING, PRICE_POLICY } from '../../sim/policies';
+import { bookedGroupItem, canChangePolicy, HIGH_PRICE_DAYS, HIGH_PRICE_WALKOUT, highPriceDaysLeft, highPriceJustEnded, policyLevel, policyRefusal, PREMIUM_FROM_RATING, PRICE_POLICY } from '../../sim/policies';
 import { isUnlocked, weekDay } from '../../sim/progression';
-import type { Command, GameState, MenuItemDef, MenuItemId, PolicyLevel, UpgradeId } from '../../sim/types';
+import type { Command, GameState, MenuItemDef, MenuItemId, PolicyId, PolicyLevel, UpgradeId } from '../../sim/types';
 import { MENU_REQUIRES, menuBlockedMessage } from '../../sim/upgrades';
 import { formatMessage, formatNumber, type Message } from '../../i18n/format';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
@@ -66,14 +66,16 @@ export const HIGH_PRICE_RESET_TEXT = formatMessage('vi', 'panels.menu.highReset'
 export const POLICY_LOCKED_HINT = formatMessage('vi', 'panels.menu.policyLocked');
 
 /**
- * Locks a Mức giá / Mức lương choice outside preparation (aria-disabled on the
- * group and its radios) with the reason under it; unlocks it while preparing.
+ * Locks a Mức giá / Mức lương choice while the sim refuses it (policyRefusal:
+ * outside preparation, or Mức giá once a group prepaid) with the reason under
+ * it (aria-disabled on the group and its radios); unlocks it otherwise.
  */
-export function lockPolicyChoice(seg: HTMLElement, why: HTMLElement, state: GameState): void {
-  const locked = !canChangePolicy(state);
+export function lockPolicyChoice(seg: HTMLElement, why: HTMLElement, state: GameState, policy: PolicyId): void {
+  const locked = policyRefusal(state, policy) !== null;
   setAriaDisabled(seg, locked);
   for (const radio of seg.querySelectorAll<HTMLElement>('input')) setAriaDisabled(radio, locked);
-  setReason(why, seg, locked ? t('panels.menu.policyLocked') : null);
+  const booked = canChangePolicy(state) ? bookedGroupItem(state) : null;
+  setReason(why, seg, !locked ? null : booked ? t('panels.menu.policyBooked', { item: itemName(booked) }) : t('panels.menu.policyLocked'));
 }
 
 /**
@@ -152,8 +154,9 @@ export function itemPriceMetaParts(cost: number, sell: number, yesterday: number
  * hôm qua" | "Đắt" label | − price + stepper). The stepper shows the menu
  * price the player sets; the lãi is on what a cup sells for (sellPrice, with
  * Mức giá and upgrades). The buttons step ITEM_PRICE_STEP inside the item's
- * band and are aria-disabled at its ends and outside preparation, with the
- * reason under the section title.
+ * band and are aria-disabled at its ends, outside preparation and for the
+ * drink a group prepaid today (itemPriceLock), with the reason under the
+ * section title.
  */
 function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean, getState: () => GameState | null): HTMLElement {
   const why = reasonLine(false);
@@ -186,7 +189,7 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
       (s) => {
         const enabled = !!s.menu.find((m) => m.id === item.id)?.enabled;
         if (!enabled) return '0';
-        return `1|${itemPrice(s, item.id)}|${sellPrice(s, item.id)}|${itemCost(s, item.id)}|${s.history.at(-1)?.sold[item.id] ?? ''}|${s.history.length}|${canChangePolicy(s)}`;
+        return `1|${itemPrice(s, item.id)}|${sellPrice(s, item.id)}|${itemCost(s, item.id)}|${s.history.at(-1)?.sold[item.id] ?? ''}|${s.history.length}|${itemPriceLock(s, item.id) !== null}`;
       },
       (key, s) => {
         li.hidden = key === '0';
@@ -197,10 +200,10 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
         // No-break space before the dot: the line may wrap after "·", never start with it.
         setChildren(meta, ...parts.flatMap((t, i) => [...(i > 0 ? ['\u00a0· '] : []), h('span', { class: 'meta-part', text: t })]));
         value.textContent = money(price);
-        const locked = !canChangePolicy(s);
+        const locked = itemPriceLock(s, item.id) !== null;
         setAriaDisabled(dec, locked || price - ITEM_PRICE_STEP < band.min);
         setAriaDisabled(inc, locked || price + ITEM_PRICE_STEP > band.max);
-        // Outside preparation the reason under the section title describes both buttons.
+        // While locked the reason under the section title describes both buttons.
         for (const btn of [dec, inc]) {
           if (locked) btn.setAttribute('aria-describedby', why.id);
           else btn.removeAttribute('aria-describedby');
@@ -215,10 +218,12 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
   list.append(...rows);
   const empty = h('p', { class: 'item-meta', hidden: true, attrs: { 'data-hint': 'item-price-empty' }, text: t('panels.menu.itemPriceEmpty') });
   w.watch(
-    (s) => `${canChangePolicy(s)}|${s.menu.some((m) => m.enabled)}`,
+    (s) => `${canChangePolicy(s)}|${bookedGroupItem(s) ?? ''}|${s.menu.some((m) => m.enabled)}`,
     (_, s) => {
-      why.hidden = canChangePolicy(s);
-      setIconText(why, why.hidden ? null : 'i-lock', why.hidden ? '' : t('panels.menu.itemPriceLocked'));
+      const booked = bookedGroupItem(s);
+      const reason = !canChangePolicy(s) ? t('panels.menu.itemPriceLocked') : booked ? t('panels.menu.itemPriceBooked', { item: itemName(booked) }) : '';
+      why.hidden = !reason;
+      setIconText(why, reason ? 'i-lock' : null, reason);
       empty.hidden = s.menu.some((m) => m.enabled);
     },
   );
@@ -234,7 +239,7 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
 }
 
 /**
- * Menu hôm nay: the Mức giá choice (locked outside preparation), then one
+ * Menu hôm nay: the Mức giá choice (locked outside preparation and once a group prepaid), then one
  * compact row per item (icon | name + "[hot/cold] Giá · lãi %" with one status
  * label under it | small switch). The full line (margin per cup,
  * popularity) is the switch's description and the row's title. An item the
@@ -252,10 +257,10 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
 
   // Mức giá: a trade-off set in place; the hint names what it gains and costs.
   const priceTitleId = uid('price-policy');
-  // Set while preparing only; once open the choice is locked with the reason under it.
+  // Set while preparing only; once open, or once a group prepaid, the choice is locked with the reason under it.
   const priceSeg = segmented(t('panels.menu.policyTitle'), 'price', priceOptions(), (level) => {
     const s = ctx.getState();
-    if (s && canChangePolicy(s)) send({ type: 'set_policy', policy: 'price', level });
+    if (s && !policyRefusal(s, 'price')) send({ type: 'set_policy', policy: 'price', level });
     else if (s) priceSeg.set(policyLevel(s, 'price'));
   });
   priceSeg.el.removeAttribute('aria-label');
@@ -272,13 +277,13 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
   });
   const priceEnded = h('div', { class: 'reason', hidden: true, attrs: { 'data-notice': 'price-ended', role: 'status' } }, h('p', { text: highPriceEndedText() }), resetBtn);
   w.watch(
-    (s) => `${highPriceDaysLeft(s) ?? ''}|${highPriceJustEnded(s)}|${canChangePolicy(s)}`,
+    (s) => `${highPriceDaysLeft(s) ?? ''}|${highPriceJustEnded(s)}|${policyRefusal(s, 'price') === null}`,
     (_, s) => {
       const left = highPriceDaysLeft(s);
       priceLeft.hidden = left === null;
       priceLeft.textContent = left === null ? '' : highPriceLeftText(left);
-      // Setting a price only works while preparing, so the notice shows then.
-      priceEnded.hidden = !(highPriceJustEnded(s) && canChangePolicy(s));
+      // The notice shows only while its button works.
+      priceEnded.hidden = !(highPriceJustEnded(s) && !policyRefusal(s, 'price'));
     },
   );
   w.watch(
@@ -289,8 +294,8 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
     },
   );
   w.watch(
-    (s) => canChangePolicy(s),
-    (_, s) => lockPolicyChoice(priceSeg.el, priceWhy, s),
+    (s) => `${canChangePolicy(s)}|${bookedGroupItem(s) ?? ''}`,
+    (_, s) => lockPolicyChoice(priceSeg.el, priceWhy, s, 'price'),
   );
   const priceRow = h(
     'div',

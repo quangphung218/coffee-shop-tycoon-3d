@@ -188,7 +188,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   );
   w.watch(
     (s) => canChangePolicy(s),
-    (_, s) => lockPolicyChoice(wageSeg.el, wageWhy, s),
+    (_, s) => lockPolicyChoice(wageSeg.el, wageWhy, s, 'wage'),
   );
   w.watch(
     (s) => `${policyLevel(s, 'wage')}|${s.staff.map((m) => m.wagePerDay).join()}`,
