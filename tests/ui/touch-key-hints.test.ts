@@ -28,8 +28,8 @@ const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readF
 const UI_CSS = readFileSync('src/ui/styles/ui.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 const TOUCH_MEDIA = '(hover: none), (pointer: coarse)';
-/** The regex of #202, plus how the serving hint ("hoặc bấm F") and the English texts name a key; "Enter a shop name" is not the key. */
-const KEY_TEXT = /\bphím\b|\bSpace\b|\bEsc\b|\bEnter\b(?! a )|WASD|Nhấn 1|[1-4] \/ [1-4]|\bbấm F\b|\bkeys?\b|\bpress (1|F)\b|\bW A S D\b/i;
+/** The regex of #202, plus the arrow keys, the mouse, "bấm F" and the English texts; "Enter a shop name" is not the key. */
+const KEY_TEXT = /\bphím\b|\bSpace\b|\bEsc\b|\bEnter\b(?! a )|WASD|Nhấn 1|[1-4] \/ [1-4]|\bkeys?\b|\bW A S D\b|\bmũi tên\b|\bchuột\b|\bHome:|\bQ [AE]\b|(?:bấm|nhấn|press) [a-z\d](?![\p{L}\d])/iu;
 
 /** Selectors `display: none` inside the touch block. */
 function touchHidden(): string[] {
@@ -180,8 +180,14 @@ describe('#202 no keyboard hint on a touch screen', () => {
       'hud.serveHint.key',
       'screens.settings.cameraKeys',
       'screens.settings.keyEsc',
+      'screens.settings.keyHome',
+      'screens.settings.keyMouse',
+      'screens.settings.keyMoveArrows',
       'screens.settings.keyMoveWasd',
+      'screens.settings.keyRotateQa',
+      'screens.settings.keyRotateQe',
       'screens.settings.keySpace',
+      'screens.settings.keysArrows',
       'screens.settings.keysWasd',
       'screens.settings.rotateHint',
       'screens.settings.shortcuts',

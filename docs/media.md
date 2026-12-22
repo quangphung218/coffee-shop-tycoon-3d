@@ -971,6 +971,8 @@ Phần `rail` (#162, #160) đo điện thoại cầm dọc ở 320×640, 360×64
 - Sau khi bấm ⌄ trên thông báo Nhập hàng, chữ chi tiết phải hiện trong thông báo. Thông báo mở rộng vẫn nằm trên rail và không đè chân bảng.
 - Ở 390×844, ngày 1 chờ khách thứ hai bỏ đi (4x, tối đa 150 s). Serve hint phải chứa số khách bỏ đi, và không cùng hiện với hộp đếm riêng.
 
+Phần `small` cũng kiểm gợi ý phím (#202) trên Main Menu, Cài đặt và Tạm dừng. Ở 390×844 và 768×1024 có cảm ứng, không `.key-hint` hay `kbd` nào được hiện. Ở 1280×800 dùng chuột, mọi gợi ý phím phải hiện.
+
 Phần `styles` (#114) quét tab ô Phong cách quán ở cùng các bề ngang. Bốn tab nằm một hàng, mỗi nhãn còn dư ít nhất 2 px trong tab. Số trước/sau: [reports/landscape-layout.md](reports/landscape-layout.md).
 
 Nếu cả lượt dài quá giới hạn lệnh, chạy từng phần. Chạy `npm run build` một lần trước:
