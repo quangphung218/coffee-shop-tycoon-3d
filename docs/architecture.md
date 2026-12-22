@@ -108,7 +108,28 @@ Khung trong ván chạy qua `gameFrame` (`src/ui/core/startup.ts`, test ở `tes
 
 Khi đang tua (#132, `game.skipping`), bước 1 là `game.skipFrame()`: sim chạy khoảng `SKIP_FRAME_MS` = 8 ms. Bước 3 bị bỏ vì lớp phủ "Đang tua…" che thế giới 3D. `gameFrame` đọc `skipping` một lần ở đầu khung. Khung có `skipFrame` kết thúc lượt tua vẫn không vẽ thế giới; khung sau mới vẽ.
 
-Thứ tự trong một tick:
+### Mất WebGL context (#205, #207)
+
+Trình duyệt có thể ngắt WebGL context khi GPU khởi động lại hoặc khi điện thoại thiếu bộ nhớ. `watchContextLoss` (`src/ui/core/startup.ts`) nghe hai sự kiện trên canvas `#scene`.
+
+Khi có `webglcontextlost`:
+
+1. `watchContextLoss` gọi `preventDefault()`, để trình duyệt được khôi phục context.
+2. `menuShell.sceneLost()` gọi `beforeSceneLost()` của phần game. Nếu ngày đang chạy, game mở Tạm dừng như khi ẩn tab.
+3. `ScreenManager.cover()` thay màn đang mở bằng màn `sceneLost` (`src/ui/screens/sceneLost.ts`). Mỗi lúc chỉ có một hộp thoại.
+
+Nút **Tải lại trang** tự lưu ván bằng `writeAutosave`, rồi tải lại trang. Nếu không lưu được, màn này hỏi trước. Bản lưu chỉ nằm trong bộ nhớ (#85) cũng tính là không lưu được, vì tải lại trang sẽ mất bản đó.
+
+Khi có `webglcontextrestored`:
+
+1. three dựng lại state GL. Geometry, texture canvas và shader được nạp lại ở lần vẽ kế tiếp.
+2. `createRenderer` giải phóng environment map cũ và dựng map mới. Map này được vẽ trên GPU, nên three không tự nạp lại được.
+3. `RenderGate.invalidate()` cho vẽ lại một khung, kể cả khi đang tạm dừng.
+4. `menuShell.sceneRestored()` gọi `ScreenManager.uncover()` để mở lại màn đã bị thay. Hàm này không gọi `onShow`, nên file đang chọn ở Tải game và seed ở Ván mới được giữ. Nếu ngày đang chạy lúc mất context, màn đó là Tạm dừng. Ngày chỉ chạy tiếp khi người chơi bấm **Tiếp tục**.
+
+Nếu thêm render target mới giữ nội dung qua nhiều khung, dựng lại nó trong `onContextRestored` của `src/render/scene/renderer.ts`. Test: `tests/ui/scene-lost.test.ts`, `tests/render/context-restore.test.ts`.
+
+### Thứ tự trong một tick
 
 1. Đồng hồ và pha.
 2. Khách mới đến (trừ pha đóng cửa).
@@ -649,7 +670,7 @@ Mọi bước tất định: cùng state cho cùng đường và cùng chỗ đ�
 
 | Khóa `localStorage` | Nội dung |
 | --- | --- |
-| `cst3d:save:line:<id>` | Tự lưu của một **dòng chơi** (#120). Mỗi lần `startGame` (Ván mới, Chơi lại, Tải game, Tiếp tục, tải từ màn phá sản) là một dòng mới: `state.branchId` = UUID mới, và chỉ tab đó ghi key `line:<branchId>`, khi có `dayEnded`, lúc ẩn tab hay `pagehide`, lúc Về màn hình chính và khi bấm "Thử lưu lại". Ghi qua `writeLine` (`src/save/save.ts`) theo thứ tự: (0) đọc thử key của dòng, đọc lỗi thì không ghi gì; (1) ghi bản mới (`saveGame`; state hỏng #86 hay hết quota thì dừng, không key nào khác bị đụng, toast "Bộ nhớ trình duyệt đầy, chưa tự lưu. Xoá bớt bản trong Tải game."); (2) chỉ khi ghi xong, nếu dòng được mở từ một mục Tự lưu (`parent` = key và các byte lúc mở), thì `retire` xoá key đó khi nó vẫn đúng các byte ấy. Đúng hay sai thì `parent` cũng bị bỏ: mỗi dòng thử một lần. Ô 1–3 không bao giờ là `parent`. Rủi ro còn lại: giữa `getItem` và `removeItem` ở bước 2 (cùng một task), tab đang chơi dòng cha có thể ghi chen vào; tab đó vẫn giữ state trong bộ nhớ và ghi lại key của nó ở lần lưu sau. Không giới hạn số mục: Tải game liệt kê mọi mục, mới nhất trước, mục nào cũng có Xoá. Một save sau 28 ngày khoảng 25 KB JSON (`tests/integration/save-size.test.ts`), nên 5 MB của một origin chứa khoảng 100 mục. |
+| `cst3d:save:line:<id>` | Tự lưu của một **dòng chơi** (#120). Mỗi lần `startGame` (Ván mới, Chơi lại, Tải game, Tiếp tục, tải từ màn phá sản) là một dòng mới: `state.branchId` = UUID mới, và chỉ tab đó ghi key `line:<branchId>`, khi có `dayEnded`, lúc ẩn tab hay `pagehide`, lúc Về màn hình chính, khi bấm "Thử lưu lại" và khi bấm **Tải lại trang** (#205). Ghi qua `writeLine` (`src/save/save.ts`) theo thứ tự: (0) đọc thử key của dòng, đọc lỗi thì không ghi gì; (1) ghi bản mới (`saveGame`; state hỏng #86 hay hết quota thì dừng, không key nào khác bị đụng, toast "Bộ nhớ trình duyệt đầy, chưa tự lưu. Xoá bớt bản trong Tải game."); (2) chỉ khi ghi xong, nếu dòng được mở từ một mục Tự lưu (`parent` = key và các byte lúc mở), thì `retire` xoá key đó khi nó vẫn đúng các byte ấy. Đúng hay sai thì `parent` cũng bị bỏ: mỗi dòng thử một lần. Ô 1–3 không bao giờ là `parent`. Rủi ro còn lại: giữa `getItem` và `removeItem` ở bước 2 (cùng một task), tab đang chơi dòng cha có thể ghi chen vào; tab đó vẫn giữ state trong bộ nhớ và ghi lại key của nó ở lần lưu sau. Không giới hạn số mục: Tải game liệt kê mọi mục, mới nhất trước, mục nào cũng có Xoá. Một save sau 28 ngày khoảng 25 KB JSON (`tests/integration/save-size.test.ts`), nên 5 MB của một origin chứa khoảng 100 mục. |
 | `cst3d:save:auto` | Ô Tự lưu dùng chung của bản trước #120. Không đường nào ghi vào nữa. `migrateLayout` (`src/save/lines.ts`, chạy trong `createMenuShell` trước khi menu đọc slot) chép nguyên byte sang `line:<branchId>` (key đó đã có byte khác thì id mới; đã có key `line:` đúng các byte đó thì dùng luôn), đọc lại khớp rồi mới xoá `auto`, và chỉ khi `auto` vẫn đúng các byte đã chép (tab bản cũ có thể vừa ghi). Ô 1–3 có cờ `rescue: true` (bản cứu của #112) đi cùng đường. Chép lỗi thì giữ nguồn, Tải game vẫn liệt kê `auto` như một mục Tự lưu, lần mở trang sau thử lại. Chạy lại nhiều lần không đổi gì. |
 | `cst3d:save:1` … `cst3d:save:3` | Slot lưu tay từ menu Tạm dừng. Chỉ đổi khi người chơi bấm "Lưu vào Ô N" hoặc Xoá (và khi `migrateLayout` chuyển một bản cứu cũ đi). Ô đang giữ một ván mà dòng chơi này chưa ghi vào thì Tạm dừng hỏi tại chỗ trước, nêu tên: "Ô lưu N đang giữ ván <tên quán> (ngày N). Ghi đè?" (ô không đọc được, kể cả khi `getItem` ném lỗi, thì hỏi "…một bản lưu không đọc được…"). "Dòng này đã ghi" là so byte: `game.ts` giữ `manualWrites` (byte `saveGame` vừa ghi vào từng ô, ghi cả khi chỉ vào bộ nhớ tạm #85), xoá ở mỗi `startGame`; tab khác ghi đè ô đó thì byte khác và lần sau lại hỏi. Bấm "Ghi đè" thì đọc lại ô: byte khác lúc hỏi thì hỏi lại với tên mới, không ghi. State hỏng (#86) không hỏi, báo lỗi ngay. Ô trống thì lưu ngay. Nhập file ở Tải game (#130) cũng ghi vào đây, cùng luật hỏi (xem mục Xuất và nhập file). |
 | `cst3d:settings` | Cài đặt: âm lượng, chất lượng, tốc độ, kiểu phím camera, tốc độ xoay camera (`cameraRotateSpeed`, thiếu thì `normal`), giảm chuyển động (`reducedMotion`: `system` hay `reduce`, thiếu thì `system`). |
@@ -765,7 +786,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
 1. `index.html` vẽ màn hình chờ `#boot` ngay khi HTML tới, không chờ font. Màn này dùng CSS và SVG inline: linh vật ly, thanh tiến độ, % và một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
 2. Script inline dưới `#boot` lấp thanh theo file đã tải xong (Resource Timing), tính theo dung lượng: chunk chính và CSS. Sau 5 s chưa xong thì dòng chữ đổi thành "Mạng đang chậm…". Nếu script hoặc stylesheet tải lỗi, màn chờ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
-3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
+3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
    - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
    - `--font-scale` là 1, 1,15 hoặc 1,3 theo Cài đặt › Trợ năng › Cỡ chữ. Mọi `--font-size-*` trong `tokens.css` nhân với biến này. `#boot` dùng px cố định, không theo cỡ chữ.
    - Main Menu đọc tóm tắt slot bằng `listSlotSummaries`, không nâng cấp hay ghi save. Tóm tắt có tên quán, ngày, tiền, giờ lưu, ngày nhận quà gần nhất và chuỗi quà trong `retention.login`.
