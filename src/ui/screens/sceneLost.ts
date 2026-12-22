@@ -66,7 +66,8 @@ export function createSceneLost(actions: SceneLostActions): Screen {
     );
     cancel.focus();
   }
-  const card = h('div', { class: 'card w-lost' }, title, h('div', { id: textId }, h('p', { class: 'card-sub', text: t('screens.sceneLost.text') }), saved), row);
+  const text = h('div', { class: 'stack', id: textId, attrs: { style: 'margin-top:var(--space-3)' } }, h('p', { class: 'card-sub', text: t('screens.sceneLost.text') }), saved);
+  const card = h('div', { class: 'card w-lost' }, title, text, row);
   const el = screenLayer(card, { variant: 'scrim', modal: true, label: t('screens.sceneLost.title') });
   el.setAttribute('data-screen', 'scene-lost');
   el.setAttribute('aria-labelledby', titleId);
