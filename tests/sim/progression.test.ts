@@ -9,6 +9,7 @@ import {
   xpToReach,
 } from '../../src/sim/data/levels';
 import { UPGRADES, getUpgrade, upgradeCost } from '../../src/sim/data/upgrades';
+import { MENU } from '../../src/sim/data/menu';
 import { WEEK_REWARDS, weekReward } from '../../src/sim/data/week';
 import { dispatch, isUnlocked, missionProgress, rollMissions, scoreProgression } from '../../src/sim/index';
 import { validateLayout } from '../../src/sim/nav/validate';
@@ -444,6 +445,15 @@ describe('missionProgress', () => {
     expect(short.met).toBe(false);
     const done = progressOf(withMission('sell_food', (t) => (t.sold = { croissant: target - 1, cake: 1 })));
     expect(done).toEqual({ value: target, ratio: 1, met: true });
+  });
+
+  it('sell_food: counts every food item of the menu, the cookie too, and no drink (#206)', () => {
+    const cookies = progressOf(withMission('sell_food', (t) => (t.sold = { cookie: 50, latte: 20 })));
+    expect(cookies).toEqual({ value: 50, ratio: 1, met: true });
+    const food = MENU.filter((m) => m.category === 'food').map((m) => m.id);
+    expect(food).toEqual(expect.arrayContaining(['croissant', 'cake', 'cookie']));
+    const all = progressOf(withMission('sell_food', (t) => (t.sold = Object.fromEntries(MENU.map((m) => [m.id, 1])))));
+    expect(all.value).toBe(food.length);
   });
 
   it('end_rating: met when the projected end-of-day rating reaches the target (gte)', () => {

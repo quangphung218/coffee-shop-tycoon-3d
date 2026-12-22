@@ -7,6 +7,7 @@ import {
   unlocksBetween,
   upgradeUnlockLevel,
 } from './data/levels';
+import { MENU } from './data/menu';
 import { dayUnlockDay, weekReward } from './data/week';
 import { ingredientCostUsed } from './economy';
 import { nextRating } from './rating';
@@ -94,7 +95,8 @@ const SPECS: Record<MissionId, MissionSpec> = {
     target: (lvl) => 2 + lvl,
     rewardXp: 60,
     rewardMoney: 100000,
-    measure: (s) => (s.today.sold.croissant ?? 0) + (s.today.sold.cake ?? 0),
+    // Every food item of the menu, so a new one counts too (#206).
+    measure: (s) => MENU.reduce((n, m) => (m.category === 'food' ? n + (s.today.sold[m.id] ?? 0) : n), 0),
     goal: 'gte',
   },
   end_rating: {
