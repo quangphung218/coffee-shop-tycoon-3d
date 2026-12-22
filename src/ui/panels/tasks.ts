@@ -70,7 +70,8 @@ export function dayTasks(state: GameState): DayTask[] {
   // UX-501: day 1 is self-service; hiring is a task from day 2.
   const selfServe = state.staff.length === 0 && state.day === 1;
   // #214: step 1 offers today's new item. Once it is on sale the menu is chosen; what it lacks is the restock step's to buy.
-  const offer = newItemOffer(state);
+  // An empty menu keeps its own warning.
+  const offer = enabled.length > 0 ? newItemOffer(state) : null;
   const today = state.phase === 'preparation' ? newItemToday(state) : null;
   const tried = restock.length > 0 ? (enabled.find((m) => m.id === today)?.id ?? null) : null;
 

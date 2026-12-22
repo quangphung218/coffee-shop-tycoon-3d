@@ -36,6 +36,7 @@ Món mới mặc định tắt. Sáng ngày món mở, bước 1 của bảng Ch
 - Một lần chạm bật món. "Nhập gợi ý" khi đó mua cả nguyên liệu của món.
 - Người chơi có thể bỏ qua lời mời và mở cửa. Lời mời của món đó không hiện lại.
 - Món cần dụng cụ mà quán chưa có thì không có lời mời.
+- Tiền không đủ nhập gợi ý kèm món mới thì không có lời mời.
 
 Tối hôm trước, thẻ Ngày mai của báo cáo ngày ghi những thứ lịch sắp mở. Thẻ bỏ thứ cấp quán đã mở. Thẻ cũng ghi thời tiết và sự kiện của ngày kế. Từ tuần 2, thẻ chỉ còn dòng thời tiết và sự kiện.
 

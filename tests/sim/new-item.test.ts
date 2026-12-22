@@ -93,6 +93,24 @@ describe('newItemOffer', { timeout: 60_000 }, () => {
     expect(newItemOffer(s)).toBe('cappuccino');
   });
 
+  it('is made only while the money covers the suggestion with the item on, so a tap never locks "Nhập gợi ý"', () => {
+    const s = morning(2);
+    let offered = 0;
+    let withheld = 0;
+    for (s.money = 0; s.money <= 3_000_000; s.money += 50_000) {
+      const on = structuredClone(s);
+      turnOn(on, 'cappuccino');
+      const covered = restockPlan(on).skipped.length === 0;
+      expect(newItemOffer(s), `${s.money}`).toBe(covered ? 'cappuccino' : null);
+      if (covered) offered++;
+      // The case that matters: buyable now, not after the tap.
+      else if (restockPlan(s).skipped.length === 0) withheld++;
+    }
+    expect(offered).toBeGreaterThan(0);
+    expect(withheld).toBeGreaterThan(0);
+    expect(s.menu.find((m) => m.id === 'cappuccino')!.enabled).toBe(false);
+  });
+
   it('is not made in Chơi tự do, where everything is open from day 1, nor in a game without weeks', () => {
     const sandbox = morning(2);
     sandbox.mode = 'sandbox';

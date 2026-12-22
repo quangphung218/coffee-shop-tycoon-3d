@@ -327,6 +327,15 @@ describe('Bán thử (#214)', () => {
     expect(q(menuRow(body), '.item-meta').textContent).toContain('thiếu nguyên liệu');
   });
 
+  it('keeps the warning of an empty menu instead of the offer', () => {
+    const state = day2();
+    for (const m of state.menu) m.enabled = false;
+    const { body } = mount(state);
+    expect(tryBtn(body)).toBeNull();
+    expect(q(menuRow(body), '.item-meta').textContent).toBe('Chưa bật món nào.');
+    expect(q(menuRow(body), '.badge-warn')).toBeTruthy();
+  });
+
   it('prices food per phần, and does not offer anything on day 1', () => {
     expect(tryBtn(mount(game()).body)).toBeNull();
     document.body.replaceChildren();
