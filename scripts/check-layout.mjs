@@ -97,7 +97,12 @@
 // #196 (same part): on the mornings of day 1 and day 2, no word of that sheet
 // is cut in the middle at 768×1024 and from 641 to 1023 px wide, with the
 // folded rows shut and open.
-// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, comma-separated) runs those parts
+// #205 lost WebGL context (part "lost"): WEBGL_lose_context in an open day at
+// the LOAD_VIEWPORTS sizes. The clock stops and the one dialog shown is the
+// notice; it must not overflow, as it opens and with the question of a failed
+// save, its button labels stay on one line and every button is at least
+// --size-target. The restored context brings Tạm dừng back, the day still paused.
+// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, lost, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything.
 // Holds the machine's perf lock (scripts/lib/perf-lock.mjs) while Chrome is
@@ -2285,6 +2290,71 @@ async function checkNewGameCustom(browser, viewport, results) {
   }
 }
 
+/**
+ * #205: the notice while the browser has taken the WebGL context away, in an
+ * open day (menuSave): the clock stands still, no second dialog, no overflow
+ * with and without the "Vẫn tải lại" question, then Tạm dừng once it is back.
+ */
+async function checkSceneLost(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.hud [data-action="pause"]');
+  try {
+    const clock = () => page.evaluate(() => document.querySelector('.hud [data-stat="clock"]')?.textContent?.trim() ?? '');
+    const dialogs = () => page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.checkVisibility()).map((d) => d.dataset.screen ?? d.querySelector('h2')?.textContent?.trim() ?? '?'));
+    const root = '[data-screen="scene-lost"]:not([hidden]) .card';
+    const layout = async (screen) => {
+      const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+      const { out, count } = await page.evaluate(smallButtons, { root, target, eps: EPS });
+      const wrapped = await page.evaluate(
+        (root) =>
+          [...document.querySelectorAll(`${root} button`)].flatMap((b) => {
+            const range = document.createRange();
+            range.selectNodeContents([...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE));
+            const lines = range.getClientRects().length;
+            return lines === 1 ? [] : [`button "${b.textContent.trim()}" on ${lines} lines`];
+          }),
+        root,
+      );
+      const fails = [...out, ...wrapped, ...(count === 0 ? ['no button'] : [])];
+      results.push({ viewport: size, screen: `${screen}: nút`, pass: fails.length === 0, detail: `${count} nút ≥ ${target} px`, fails });
+      await checkScreen(page, results, size, screen, { frame: root, scrollers: [root] });
+    };
+    await page.evaluate(() => {
+      window.__lose = document.getElementById('scene').getContext('webgl2').getExtension('WEBGL_lose_context');
+      window.__lose.loseContext();
+    });
+    await page.locator(root).waitFor();
+    const at = await clock();
+    await sleep(1500);
+    const fails = [];
+    if ((await clock()) !== at) fails.push(`clock went on from ${at} to ${await clock()}`);
+    const shown = await dialogs();
+    if (shown.join() !== 'scene-lost') fails.push(`dialogs shown: ${shown.join(', ') || 'none'}`);
+    results.push({ viewport: size, screen: '#205: mất WebGL context, ngày dừng', pass: fails.length === 0, detail: `đồng hồ ${at}`, fails });
+    await layout('#205: cảnh 3D đã dừng');
+    await shot(page, `scene-lost-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
+    // Full storage: the save before the reload fails, so the notice asks.
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await page.locator(`${root} [data-action="reload-page"]`).click();
+    await page.locator(`${root} [data-action="reload-anyway"]`).waitFor();
+    await layout('#205: hỏi trước khi tải lại');
+    await shot(page, `scene-lost-ask-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
+    await page.evaluate(() => window.__lose.restoreContext());
+    await page.locator('.ui-screen:not([hidden]) .w-pause [data-save-slot="1"]').waitFor();
+    const back = [];
+    if ((await dialogs()).length !== 1) back.push(`dialogs shown: ${(await dialogs()).join(', ')}`);
+    await sleep(1000);
+    if ((await clock()) !== at) back.push(`clock went on from ${at} to ${await clock()}`);
+    results.push({ viewport: size, screen: '#205: context trở lại, vẫn Tạm dừng', pass: back.length === 0, detail: `đồng hồ ${await clock()}`, fails: back });
+  } finally {
+    await context.close();
+  }
+}
+
 /** A Chơi tự do game with custom start money, both multipliers and the longest shop name, for the longest pause line. */
 function sandboxSave(mods) {
   const custom = { startMoney: 50_000_000, customerMult: 1.25, patienceMult: 0.75 };
@@ -3315,11 +3385,11 @@ async function main() {
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
   const overflow = [];
   const shift = [];
-  // LAYOUT_ONLY=day,hud,event,p25,p27,prep,styles,challenge,consent,report,menu,reset,small,landscape,rail runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
+  // LAYOUT_ONLY=day,hud,event,p25,p27,prep,styles,challenge,consent,report,menu,reset,small,landscape,rail,lost runs some parts only (all by default); LAYOUT_DAY_WIDTHS=390 narrows the day runs.
   const part = (name) => !only || only.includes(name);
   const dayWidths = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
   try {
-    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') ? await loadTree() : null;
+    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') ? await loadTree() : null;
     const report = part('day') || part('consent') || part('report') ? firstDaySave(mods) : null;
     for (const viewport of part('day') ? VIEWPORTS.filter((v) => !dayWidths || dayWidths.includes(v.width)) : []) {
       const size = `${viewport.width}×${viewport.height}`;
@@ -3487,6 +3557,16 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục lúc đang tải 3D', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    const lostSave = part('lost') ? menuSave(mods) : null;
+    for (const viewport of part('lost') ? LOAD_VIEWPORTS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkSceneLost(browser, viewport, lostSave, overflow);
+      } catch (err) {
+        console.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: '#205: cảnh 3D đã dừng', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     const resetSave = part('reset') ? highExpirySave(mods) : null;
