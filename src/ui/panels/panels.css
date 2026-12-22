@@ -623,8 +623,8 @@ html[data-text-size] .item.menu-row {
     line-clamp: 2;
     overflow: hidden;
   }
-  /* #214: the new item's price is at the end of its hint, so that one is never cut. */
-  html[data-text-size] .prep-step:has(> [data-action='try-item']) .step-text .item-meta {
+  /* #214: the new item's price (then its name, once on sale) ends this hint, so it is never cut. */
+  html[data-text-size] .prep-step[data-task='menu'] .step-text .item-meta {
     display: block;
   }
   html[data-text-size] .prep-step .step-text {
@@ -878,8 +878,18 @@ html[data-text-size] .item.menu-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-content: center;
-    gap: 0 var(--space-2);
-    padding-block: var(--space-1);
+    gap: 0 var(--space-1);
+    padding: var(--space-1) var(--space-2);
+  }
+  /* The gift's button goes below its title: beside it "Daily" broke in two in English (#175). */
+  .fold-row {
+    flex-wrap: wrap;
+  }
+  .fold-row > .fold-head {
+    flex-basis: 100%;
+  }
+  .fold-row > .btn.pill-btn {
+    margin: 0 0 var(--space-2) calc(24px + var(--space-2) + var(--space-1));
   }
   .fold-head > .ic {
     grid-row: 1 / span 2;
