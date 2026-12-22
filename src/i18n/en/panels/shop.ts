@@ -63,6 +63,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.inventory.pickHint': 'Pick the packs to buy, or tap Auto-restock.',
   'panels.inventory.nothingToBuy': 'Stock covers the next day; nothing to buy.',
   'panels.inventory.nothingToBuySolo': 'Suggested stock is in for one person serving.',
+  'panels.inventory.nothingToBuySales': 'Suggested stock is in, based on recent sales.',
   'panels.inventory.intro': 'Based on recent sales, plus 20% spare.',
   'panels.inventory.unused': 'Unused',
   'panels.inventory.ok': 'Enough',

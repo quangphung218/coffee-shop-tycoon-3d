@@ -7,6 +7,7 @@ import type { Command, GameState } from '../../src/sim/types';
 import { formatMoney } from '../../src/ui/core/format';
 import type { PanelContext, PanelHandle, PanelRender } from '../../src/ui/hud/panels';
 import { renderInventoryPanel } from '../../src/ui/panels/inventory';
+import { playDay } from '../integration/helpers';
 import { focusRegular, renderTasksPanel, restockAction, revealRegular } from '../../src/ui/panels/tasks';
 
 // #163: Việc during preparation is the one-screen "Chuẩn bị ngày N" sheet:
@@ -151,6 +152,23 @@ describe('Nhập gợi ý', () => {
     handle.update!(state);
     expect(row().getAttribute('data-done')).toBe('false');
     expect(row().textContent).not.toContain('kho đủ');
+  });
+
+  it('does not say "kho đủ" on day 2 for a list sized from a solo day 1 (#195)', () => {
+    for (const roles of [[], ['barista'], ['barista', 'server', 'cleaner']] as const) {
+      const state = game();
+      simDispatch(state, { type: 'apply_restock' });
+      playDay(state);
+      simDispatch(state, { type: 'next_day' });
+      simDispatch(state, { type: 'apply_restock' });
+      const { body, handle } = mount(state);
+      for (const role of roles) simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role });
+      handle.update!(state);
+      const row = q(body, '[data-task="restock"]');
+      expect(row.getAttribute('data-done')).toBe('true');
+      expect(row.textContent, roles.join('+')).toContain('đã nhập đủ gợi ý theo lượng bán gần nhất');
+      expect(row.textContent).not.toContain('kho đủ');
+    }
   });
 
   it('is disabled, with how much is missing, when the money does not cover the suggestion', () => {

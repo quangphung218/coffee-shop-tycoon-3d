@@ -571,8 +571,10 @@ describe('report.css', () => {
     expect(src).not.toMatch(/\.rpt-tip p\s*\{[^}]*(text-overflow|white-space:\s*nowrap)/);
     expect(src).toMatch(/\.rpt-tips\s*\{[^}]*display:\s*flex/);
     // 4 px padding + 2 px frame around a 40 px badge, the title and one 24 px chip line (from 1024 px) stays under 56 px.
+    // A chip is at least 24 px: a name wider than the whole list (320 px, Lớn) wraps instead of leaving the dialog (#195).
     expect(src).toMatch(/\.rpt-levelup\s*\{[^}]*padding:\s*var\(--space-1\) var\(--space-3\)/);
-    expect(src).toMatch(/\.rpt-unlock,\s*\.rpt-unlock-more\s*\{[^}]*height:\s*var\(--size-icon-md\)/);
+    expect(src).toMatch(/\.rpt-unlock,\s*\.rpt-unlock-more\s*\{[^}]*[\s;{]min-height:\s*var\(--size-icon-md\)/);
+    expect(src).not.toMatch(/\.rpt-unlock,\s*\.rpt-unlock-more\s*\{[^}]*([\s;{]height:|white-space:\s*nowrap)/);
     expect(src).toMatch(/\.rpt-layer\[data-screen='report'\] \.rpt-dialog\s*\{[^}]*max-width:\s*calc\(var\(--size-dialog\)/);
     expect(src).toMatch(/\.rpt-body\.is-summary\s*\{[^}]*gap:\s*var\(--space-2\)/);
   });

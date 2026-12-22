@@ -233,14 +233,24 @@ function ingredientUse(demand: Partial<Record<MenuItemId, number>>): Map<Ingredi
   return usage;
 }
 
+/** Stock to hold for `used` expected units: plus the safety margin, in whole units. */
+function withBuffer(used: number): number {
+  return Math.ceil(used * (1 + RESTOCK_BUFFER));
+}
+
 /**
- * True when a player alone on day 1 has less stock than all the guests who may
- * come would use: DAY_ONE_SERVINGS is one person's pace, so an empty suggestion
- * does not mean "enough for the guests expected" (#195).
+ * What an empty suggestion may promise (#195), for the text that says so:
+ * - 'guests': the stock covers the guests expected today with the staff on
+ *   hand (modelDemand), so it may be called enough;
+ * - 'solo': it covers one person's pace, before there are sales (day 1 alone);
+ * - 'sales': it covers the last day's sales. More guests may come: someone was
+ *   hired since, day 1's calm is over, or today has an event.
+ * Once the doors close the next day counts, and its staff are not known yet.
  */
-export function soloStockShort(state: GameState): boolean {
-  if (planSource(state) !== 'solo') return false;
-  return [...ingredientUse(modelDemand(state))].some(([id, used]) => stockOf(state, id) < used);
+export function restockedFor(state: GameState): 'guests' | 'solo' | 'sales' {
+  const nextDay = state.phase === 'closing' || state.phase === 'report';
+  if (!nextDay && [...ingredientUse(modelDemand(state))].every(([id, used]) => stockOf(state, id) >= withBuffer(used))) return 'guests';
+  return planSource(state) === 'solo' ? 'solo' : 'sales';
 }
 
 /**
@@ -253,7 +263,7 @@ export function autoRestockSuggestion(state: GameState): RestockSuggestion {
   const items: RestockLine[] = [];
   for (const def of INGREDIENTS) {
     const used = usage.get(def.id) ?? 0;
-    const missing = Math.ceil(used * (1 + RESTOCK_BUFFER)) - stockOf(state, def.id);
+    const missing = withBuffer(used) - stockOf(state, def.id);
     if (missing <= 0) continue;
     const qty = Math.ceil(missing / def.packSize) * def.packSize;
     items.push({ id: def.id, qty, cost: ingredientPrice(state, def.id, qty) });

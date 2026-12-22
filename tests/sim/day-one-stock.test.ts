@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalRate } from '../../src/sim/customers';
+import { getMenuItem } from '../../src/sim/data/menu';
 import { expectedArrivals, modelDemand, serviceCapacity } from '../../src/sim/demand';
 import { dispatch } from '../../src/sim/index';
-import { DAY_ONE_SERVINGS, autoRestockSuggestion, expectedDemand, soloStockShort, stockOutlook } from '../../src/sim/inventory';
+import { DAY_ONE_SERVINGS, autoRestockSuggestion, expectedDemand, restockedFor, stockOutlook } from '../../src/sim/inventory';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { Difficulty, GameState, MenuItemId, StaffRole } from '../../src/sim/types';
 import { cupsSold, playDay } from '../integration/helpers';
@@ -111,15 +112,16 @@ describe('day 1 alone (UX-501)', () => {
     }
   });
 
-  it('is flagged short of all the guests until the stock covers them or someone is hired', () => {
+  it('promises one person\'s pace until the stock covers the guests, or staff are hired and stocked for', () => {
     for (const difficulty of ['easy', 'normal', 'hard'] as const) {
       const s = game(difficulty, 7);
       dispatch(s, { type: 'apply_restock' });
-      expect(soloStockShort(s), difficulty).toBe(true);
+      expect(restockedFor(s), difficulty).toBe('solo');
       const hired = game(difficulty, 7, ['barista']);
-      expect(soloStockShort(hired), difficulty).toBe(false);
+      dispatch(hired, { type: 'apply_restock' });
+      expect(restockedFor(hired), difficulty).toBe('guests');
       for (const i of s.inventory) i.qty = 1_000_000;
-      expect(soloStockShort(s), difficulty).toBe(false);
+      expect(restockedFor(s), difficulty).toBe('guests');
     }
   });
 
@@ -130,6 +132,63 @@ describe('day 1 alone (UX-501)', () => {
       playDay(s, { play: false });
       expect(s.money, `seed ${seed}`).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('restockedFor from day 2 (#195)', () => {
+  const TEAMS_DAY_2: readonly (readonly StaffRole[])[] = [[], ['barista'], ['barista', 'server', 'cleaner']];
+
+  /** Day 1 served alone, then the morning of day 2 with the suggestion bought. */
+  function dayTwo(difficulty: Difficulty, seed: number): GameState {
+    const s = game(difficulty, seed);
+    dispatch(s, { type: 'apply_restock' });
+    playDay(s, { play: true });
+    expect(dispatch(s, { type: 'next_day' })).toBe(true);
+    dispatch(s, { type: 'apply_restock' });
+    return s;
+  }
+
+  it('does not promise enough on a day that then runs out, hired after the restock or not', () => {
+    let short = 0;
+    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+      for (const roles of TEAMS_DAY_2) {
+        for (const seed of SEEDS) {
+          const s = dayTwo(difficulty, seed);
+          hire(s, ...roles);
+          const promise = restockedFor(s);
+          playDay(s, { play: true });
+          const lost = servings(s.today.outOfStock);
+          if (promise === 'guests') expect(lost, `${difficulty}, ${roles.join('+') || 'alone'}, seed ${seed}`).toBe(0);
+          else short++;
+        }
+      }
+    }
+    expect(short).toBeGreaterThan(0);
+  });
+
+  it('takes "enough" back on a hire, and gives it once the stock covers the guests again', () => {
+    const s = dayTwo('normal', 7);
+    // Stocked by hand for today's guests alone.
+    const alone = modelDemand(s);
+    for (const i of s.inventory) i.qty = 0;
+    for (const [id, n] of Object.entries(alone) as [MenuItemId, number][]) {
+      for (const need of getMenuItem(id).ingredients) s.inventory.find((i) => i.id === need.id)!.qty += Math.ceil(n * need.qty * 1.2) + 1;
+    }
+    expect(restockedFor(s)).toBe('guests');
+    hire(s, 'marketer', 'barista');
+    expect(servings(modelDemand(s))).toBeGreaterThan(servings(alone));
+    expect(restockedFor(s)).toBe('sales');
+    for (const i of s.inventory) i.qty = 1_000_000;
+    expect(restockedFor(s)).toBe('guests');
+  });
+
+  it('promises nothing about tomorrow\'s guests once the doors close', () => {
+    const s = game('normal', 7, ['barista']);
+    for (const i of s.inventory) i.qty = 1_000_000;
+    expect(restockedFor(s)).toBe('guests');
+    playDay(s, { play: true });
+    expect(s.phase).toBe('report');
+    expect(restockedFor(s)).toBe('sales');
   });
 });
 

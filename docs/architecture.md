@@ -499,7 +499,17 @@ Code ở `src/sim/dayEvents.ts`; mục dữ liệu ở `DAY_EVENTS` (`src/sim/da
 3. Số khách dự kiến là số nhỏ hơn trong hai số trên.
 4. Số khách chia theo món bằng `orderWeight` và gu từng nhóm khách (`personaWeights`), cùng công thức với `pickOrder`. Món ăn gọi kèm (`addOnChance`) được cộng thêm.
 
-Tuyển hoặc cho nghỉ nhân viên trong ngày 1 làm `modelDemand` đổi. Vì vậy dòng "kho đủ" ở bảng Việc và nhãn ở bảng Kho đổi theo. Người chơi một mình ngày 1 có thể có ít hàng hơn số khách sẽ tới (`soloStockShort`). Lúc đó hai bảng ghi "đã nhập đủ gợi ý cho một người phục vụ".
+Tuyển hoặc cho nghỉ nhân viên trong ngày 1 làm `modelDemand` đổi, nên gợi ý nhập và nhãn ở bảng Kho đổi theo.
+
+Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và bảng Kho, ở mọi ngày:
+
+| Kết quả | Khi nào | Câu ở bảng Việc |
+| --- | --- | --- |
+| `guests` | Kho đủ cho `modelDemand` của hôm nay, cộng `RESTOCK_BUFFER`. | "kho đủ cho lượng khách dự kiến" |
+| `solo` | Kho ít hơn mức trên, chưa có ngày bán nào và quán không có nhân viên. | "đã nhập đủ gợi ý cho một người phục vụ" |
+| `sales` | Các trường hợp còn lại, gồm mọi lúc sau giờ đóng cửa. | "đã nhập đủ gợi ý theo lượng bán gần nhất" |
+
+Hàm này chỉ chọn câu chữ. Lượng gợi ý từ ngày 2 vẫn theo `expectedDemand`.
 
 `DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ. Cách tính khi `pickOrder` chỉ chọn trong các món còn làm được:
 

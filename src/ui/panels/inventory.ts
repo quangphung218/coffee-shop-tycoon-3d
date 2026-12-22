@@ -1,6 +1,6 @@
 import { INGREDIENTS, getIngredient } from '../../sim/data/ingredients';
 import { getMenuItem } from '../../sim/data/menu';
-import { canBuyOnCredit, ingredientPrice, restockPlan, soloStockShort, stockOutlook, type StockLevel } from '../../sim/inventory';
+import { canBuyOnCredit, ingredientPrice, restockPlan, restockedFor, stockOutlook, type StockLevel } from '../../sim/inventory';
 import type { GameState, IngredientDef, IngredientId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
@@ -17,6 +17,13 @@ export const MAX_PACKS = 99;
 
 /** Shown in the foot hint while no pack is picked (Vietnamese, for tests; the panel calls t()). */
 export const PICK_HINT = formatMessage('vi', 'panels.inventory.pickHint');
+
+/** Hint when the suggestion is empty: "enough" only when the stock covers the guests expected (#195). */
+const NOTHING_TO_BUY_KEY = {
+  guests: 'panels.inventory.nothingToBuy',
+  solo: 'panels.inventory.nothingToBuySolo',
+  sales: 'panels.inventory.nothingToBuySales',
+} as const;
 
 /** Shown in the foot hint when "Gợi ý" finds nothing to buy (Vietnamese, for tests). */
 export const NOTHING_TO_BUY = formatMessage('vi', 'panels.inventory.nothingToBuy');
@@ -161,8 +168,8 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     const lines = order(s);
     const sum = lines.reduce((a, l) => a + l.cost, 0);
     const { short, credit } = payment(s, lines);
-    const solo = soloStockShort(s);
-    const key = `${s.money}|${nothingToBuy}|${solo}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
+    const covers = restockedFor(s);
+    const key = `${s.money}|${nothingToBuy}|${covers}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
     if (key === footKey) return;
     footKey = key;
     total.textContent = money(sum);
@@ -172,7 +179,7 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     setAriaDisabled(buyBtn, sum === 0 || short);
     // One slot for every message, at most two lines, so the foot keeps its height.
     hint.classList.toggle('reason-danger', short);
-    if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(!nothingToBuy ? 'panels.inventory.pickHint' : solo ? 'panels.inventory.nothingToBuySolo' : 'panels.inventory.nothingToBuy'));
+    if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(nothingToBuy ? NOTHING_TO_BUY_KEY[covers] : 'panels.inventory.pickHint'));
     else if (short && leftOut.length > 0) {
       const names = leftOut.map((id) => ingredientName(id)).join(', ');
       setIconText(hint, 'i-lock', t('panels.inventory.leftOut', { names }));
