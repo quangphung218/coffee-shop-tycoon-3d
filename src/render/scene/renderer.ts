@@ -120,7 +120,8 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
   scene.add(sun.target);
 
   // Built once on the first quality that needs it, then reused (never per frame
-  // or per quality change, so shaders do not recompile as the setting changes).
+  // or per quality change, so shaders do not recompile as the setting changes);
+  // built again only after a lost WebGL context (onContextRestored).
   const environment = new ShopEnvironment(() => buildRoomEnvironment(renderer));
 
   let quality = initialQuality;
@@ -160,6 +161,16 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
     resizeListener?.(w, h);
   }
 
+  // The renderer's own listener, added in its constructor, has set up its GL
+  // state again by now. three uploads geometry, canvas textures and programs by
+  // itself; the environment map was drawn on the GPU and is gone (#207). It is
+  // dropped on Thấp too, so a later Vừa or Cao does not get the empty one.
+  function onContextRestored(): void {
+    environment.dispose();
+    scene.environment = environment.forQuality(quality);
+  }
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
+
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
   observer?.observe(canvas);
   window.addEventListener('resize', resize);
@@ -185,6 +196,7 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
     dispose(): void {
       observer?.disconnect();
       window.removeEventListener('resize', resize);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       environment.dispose();
       renderer.dispose();
     },
