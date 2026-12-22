@@ -1485,8 +1485,8 @@ async function checkPrepNotice(page, results, size, panel) {
   results.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1, thông báo nhập hàng', pass: m.out.length === 0, detail: `cuộn tới cuối (${m.end} px); ${m.n} control, toast từ ${m.toastTop.toFixed(0)} px`, fails: m.out });
 }
 
-/** #196: side-panel widths of the prepare sheet (the panel is min(380px, 42vw)), from the first px above the phone layout to the last below desktop, and both sides of the 880 px step in panels.css. */
-const PREP_WORD_WIDTHS = [641, 680, 720, 768, 820, 879, 880, 1023];
+/** #196: side-panel widths of the prepare sheet (the panel is min(380px, 42vw)), from the first px above the phone layout to the last below desktop. */
+const PREP_WORD_WIDTHS = [641, 680, 720, 768, 820, 880, 1023];
 
 /**
  * Runs in the page: every word shown under `root` whose characters lie on

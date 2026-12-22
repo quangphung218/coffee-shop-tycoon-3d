@@ -859,11 +859,9 @@ html[data-text-size] .item.menu-row {
   .mission-tile-reward {
     flex: none;
   }
-}
-/* Under 880 px (panel under 370 px): a step's action goes below its text, a fold's sum
-   below its title and a card's status below its name. Beside them the text
-   kept 0–70 px and broke at any letter. */
-@media (min-width: 641px) and (max-width: 879px) {
+  /* A step's action goes below its text, a fold's sum below its title and a
+     card's status below its name. Beside them the text kept 0–70 px and
+     broke at any letter ("Week" still did at 880 px, "Cỡ chữ" Lớn). */
   .prep-step {
     grid-template-columns: 32px minmax(0, 1fr);
   }
