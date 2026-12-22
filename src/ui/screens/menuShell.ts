@@ -2,6 +2,7 @@ import { TEXT_SCALES, loadSettings, type Language, type Settings } from '../../s
 import { migrateLayout } from '../../save/lines';
 import type { SaveSlot } from '../../save/slots';
 import { defaultStorage, type StorageLike } from '../../save/storage';
+import { readTransfer } from '../../save/transferLink';
 import type { GameState, StyleSlot } from '../../sim/types';
 import { analytics as sharedAnalytics, type Analytics } from '../analytics';
 import { setAnalyticsConsent } from '../analyticsEvents';
@@ -52,6 +53,8 @@ export interface GameMount {
   continueGame(slot: SaveSlot): void;
   /** Opens Tải game on the save of a `#save=` link (#176); nothing is written before the player picks a slot. */
   openTransfer(payload: string): void;
+  /** A `#save=` link came in during a running game and waits for the Main Menu (#198): says so on the shop. */
+  transferWaiting(): void;
   /** Settings is opening: pauses a running game and returns where Back goes. */
   beforeSettings(): ShellScreen;
   /** A changed setting, before it is applied outside the UI. */
@@ -106,19 +109,29 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   let game: GameMount | null = null;
   // "Ván mới" / "Tải game" pressed before the game part is attached.
   let pending: 'newGame' | 'load' | null = null;
-  // #176: the save link the page was opened with, offered once.
+  // #176: the save link the page was opened with, or the last one pasted into this tab since (#198); offered once.
   let transfer = options.transfer ?? null;
+  // #198: `transfer` came in after the start, and the player was not told yet that it waits.
+  let untold = false;
   /**
    * Opens Tải game on the link's save once the game part is in and the
-   * player is on the Main Menu; from Cài đặt it waits for Quay lại, as a
-   * button pressed while loading does not pull the player off a screen.
+   * player is on the Main Menu, or on Tải game already. From any other screen
+   * or a running game it waits for the Main Menu, as a button pressed while
+   * loading does not pull the player off a screen.
    */
   function offerTransfer(): void {
-    if (!game || transfer === null || screens.current !== 'menu') return;
+    if (!game || transfer === null || (screens.current !== 'menu' && screens.current !== 'load')) return;
     const link = transfer;
     transfer = null;
+    untold = false;
     game.openTransfer(link);
     options.onTransferTaken?.();
+  }
+  /** Tells a player in the shop, once per link, that it waits; under an open screen the notice waits too, as that covers it. */
+  function tellTransfer(): void {
+    if (!game || !untold || screens.current !== null) return;
+    untold = false;
+    game.transferWaiting();
   }
   const root = options.root;
   const scene = options.scene ?? new SceneGate();
@@ -233,8 +246,24 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   function onKeyUp(e: KeyboardEvent): void {
     game?.onKeyUp(e);
   }
+  // #198: a link pasted into this tab only changes the fragment, the page does not load again.
+  function onHashChange(): void {
+    const link = readTransfer(window.location);
+    if (link === null) return;
+    transfer = link;
+    untold = true;
+    offerTransfer();
+    tellTransfer();
+  }
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('hashchange', onHashChange);
+  // A link that waited is offered on every way back to the Main Menu, once show() and its
+  // caller are done (it shows another screen), and told on every way into the shop.
+  screens.onChange((name) => {
+    if (name === 'menu') queueMicrotask(offerTransfer);
+    else if (name === null) tellTransfer();
+  });
   // Scroll areas show their thin bar while scrolling (scrollbar.css).
   const stopScrollActivity = trackScrollActivity(root.ownerDocument);
 
@@ -265,6 +294,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     dispose() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('hashchange', onHashChange);
       stopScrollActivity();
       game?.teardown();
       root.replaceChildren();

@@ -668,6 +668,8 @@ Mỗi slot là JSON:
   - Payload là text save, nén `deflate-raw` bằng `CompressionStream`, rồi mã hoá base64url không đệm (`encodeTransfer`, `decodeTransfer` ở `src/save/transfer.ts`). Fragment không gửi lên server.
   - Lúc khởi động, `readTransfer` (`src/save/transferLink.ts`, không import gì để ở chunk menu) đọc payload.
   - Khi game chunk vào và người chơi đang ở Menu chính, `menuShell` gọi `openTransfer`: mở Tải game và gọi `receive(payload)`. Link thắng nút Ván mới/Tải game bấm lúc game chunk chưa về. Người chơi đang ở Cài đặt thì link chờ tới khi bấm Xong.
+  - Dán link vào tab đang mở game chỉ đổi fragment, trang không tải lại. `menuShell` nghe `hashchange` và đọc payload bằng `readTransfer` (#198). Ở Menu chính hoặc Tải game thì mở link ngay. Ở màn khác hoặc đang chơi thì link chờ tới khi về Menu chính. Trong quán có một toast báo link đang chờ. Màn nào đang che quán thì toast hiện sau khi màn đó đóng.
+  - Link đến sau luôn thắng, kể cả link hỏng: nó thay link đang chờ, link đang hỏi và file đang hỏi ở Tải game. Không ô nào bị ghi.
   - Tải game nhận payload thì `clearTransfer` xoá fragment bằng `history.replaceState`. Trước đó, trang tải lại (game chunk lỗi) vẫn còn link.
   - Tải game giữ ván từ link qua Quay lại, Esc và đổi ngôn ngữ. Ván chỉ hết khi đã ghi vào ô, khi bấm Huỷ, khi bị từ chối, hoặc khi người chơi chọn file khác.
   - `decodeTransfer` trả `bad_link` khi payload không phải base64url, bị cắt, không phải deflate hoặc không phải UTF-8. Text giải nén vượt 5 MB cũng là `bad_link`, như Nhập file. Trình duyệt không có `DecompressionStream` thì báo `unsupported`.
