@@ -256,6 +256,14 @@ export const viScreens = {
   'screens.pause.title': 'Đang tạm dừng',
   'screens.pause.run': 'Seed {seed} · {label}',
 
+  'screens.sceneLost.title': 'Cảnh 3D đã dừng',
+  'screens.sceneLost.text': 'Trình duyệt vừa ngắt cảnh 3D. Nếu vài giây nữa cảnh chưa hiện lại, bấm Tải lại trang.',
+  'screens.sceneLost.saves': 'Ván đang tạm dừng. Game tự lưu ván trước khi tải lại trang.',
+  'screens.sceneLost.reload': 'Tải lại trang',
+  'screens.sceneLost.anyway': 'Vẫn tải lại',
+  'screens.sceneLost.confirm': 'Xác nhận tải lại trang',
+  'screens.sceneLost.loss': '{error} Tải lại trang bây giờ thì tiến độ từ lần lưu trước sẽ mất.',
+
   'screens.settings.low': 'Thấp',
   'screens.settings.medium': 'Vừa',
   'screens.settings.high': 'Cao',

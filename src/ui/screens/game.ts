@@ -161,7 +161,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   }
   // Leaving from the week-end screen is logged as 'week_end', not the day's last phase.
   function leavePhase(): PlayLogPhase | undefined {
-    return screens.current === 'weekEnd' ? 'week_end' : undefined;
+    return screens.covered === 'weekEnd' ? 'week_end' : undefined;
   }
 
   const buildHud = (): Hud => createHud({
@@ -323,8 +323,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   screens.onChange(syncDock);
 
   function syncReport(): void {
-    // A bankrupt run is over: its screen covers everything and nothing goes on.
-    if (state?.bankrupt && screens.current !== 'bankrupt') {
+    // A bankrupt run is over: its screen covers everything and nothing goes on. Only the lost-scene notice (#205) goes over it.
+    if (state?.bankrupt && screens.current !== 'bankrupt' && screens.current !== 'sceneLost') {
       hud.closePanel();
       screens.show('bankrupt');
     }
@@ -637,13 +637,24 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // when the tab closes, then leave. When that save fails, the pause screen
   // asks first (`force` is its "leave anyway").
   function quitToMenu(force = false): string | null {
-    if (!force && !saveOnLeave().written) {
-      if (autosaveFault === 'invalid') return t('screens.game.notSavedBecause', { reason: `${lowerFirst(t('screens.game.invalidSave'))}.` });
-      if (autosaveFault === 'quota') return t('screens.game.notSavedBecause', { reason: lowerFirst(t('screens.game.quotaSave')) });
-      return t('screens.game.notSavedBecause', { reason: t('screens.game.storageFull') });
-    }
+    if (!force && !saveOnLeave().written) return notSavedReason();
     showMenu();
     return null;
+  }
+  /** Why the last autosave was not kept, for the question before leaving without it. */
+  function notSavedReason(): string {
+    if (autosaveFault === 'invalid') return t('screens.game.notSavedBecause', { reason: `${lowerFirst(t('screens.game.invalidSave'))}.` });
+    if (autosaveFault === 'quota') return t('screens.game.notSavedBecause', { reason: lowerFirst(t('screens.game.quotaSave')) });
+    return t('screens.game.notSavedBecause', { reason: t('screens.game.storageFull') });
+  }
+  // A bankrupt run is not saved, as in saveOnLeave.
+  const savesOnReload = (): boolean => state !== null && !state.bankrupt;
+  // "Tải lại trang" while the 3D scene is gone (#205). Unlike leaving to the
+  // menu, a save kept only in memory (#85) does not survive a reload, so it
+  // counts as not saved here.
+  function saveForReload(): string | null {
+    if (!state || !savesOnReload()) return null;
+    return writeAutosave(state, state.day).status.ok ? null : notSavedReason();
   }
   function onVisibility(): void {
     logPlay(document.hidden ? 'hidden' : 'visible', leavePhase());
@@ -791,6 +802,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       simDispatch(state, { type: 'set_paused', paused: true });
       return 'pause';
     },
+    beforeSceneLost() {
+      if (state && screens.current === null) openPause();
+    },
+    savesOnReload,
+    saveForReload,
     setConsent: chooseConsent,
     assist: () => (state ? state.assist?.patience === true : null),
     setAssist,

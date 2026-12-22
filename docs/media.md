@@ -973,6 +973,8 @@ Phần `rail` (#162, #160) đo điện thoại cầm dọc ở 320×640, 360×64
 
 Phần `small` cũng kiểm gợi ý phím (#202) trên Main Menu, Cài đặt và Tạm dừng. Ở 390×844 và 768×1024 có cảm ứng, không `.key-hint` hay `kbd` nào được hiện. Ở 1280×800 dùng chuột, mọi gợi ý phím phải hiện.
 
+Phần `lost` (#205) ngắt WebGL context giữa ngày bằng `WEBGL_lose_context`, ở 7 cỡ màn từ 320×640 đến 1280×720. Đồng hồ phải dừng và chỉ màn "Cảnh 3D đã dừng" hiện. Màn này không tràn, kể cả khi hỏi vì không lưu được. Khi context trở lại, Tạm dừng hiện và ngày vẫn dừng.
+
 Phần `styles` (#114) quét tab ô Phong cách quán ở cùng các bề ngang. Bốn tab nằm một hàng, mỗi nhãn còn dư ít nhất 2 px trong tab. Số trước/sau: [reports/landscape-layout.md](reports/landscape-layout.md).
 
 Nếu cả lượt dài quá giới hạn lệnh, chạy từng phần. Chạy `npm run build` một lần trước:
@@ -985,6 +987,7 @@ LAYOUT_ONLY=p25 node scripts/check-layout.mjs
 LAYOUT_ONLY=p27 node scripts/check-layout.mjs
 LAYOUT_ONLY=styles,small,landscape node scripts/check-layout.mjs
 LAYOUT_ONLY=rail node scripts/check-layout.mjs
+LAYOUT_ONLY=lost node scripts/check-layout.mjs
 ```
 
 ## Icon 3D

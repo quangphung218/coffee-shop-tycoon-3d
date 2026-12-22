@@ -8,7 +8,8 @@ import type { Quality } from '../../save/settings';
  * `scene.environment` feeds to the MeshStandardMaterial surfaces as soft
  * ambient fill and faint reflections. It is 0 bytes to download and is built
  * once, then reused across quality changes. Low quality skips it to save a
- * texture sample per pixel.
+ * texture sample per pixel. The map lives only on the GPU: a lost WebGL
+ * context deletes its content, so it is built again when the context is back (#207).
  */
 
 /** Whether a quality lights the scene from the environment map. */
@@ -16,17 +17,23 @@ export function environmentEnabled(quality: Quality): boolean {
   return quality !== 'low';
 }
 
-/** Prefilters RoomEnvironment into a PMREM env map; the generator and room are freed after. */
+/**
+ * Prefilters RoomEnvironment into a PMREM env map; the generator and room are
+ * freed after. The map is the texture of a cube render target, and three frees
+ * its GPU texture and framebuffers only when that target is disposed, so
+ * disposing the texture disposes the target too.
+ */
 export function buildRoomEnvironment(renderer: WebGLRenderer): Texture {
   const generator = new PMREMGenerator(renderer);
   const room = new RoomEnvironment();
-  const texture = generator.fromScene(room, 0.04).texture;
+  const target = generator.fromScene(room, 0.04);
+  target.texture.addEventListener('dispose', () => target.dispose());
   room.dispose();
   generator.dispose();
-  return texture;
+  return target.texture;
 }
 
-/** Builds the env map lazily on first need and reuses it for the life of the renderer. */
+/** Builds the env map lazily on first need and reuses it until the WebGL context is lost. */
 export class ShopEnvironment {
   private texture: Texture | null = null;
 
@@ -39,6 +46,7 @@ export class ShopEnvironment {
     return this.texture;
   }
 
+  /** Frees the map; the next forQuality() that needs one builds it again. */
   dispose(): void {
     this.texture?.dispose();
     this.texture = null;
