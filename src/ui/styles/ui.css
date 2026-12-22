@@ -2471,8 +2471,9 @@ legend {
   flex: none;
   margin-top: calc((1lh - 16px) / 2);
 }
+/* Beside the icon; a long level name wraps between its words when the line is too narrow (320 px, Lớn). */
 .wk-next-label {
-  white-space: nowrap;
+  max-width: calc(100% - 16px - var(--space-1));
 }
 /* The goal sentence wraps beside its trophy instead of dropping below it.
    Every line ends in a text span, never its icon: grown to the row the icon
