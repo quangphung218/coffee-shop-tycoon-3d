@@ -723,7 +723,7 @@ async function runEventDay(browser, viewport, results, eventSave) {
 /**
  * #133: the Task Board on the morning of a DECISION_EVENT day: the offer with
  * Nhận / Bỏ qua fits the panel and both buttons show; after Nhận, the
- * "Đã nhận" line fits too.
+ * "Đã nhận" line fits too, and so does Menu with its locked prices (#208).
  */
 async function runDecisionDay(browser, viewport, results, save) {
   const size = `${viewport.width}×${viewport.height}`;
@@ -737,6 +737,15 @@ async function runDecisionDay(browser, viewport, results, save) {
     await page.locator(`${block} [data-action="event-accept"]`).click();
     await page.locator(`${block} [data-decision="accepted"]`).waitFor();
     await checkScreen(page, results, size, 'Việc: sự kiện chọn (Đã nhận)', PANEL_FRAME);
+    // #208: the group prepaid, so Menu locks its drink's price and Mức giá, each with a reason line.
+    await page.locator('#ui > .panel:not([hidden]) .panel-head button').click();
+    await page.locator('#ui > .panel').waitFor({ state: 'hidden' });
+    await openPanel(page, 'menu');
+    const menu = '#ui > .panel:not([hidden])';
+    await page.locator(`${menu} [data-seg="price"][aria-disabled="true"]`).waitFor();
+    await page.locator(`${menu} [data-section="item-prices"] > .reason`).scrollIntoViewIfNeeded();
+    await shot(page, `menu-booked-${viewport.width}x${viewport.height}`);
+    await checkScreen(page, results, size, 'Menu: khách đoàn đã trả trước (giá khoá)', PANEL_FRAME);
   } finally {
     await context.close();
   }

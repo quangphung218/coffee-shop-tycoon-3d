@@ -1,6 +1,6 @@
 import { totalUpgradeEffect } from './data/upgrades';
-import { msg, notify } from './notify';
-import type { GameState, PolicyId, PolicyLevel, Policies } from './types';
+import { msg, notify, type Message } from './notify';
+import type { GameState, MenuItemId, PolicyId, PolicyLevel, Policies } from './types';
 
 export const POLICY_LEVELS: readonly PolicyLevel[] = ['low', 'standard', 'high'];
 
@@ -131,11 +131,30 @@ export function canChangePolicy(state: GameState): boolean {
   return state.phase === 'preparation';
 }
 
-/** Sets a policy level. Refused for an unknown policy or level, and outside preparation (with a notice). */
+/**
+ * The drink today's accepted group booking prepaid (#133), or null. Read from
+ * the day's tally (saved, and new every day), so no import of dayEvents.
+ */
+export function bookedGroupItem(state: GameState): MenuItemId | null {
+  return state.today.dayEvent?.groupItem ?? null;
+}
+
+/**
+ * Why a policy cannot change now, or null: outside preparation, and for the
+ * price once a group prepaid at today's price (#208: a day sells at one price).
+ */
+export function policyRefusal(state: GameState, policy: PolicyId): Message | null {
+  if (!canChangePolicy(state)) return msg('policy.prepOnly');
+  const item = policy === 'price' ? bookedGroupItem(state) : null;
+  return item ? msg('policy.groupBooked', { item }) : null;
+}
+
+/** Sets a policy level. Refused for an unknown policy or level, and (with a notice) while policyRefusal gives a reason. */
 export function setPolicy(state: GameState, policy: PolicyId, level: PolicyLevel): boolean {
   if (!(policy in DEFAULT_POLICIES) || !POLICY_LEVELS.includes(level)) return false;
-  if (!canChangePolicy(state)) {
-    notify(state, 'error', msg('policy.prepOnly'));
+  const refusal = policyRefusal(state, policy);
+  if (refusal) {
+    notify(state, 'error', refusal);
     return false;
   }
   state.policies = { ...DEFAULT_POLICIES, ...state.policies, [policy]: level };
