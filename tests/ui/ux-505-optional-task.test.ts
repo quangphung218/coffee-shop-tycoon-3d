@@ -56,6 +56,8 @@ describe('UX-505 optional Việc', () => {
     // Day 1 with no staff is self-serve and counts as done; day 2 asks again.
     s.day = 2;
     s.staff = [];
+    // The offer of day 2's new item is a step of its own (#214); here it is passed over.
+    s.newItemsAnswered = ['cappuccino'];
     expect(openTaskCount(s)).toBe(1);
     const body = mount(s);
     const n = [...body.querySelectorAll('.prep-steps > [data-task]')].findIndex((el) => el.getAttribute('data-task') === 'staff') + 1;

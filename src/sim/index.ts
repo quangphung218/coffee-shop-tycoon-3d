@@ -12,6 +12,7 @@ import { buildNavGrid, nearestFree } from './nav';
 import { buyUpgrade, getShopLayout, menuBlockedMessage, removeDecor } from './upgrades';
 import { setPolicy } from './policies';
 import { setItemPrice } from './menuPrice';
+import { answerNewItem, newItemOffer } from './newItem';
 import { claimDailyGift } from './retention';
 import { startDaySpecialOrder, tickSpecialOrders } from './specialOrders';
 import { answerEvent, startDayEvent, tickDayEvent } from './dayEvents';
@@ -98,11 +99,15 @@ export function settleActors(state: GameState): void {
  */
 export function dispatch(state: GameState, cmd: Command): boolean {
   switch (cmd.type) {
-    case 'start_day':
+    case 'start_day': {
+      const offered = newItemOffer(state);
       if (!openShop(state)) return false;
+      // Opening with "Bán thử" still showing passes it over (#214).
+      if (offered) answerNewItem(state, offered);
       startDayEvent(state);
       startDaySpecialOrder(state);
       return true;
+    }
     case 'next_day':
       if (!startNextDay(state)) return false;
       advanceCampaigns(state);
@@ -142,7 +147,10 @@ export function dispatch(state: GameState, cmd: Command): boolean {
         notify(state, 'error', blocked);
         return false;
       }
-      if (entry.enabled !== cmd.enabled) toggleMenuItem(state, cmd.itemId);
+      if (entry.enabled !== cmd.enabled) {
+        toggleMenuItem(state, cmd.itemId);
+        answerNewItem(state, cmd.itemId);
+      }
       return true;
     }
     case 'set_item_price':
