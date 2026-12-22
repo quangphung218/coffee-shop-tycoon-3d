@@ -19,9 +19,11 @@ export const viSim = {
 
   // policies.ts, menuPrice.ts
   'policy.prepOnly': 'Chỉ đổi mức giá/lương lúc chuẩn bị',
+  'policy.groupBooked': 'Khách đoàn đã trả trước {item}, mai mới đổi được Mức giá',
   'policy.highPriceEnded': 'Giá cao đã hết sau {days} ngày, quán về giá thường',
   'policy.highWageEnded': 'Lương cao đã hết sau {days} ngày, quán về lương thường',
   'price.prepOnly': 'Chỉ đổi giá món lúc chuẩn bị',
+  'price.groupBooked': 'Khách đoàn đã trả trước {item}, mai mới đổi được giá món này',
   'price.offBand': 'Giá {item} đặt từ {min:money} đến {max:money}, mỗi bước {step:money}',
 
   // shared refusals

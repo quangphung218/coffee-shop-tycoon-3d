@@ -19,6 +19,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.menu.highEnded': 'Set High price again to keep it {days, plural, one {# more day} other {# more days}}.',
   'panels.menu.highReset': 'Set High price again',
   'panels.menu.policyLocked': 'Change it while preparing tomorrow.',
+  'panels.menu.policyBooked': 'The group paid ahead for {item}; change the price level tomorrow.',
   // menu.ts: unlock labels
   'panels.menu.unlockDayBadge': 'Opens day {day}',
   'panels.menu.unlockDayReason': 'Unlocks on day {day} of the week.',
@@ -35,6 +36,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.menu.itemPriceIntro':
     'Price each item from {min}% to {max}% of its base price. Pricey items sell less, above {walkout}% some customers walk out, and a pricey menu draws fewer customers. Low/High price level applies on top.',
   'panels.menu.itemPriceLocked': 'Change prices while preparing tomorrow.',
+  'panels.menu.itemPriceBooked': 'The group paid ahead for {item}; change its price tomorrow.',
   'panels.menu.dear': 'Pricey',
   'panels.menu.metaCost': 'Cost {cost:money}',
   'panels.menu.metaProfit': 'profit {profit:money}/cup',
