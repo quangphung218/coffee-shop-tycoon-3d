@@ -7,9 +7,11 @@ export const enSim: Record<keyof typeof viSim, string> = {
   'shop.expanded': 'The shop is bigger!',
 
   'policy.prepOnly': 'Change price or wage levels only during preparation',
+  'policy.groupBooked': 'The group paid ahead for {item}; change the price level tomorrow',
   'policy.highPriceEnded': 'High price ended after {days, plural, one {# day} other {# days}}; prices are back to normal',
   'policy.highWageEnded': 'High wage ended after {days, plural, one {# day} other {# days}}; wages are back to normal',
   'price.prepOnly': 'Change item prices only during preparation',
+  'price.groupBooked': 'The group paid ahead for {item}; change its price tomorrow',
   'price.offBand': '{item} costs {min:money} to {max:money}, in steps of {step:money}',
 
   'buy.noMoney': 'Not enough money for {upgrade}',

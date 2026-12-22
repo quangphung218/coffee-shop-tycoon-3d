@@ -1,5 +1,5 @@
 import { getMenuItem, MENU } from './data/menu';
-import { canChangePolicy, pricePremium } from './policies';
+import { bookedGroupItem, canChangePolicy, pricePremium } from './policies';
 import { msg, notify, type Message } from './notify';
 import type { GameState, MenuItemId } from './types';
 
@@ -144,9 +144,16 @@ export function combinedWalkout(policy: number, item: number): number {
   return 1 - (1 - policy) * (1 - item);
 }
 
-/** Why the price cannot be set now (outside preparation, off the band or its steps), or null. */
-export function itemPriceRefusal(state: GameState, id: MenuItemId, price: number): Message | null {
+/** Why no price can be set for the item now (outside preparation, or a group prepaid for it today, #208), or null. */
+export function itemPriceLock(state: GameState, id: MenuItemId): Message | null {
   if (!canChangePolicy(state)) return msg('price.prepOnly');
+  return bookedGroupItem(state) === id ? msg('price.groupBooked', { item: id }) : null;
+}
+
+/** Why the item cannot be set to this price now (itemPriceLock, off the band or its steps), or null. */
+export function itemPriceRefusal(state: GameState, id: MenuItemId, price: number): Message | null {
+  const lock = itemPriceLock(state, id);
+  if (lock) return lock;
   if (!isValidItemPrice(id, price)) {
     const { min, max } = itemPriceBand(id);
     return msg('price.offBand', { item: id, min, max, step: ITEM_PRICE_STEP });
@@ -156,8 +163,8 @@ export function itemPriceRefusal(state: GameState, id: MenuItemId, price: number
 
 /**
  * Sets the item's menu price. Refused (false) for an item not on the menu;
- * refused with a notice outside preparation or for a price off the band or
- * its steps. Prices are booked like policies: a day sells at one price.
+ * refused with a notice outside preparation, for the drink a group prepaid
+ * today, or for a price off the band or its steps. Prices are booked like policies: a day sells at one price.
  */
 export function setItemPrice(state: GameState, id: MenuItemId, price: number): boolean {
   const entry = state.menu.find((m) => m.id === id);

@@ -3,7 +3,7 @@
 // a button that sets High again, a dock badge on Menu / Nhân viên on the last
 // day and the day it ran out, a Việc line the day it ran out, and a week-end
 // line when it runs out on the first day of next week. Read-only on the state.
-import { canChangePolicy, HIGH_PRICE_DAYS, HIGH_WAGE_DAYS, highPriceDaysLeft, highPriceJustEnded, highWageDaysLeft, highWageJustEnded } from '../sim/policies';
+import { HIGH_PRICE_DAYS, HIGH_WAGE_DAYS, highPriceDaysLeft, highPriceJustEnded, highWageDaysLeft, highWageJustEnded, policyRefusal } from '../sim/policies';
 import type { Command, GameEvent, GameState } from '../sim/types';
 import { formatMessage } from '../i18n/format';
 import { t } from './core/i18n';
@@ -96,15 +96,15 @@ export function highExpiryToast(policy: HighPolicy, send: (cmd: Command) => unkn
   };
 }
 
-/** High ran out today and can be set again now (preparation). */
+/** High ran out today and can be set again now (policyRefusal: preparation, and no group prepaid for the price). */
 export function highEndedNow(state: GameState, policy: HighPolicy): boolean {
-  if (!canChangePolicy(state)) return false;
+  if (policyRefusal(state, policy)) return false;
   return policy === 'price' ? highPriceJustEnded(state) : highWageJustEnded(state);
 }
 
-/** Dock badge count (0 or 1) for Menu / Nhân viên: while preparing, on High's last day and the day it ran out. */
+/** Dock badge count (0 or 1) for Menu / Nhân viên: while it can be set, on High's last day and the day it ran out. */
 export function highPolicyBadge(state: GameState, policy: HighPolicy): number {
-  if (!canChangePolicy(state)) return 0;
+  if (policyRefusal(state, policy)) return 0;
   const left = policy === 'price' ? highPriceDaysLeft(state) : highWageDaysLeft(state);
   return left === 1 || highEndedNow(state, policy) ? 1 : 0;
 }
