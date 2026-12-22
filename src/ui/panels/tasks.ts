@@ -1,7 +1,7 @@
 import { isSandbox } from '../../sim/custom';
 import { isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
 import { GROUP_FROM_MINUTE, GROUP_SIZE, GROUP_UNTIL_MINUTE, RECENT_DAYS, STALL_FEE_SHARE, bulkOfferIngredient, bulkOfferPrice, bulkOfferServings, groupOfferItem, groupRefund, groupUnitPrice, stallCups, stallFee, stallOfferItem, stallWorker } from '../../sim/dayEvents';
-import { autoRestockSuggestion, canMake, restockPlan } from '../../sim/inventory';
+import { autoRestockSuggestion, canMake, restockPlan, soloStockShort } from '../../sim/inventory';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
 import { achievementProgress, giftPreview, parseDateKey, type AchievementProgress } from '../../sim/retention';
@@ -83,7 +83,10 @@ export function dayTasks(state: GameState): DayTask[] {
       title: t('panels.tasks.restockTitle'),
       done: restock.length === 0,
       warn: locked.length > 0,
-      detail: restock.length === 0 ? t('panels.tasks.restockDone') : sentence(t('panels.tasks.restockNeed', { names: names(restock.map((l) => ingredientName(l.id))) })),
+      detail:
+        restock.length === 0
+          ? t(soloStockShort(state) ? 'panels.tasks.restockDoneSolo' : 'panels.tasks.restockDone')
+          : sentence(t('panels.tasks.restockNeed', { names: names(restock.map((l) => ingredientName(l.id))) })),
       panel: 'inventory',
       link: t('panels.tasks.openInventory'),
     },

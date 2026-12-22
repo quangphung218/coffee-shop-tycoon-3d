@@ -195,9 +195,10 @@ function totalServings(demand: Partial<Record<MenuItemId, number>>): number {
   return Object.values(demand).reduce<number>((s, n) => s + (n ?? 0), 0);
 }
 
-/** True when no day has sales to learn from yet and staff serve the guests: the plan comes from modelDemand (#195). */
-function plansFromModel(state: GameState): boolean {
-  return staffOnFloor(state).length > 0 && totalServings(referenceDemand(state)) <= 0;
+/** Where the plan comes from: a day with sales, or before one modelDemand with staff and DAY_ONE_SERVINGS alone (#195). */
+function planSource(state: GameState): 'sales' | 'model' | 'solo' {
+  if (totalServings(referenceDemand(state)) > 0) return 'sales';
+  return staffOnFloor(state).length > 0 ? 'model' : 'solo';
 }
 
 /**
@@ -207,7 +208,7 @@ function plansFromModel(state: GameState): boolean {
  * there is a day with servings: modelDemand with staff, or shares of DAY_ONE_SERVINGS alone.
  */
 export function expectedDemand(state: GameState): Partial<Record<MenuItemId, number>> {
-  if (plansFromModel(state)) return modelDemand(state);
+  if (planSource(state) === 'model') return modelDemand(state);
   const enabled = state.menu.filter((m) => m.enabled).map((m) => m.id);
   const observed = referenceDemand(state);
   const servings = totalServings(observed);
@@ -223,18 +224,32 @@ export function expectedDemand(state: GameState): Partial<Record<MenuItemId, num
   return demand;
 }
 
+/** Units of each ingredient the servings use. */
+function ingredientUse(demand: Partial<Record<MenuItemId, number>>): Map<IngredientId, number> {
+  const usage = new Map<IngredientId, number>();
+  for (const [id, servings] of Object.entries(demand) as [MenuItemId, number][]) {
+    for (const need of getMenuItem(id).ingredients) usage.set(need.id, (usage.get(need.id) ?? 0) + need.qty * servings);
+  }
+  return usage;
+}
+
+/**
+ * True when a player alone on day 1 has less stock than all the guests who may
+ * come would use: DAY_ONE_SERVINGS is one person's pace, so an empty suggestion
+ * does not mean "enough for the guests expected" (#195).
+ */
+export function soloStockShort(state: GameState): boolean {
+  if (planSource(state) !== 'solo') return false;
+  return [...ingredientUse(modelDemand(state))].some(([id, used]) => stockOf(state, id) < used);
+}
+
 /**
  * What to buy for tomorrow: expected usage from the previous day's sales
  * (day 1: modelDemand with staff, DAY_ONE_SERVINGS alone) plus a 20% buffer,
  * minus current stock, rounded up to whole packs.
  */
 export function autoRestockSuggestion(state: GameState): RestockSuggestion {
-  const usage = new Map<IngredientId, number>();
-  for (const [id, servings] of Object.entries(expectedDemand(state)) as [MenuItemId, number][]) {
-    for (const need of getMenuItem(id).ingredients) {
-      usage.set(need.id, (usage.get(need.id) ?? 0) + need.qty * servings);
-    }
-  }
+  const usage = ingredientUse(expectedDemand(state));
   const items: RestockLine[] = [];
   for (const def of INGREDIENTS) {
     const used = usage.get(def.id) ?? 0;
@@ -286,7 +301,7 @@ export function stockOutlook(state: GameState): Readonly<Record<IngredientId, St
     state.history.length,
     state.difficulty,
     Math.floor(state.minute / OUTLOOK_BUCKET),
-    plansFromModel(state) ? Object.values(modelDemand(state)).join(',') : '',
+    planSource(state) === 'model' ? Object.values(modelDemand(state)).join(',') : '',
   ].join('|');
   const hit = outlookCache.get(state);
   if (hit?.key === key) return hit.value;

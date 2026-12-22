@@ -1,6 +1,6 @@
 import { INGREDIENTS, getIngredient } from '../../sim/data/ingredients';
 import { getMenuItem } from '../../sim/data/menu';
-import { canBuyOnCredit, ingredientPrice, restockPlan, stockOutlook, type StockLevel } from '../../sim/inventory';
+import { canBuyOnCredit, ingredientPrice, restockPlan, soloStockShort, stockOutlook, type StockLevel } from '../../sim/inventory';
 import type { GameState, IngredientDef, IngredientId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
@@ -161,7 +161,8 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     const lines = order(s);
     const sum = lines.reduce((a, l) => a + l.cost, 0);
     const { short, credit } = payment(s, lines);
-    const key = `${s.money}|${nothingToBuy}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
+    const solo = soloStockShort(s);
+    const key = `${s.money}|${nothingToBuy}|${solo}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
     if (key === footKey) return;
     footKey = key;
     total.textContent = money(sum);
@@ -171,7 +172,7 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     setAriaDisabled(buyBtn, sum === 0 || short);
     // One slot for every message, at most two lines, so the foot keeps its height.
     hint.classList.toggle('reason-danger', short);
-    if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(nothingToBuy ? 'panels.inventory.nothingToBuy' : 'panels.inventory.pickHint'));
+    if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(!nothingToBuy ? 'panels.inventory.pickHint' : solo ? 'panels.inventory.nothingToBuySolo' : 'panels.inventory.nothingToBuy'));
     else if (short && leftOut.length > 0) {
       const names = leftOut.map((id) => ingredientName(id)).join(', ');
       setIconText(hint, 'i-lock', t('panels.inventory.leftOut', { names }));

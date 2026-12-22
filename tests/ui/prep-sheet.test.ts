@@ -130,19 +130,27 @@ describe('Nhập gợi ý', () => {
     expect(q(tasks.body, '.panel-foot .reason').textContent).toBe('Mọi việc đã xong. Sẵn sàng đón khách!');
   });
 
-  it('takes back "kho đủ" when someone is hired after the restock (#195)', () => {
+  it('says "kho đủ" only for the staff on hand, and takes it back on a later hire (#195)', () => {
     const state = game();
     const { body, handle } = mount(state);
     const row = (): HTMLElement => q(body, '[data-task="restock"]');
     q<HTMLButtonElement>(row(), '[data-action="apply-restock"]').click();
-    expect(row().textContent).toContain('kho đủ cho lượng khách dự kiến');
+    // Alone, the list is one person's pace: more guests may come than it covers.
+    expect(row().getAttribute('data-done')).toBe('true');
+    expect(row().textContent).toContain('đã nhập đủ gợi ý cho một người phục vụ');
+    expect(row().textContent).not.toContain('kho đủ');
     simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role: 'barista' });
     handle.update!(state);
     expect(row().getAttribute('data-done')).toBe('false');
-    expect(row().textContent).not.toContain('kho đủ cho lượng khách dự kiến');
+    expect(row().textContent).not.toContain('Xong');
     q<HTMLButtonElement>(row(), '[data-action="apply-restock"]').click();
     expect(row().getAttribute('data-done')).toBe('true');
     expect(row().textContent).toContain('kho đủ cho lượng khách dự kiến');
+    // Enough for one Barista may not be enough once a marketer brings more guests.
+    simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role: 'marketer' });
+    handle.update!(state);
+    expect(row().getAttribute('data-done')).toBe('false');
+    expect(row().textContent).not.toContain('kho đủ');
   });
 
   it('is disabled, with how much is missing, when the money does not cover the suggestion', () => {

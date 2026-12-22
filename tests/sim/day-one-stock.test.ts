@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { arrivalRate } from '../../src/sim/customers';
 import { expectedArrivals, modelDemand, serviceCapacity } from '../../src/sim/demand';
 import { dispatch } from '../../src/sim/index';
-import { DAY_ONE_SERVINGS, autoRestockSuggestion, expectedDemand, stockOutlook } from '../../src/sim/inventory';
+import { DAY_ONE_SERVINGS, autoRestockSuggestion, expectedDemand, soloStockShort, stockOutlook } from '../../src/sim/inventory';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { Difficulty, GameState, MenuItemId, StaffRole } from '../../src/sim/types';
 import { cupsSold, playDay } from '../integration/helpers';
@@ -56,6 +56,18 @@ describe('day 1 with staff after apply_restock (#195)', () => {
     }
   });
 
+  // Nobody hired to make drinks: the player does it all, so capacity decides, not arrivals.
+  it('any other single role: at most 3 orders lost while the player serves', () => {
+    for (const role of ['server', 'cleaner', 'marketer', 'none'] as const) {
+      for (const seed of SEEDS) {
+        const s = game('easy', seed, [role]);
+        dispatch(s, { type: 'apply_restock' });
+        playDay(s, { play: true });
+        expect(servings(s.today.outOfStock), `${role}, seed ${seed}`).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
   it('covers food added to a drink when the croissant is on the menu', () => {
     for (const seed of SEEDS) {
       const s = game('normal', seed, ['barista', 'server', 'cleaner']);
@@ -81,6 +93,8 @@ describe('hiring after the restock', () => {
       // The outlook cache sees the hire too, though stock, menu and clock are the same.
       expect(stockOutlook(s)).not.toBe(before);
       expect(stockOutlook(s).coffee_beans.need).toBeGreaterThan(before.coffee_beans.need);
+      expect(before.coffee_beans.level).toBe('ok');
+      expect(stockOutlook(s).coffee_beans.level).toBe('low');
       dispatch(s, { type: 'apply_restock' });
       expect(autoRestockSuggestion(s).items).toEqual([]);
       playDay(s, { play: false });
@@ -94,6 +108,18 @@ describe('day 1 alone (UX-501)', () => {
     for (const difficulty of ['easy', 'normal', 'hard'] as const) {
       const s = game(difficulty, 7);
       expect(servings(expectedDemand(s))).toBeCloseTo(DAY_ONE_SERVINGS[difficulty], 6);
+    }
+  });
+
+  it('is flagged short of all the guests until the stock covers them or someone is hired', () => {
+    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+      const s = game(difficulty, 7);
+      dispatch(s, { type: 'apply_restock' });
+      expect(soloStockShort(s), difficulty).toBe(true);
+      const hired = game(difficulty, 7, ['barista']);
+      expect(soloStockShort(hired), difficulty).toBe(false);
+      for (const i of s.inventory) i.qty = 1_000_000;
+      expect(soloStockShort(s), difficulty).toBe(false);
     }
   });
 

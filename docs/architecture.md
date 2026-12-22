@@ -499,7 +499,7 @@ Code ở `src/sim/dayEvents.ts`; mục dữ liệu ở `DAY_EVENTS` (`src/sim/da
 3. Số khách dự kiến là số nhỏ hơn trong hai số trên.
 4. Số khách chia theo món bằng `orderWeight` và gu từng nhóm khách (`personaWeights`), cùng công thức với `pickOrder`. Món ăn gọi kèm (`addOnChance`) được cộng thêm.
 
-Tuyển hoặc cho nghỉ nhân viên trong ngày 1 làm `modelDemand` đổi. Vì vậy dòng "kho đủ" ở bảng Việc và nhãn ở bảng Kho đổi theo.
+Tuyển hoặc cho nghỉ nhân viên trong ngày 1 làm `modelDemand` đổi. Vì vậy dòng "kho đủ" ở bảng Việc và nhãn ở bảng Kho đổi theo. Người chơi một mình ngày 1 có thể có ít hàng hơn số khách sẽ tới (`soloStockShort`). Lúc đó hai bảng ghi "đã nhập đủ gợi ý cho một người phục vụ".
 
 `DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ. Cách tính khi `pickOrder` chỉ chọn trong các món còn làm được:
 

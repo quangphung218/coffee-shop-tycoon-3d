@@ -96,7 +96,7 @@ describe('P24 restock over 2 weeks × 3 difficulties × 3 seeds', { timeout: 600
   it('loses under a fifth of each item’s servings to empty stock from day 2 on', () => {
     for (const [key, rows] of runs) {
       for (const id of new Set(rows.map((r) => r.id))) {
-        // Day 1 plans from the fixed DAY_ONE_SERVINGS guess, not from sales.
+        // Day 1 has no staff and no sales, so it plans from the fixed DAY_ONE_SERVINGS.
         const days = rows.filter((r) => r.id === id && r.day > 1);
         const sold = days.reduce((s, r) => s + r.sold, 0);
         const out = days.reduce((s, r) => s + r.outOfStock, 0);

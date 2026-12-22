@@ -268,6 +268,15 @@ describe('inventory panel', () => {
     expect(hint.textContent).toBe(PICK_HINT);
   });
 
+  it('does not call the stock enough for a player alone after the day-1 suggestion (#195)', () => {
+    const state = game();
+    expect(simDispatch(state, { type: 'apply_restock' })).toBe(true);
+    const { body } = mount(renderInventoryPanel, state);
+    const buy = q<HTMLButtonElement>(body, '[data-action="buy"]');
+    q<HTMLButtonElement>(body, '[data-action="suggest"]').click();
+    expect(q(document, `#${buy.getAttribute('aria-describedby')}`).textContent).toBe('Đã nhập đủ gợi ý cho một người phục vụ.');
+  });
+
   it('dims the buy button and names the money short in đ when money is short', () => {
     const state = game();
     state.money = 1000;

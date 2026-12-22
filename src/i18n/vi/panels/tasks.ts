@@ -36,6 +36,7 @@ export const viPanelsTasks = {
   'panels.tasks.menuDone': 'Xong · {n} món đang bán.',
   'panels.tasks.restockTitle': 'Nhập nguyên liệu',
   'panels.tasks.restockDone': 'Xong · kho đủ cho lượng khách dự kiến.',
+  'panels.tasks.restockDoneSolo': 'Xong · đã nhập đủ gợi ý cho một người phục vụ.',
   'panels.tasks.restockNeed': 'Nên nhập thêm: {names}',
   'panels.tasks.staffTitle': 'Phân vai nhân viên',
   'panels.tasks.staffSelfServe': 'Hôm nay bạn tự phục vụ.',
