@@ -963,6 +963,8 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
   let fxGen = 0;
   // A tab carried over from the overlay this one replaced; shown after the first render, which opens Tổng kết.
   let carriedTab: ReportTab | null = null;
+  // #197: tabs still at the scroll offset of the report before this one (syncScroll).
+  const stale = new Set<ReportTab>();
 
   const title = h('h3', { id: 'rpt-title' });
   const sub = h('p', { class: 'rpt-sub' });
@@ -1046,6 +1048,16 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       tabButtons[name].tabIndex = name === next ? 0 : -1;
       tabPanels[name].hidden = name !== next;
     }
+    syncScroll();
+  }
+
+  /**
+   * A new report opens each tab at the top (#197). The browser ignores
+   * scrollTop on a hidden element and gives the old offset back once it shows,
+   * so a tab is reset when it is first seen, not when the report is filled.
+   */
+  function syncScroll(): void {
+    if (!el.hidden && stale.delete(tab)) tabPanels[tab].scrollTop = 0;
   }
 
   function renderSave(): void {
@@ -1156,11 +1168,13 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
     (r, s) => {
       endConfetti();
       day = r?.day ?? s.day;
-      title.textContent = t('report.title', { day, shop: s.shopName });
+      // The title attribute keeps the whole name where a phone held landscape cuts it to two lines (#204).
+      title.title = title.textContent = t('report.title', { day, shop: s.shopName });
       // Opening hours never change, so the line names only the difficulty, or Chơi tự do / Ván tuỳ chỉnh (#136).
       sub.textContent = runName(s);
       assisted.show(r?.assisted === true);
       renderBodies(s);
+      for (const name of TAB_ORDER) stale.add(name);
       showTab('summary');
       renderSave();
     },
@@ -1198,6 +1212,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
       if (visible !== shown) {
         shown = visible;
         el.hidden = !visible;
+        syncScroll();
         if (visible) nextBtn.focus();
         else endConfetti();
       }

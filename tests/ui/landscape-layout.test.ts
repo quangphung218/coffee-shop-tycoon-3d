@@ -124,6 +124,40 @@ describe('#109 Daily Report and Tổng kết tuần under 500 px of height', () 
   });
 });
 
+describe('#204 Daily Report head on a phone held landscape, 640 px or less', () => {
+  const query = '(min-width: 481px) and (max-width: 640px) and (max-height: 500px)';
+  const blocks = mediaBlocks(REPORT_CSS, query);
+  const block = blocks[0] ?? '';
+  const rpt = ".rpt-layer[data-screen='report']";
+
+  it('has one block, after the landscape block it narrows', () => {
+    expect(blocks).toHaveLength(1);
+    expect(REPORT_CSS.indexOf(`@media ${query}`)).toBeGreaterThan(REPORT_CSS.indexOf('@media (min-width: 481px) and (max-height: 500px)'));
+  });
+
+  it('stops the title at two lines, so a 24-character shop name leaves the body half the height', () => {
+    const h3 = `${rpt} .rpt-head h3`;
+    expect(valueIn(block, h3, 'display')).toBe('-webkit-box');
+    expect(valueIn(block, h3, '-webkit-box-orient')).toBe('vertical');
+    expect(valueIn(block, h3, '-webkit-line-clamp')).toBe('2');
+    expect(valueIn(block, h3, 'overflow')).toBe('hidden');
+  });
+
+  it('packs "Có hỗ trợ" to its badge, and at a larger Cỡ chữ puts it beside the title', () => {
+    expect(valueIn(block, `${rpt} .rpt-assist:not([hidden])`, 'display')).toBe('flex');
+    expect(valueIn(block, `${rpt} .rpt-assist:not([hidden])`, 'margin-top')).toBe('0');
+    // Without :not([hidden]) this display would show the mark on every report.
+    expect(valueIn(block, `${rpt} .rpt-assist`, 'display')).toBeUndefined();
+    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-head-text`, 'display')).toBe('flex');
+    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-assist`, 'flex')).toBe('none');
+  });
+
+  it('drops the tab icons only at Cỡ chữ Nhỏ: a larger size drops the words instead (#137)', () => {
+    expect(valueIn(block, `html:not([data-text-size]) ${rpt} .rpt-tab > .ic`, 'display')).toBe('none');
+    expect(valueIn(block, `${rpt} .rpt-tab > .ic`, 'display')).toBeUndefined();
+  });
+});
+
 describe('#114 Phong cách quán slot tabs below 1024 px', () => {
   const [block = ''] = mediaBlocks(PANELS_CSS, '(max-width: 1023px)').filter((b) => b.includes('.styles-panel .seg.seg'));
 
