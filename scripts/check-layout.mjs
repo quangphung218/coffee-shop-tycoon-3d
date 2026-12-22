@@ -2999,7 +2999,7 @@ const KEY_HINT_SCREENS = [
 async function checkKeyHints(browser, { touch, ...viewport }, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const context = touch ? await phoneContext(browser, viewport) : await browser.newContext({ viewport });
-  if (!touch) await context.addInitScript((settings) => localStorage.setItem('cst3d:settings', JSON.stringify(settings)), QUIET_SETTINGS);
+  if (!touch) await context.addInitScript(({ settings }) => localStorage.setItem('cst3d:settings', JSON.stringify(settings)), { settings: QUIET_SETTINGS });
   try {
     const page = await context.newPage();
     const check = async (screen, root) => {
