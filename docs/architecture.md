@@ -505,7 +505,7 @@ Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và b�
 
 | Kết quả | Khi nào | Câu ở bảng Việc |
 | --- | --- | --- |
-| `guests` | Kho đủ cho `modelDemand` của hôm nay, cộng `RESTOCK_BUFFER`. | "kho đủ cho lượng khách dự kiến" |
+| `guests` | Kho đủ cho `modelDemand` của hôm nay và số ly quầy lễ hội còn phải bán (`stallCupsLeft`), cộng `RESTOCK_BUFFER`. | "kho đủ cho lượng khách dự kiến" |
 | `solo` | Kho ít hơn mức trên, chưa có ngày bán nào và quán không có nhân viên. | "đã nhập đủ gợi ý cho một người phục vụ" |
 | `sales` | Các trường hợp còn lại, gồm mọi lúc sau giờ đóng cửa. | "đã nhập đủ gợi ý theo lượng bán gần nhất" |
 

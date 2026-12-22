@@ -6,7 +6,8 @@ import { dispatch } from '../../src/sim/index';
 import { DAY_ONE_SERVINGS, autoRestockSuggestion, expectedDemand, restockedFor, stockOutlook } from '../../src/sim/inventory';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { Difficulty, GameState, MenuItemId, StaffRole } from '../../src/sim/types';
-import { cupsSold, playDay } from '../integration/helpers';
+import { todayPlan } from '../../src/sim/week';
+import { cupsSold, playDay, runOpenDay } from '../integration/helpers';
 
 // #195: "Nhập gợi ý" on day 1 bought for DAY_ONE_SERVINGS whoever was hired,
 // said "kho đủ", and a shop with staff then lost 32–73 orders to empty stock.
@@ -189,6 +190,112 @@ describe('restockedFor from day 2 (#195)', () => {
     playDay(s, { play: true });
     expect(s.phase).toBe('report');
     expect(restockedFor(s)).toBe('sales');
+  });
+});
+
+describe('restockedFor on a festival stall day', () => {
+  const TEAM: readonly StaffRole[] = ['barista', 'server', 'cleaner'];
+
+  /** Stock for exactly `demand` with the restock margin. */
+  function stockFor(s: GameState, demand: Partial<Record<MenuItemId, number>>): void {
+    const use = new Map<string, number>();
+    for (const [id, n] of Object.entries(demand) as [MenuItemId, number][]) {
+      for (const need of getMenuItem(id).ingredients) use.set(need.id, (use.get(need.id) ?? 0) + n * need.qty);
+    }
+    for (const i of s.inventory) i.qty = Math.ceil((use.get(i.id) ?? 0) * 1.2) + 1;
+  }
+
+  /** Makes today a stall day, with the stall offer not answered yet. */
+  function offerStall(s: GameState): void {
+    const plan = todayPlan(s)!;
+    plan.event = 'street_festival_stall';
+  }
+
+  function stallMorning(): GameState {
+    const s = game('normal', 3, TEAM);
+    offerStall(s);
+    return s;
+  }
+
+  it('needs the stall\'s cups on top of the guests once the stall is accepted', () => {
+    const s = stallMorning();
+    expect(dispatch(s, { type: 'answer_event', accept: true })).toBe(true);
+    const guests = modelDemand(s);
+    stockFor(s, guests);
+    expect(restockedFor(s)).toBe('sales');
+    const { stallItem, stallCups } = s.today.dayEvent!;
+    stockFor(s, { ...guests, [stallItem!]: (guests[stallItem!] ?? 0) + stallCups! });
+    expect(restockedFor(s)).toBe('guests');
+  });
+
+  it('asks nothing for a stall that is declined, not answered, or closed because its worker was let go', () => {
+    const s = stallMorning();
+    stockFor(s, modelDemand(s));
+    expect(restockedFor(s)).toBe('guests');
+    expect(dispatch(s, { type: 'answer_event', accept: false })).toBe(true);
+    expect(restockedFor(s)).toBe('guests');
+    // Stall fields on a declined day (an edited save): the stall sells nothing, so it needs nothing.
+    s.today.dayEvent = { money: 0, stars: 0, stallItem: 'latte', stallCups: 40, stallStaffId: s.staff[0]!.id };
+    expect(restockedFor(s)).toBe('guests');
+
+    const fired = stallMorning();
+    expect(dispatch(fired, { type: 'answer_event', accept: true })).toBe(true);
+    expect(dispatch(fired, { type: 'fire_staff', staffId: fired.today.dayEvent!.stallStaffId! })).toBe(true);
+    stockFor(fired, modelDemand(fired));
+    expect(restockedFor(fired)).toBe('guests');
+  });
+
+  it('counts only the cups still to sell while the shop is open', () => {
+    const s = stallMorning();
+    expect(dispatch(s, { type: 'answer_event', accept: true })).toBe(true);
+    for (const i of s.inventory) i.qty = 1_000_000;
+    expect(dispatch(s, { type: 'start_day' })).toBe(true);
+    runOpenDay(s, { untilMinute: 15 * 60 });
+    const { stallItem, stallCups, stallTried } = s.today.dayEvent!;
+    expect(stallTried).toBeGreaterThan(0);
+    const guests = modelDemand(s);
+    const withStall = (cups: number) => ({ ...guests, [stallItem!]: (guests[stallItem!] ?? 0) + cups });
+    stockFor(s, withStall(stallCups! - stallTried!));
+    expect(restockedFor(s)).toBe('guests');
+    stockFor(s, withStall(stallCups! - stallTried! - 5));
+    expect(restockedFor(s)).toBe('sales');
+  });
+
+  // Day 16 of a shop that hired on day 2: the stall accepted, then the suggestion bought.
+  // On each difficulty, seed 3 used to say "enough" and then the stall ran out.
+  it('does not promise enough on a stall day that then runs out, and does once the player buys for the stall too', { timeout: 60_000 }, () => {
+    let short = 0;
+    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+      for (const seed of [3, 7, 42]) {
+        const label = `${difficulty}, seed ${seed}`;
+        const s = game(difficulty, seed);
+        for (let day = 1; day < 16; day++) {
+          if (day === 2) hire(s, ...TEAM);
+          dispatch(s, { type: 'apply_restock' });
+          playDay(s, { play: true });
+          expect(dispatch(s, { type: 'next_day' }), label).toBe(true);
+        }
+        offerStall(s);
+        expect(dispatch(s, { type: 'answer_event', accept: true }), label).toBe(true);
+        dispatch(s, { type: 'apply_restock' });
+        const topped = structuredClone(s);
+
+        const promise = restockedFor(s);
+        playDay(s, { play: true });
+        const ranOut = servings(s.today.outOfStock) > 0 || s.today.dayEvent!.stallOut === true;
+        if (ranOut) short++;
+        expect(promise === 'guests' && ranOut, label).toBe(false);
+
+        for (let packs = 0; packs < 40 && restockedFor(topped) !== 'guests'; packs++) {
+          for (const i of topped.inventory) dispatch(topped, { type: 'buy_ingredient', ingredientId: i.id, packs: 1 });
+        }
+        expect(restockedFor(topped), label).toBe('guests');
+        playDay(topped, { play: true });
+        expect(topped.today.outOfStock, label).toEqual({});
+        expect(topped.today.dayEvent!.stallOut, label).toBeFalsy();
+      }
+    }
+    expect(short).toBeGreaterThan(0);
   });
 });
 

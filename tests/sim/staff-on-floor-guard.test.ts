@@ -25,6 +25,7 @@ const SOURCES: Record<string, string> = Object.fromEntries(
 const ALLOWED: readonly (readonly [string, string, string])[] = [
   ['src/sim/dayEvents.ts', 'return state.staff.at(-1) ?? null;', 'stallWorker picks who goes to the stall from the whole team'],
   ['src/sim/dayEvents.ts', 'return state.staff.filter((m) => !isAtStall(state, m));', 'staffOnFloor itself'],
+  ['src/sim/dayEvents.ts', 'if (!state.staff.some((m) => m.id === r.stallStaffId)) return null;', 'by id (stallCupsLeft): is the stall worker still hired'],
   ['src/sim/dayEvents.ts', 'if (!state.staff.some((m) => m.id === r.stallStaffId)) return;', 'by id: is the stall worker still hired'],
   ['src/sim/economy.ts', 'return Math.round(state.staff.reduce((s, member) => s + member.wagePerDay, 0) * wageMult(state));', 'the stall worker is paid too'],
   ['src/sim/orders.ts', 'return state.staff.some((s) => s.id !== worker && s.task?.kind === kind && s.task.targetId === targetId);', 'by task: the stall worker has none (findJob)'],

@@ -3,7 +3,7 @@ import { CLOSING_MINUTE } from './clock';
 import { DIFFICULTIES } from './data/difficulty';
 import { INGREDIENTS, getIngredient } from './data/ingredients';
 import { getMenuItem } from './data/menu';
-import { staffOnFloor } from './dayEvents';
+import { staffOnFloor, stallCupsLeft } from './dayEvents';
 import { modelDemand } from './demand';
 import { itemDemandMult } from './menuPrice';
 import { totalUpgradeEffect } from './data/upgrades';
@@ -238,18 +238,27 @@ function withBuffer(used: number): number {
   return Math.ceil(used * (1 + RESTOCK_BUFFER));
 }
 
+/** Servings today takes from the stock: the guests of modelDemand, plus the cups the accepted festival stall still sells. */
+function todayDemand(state: GameState): Partial<Record<MenuItemId, number>> {
+  const demand = modelDemand(state);
+  const stall = stallCupsLeft(state);
+  if (stall) demand[stall.item] = (demand[stall.item] ?? 0) + stall.cups;
+  return demand;
+}
+
 /**
  * What an empty suggestion may promise (#195), for the text that says so:
  * - 'guests': the stock covers the guests expected today with the staff on
- *   hand (modelDemand), so it may be called enough;
+ *   hand (modelDemand) and the cups an accepted festival stall takes from the
+ *   same stock (stallCupsLeft), so it may be called enough;
  * - 'solo': it covers one person's pace, before there are sales (day 1 alone);
  * - 'sales': it covers the last day's sales. More guests may come: someone was
- *   hired since, day 1's calm is over, or today has an event.
+ *   hired since, day 1's calm is over, or today has an event or the stall.
  * Once the doors close the next day counts, and its staff are not known yet.
  */
 export function restockedFor(state: GameState): 'guests' | 'solo' | 'sales' {
   const nextDay = state.phase === 'closing' || state.phase === 'report';
-  if (!nextDay && [...ingredientUse(modelDemand(state))].every(([id, used]) => stockOf(state, id) >= withBuffer(used))) return 'guests';
+  if (!nextDay && [...ingredientUse(todayDemand(state))].every(([id, used]) => stockOf(state, id) >= withBuffer(used))) return 'guests';
   return planSource(state) === 'solo' ? 'solo' : 'sales';
 }
 
