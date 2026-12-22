@@ -792,6 +792,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
    - Ngôn ngữ là `en`: `main.ts` chờ `loadLocale('en')` rồi mới dựng menu (#191). Script inline đã thêm `modulepreload` cho chunk `en-*.js`, nên chunk đó tải song song với chunk chính.
    - Chunk `en-*.js` không tới: menu hiện bằng tiếng Việt và có dòng báo lỗi. Lựa chọn `en` đã lưu vẫn giữ, lần mở sau tải lại.
    - Đổi sang English trong Cài đặt: màn cũ giữ nguyên tới khi chunk tới, rồi mọi màn đổi trong một bước. Tải lỗi thì giữ tiếng Việt và báo ở dòng trạng thái.
+   - Chunk có thể tới khi người chơi đã sang Ván mới, Tải game hoặc vào quán. Khi đó `syncLanguage` (`menuShell.ts`) đổi ngôn ngữ ở lần Main Menu, Cài đặt hoặc Tạm dừng hiện tiếp theo. Nhờ vậy, nội dung đang nhập không mất.
    - `--font-scale` là 1, 1,15 hoặc 1,3 theo Cài đặt › Trợ năng › Cỡ chữ. Mọi `--font-size-*` trong `tokens.css` nhân với biến này. `#boot` dùng px cố định, không theo cỡ chữ.
    - Main Menu đọc tóm tắt slot bằng `listSlotSummaries`, không nâng cấp hay ghi save. Tóm tắt có tên quán, ngày, tiền, giờ lưu, ngày nhận quà gần nhất và chuỗi quà trong `retention.login`.
    - Dòng "Quà ngày N đang chờ" dưới **Tiếp tục** so ngày đó với ngày trên máy, không import sim. Hàm dùng là `localDateKey` trong `src/ui/core/today.ts` và `pendingGiftDay` trong `mainMenu.ts`.

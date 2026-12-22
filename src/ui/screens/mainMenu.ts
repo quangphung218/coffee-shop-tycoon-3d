@@ -169,9 +169,10 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
       mascot(),
       h('div', {}, h('h1', { class: 'logo-title', text: 'Coffee Shop Tycoon 3D' }), h('p', { class: 'card-sub', text: t('screens.menu.tagline') })),
     ),
+    // Above the buttons: on a short phone the card's end is below the fold.
+    notes.languageFailed ? languageFailedLine() : null,
     list,
     persistent ? null : storageBlockedLine(),
-    notes.languageFailed ? languageFailedLine() : null,
     scene.statusLine(),
     h(
       'div',

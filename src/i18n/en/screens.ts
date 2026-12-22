@@ -297,7 +297,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.settings.languageVi': 'Tiếng Việt',
   'screens.settings.languageEn': 'English',
   'screens.settings.languageLoading': 'Loading English…',
-  'screens.settings.languageFailed': 'English did not load. Check the network, then pick it again.',
+  'screens.settings.languageFailed': 'English did not load. Check the network, then pick it again or reload the page.',
   'screens.settings.cameraKeys': 'Camera keys',
   'screens.settings.rotate': 'Camera rotate speed',
   'screens.settings.rotateHint': 'When you drag the mouse or hold a rotate key.',

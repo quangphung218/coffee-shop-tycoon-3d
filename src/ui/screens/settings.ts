@@ -236,6 +236,12 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     () => loadingLanguage ?? currentLocale(),
     pickLanguage,
   );
+  // English chosen but shown in Vietnamese (its catalogue failed, #191): Tiếng Việt is
+  // already checked, so choosing it fires no change event, only a click.
+  language.row.addEventListener('click', (e) => {
+    const input = e.target;
+    if (input instanceof HTMLInputElement && input.value === currentLocale() && input.value !== value.language) pickLanguage(input.value as Language);
+  });
   // Each option is read in its own language (lang), whatever the page's is.
   language.row.querySelectorAll<HTMLElement>('.seg-opt span').forEach((span, i) => span.setAttribute('lang', LANGUAGE_OPTIONS()[i]!.value));
   const music = range('i-music', t('screens.settings.music'), null, 'musicVolume');

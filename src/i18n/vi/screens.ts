@@ -299,7 +299,7 @@ export const viScreens = {
   'screens.settings.languageVi': 'Tiếng Việt',
   'screens.settings.languageEn': 'English',
   'screens.settings.languageLoading': 'Đang tải tiếng Anh…',
-  'screens.settings.languageFailed': 'Không tải được tiếng Anh. Kiểm tra mạng rồi chọn lại.',
+  'screens.settings.languageFailed': 'Không tải được tiếng Anh. Kiểm tra mạng rồi chọn lại, hoặc tải lại trang.',
   'screens.settings.cameraKeys': 'Kiểu phím camera',
   'screens.settings.rotate': 'Tốc độ xoay camera',
   'screens.settings.rotateHint': 'Khi kéo chuột và giữ phím xoay.',

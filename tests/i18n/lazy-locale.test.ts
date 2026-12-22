@@ -197,6 +197,100 @@ describe('Settings: vi → en while the chunk is on its way (#191)', () => {
   });
 });
 
+describe('the chunk arrives with another screen open (#191)', () => {
+  function pickEnglishThenLeave() {
+    const t = open('vi');
+    click(t.root, vt('screens.menu.settings'));
+    pick(t.root, 'en');
+    return t;
+  }
+  async function arrive(saved: () => string): Promise<void> {
+    await asked();
+    chunk.arrive();
+    await vi.waitFor(() => expect(saved()).toBe('en'));
+    await settle();
+  }
+
+  it('Ván mới and Tải game stay as they are, then the Main Menu shows in English', async () => {
+    for (const [button, screen] of [['screens.menu.newGame', 'newGame'], ['screens.menu.load', 'load']] as const) {
+      m = await fresh();
+      const { root, saved } = pickEnglishThenLeave();
+      click(root, vt('screens.settings.done'));
+      click(root, vt(button));
+      const before = visible(root);
+      const html = before.innerHTML;
+      const input = before.querySelector<HTMLElement>('input[type="text"], button')!;
+      input.focus();
+      await arrive(saved);
+      expect(visible(root)).toBe(before);
+      expect(before.innerHTML).toBe(html);
+      expect(document.activeElement).toBe(input);
+      expect(shell!.screen).toBe(screen);
+      before.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(shell!.screen).toBe('menu');
+      expect(visible(root).textContent).toContain(enCatalogue['screens.menu.newGame']);
+      shell!.dispose();
+      shell = null;
+      document.body.replaceChildren();
+    }
+  });
+
+  function inPause() {
+    const t = open('vi');
+    click(t.root, vt('screens.menu.newGame'));
+    visible(t.root).querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    shell!.openPause();
+    click(t.root, vt('screens.menu.settings'));
+    pick(t.root, 'en');
+    click(t.root, vt('screens.settings.done'));
+    expect(shell!.screen).toBe('pause');
+    return t;
+  }
+
+  it('Tạm dừng turns English at once, filled in', async () => {
+    const { root, saved } = inPause();
+    const sub = visible(root).querySelector('.card-sub')!.textContent;
+    await arrive(saved);
+    expect(shell!.screen).toBe('pause');
+    expect(visible(root).textContent).toContain(enCatalogue['screens.menu.continue']);
+    expect(visible(root).querySelector('.card-sub')!.textContent).not.toBe('');
+    expect(sub).not.toBe('');
+  });
+
+  it('under the lost-scene notice (#205) Settings waits, then comes back in English with its values', async () => {
+    const { createMenuShell } = await import('../../src/ui/screens/menuShell');
+    const root = document.createElement('div');
+    document.body.append(root);
+    const storage = m.createMemoryStorage();
+    const menu = createMenuShell({ root, storage, settings: { ...m.settings.DEFAULT_SETTINGS, musicVolume: 0.3 } });
+    menu.openSettings();
+    pick(root, 'en');
+    menu.sceneLost();
+    const notice = visible(root);
+    await arrive(() => m.settings.loadSettings(storage).language);
+    expect(visible(root)).toBe(notice);
+    menu.sceneRestored();
+    expect(menu.screens.current).toBe('settings');
+    expect(visible(root).querySelector('h2')!.textContent).toBe(enCatalogue['screens.menu.settings']);
+    expect(radio(root, 'en').checked).toBe(true);
+    expect(visible(root).querySelector<HTMLInputElement>('input[name="musicVolume"]')!.value).toBe('30');
+    menu.dispose();
+  });
+
+  it('the shop keeps its HUD; the next Tạm dừng is in English', async () => {
+    const { root, saved } = inPause();
+    click(root, vt('screens.menu.continue'));
+    const hud = shell!.hud.el;
+    await arrive(saved);
+    expect(shell!.hud.el).toBe(hud);
+    shell!.openPause();
+    await settle();
+    expect(shell!.hud.el).not.toBe(hud);
+    expect(visible(root).textContent).toContain(enCatalogue['screens.menu.continue']);
+  });
+});
+
 describe('an English player whose chunk did not arrive at startup (#191)', () => {
   it('gets the Vietnamese menu with a line in both languages, and keeps English as the saved choice', async () => {
     const { root, saved } = open('en');
@@ -217,5 +311,14 @@ describe('an English player whose chunk did not arrive at startup (#191)', () =>
     expect(visible(root).querySelector('h2')!.textContent).toBe(enCatalogue['screens.menu.settings']);
     click(root, enCatalogue['screens.settings.done']);
     expect(note()).toBeNull();
+  });
+
+  it('Vietnamese, already checked, can be chosen for good', () => {
+    const { root, saved } = open('en');
+    click(root, vt('screens.menu.settings'));
+    radio(root, 'vi').click();
+    expect(saved()).toBe('vi');
+    click(root, vt('screens.settings.done'));
+    expect(visible(root).querySelector('[data-language-failed]')).toBeNull();
   });
 });
