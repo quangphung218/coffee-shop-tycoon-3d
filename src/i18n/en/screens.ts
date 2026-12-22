@@ -209,7 +209,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.import.into': 'Import into save slot {n}',
   'screens.import.done': 'Imported {shop} into save slot {n}.',
   'screens.transfer.reading': 'Reading the game from the link…',
-  'screens.transfer.button': 'Move to another device',
+  'screens.transfer.button': 'Move to new device',
   'screens.transfer.scan': 'Scan this code with the camera of the other device, or send the link with a chat app.',
   'screens.transfer.sendLink': 'Send the link to the other device with a chat app, or use Export file.',
   'screens.transfer.qrLabel': 'Code that opens {shop} on another device',
