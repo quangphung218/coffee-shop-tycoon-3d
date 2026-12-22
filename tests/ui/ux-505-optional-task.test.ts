@@ -14,7 +14,7 @@ import { dayTasks, renderTasksPanel } from '../../src/ui/panels/tasks';
 function readyGame(): GameState {
   const s = createNewGame('Quán 505', 'normal', 5);
   for (const item of s.inventory) item.qty = 1_000_000;
-  s.staff = [{ id: 1, name: 'An', role: 'barista' } as unknown as Staff];
+  s.staff = [{ id: 1, name: 'An', role: 'barista', speed: 1 } as unknown as Staff];
   s.campaigns = [];
   return s;
 }

@@ -4,6 +4,7 @@ import { h } from '../core/dom';
 import { t } from '../core/i18n';
 import { itemName as menuItemName } from '../core/names';
 import { icon } from '../core/icons';
+import { keyHint } from '../core/keyHint';
 import { commandForCustomer, commandForHit } from '../core/serveCommands';
 
 /**
@@ -114,7 +115,7 @@ export function createServeNext(getState: () => GameState | null, dispatch: (cmd
     },
     icon('i-role-server'),
     buttonText,
-    h('kbd', { text: SERVE_NEXT_KEY_LABEL }),
+    keyHint(h('kbd', { text: SERVE_NEXT_KEY_LABEL })),
   );
   const el = h('div', { class: 'serve-next', hidden: true }, button, live);
   let shownText: string | null | undefined;

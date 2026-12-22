@@ -6,7 +6,7 @@ import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame as createGameState } from '../../src/sim/state';
 import { downloadedFraction, initialComponents, LOAD_COMPONENTS, loadFonts, matchAsset, readAssets } from '../../src/ui/core/loadProgress';
 import { progressPercent, SCENE_ERROR_TEXT, SCENE_LOADING_TEXT, SCENE_SLOW_TEXT, SceneGate } from '../../src/ui/core/sceneGate';
-import { LOADING_TIPS } from '../../src/ui/core/tips';
+import { KEYBOARD_TIPS, LOADING_TIPS } from '../../src/ui/core/tips';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import INDEX_HTML from '../../index.html?raw';
 
@@ -226,7 +226,7 @@ describe('SceneGate', () => {
 
   it('keeps the tips short and emoji-free', () => {
     expect(LOADING_TIPS.length).toBeGreaterThan(3);
-    for (const tip of LOADING_TIPS) {
+    for (const tip of [...LOADING_TIPS, ...KEYBOARD_TIPS]) {
       expect(tip.length).toBeLessThanOrEqual(90);
       expect(tip).not.toMatch(EMOJI);
     }

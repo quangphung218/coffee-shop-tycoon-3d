@@ -77,7 +77,9 @@
 // 360×740, 375×667 and 480×854 the HUD check runs before and while open; at all of
 // these no HUD text sits under Điều khiển and no dock word breaks across
 // lines or leaves its button; at 390×844 a two-finger pinch on the 3D view
-// leaves visualViewport.scale at 1.
+// leaves visualViewport.scale at 1. #202 (same part): with touch at 390×844
+// and 768×1024 no .key-hint and no kbd shows on the Main Menu, Cài đặt and
+// Tạm dừng; at 1280×800 with a mouse every one of them does.
 // Phone landscape and the HUD at every width (part "landscape", issues #106
 // #107 #109): in the open phase the HUD check runs at every width from 320
 // to 1440 px (10 px steps and each breakpoint's edge, 375 and 800 px high),
@@ -92,6 +94,9 @@
 // not scroll (scrollHeight ≤ clientHeight); at 360×640 it scrolls by at most
 // one screen (scrollHeight ≤ 2 × clientHeight). The panel head names the day,
 // the sheet must not overflow and every button is at least --size-target.
+// #196 (same part): on the mornings of day 1 and day 2, no word of that sheet
+// is cut in the middle at 768×1024 and from 641 to 1023 px wide, with the
+// folded rows shut and open.
 // LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything.
@@ -1482,6 +1487,83 @@ async function checkPrepNotice(page, results, size, panel) {
   results.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1, thông báo nhập hàng', pass: m.out.length === 0, detail: `cuộn tới cuối (${m.end} px); ${m.n} control, toast từ ${m.toastTop.toFixed(0)} px`, fails: m.out });
 }
 
+/** #196: side-panel widths of the prepare sheet (the panel is min(380px, 42vw)), from the first px above the phone layout to the last below desktop. */
+const PREP_WORD_WIDTHS = [641, 680, 720, 768, 820, 880, 1023];
+
+/**
+ * Runs in the page: every word shown under `root` whose characters lie on
+ * more than one line. A word is a run without a breaking space, so a sum
+ * and its "₫" (joined by a no-break space) count as one; "walk-outs" may
+ * break after its hyphen, as in any English text. Text of .sr-only is left
+ * out: its 1 px box breaks every word.
+ */
+function cutWords({ root }) {
+  const box = document.querySelector(root);
+  if (!box) return { out: [`${root} not found`], count: 0 };
+  const out = [];
+  let count = 0;
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el.checkVisibility() || el.closest('.sr-only')) continue;
+    for (const m of n.textContent.matchAll(/[^ \t\n\r-]+-*|-+/g)) {
+      const range = document.createRange();
+      range.setStart(n, m.index);
+      range.setEnd(n, m.index + m[0].length);
+      const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+      if (lines.size === 0) continue;
+      count++;
+      if (lines.size > 1) out.push(`"${m[0]}" cut across ${lines.size} lines in .${el.className || el.parentElement.className} (${Math.round(el.getBoundingClientRect().width)} px)`);
+    }
+  }
+  if (count === 0) out.push(`no word measured under ${root}`);
+  return { out, count };
+}
+
+/** The morning of day 2 after a played day 1: the steps, the missions and the Week 1 goal with money in its sum (#196). */
+function prepDay2Save(mods) {
+  const state = playFirstDay(mods, { ...NEW_GAME, seed: FIXED_NOW >>> 0, hires: HIRES });
+  mods.sim.step(state, 1);
+  if (state.phase !== 'report') throw new Error('day 1 does not end on the next tick');
+  mods.sim.dispatch(state, { type: 'next_day' });
+  if (state.phase !== 'preparation' || state.day !== 2) throw new Error(`expected the morning of day 2, got ${state.phase} day ${state.day}`);
+  state.events = [];
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
+/**
+ * #196: no word of Việc as "Chuẩn bị ngày N" is cut in the middle at
+ * 768×1024 and across PREP_WORD_WIDTHS, first with the rows folded, then
+ * with every row and the first mission open.
+ */
+async function checkPrepWords(browser, name, save, results) {
+  const panel = '#ui > .panel:not([hidden])';
+  const { context, page } = await resumeSave(browser, { width: 768, height: 1024 }, save, 'nav.dock');
+  try {
+    await openPanel(page, 'tasks');
+    await page.locator(`${panel} .prep-steps`).waitFor();
+    for (const open of [false, true]) {
+      if (open) {
+        for (const row of await page.locator(`${panel} .fold-head[aria-expanded="false"]`).all()) if (await row.isVisible()) await row.click();
+        await page.locator(`${panel} .mission-tile`).first().click();
+      }
+      for (const width of PREP_WORD_WIDTHS) {
+        await page.setViewportSize({ width, height: 1024 });
+        await settle(page);
+        const m = await page.evaluate(cutWords, { root: panel });
+        const screen = `Việc: ${name}${open ? ', mở hết dòng gập' : ''}`;
+        results.push({ viewport: `${width}×1024`, screen: `${screen}: từ không bị bẻ`, pass: m.out.length === 0, detail: `${m.count} từ`, fails: m.out });
+        if (width === 768) {
+          await checkScreen(page, results, `${width}×1024`, `${screen} (tràn)`, PANEL_FRAME);
+          await shot(page, `prep-words-${save.shot}-${open ? 'open' : 'folded'}-${width}`);
+        }
+      }
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 /** Saves of scripts/capture-p27.mjs: GIFT_DAY morning (staff to train), 09:00 of that day (special order), top shop level (Tem prices). */
 async function p27Saves() {
   const { playSaves } = await import('./capture-p27.mjs');
@@ -2236,8 +2318,11 @@ async function checkSandboxPause(browser, viewport, save, results) {
   }
 }
 
-/** #130: Tải game at the narrowest phone, a short landscape phone, a tablet and a laptop. */
+/** #130 #203: Tải game at the narrowest phones (320, 360, 375 px), a phone, a short landscape phone, a tablet and a laptop. */
 const LOAD_VIEWPORTS = [
+  { width: 320, height: 640 },
+  { width: 360, height: 640 },
+  { width: 375, height: 667 },
   { width: 390, height: 844 },
   { width: 568, height: 320 },
   { width: 768, height: 1024 },
@@ -2899,6 +2984,52 @@ async function checkWalkoutHint(browser, results) {
   }
 }
 
+/** #202: touch screens where no key hint may show, and a computer where each one must. */
+const KEY_HINT_SCREENS = [
+  { width: 390, height: 844, touch: true },
+  { width: 768, height: 1024, touch: true },
+  { width: 1280, height: 800, touch: false },
+];
+
+/**
+ * #202: the touch block of ui.css against the real cascade. On the Main Menu,
+ * Cài đặt and Tạm dừng every keyHint() element and every <kbd> is hidden on a
+ * touch screen and shown with a mouse (Phím tắt opened first).
+ */
+async function checkKeyHints(browser, { touch, ...viewport }, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = touch ? await phoneContext(browser, viewport) : await browser.newContext({ viewport });
+  if (!touch) await context.addInitScript(({ settings }) => localStorage.setItem('cst3d:settings', JSON.stringify(settings)), { settings: QUIET_SETTINGS });
+  try {
+    const page = await context.newPage();
+    const check = async (screen, root) => {
+      await page.locator(root).waitFor();
+      const m = await page.evaluate((root) => {
+        const hints = [...document.querySelector(root).querySelectorAll('.key-hint, kbd')];
+        const name = (el) => (el.textContent ?? '').trim().slice(0, 40);
+        return { shown: hints.filter((el) => el.checkVisibility()).map(name), hidden: hints.filter((el) => !el.checkVisibility()).map(name) };
+      }, root);
+      const wrong = touch ? m.shown : m.hidden;
+      const fails = wrong.map((text) => `"${text}" ${touch ? 'shows on a touch screen' : 'is hidden with a mouse'}`);
+      if (m.shown.length + m.hidden.length === 0) fails.push(`no key hint under ${root}`);
+      results.push({ viewport: size, screen: `#202: gợi ý phím, ${screen}`, pass: fails.length === 0, detail: `${touch ? 'cảm ứng' : 'chuột'}: ${m.shown.length} hiện, ${m.hidden.length} ẩn`, fails });
+    };
+    await page.goto(URL_BASE);
+    await page.locator('#boot').waitFor({ state: 'detached' });
+    await check('Main Menu', '.ui-screen:not([hidden]) .w-menu');
+    await page.getByRole('button', { name: L('screens.menu.settings'), exact: true }).click();
+    // Open Phím tắt: a shut <details> hides its rows by itself.
+    await page.locator('.settings-sheet .key-hint details').evaluate((d) => void (d.open = true));
+    await check('Cài đặt', '.ui-screen:not([hidden]) .settings-sheet');
+    await startDayOne(page);
+    await page.locator('.hud [data-action="pause"]').click();
+    await check('Tạm dừng', '.ui-screen:not([hidden]) .w-pause');
+    await shot(page, `pause-keys-${viewport.width}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** #77: the phone the pinch runs on. */
 const PINCH_PHONE = { width: 390, height: 844 };
 
@@ -3247,6 +3378,7 @@ async function main() {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkP27Panels(browser, viewport, p27, overflow);
+        if (viewport.width === 768) await checkPrepWords(browser, 'Chuẩn bị ngày (P27, có khách quen)', { ...p27.morning, shot: 'p27' }, overflow);
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'P27: Việc, Nhân viên, Nâng cấp', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
@@ -3260,6 +3392,14 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const [name, save] of part('prep') ? [['Chuẩn bị ngày 1', { ...prep, shot: 'day1' }], ['Chuẩn bị ngày 2', { ...prepDay2Save(mods), shot: 'day2' }]] : []) {
+      try {
+        await checkPrepWords(browser, name, save, overflow);
+      } catch (err) {
+        console.error(`${name}: ${err.stack ?? err}`);
+        overflow.push({ viewport: '768×1024', screen: `Việc: ${name}: từ không bị bẻ`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     const styles = part('styles') ? stylesSave(mods) : null;
@@ -3461,6 +3601,15 @@ async function main() {
       } catch (err) {
         console.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Ngang: báo cáo', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const viewport of part('small') ? KEY_HINT_SCREENS : []) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkKeyHints(browser, viewport, overflow);
+      } catch (err) {
+        console.error(`key hints ${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: '#202: gợi ý phím', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     if (part('small')) {

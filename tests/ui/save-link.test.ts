@@ -4,6 +4,7 @@ import { SAVE_VERSION, saveGame, saveKey, type WritableSlot } from '../../src/sa
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { encodeTransfer } from '../../src/save/transfer';
+import { TRANSFER_HASH, clearTransfer } from '../../src/save/transferLink';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
 import { createLoadGame } from '../../src/ui/screens/loadGame';
@@ -20,6 +21,7 @@ const shells: { dispose(): void }[] = [];
 
 afterEach(() => {
   for (const s of shells.splice(0)) s.dispose();
+  history.replaceState(null, '', '/');
   document.body.replaceChildren();
   vi.useRealTimers();
 });
@@ -415,5 +417,259 @@ describe('#176 opening a #save= link', () => {
   it('without a link the shell opens on the Main Menu as before', () => {
     const { shell } = boot(createMemoryStorage());
     expect(shell.screen).toBe('menu');
+  });
+});
+
+describe('#198 a #save= link pasted into the tab that already runs the game', () => {
+  const linkOf = (name: string): Promise<string> => encodeTransfer(fileOf(game(name, 30)));
+  /** As the address bar does: only the fragment changes, so the page gets a hashchange and no load. */
+  async function paste(fragment: string): Promise<void> {
+    const changed = new Promise((r) => window.addEventListener('hashchange', r, { once: true }));
+    location.hash = fragment;
+    await changed;
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  /** The shell with the address wired as in main.ts. */
+  const open = (storage: StorageLike) => boot(storage, null, vi.fn(() => clearTransfer(location, history)));
+  /** The toast that says a link waits for the Main Menu. */
+  const told = (root: ParentNode): number => [...root.querySelectorAll('.toast-title')].filter((e) => e.textContent === 'Đã nhận link ván' && e.nextElementSibling?.textContent === 'Về màn hình chính để chọn ô lưu.').length;
+  const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const shown = (root: ParentNode): HTMLElement => q(root, '.ui-screen:not([hidden])')!;
+  const asked = (root: ParentNode): string => q(linkGroup(root), '.save-row')?.textContent ?? '';
+
+  it('on the Main Menu: opens Tải game on the save, drops the fragment, writes nothing', async () => {
+    const storage = createMemoryStorage();
+    seed(storage, '1', game('Quán Của Tôi', 9));
+    const before = snapshot(storage);
+    const { root, shell, onTransferTaken } = open(storage);
+    expect(shell.screen).toBe('menu');
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    expect(shell.screen).toBe('load');
+    await settle(root);
+    expect(asked(root)).toContain('Link có ván Quán Bạn (ngày 30');
+    expect(document.activeElement).toBe(linkPick(root, '1'));
+    expect(onTransferTaken).toHaveBeenCalledOnce();
+    expect(location.hash).toBe('');
+    expect(snapshot(storage)).toEqual(before);
+    // Offered already: a game started from here is not told about it.
+    shell.startGame(game('Quán Của Tôi', 9));
+    await tick();
+    expect(told(root)).toBe(0);
+  });
+
+  it('the same link pasted again after Huỷ is offered again', async () => {
+    const { root, shell } = open(createMemoryStorage());
+    const link = TRANSFER_HASH + (await linkOf('Quán Bạn'));
+    await paste(link);
+    await settle(root);
+    button(linkGroup(root), 'Huỷ').click();
+    button(root, 'Quay lại').click();
+    await paste(link);
+    expect(shell.screen).toBe('load');
+    await settle(root);
+    expect(asked(root)).toContain('Quán Bạn');
+  });
+
+  it('on Tải game: a second link replaces the first at once', async () => {
+    const { root, shell } = open(createMemoryStorage());
+    await paste(TRANSFER_HASH + (await linkOf('Quán Một')));
+    await settle(root);
+    await paste(TRANSFER_HASH + (await linkOf('Quán Hai')));
+    expect(shell.screen).toBe('load');
+    await settle(root);
+    expect(asked(root)).toContain('Quán Hai');
+    expect(location.hash).toBe('');
+  });
+
+  it('in a running day: the game goes on untouched, the address keeps the link; back on the Main Menu it is offered', async () => {
+    const storage = createMemoryStorage();
+    const { root, shell } = open(storage);
+    shell.startGame(game('Quán Của Tôi', 9));
+    const playing = shell.state;
+    const before = snapshot(storage);
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    expect(shell.screen).toBeNull();
+    expect(shell.state).toBe(playing);
+    expect(shell.state!.paused).toBe(false);
+    expect(snapshot(storage)).toEqual(before);
+    expect(location.hash).toContain(TRANSFER_HASH);
+    expect(told(root)).toBe(1);
+    shell.openPause();
+    expect(shell.screen).toBe('pause');
+    button(root.querySelector('.ui-screen:not([hidden])')!, 'Về').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shell.screen).toBe('load');
+    expect(location.hash).toBe('');
+    await settle(root);
+    expect(asked(root)).toContain('Quán Bạn');
+    // The run was saved on the way out, into its own line, and the link into no slot.
+    expect([...snapshot(storage).values()].filter((v) => v.includes('Quán Của Tôi'))).toHaveLength(1);
+    expect([...snapshot(storage).values()].some((v) => v.includes('Quán Bạn'))).toBe(false);
+  });
+
+  it('on Ván mới: the form stays; Quay lại opens Tải game on the link', async () => {
+    const { root, shell } = open(createMemoryStorage());
+    button(root, 'Ván mới').click();
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    expect(shell.screen).toBe('newGame');
+    button(root, 'Quay lại').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shell.screen).toBe('load');
+    await settle(root);
+    expect(asked(root)).toContain('Quán Bạn');
+    expect(document.activeElement).toBe(linkPick(root, '1'));
+  });
+
+  it('shows the Main Menu to every listener first, then Tải game', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const options: ShellOptions = { root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS } };
+    const menu = createMenuShell(options);
+    shells.push(menu);
+    menu.attachGame(mountGame(menu, options));
+    menu.screens.show('newGame');
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    const shown: (string | null)[] = [];
+    menu.screens.onChange((name) => shown.push(name));
+    button(root, 'Quay lại').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shown).toEqual(['menu', 'load']);
+  });
+
+  it('on Ván mới, then a game is started: the shop says the link waits, once', async () => {
+    const { root, shell } = open(createMemoryStorage());
+    button(root, 'Ván mới').click();
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    expect(told(root)).toBe(0);
+    shell.startGame(game('Quán Của Tôi', 1));
+    await tick();
+    expect(told(root)).toBe(1);
+    q<HTMLButtonElement>(root, '.toast-close')!.click();
+    shell.openPause();
+    button(shown(root), 'Tiếp tục').click();
+    await tick();
+    expect(shell.screen).toBeNull();
+    expect(told(root)).toBe(0);
+  });
+
+  it('on Tạm dừng, and in Cài đặt opened from it: the screens stay, the notice shows back in the shop', async () => {
+    const { root, shell } = open(createMemoryStorage());
+    shell.startGame(game('Quán Của Tôi', 9));
+    shell.openPause();
+    button(shown(root), 'Cài đặt').click();
+    expect(shell.screen).toBe('settings');
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    expect(shell.screen).toBe('settings');
+    button(shown(root), 'Xong').click();
+    await tick();
+    expect(shell.screen).toBe('pause');
+    expect(told(root)).toBe(0);
+    button(shown(root), 'Tiếp tục').click();
+    await tick();
+    expect(told(root)).toBe(1);
+    expect(location.hash).toContain(TRANSFER_HASH);
+  });
+
+  it('in Cài đặt opened from the Main Menu: Xong opens Tải game on the link', async () => {
+    const { root, shell } = open(createMemoryStorage());
+    button(root, 'Cài đặt').click();
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    expect(shell.screen).toBe('settings');
+    button(shown(root), 'Xong').click();
+    expect(shell.screen).toBe('load');
+    await settle(root);
+    expect(asked(root)).toContain('Quán Bạn');
+  });
+
+  for (const over of ['weekEnd', 'bankrupt'] as const) {
+    it(`on the ${over} screen: stays there; back on the Main Menu it is offered`, async () => {
+      const root = document.createElement('div');
+      document.body.append(root);
+      const options: ShellOptions = { root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS } };
+      const menu = createMenuShell(options);
+      shells.push(menu);
+      const shell = mountGame(menu, options);
+      menu.attachGame(shell);
+      shell.startGame(game('Quán Của Tôi', 7));
+      menu.screens.show(over);
+      await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+      expect(shell.screen).toBe(over);
+      shell.showMenu();
+      await tick();
+      expect(shell.screen).toBe('load');
+      await settle(root);
+      expect(asked(root)).toContain('Quán Bạn');
+    });
+  }
+
+  it('on Tải game: a later link, even a broken one, replaces the question of a picked file and writes nothing', async () => {
+    const storage = createMemoryStorage();
+    const { root } = open(storage);
+    button(root, 'Tải game').click();
+    const input = q<HTMLInputElement>(importGroup(root), 'input[type="file"]')!;
+    const text = fileOf(game('Quán File', 5));
+    Object.defineProperty(input, 'files', { value: [{ name: 'x.json', size: text.length, text: () => Promise.resolve(text) }], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await tick();
+    expect(q(importGroup(root), '.save-row')).not.toBeNull();
+    await paste(`${TRANSFER_HASH}not*base64`);
+    await settle(root);
+    expect(linkStatus(root)).toContain('Link bị hỏng');
+    expect(q(importGroup(root), '.save-row')).toBeNull();
+    expect(q(linkGroup(root), '.save-row')).toBeNull();
+    expect(storage.length).toBe(0);
+  });
+
+  it('while the game chunk is loading: waits for it, the last link wins', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const options: ShellOptions = { root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS }, transfer: await linkOf('Quán Một'), onTransferTaken: () => clearTransfer(location, history) };
+    const menu = createMenuShell(options);
+    shells.push(menu);
+    await paste(TRANSFER_HASH + (await linkOf('Quán Hai')));
+    expect(menu.screens.current).toBe('menu');
+    expect(location.hash).toContain(TRANSFER_HASH);
+    menu.attachGame(mountGame(menu, options));
+    expect(menu.screens.current).toBe('load');
+    await settle(root);
+    expect(asked(root)).toContain('Quán Hai');
+  });
+
+  it('a broken link says why, as at start', async () => {
+    const { root, shell } = open(createMemoryStorage());
+    await paste(`${TRANSFER_HASH}not*base64`);
+    expect(shell.screen).toBe('load');
+    await settle(root);
+    expect(linkStatus(root)).toContain('Không nhận được ván từ link. Link bị hỏng');
+    expect(location.hash).toBe('');
+  });
+
+  it('any other fragment does nothing', async () => {
+    const { shell, onTransferTaken } = open(createMemoryStorage());
+    await paste('#about');
+    expect(shell.screen).toBe('menu');
+    expect(onTransferTaken).not.toHaveBeenCalled();
+    expect(location.hash).toBe('#about');
+  });
+
+  it('another fragment does not drop a link that waits for the Main Menu', async () => {
+    const { root, shell } = open(createMemoryStorage());
+    button(root, 'Ván mới').click();
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    await paste('#about');
+    button(root, 'Quay lại').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shell.screen).toBe('load');
+    await settle(root);
+    expect(asked(root)).toContain('Quán Bạn');
+    expect(location.hash).toBe('#about');
+  });
+
+  it('stops listening once disposed', async () => {
+    const { shell, onTransferTaken } = open(createMemoryStorage());
+    shell.dispose();
+    shells.splice(0);
+    await paste(TRANSFER_HASH + (await linkOf('Quán Bạn')));
+    expect(onTransferTaken).not.toHaveBeenCalled();
   });
 });

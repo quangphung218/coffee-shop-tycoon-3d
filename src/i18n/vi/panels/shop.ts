@@ -65,6 +65,8 @@ export const viPanelsShop = {
   // inventory.ts
   'panels.inventory.pickHint': 'Chọn số gói cần nhập, hoặc bấm gợi ý nhập tự động.',
   'panels.inventory.nothingToBuy': 'Kho đã đủ cho ngày tới, không cần nhập thêm.',
+  'panels.inventory.nothingToBuySolo': 'Đã nhập đủ gợi ý cho một người phục vụ.',
+  'panels.inventory.nothingToBuySales': 'Đã nhập đủ gợi ý theo lượng bán gần nhất.',
   'panels.inventory.intro': 'Gợi ý theo lượng bán gần nhất, cộng 20% dự phòng.',
   'panels.inventory.unused': 'Chưa dùng',
   'panels.inventory.ok': 'Đủ',

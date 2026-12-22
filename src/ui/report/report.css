@@ -673,17 +673,16 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  height: var(--size-icon-md);
+  min-height: var(--size-icon-md);
   padding-right: var(--space-2);
   background: var(--surface-panel-solid);
   border-radius: var(--radius-pill);
-  white-space: nowrap;
 }
 .rpt-unlock-more {
   padding-left: var(--space-2);
   font-weight: var(--font-weight-heavy);
 }
-/* The chip is one 24 px line with the whole name (UX-519: "Góc tranh nghệ thuật" was cut at 14ch). */
+/* The chip shows the whole name (UX-519: "Góc tranh nghệ thuật" was cut at 14ch): one 24 px line, or two when the name alone is wider than the list (320 px, Lớn). */
 
 /* Daily missions in the summary: label, name and reward, then the measure. */
 .rpt-missions {

@@ -403,6 +403,19 @@ export function stallCups(state: GameState): number {
   return Math.max(STALL_MIN_CUPS, Math.round(recentServings(state) * STALL_SHARE));
 }
 
+/**
+ * Cups today's accepted stall is still to take from the shop's stock, with the
+ * drink: what is left of its stallCups while its worker is on the staff (as
+ * tickStall sells them). Null with no stall, or none left to sell.
+ */
+export function stallCupsLeft(state: GameState): { item: MenuItemId; cups: number } | null {
+  const r = state.today.dayEvent;
+  if (!r?.stallItem || !accepted(state, 'street_festival_stall')) return null;
+  if (!state.staff.some((m) => m.id === r.stallStaffId)) return null;
+  const cups = n(r.stallCups) - n(r.stallTried);
+  return cups > 0 ? { item: r.stallItem, cups } : null;
+}
+
 /** Staff member who would work the stall: the newest hire. Null with no staff. */
 export function stallWorker(state: GameState): Staff | null {
   return state.staff.at(-1) ?? null;

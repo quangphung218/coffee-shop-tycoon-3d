@@ -489,7 +489,27 @@ Code ở `src/sim/dayEvents.ts`; mục dữ liệu ở `DAY_EVENTS` (`src/sim/da
 | --- | --- |
 | Món có nhu cầu quan sát > 0 | `sold` + `outOfStock` + `missedDemand` của món, không âm. |
 | Món đang bật mà nhu cầu quan sát = 0 (mới bật, hay bị ẩn vì hết hàng) | Mức nền: tổng nhu cầu quan sát của ngày tham chiếu × `popularity` món / tổng `popularity` các món đang bật. |
-| Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0 | Như mức nền, với tổng là `DAY_ONE_SERVINGS` theo độ khó. |
+| Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán không có nhân viên | Như mức nền, với tổng là `DAY_ONE_SERVINGS` theo độ khó (nhịp một người tự phục vụ). |
+| Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán có nhân viên | `modelDemand` (`src/sim/demand.ts`, #195). |
+
+`modelDemand` ước số ly từ mô hình khách, theo thứ tự:
+
+1. `expectedArrivals` cộng `arrivalRate` của mọi giờ mở cửa. Số này gồm thưởng khai trương, marketing, giá bán và sao của quán.
+2. `serviceCapacity` tính số khách tối đa mà người chơi và các Pha chế phục vụ được. Quán không có Phục vụ thì mỗi khách tốn thêm phút bưng nước.
+3. Số khách dự kiến là số nhỏ hơn trong hai số trên.
+4. Số khách chia theo món bằng `orderWeight` và gu từng nhóm khách (`personaWeights`), cùng công thức với `pickOrder`. Món ăn gọi kèm (`addOnChance`) được cộng thêm.
+
+Tuyển hoặc cho nghỉ nhân viên trong ngày 1 làm `modelDemand` đổi, nên gợi ý nhập và nhãn ở bảng Kho đổi theo.
+
+Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và bảng Kho, ở mọi ngày:
+
+| Kết quả | Khi nào | Câu ở bảng Việc |
+| --- | --- | --- |
+| `guests` | Kho đủ cho `modelDemand` của hôm nay và số ly quầy lễ hội còn phải bán (`stallCupsLeft`), cộng `RESTOCK_BUFFER`. | "kho đủ cho lượng khách dự kiến" |
+| `solo` | Kho ít hơn mức trên, chưa có ngày bán nào và quán không có nhân viên. | "đã nhập đủ gợi ý cho một người phục vụ" |
+| `sales` | Các trường hợp còn lại, gồm mọi lúc sau giờ đóng cửa. | "đã nhập đủ gợi ý theo lượng bán gần nhất" |
+
+Hàm này chỉ chọn câu chữ. Lượng gợi ý từ ngày 2 vẫn theo `expectedDemand`.
 
 `DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ. Cách tính khi `pickOrder` chỉ chọn trong các món còn làm được:
 
@@ -509,7 +529,7 @@ Không rút thêm số ngẫu nhiên. Save cũ thiếu trường này coi như `
 | `level` | `out` khi hết; `low` khi ít hơn `need` hoặc dưới ngưỡng cố định `lowStock`; còn lại `ok`. |
 | `cups` | Số ly của cơ cấu món hôm nay mà kho còn đủ; `null` khi menu không dùng nguyên liệu đó. |
 
-Kết quả cache theo state. Hàm chỉ tính lại khi tồn kho, menu, pha, ngày hay khung 15 phút game đổi, nên gọi mỗi khung được. Ba chỗ cùng đọc hàm này: nhãn Đủ / Sắp hết / Hết trong bảng Kho, huy hiệu dock Kho (`lowStockCount`) và toast `low_stock`. Bảng Kho đang mở cập nhật theo sim qua `Watcher`, không cần bấm Gợi ý.
+Kết quả cache theo state. Hàm chỉ tính lại khi tồn kho, menu, pha, ngày, khung 15 phút game hay `modelDemand` đổi, nên gọi mỗi khung được. Ba chỗ cùng đọc hàm này: nhãn Đủ / Sắp hết / Hết trong bảng Kho, huy hiệu dock Kho (`lowStockCount`) và toast `low_stock`. Bảng Kho đang mở cập nhật theo sim qua `Watcher`, không cần bấm Gợi ý.
 
 ### Chỉ số kinh doanh
 
@@ -668,6 +688,8 @@ Mỗi slot là JSON:
   - Payload là text save, nén `deflate-raw` bằng `CompressionStream`, rồi mã hoá base64url không đệm (`encodeTransfer`, `decodeTransfer` ở `src/save/transfer.ts`). Fragment không gửi lên server.
   - Lúc khởi động, `readTransfer` (`src/save/transferLink.ts`, không import gì để ở chunk menu) đọc payload.
   - Khi game chunk vào và người chơi đang ở Menu chính, `menuShell` gọi `openTransfer`: mở Tải game và gọi `receive(payload)`. Link thắng nút Ván mới/Tải game bấm lúc game chunk chưa về. Người chơi đang ở Cài đặt thì link chờ tới khi bấm Xong.
+  - Dán link vào tab đang mở game chỉ đổi fragment, trang không tải lại. `menuShell` nghe `hashchange` và đọc payload bằng `readTransfer` (#198). Ở Menu chính hoặc Tải game thì mở link ngay. Ở màn khác hoặc đang chơi thì link chờ tới khi về Menu chính. Trong quán có một toast báo link đang chờ. Màn nào đang che quán thì toast hiện sau khi màn đó đóng.
+  - Link đến sau luôn thắng, kể cả link hỏng: nó thay link đang chờ, link đang hỏi và file đang hỏi ở Tải game. Không ô nào bị ghi.
   - Tải game nhận payload thì `clearTransfer` xoá fragment bằng `history.replaceState`. Trước đó, trang tải lại (game chunk lỗi) vẫn còn link.
   - Tải game giữ ván từ link qua Quay lại, Esc và đổi ngôn ngữ. Ván chỉ hết khi đã ghi vào ô, khi bấm Huỷ, khi bị từ chối, hoặc khi người chơi chọn file khác.
   - `decodeTransfer` trả `bad_link` khi payload không phải base64url, bị cắt, không phải deflate hoặc không phải UTF-8. Text giải nén vượt 5 MB cũng là `bad_link`, như Nhập file. Trình duyệt không có `DecompressionStream` thì báo `unsupported`.
@@ -741,7 +763,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
 ### Khởi động
 
-1. `index.html` vẽ màn hình chờ `#boot` ngay khi HTML tới, không chờ font. Màn này dùng CSS và SVG inline: linh vật ly, thanh tiến độ, % và một mẹo chơi. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
+1. `index.html` vẽ màn hình chờ `#boot` ngay khi HTML tới, không chờ font. Màn này dùng CSS và SVG inline: linh vật ly, thanh tiến độ, % và một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
 2. Script inline dưới `#boot` lấp thanh theo file đã tải xong (Resource Timing), tính theo dung lượng: chunk chính và CSS. Sau 5 s chưa xong thì dòng chữ đổi thành "Mạng đang chậm…". Nếu script hoặc stylesheet tải lỗi, màn chờ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
 3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
    - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
@@ -870,6 +892,7 @@ Thêm `--headed` để đo frame time trên cửa sổ có vsync; headless chỉ
   - `tests/sim/layout-writes.test.ts` quét `src/` và chặn chỗ ghi mới ở hàm khác.
   - Phiên bản nằm ngoài state, nên save không đổi. State vừa nạp hay clone dùng chung layout theo chữ ký nâng cấp và bàn.
   - Bot `d_manage` 20 tuần: 6,56 s xuống 5,41 s; một lần gọi: khoảng 3,7 µs xuống khoảng 17 ns.
+- Gợi ý phím (keycap `<kbd>`, câu nêu tên phím) bọc trong `keyHint(...)` (`src/ui/core/keyHint.ts`, #202). Khối `@media (hover: none), (pointer: coarse)` trong `ui.css` ẩn `.key-hint` và `kbd` cho mọi màn. Không thêm class riêng cho từng màn. Chữ chọn trong code (mẹo màn tải) thì hỏi `isTouchScreen()`. Test: `tests/ui/touch-key-hints.test.ts`.
 - UI dựng DOM một lần bằng `h()` và cập nhật qua `Watcher` (`src/ui/core/dom.ts`); khung hình không đổi gì thì không chạm DOM. Daily Report chỉ dựng lại khi `state.lastReport` đổi.
 - Bàn, ghế, đồ trang trí trong quán và nhà, cây, đèn ngoài phố dùng `InstancedMesh` với vật liệu dùng chung.
 - Nhân vật dựng từ khối low-poly có khớp, animation viết bằng code, lấy từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.

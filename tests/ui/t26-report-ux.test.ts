@@ -177,13 +177,13 @@ describe('UX-011 scroll regions reachable by keyboard', () => {
 });
 
 describe('main menu key hint', () => {
-  it('wraps "↑ ↓ di chuyển · Enter chọn" in .menu-keys, hidden on a touch screen', () => {
+  it('wraps "↑ ↓ di chuyển · Enter chọn" in .key-hint, hidden on a touch screen', () => {
     const root = document.createElement('div');
     document.body.append(root);
     shell = createShell({ root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS }, seed: () => 99 });
-    const keys = root.querySelector<HTMLElement>('.menu-foot .menu-keys');
+    const keys = root.querySelector<HTMLElement>('.menu-foot > .key-hint');
     expect(keys?.textContent).toBe('↑ ↓ di chuyển · Enter chọn');
-    expect(rule(media(UI_CSS, '(hover: none), (pointer: coarse)'), '.menu-keys')).toMatch(/display:\s*none/);
+    // The touch block that hides .key-hint: tests/ui/touch-key-hints.test.ts.
   });
 });
 

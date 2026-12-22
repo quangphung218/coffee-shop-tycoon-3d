@@ -290,7 +290,7 @@ describe('Việc badge', () => {
   it('counts only the unfinished checklist, never the daily missions, and reaches 0', () => {
     const state = game();
     for (const item of state.inventory) item.qty = 1_000_000;
-    state.staff = [{ id: 1, name: 'An', role: 'barista' } as unknown as Staff];
+    state.staff = [{ id: 1, name: 'An', role: 'barista', speed: 1 } as unknown as Staff];
     state.campaigns = [{ id: 'flyers', daysLeft: 2 } as unknown as ActiveCampaign];
     expect(state.missions.filter((m) => m.status === 'active')).toHaveLength(3);
     expect(openTaskCount(state)).toBe(0);

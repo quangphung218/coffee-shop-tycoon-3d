@@ -501,17 +501,11 @@ kbd {
   gap: var(--space-2) var(--space-4);
   justify-content: space-between;
 }
-/* A touch screen has no arrow keys or Enter to press: no key hint there. */
+/* A touch screen has no keys to press: every keyboard hint hides here, by
+   keyHint() in core/keyHint.ts (#202). No class per screen. */
 @media (hover: none), (pointer: coarse) {
-  .menu-keys {
-    display: none;
-  }
-  /* Settings' Điều khiển group (camera keys, mouse rotate, Phím tắt) too
-     (UX-412), and the "phím 1 / 2 / 3" hint under Tốc độ mặc định (UX-517). */
-  .set-group-keys {
-    display: none;
-  }
-  .set-hint-keys {
+  .key-hint,
+  kbd {
     display: none;
   }
 }
@@ -1150,6 +1144,16 @@ legend {
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+}
+/* #203: "Chuyển sang máy khác" stays on one line from 320 px at every "Cỡ
+   chữ". Up to 400 px it gives up side padding, then text size: never under
+   16 px, the size of "Cỡ chữ" Nhỏ. */
+@media (max-width: 400px) {
+  .slot-actions > .btn[data-action='transfer'] {
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+    font-size: min(var(--font-size-md), max(16px, 5vw));
+  }
 }
 .slot-empty {
   border-style: dashed;
@@ -2461,8 +2465,9 @@ legend {
   flex: none;
   margin-top: calc((1lh - 16px) / 2);
 }
+/* Beside the icon; a long level name wraps between its words when the line is too narrow (320 px, Lớn). */
 .wk-next-label {
-  white-space: nowrap;
+  max-width: calc(100% - 16px - var(--space-1));
 }
 /* The goal sentence wraps beside its trophy instead of dropping below it.
    Every line ends in a text span, never its icon: grown to the row the icon
