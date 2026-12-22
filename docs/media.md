@@ -950,7 +950,7 @@ Lệnh in bảng PASS/FAIL và trả mã lỗi 1 khi có FAIL. `LAYOUT_HEADED=1`
 
 Trong lúc Chrome mở, lệnh giữ lockfile đo hiệu năng của máy (`scripts/lib/perf-lock.mjs`). Lockfile này chung với `perf:frames` và `measure-startup`. Nếu có lượt đo đang chạy, lệnh chờ tối đa `PERF_LOCK_WAIT_S` (mặc định 1800 s; `0` là từ chối ngay).
 
-Lệnh chạy Chrome headless trên GPU (dòng `browser:` đầu lượt) và hết khoảng 1 phút. Trước khi có save ngày 1, lệnh mất gần 6 phút. Với Chromium của Playwright (WebGL bằng CPU), lệnh chậm hơn và dùng nhiều lõi hơn.
+Lệnh chạy Chrome headless trên GPU (dòng `browser:` đầu lượt) và hết khoảng 5 phút. Với `LAYOUT_JOBS=3`, lệnh hết khoảng 2 phút ([Chạy nhiều phần cùng lúc](#chạy-nhiều-phần-cùng-lúc)). Với Chromium của Playwright (WebGL bằng CPU), lệnh chậm hơn và dùng nhiều lõi hơn.
 
 Số đo và cách chứng minh tương đương với bản chơi cả ngày: [reports/layout-saves.md](reports/layout-saves.md). Kết quả kiểm gần nhất: [reports/p27-retention.md](reports/p27-retention.md#2-kết-quả-kiểm).
 
@@ -976,6 +976,40 @@ Phần `small` cũng kiểm gợi ý phím (#202) trên Main Menu, Cài đặt v
 Phần `lost` (#205) ngắt WebGL context giữa ngày bằng `WEBGL_lose_context`, ở 7 cỡ màn từ 320×640 đến 1280×720. Đồng hồ phải dừng và chỉ màn "Cảnh 3D đã dừng" hiện. Màn này không tràn, kể cả khi hỏi vì không lưu được. Khi context trở lại, Tạm dừng hiện và ngày vẫn dừng.
 
 Phần `styles` (#114) quét tab ô Phong cách quán ở cùng các bề ngang. Bốn tab nằm một hàng, mỗi nhãn còn dư ít nhất 2 px trong tab. Số trước/sau: [reports/landscape-layout.md](reports/landscape-layout.md).
+
+### Chạy nhiều phần cùng lúc
+
+`LAYOUT_JOBS` là số phần tối đa chạy cùng lúc, trong một Chrome và một `vite preview`. Mặc định là 1. Nếu máy đang rảnh, chạy:
+
+```sh
+LAYOUT_JOBS=3 npm run layout
+```
+
+Số đo trên Mac M2 8 nhân, 16 GB, Chrome trên GPU, 551 kiểm tra, 3 lượt mỗi giá trị, cùng một `dist/`:
+
+| `LAYOUT_JOBS` | Thời gian | RSS đỉnh của lệnh và Chrome |
+| --- | --- | --- |
+| 1 | 308, 309, 316 s | khoảng 1,5 GB |
+| 3 | 119, 121, 120 s | khoảng 2,3 GB |
+
+Trên CI (4 nhân, 16 GB), WebGL vẽ bằng CPU nên mức giảm ít hơn. Bảng sau đo 120 kiểm tra trên cùng một runner:
+
+| `LAYOUT_JOBS` | Cỡ chữ Nhỏ | Cỡ chữ Lớn |
+| --- | --- | --- |
+| 1 | 291, 289 s | 291 s |
+| 2 | 250 s | 248 s |
+| 3 | 214 s | 211, 211 s |
+
+Job `layout` trong `check.yml` dùng 3. Khi đo lại, so các giá trị trên cùng một runner, vì hai runner chênh nhau nhiều hơn mức giảm này.
+
+- Bảng kết quả giữ nguyên thứ tự và số kiểm tra ở mọi giá trị `LAYOUT_JOBS`.
+- Khi `LAYOUT_JOBS` lớn hơn 1, log của mỗi phần in thành một khối lúc phần đó xong.
+- Nếu một phần dừng vì lỗi hoặc không đo gì, bảng có hàng FAIL `Phần <tên>`. Lệnh trả mã lỗi 1.
+- Nếu `LAYOUT_ONLY` có tên phần không tồn tại, lệnh dừng và in các tên đúng.
+
+Để thêm một phép kiểm mới, đặt vòng lặp vào `job('<phần>', …)` trong danh sách `JOBS` của `scripts/check-layout.mjs`.
+
+### Chạy từng phần
 
 Nếu cả lượt dài quá giới hạn lệnh, chạy từng phần. Chạy `npm run build` một lần trước:
 

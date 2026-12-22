@@ -238,7 +238,7 @@ Chi tiết các lớp: [docs/architecture.md](docs/architecture.md).
 | `npm run build` | Kiểm tra kiểu và build ra `dist/`. |
 | `npm run preview` | Mở bản build. |
 | `npm run media` | Build rồi chụp lại ảnh, GIF, mp4 và ảnh trước/sau vào `docs/media/` ([docs/media.md](docs/media.md)). |
-| `npm run layout` | Build rồi kiểm tràn ngang, CLS bảng Kho ở 390/768/1440 px, số hàng HUD và các bảng Menu, Việc, Nhân viên, Nâng cấp ở 390/768/1280/1440 px. |
+| `npm run layout` | Build rồi kiểm tràn ngang, CLS bảng Kho ở 390/768/1440 px, số hàng HUD và các bảng Menu, Việc, Nhân viên, Nâng cấp ở 390/768/1280/1440 px. Mất khoảng 5 phút; với `LAYOUT_JOBS=3`, khoảng 2 phút ([docs/media.md](docs/media.md#chạy-nhiều-phần-cùng-lúc)). |
 | `npm run perf:frames` | Build rồi đo frame time và long task 5 s đầu sau khi cảnh 3D hiện; thêm `-- --base <commit>` để so với bản cũ ([báo cáo](docs/reports/p23-loading-frames.md)). |
 | `npm run icons` | Dựng lại atlas icon 3D trong `public/icons3d/`. |
 

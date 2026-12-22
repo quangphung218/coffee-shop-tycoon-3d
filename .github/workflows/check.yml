@@ -41,6 +41,8 @@ jobs:
   # #184: the suite runs once per "Cỡ chữ", Nhỏ and Lớn, as two jobs side by
   # side: one pass takes about 18 minutes here, two in a row would near the
   # 40-minute limit.
+  # #192: LAYOUT_JOBS=3 takes 27 % less time than 1 on the same runner (4 cores,
+  # 16 GB). Compare values on one runner only: two runners differ by more.
   layout:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -82,3 +84,4 @@ jobs:
           MEDIA_CHROMIUM: '1'
           MEDIA_GPU: any
           LAYOUT_TEXT_SIZE: ${{ matrix.text-size }}
+          LAYOUT_JOBS: '3'
