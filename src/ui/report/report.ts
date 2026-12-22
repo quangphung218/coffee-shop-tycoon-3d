@@ -3,10 +3,12 @@ import { levelDef } from '../../sim/data/levels';
 import { getMenuItem } from '../../sim/data/menu';
 import { milestoneAt, regularBookEntry } from '../../sim/data/regularMilestones';
 import { regularById } from '../../sim/data/regulars';
-import { WEEK_LENGTH } from '../../sim/data/week';
+import { DAY_EVENTS, WEEK_LENGTH } from '../../sim/data/week';
 import { debtLimit } from '../../sim/economy';
+import { tomorrowUnlocks } from '../../sim/progression';
 import { dayCompare, weekToDate, type StatDelta, type WeekToDate } from '../../sim/stats';
-import type { Command, DailyReport, GameState, InsightPanel, Mission, SuggestionKind } from '../../sim/types';
+import type { Command, DailyReport, DayEventId, DayPlan, GameState, InsightPanel, MenuItemId, Mission, SuggestionKind, Unlocks, UpgradeId, Weather } from '../../sim/types';
+import { tomorrowPlan } from '../../sim/week';
 import { formatMessage, formatNumber } from '../../i18n/format';
 import type { MessageKey } from '../../i18n/vi';
 import { assistMark } from '../core/assist';
@@ -16,9 +18,9 @@ import { currentLocale, t } from '../core/i18n';
 import { money as moneyText, rating } from '../core/l10n';
 import { itemName, levelName, runName, upgradeName } from '../core/names';
 import { regularName } from '../core/regularNames';
-import { DAY_EVENT_ICONS, LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS } from '../core/iconMap';
+import { DAY_EVENT_ICONS, LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
-import { DAY_EVENT_LABELS, debtHints, debtWarning } from '../hud/hud';
+import { DAY_EVENT_LABELS, debtHints, debtWarning, percent } from '../hud/hud';
 import { MISSION_META, missionValueText } from '../panels/tasks';
 import { dotJoin } from '../panels/widgets';
 import { challengeStyleText, challengeView, weekGoalBlock, weekGoalView, type ChallengeView, type WeekGoalView } from '../weekGoal';
@@ -129,6 +131,14 @@ export interface SummaryStats {
   challenge?: ChallengeView | null;
   /** Regulars who reached a milestone of the Sổ khách quen on the report's day (reportMilestones). */
   milestones?: readonly ReportMilestone[];
+  /** What the next day brings (reportTomorrow); absent or null leaves the "Ngày mai" card with its tip alone. */
+  tomorrow?: ReportTomorrow | null;
+}
+
+/** The next day on the "Ngày mai" card (#213): what the week-1 calendar opens, its weather and event. */
+export interface ReportTomorrow {
+  unlocks: Unlocks;
+  plan: DayPlan;
 }
 
 /** A regular who reached a milestone of the book on the report's day. */
@@ -169,6 +179,16 @@ const NO_STATS: SummaryStats = { deltas: null, week: null };
 export function reportDebt(state: GameState): ReportDebt | null {
   const warning = debtWarning(state);
   return warning ? { money: state.money, limit: debtLimit(state), daysLeft: warning.daysLeft, hints: debtHints(state) } : null;
+}
+
+/**
+ * The next day's unlocks and plan, read from the live state and not kept in
+ * the report, so a report saved before #213 shows them too. Null for a game
+ * without a week.
+ */
+export function reportTomorrow(state: GameState): ReportTomorrow | null {
+  const plan = tomorrowPlan(state);
+  return plan ? { unlocks: tomorrowUnlocks(state), plan } : null;
 }
 
 export type ResultKind = 'profit' | 'loss' | 'even' | 'none';
@@ -707,14 +727,59 @@ function goodsLine(r: DailyReport): HTMLElement {
   );
 }
 
+const WEATHER_TEXT: Readonly<Record<Weather, string>> = labels({ sunny: 'report.tips.weather.sunny', rainy: 'report.tips.weather.rainy', hot: 'report.tips.weather.hot' });
+
+const EVENT_TEXT: Readonly<Record<Exclude<DayEventId, 'none'>, MessageKey>> = {
+  grand_opening: 'report.tips.event.grand_opening',
+  fair: 'report.tips.event.fair',
+  supplier_hike: 'report.tips.event.supplier_hike',
+  power_cut: 'report.tips.event.power_cut',
+  influencer: 'report.tips.event.influencer',
+  health_inspection: 'report.tips.event.health_inspection',
+  group_booking: 'report.tips.event.group_booking',
+  street_festival_stall: 'report.tips.event.street_festival_stall',
+  bulk_offer: 'report.tips.event.bulk_offer',
+};
+
+/** "Trời nóng, giá nhập +25%": the weather, then the event unless it is a plain day. The percent comes from DAY_EVENTS. */
+export function dayPlanText({ weather, event }: Pick<DayPlan, 'weather' | 'event'>): string {
+  if (event === 'none') return WEATHER_TEXT[weather];
+  const { arrivalMult, ingredientPriceMult } = DAY_EVENTS[event];
+  return `${WEATHER_TEXT[weather]}, ${t(EVENT_TEXT[event], { pct: percent(event === 'supplier_hike' ? ingredientPriceMult : arrivalMult) })}`;
+}
+
+/** #213: the lines above the tip: what opens (left out when nothing does), then the weather and event. After the last week day the card is about next week, so the plan names its day. */
+function tomorrowLines({ unlocks, plan }: ReportTomorrow, day: number, weekEnded: boolean): HTMLElement[] {
+  const chips = [...unlocks.menu.map(menuChip), ...[...unlocks.tools, ...unlocks.upgrades].map(upgradeChip)];
+  const text = dayPlanText(plan);
+  return [
+    ...(chips.length > 0
+      ? [
+          h(
+            'div',
+            { class: 'rpt-opens', attrs: { 'data-block': 'tomorrow-unlocks' } },
+            h('b', { text: t('report.tips.unlocks') }),
+            h('ul', { class: 'rpt-opens-list', attrs: { 'aria-label': t('report.tips.unlocks') } }, ...chips.map((c) => h('li', {}, chipEl(c)))),
+          ),
+        ]
+      : []),
+    h(
+      'p',
+      { class: 'rpt-tip', attrs: { 'data-block': 'tomorrow-plan', 'data-weather': plan.weather, 'data-event': plan.event } },
+      icon(WEATHER_ICONS[plan.weather], { size: 16 }),
+      h('span', { text: weekEnded ? t('report.tips.dayAhead', { day, plan: text }) : text }),
+    ),
+  ];
+}
+
 /**
- * The "Ngày mai" card: one tip next to its heading, wrapped whole (UX-519);
- * the Chỉ số tab has the rest. #164: second on a phone, under the result
+ * The "Ngày mai" card: what opens tomorrow, its weather and event (#213),
+ * then one tip, wrapped whole (UX-519); the Chỉ số tab has the rest. #164: second on a phone, under the result
  * card, with a button that starts the next day and opens the panel the tip
  * names. No button for a tip without a panel, or once the week is scored
  * (`onOpenPanel` null: the main button leads to the week end).
  */
-function suggestions(r: DailyReport, weekEnded: boolean, onOpenPanel: ((panel: InsightPanel) => void) | null = null): HTMLElement {
+function suggestions(r: DailyReport, weekEnded: boolean, tomorrow: ReportTomorrow | null, onOpenPanel: ((panel: InsightPanel) => void) | null = null): HTMLElement {
   const tips = r.suggestions.slice(0, REPORT_TIPS);
   const panel = tips[0] ? TIP_PANEL[tips[0].kind] : undefined;
   const go =
@@ -730,16 +795,21 @@ function suggestions(r: DailyReport, weekEnded: boolean, onOpenPanel: ((panel: I
     'div',
     { class: 'rpt-tips', attrs: { 'data-block': 'tomorrow' } },
     cap('i-tip', weekEnded ? t('report.tips.nextWeek') : t('report.tips.nextDay', { day: r.day + 1 })),
-    tips.length === 0
-      ? muted(t('report.tips.none'))
-      : h(
-          'ol',
-          { class: 'rpt-list', attrs: { 'data-block': 'tips' } },
-          ...tips.map((s) => {
-            const text = suggestionText(s);
-            return h('li', { class: 'rpt-tip', attrs: { 'data-kind': s.kind, title: text } }, icon(TIP_ICON[s.kind], { size: 16 }), h('p', { text }));
-          }),
-        ),
+    h(
+      'div',
+      { class: 'rpt-tips-lines' },
+      ...(tomorrow ? tomorrowLines(tomorrow, r.day + 1, weekEnded) : []),
+      tips.length === 0
+        ? muted(t('report.tips.none'))
+        : h(
+            'ol',
+            { class: 'rpt-list', attrs: { 'data-block': 'tips' } },
+            ...tips.map((s) => {
+              const text = suggestionText(s);
+              return h('li', { class: 'rpt-tip', attrs: { 'data-kind': s.kind, title: text } }, icon(TIP_ICON[s.kind], { size: 16 }), h('p', { text }));
+            }),
+          ),
+    ),
     go,
   );
 }
@@ -762,6 +832,14 @@ interface UnlockChip {
   icon: IconId;
 }
 
+const menuChip = (id: MenuItemId): UnlockChip => ({ id, name: itemName(id), icon: MENU_ICONS[id] });
+const upgradeChip = (id: UpgradeId): UnlockChip => ({ id, name: upgradeName(id), icon: UPGRADE_ICONS[id] });
+
+/** Icon and name of something that opens. The whole name shows (UX-519); the title keeps it too. */
+function chipEl(c: UnlockChip): HTMLElement {
+  return h('span', { class: 'rpt-unlock', attrs: { 'data-unlock': c.id, title: c.name } }, icon(c.icon, { size: 24 }), h('span', { class: 'rpt-unlock-name', text: c.name }));
+}
+
 /**
  * "Lên cấp N" card at the top of the summary: a level badge that pops in, the
  * new level's name, and what it unlocks as icon chips grouped Món mới /
@@ -772,9 +850,9 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
   const up = r.levelUp;
   if (!up) return null;
   const groups: [UnlockGroup, string, UnlockChip[]][] = [
-    ['menu', t('report.levelUp.menu'), up.unlocks.menu.map((id) => ({ id, name: itemName(id), icon: MENU_ICONS[id] }))],
-    ['upgrades', t('report.levelUp.upgrades'), up.unlocks.upgrades.map((id) => ({ id, name: upgradeName(id), icon: UPGRADE_ICONS[id] }))],
-    ['tools', t('report.levelUp.tools'), up.unlocks.tools.map((id) => ({ id, name: upgradeName(id), icon: UPGRADE_ICONS[id] }))],
+    ['menu', t('report.levelUp.menu'), up.unlocks.menu.map(menuChip)],
+    ['upgrades', t('report.levelUp.upgrades'), up.unlocks.upgrades.map(upgradeChip)],
+    ['tools', t('report.levelUp.tools'), up.unlocks.tools.map(upgradeChip)],
   ];
   const total = groups.reduce((n, [, , chips]) => n + chips.length, 0);
   let room = LEVELUP_CHIPS;
@@ -788,10 +866,7 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
         'li',
         { class: 'rpt-unlock-group', attrs: { 'data-group': group } },
         h('b', { text: title }),
-        // The whole name shows (UX-519); the title keeps it too.
-        ...shown.map((c) =>
-          h('span', { class: 'rpt-unlock', attrs: { 'data-unlock': c.id, title: c.name } }, icon(c.icon, { size: 24 }), h('span', { class: 'rpt-unlock-name', text: c.name })),
-        ),
+        ...shown.map(chipEl),
       ),
     );
   }
@@ -837,7 +912,7 @@ export function renderSummary(r: DailyReport, weekEnded = false, stats: SummaryS
     ...(stats.debt ? [debtBlock(stats.debt)] : []),
     ...(band ? [band] : []),
     figures(r, stats),
-    suggestions(r, weekEnded, onOpenPanel),
+    suggestions(r, weekEnded, stats.tomorrow ?? null, onOpenPanel),
     ...(stats.week ? [weekStrip(stats.week, stats.weekGoal, stats.sandbox)] : []),
     ...(stats.challenge ? [challengeLine(stats.challenge)] : []),
     h(
@@ -1048,6 +1123,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
             debt: reportDebt(s),
             challenge: challengeView(s),
             milestones: reportMilestones(s, r.day),
+            tomorrow: reportTomorrow(s),
           }, ended ? null : openPanel) : [renderBusy(day)]), consentStrip, consentStatus);
     setChildren(insights, ...(r ? renderInsights(r, ended ? null : openPanel) : [renderBusy(day)]));
   }

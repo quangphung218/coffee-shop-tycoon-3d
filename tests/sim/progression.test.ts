@@ -9,10 +9,11 @@ import {
   xpToReach,
 } from '../../src/sim/data/levels';
 import { UPGRADES, getUpgrade, upgradeCost } from '../../src/sim/data/upgrades';
+import { MENU } from '../../src/sim/data/menu';
 import { WEEK_REWARDS, weekReward } from '../../src/sim/data/week';
 import { dispatch, isUnlocked, missionProgress, rollMissions, scoreProgression } from '../../src/sim/index';
 import { validateLayout } from '../../src/sim/nav/validate';
-import { MISSION_POOL, XP_PER_SERVED, grantWeekReward, makeMission } from '../../src/sim/progression';
+import { MISSION_POOL, XP_PER_SERVED, grantWeekReward, levelUnlocks, makeMission } from '../../src/sim/progression';
 import { ensureRetention } from '../../src/sim/retention';
 import { createNewGame } from '../../src/sim/state';
 import type { DayStats, GameState, MissionId, Unlocks, UpgradeId, WeekResult } from '../../src/sim/types';
@@ -257,6 +258,52 @@ describe('levels and XP', () => {
   });
 });
 
+describe('level-up names only what was still locked (#211)', () => {
+  /** Closes week-1 day `day` at `from` with just the XP for level `to`; the result and the level_up event must agree. */
+  function levelUp(day: number, from: number, to: number, patch: (s: GameState) => void = () => {}): Unlocks {
+    const s = dayGame(1);
+    s.day = s.today.day = day;
+    s.shopLevel = from;
+    s.xp = xpToReach(to) - XP_PER_SERVED;
+    patch(s);
+    const up = scoreProgression(s).levelUp;
+    expect(up?.level).toBe(to);
+    expect(s.events.filter((e) => e.type === 'level_up')).toEqual([{ type: 'level_up', level: to, unlocks: up!.unlocks }]);
+    return up!.unlocks;
+  }
+  const inTable = (level: number): Unlocks => LEVELS[level - 1]!.unlocks;
+
+  it('level 2 on day 3: Cappuccino and Máy xay hạt opened on day 2, only the machine is new', () => {
+    expect(levelUp(3, 1, 2)).toEqual({ menu: [], upgrades: ['fast_machine'], tools: [] });
+  });
+
+  it('level 2 on day 1: nothing was open yet, so the whole level is new', () => {
+    expect(levelUp(1, 1, 2)).toEqual(inTable(2));
+  });
+
+  it('level 3 on day 3: Nước cam and Tủ bánh opened that morning; on day 2 they are new', () => {
+    expect(levelUp(3, 2, 3)).toEqual({ menu: [], upgrades: ['better_machine', 'big_counter', 'neon_sign'], tools: [] });
+    expect(levelUp(2, 2, 3)).toEqual(inTable(3));
+  });
+
+  it('two levels at once: each item checked on its own', () => {
+    expect(levelUp(2, 1, 3)).toEqual({ menu: ['orange_juice'], upgrades: ['fast_machine', 'better_machine', 'big_counter', 'neon_sign'], tools: ['pastry_case'] });
+  });
+
+  it('week 2: everything of the calendar is open, the rest is new', () => {
+    const week2 = (s: GameState): void => void Object.assign(s.week!, { index: 2, startedDay: 8 });
+    expect(levelUp(9, 3, 4, week2)).toEqual({ menu: [], upgrades: ['bookshelf'], tools: [] });
+    expect(levelUp(9, 4, 5, week2)).toEqual({ menu: [], upgrades: [], tools: [] });
+    expect(levelUp(9, 7, 8, week2)).toEqual(inTable(8));
+  });
+
+  it('a save without a week opens by level only; Chơi tự do has nothing left to open', () => {
+    expect(levelUp(9, 1, 2, (s) => delete s.week)).toEqual(inTable(2));
+    const sandbox = createNewGame('Quán', 'normal', 1, { sandbox: true });
+    expect(levelUnlocks(sandbox, 3)).toEqual({ menu: [], upgrades: [], tools: [] });
+  });
+});
+
 describe('unlock gating', () => {
   it('reports which items and upgrades the level allows', () => {
     const s = createNewGame('Quán Khoá', 'normal', 1);
@@ -444,6 +491,15 @@ describe('missionProgress', () => {
     expect(short.met).toBe(false);
     const done = progressOf(withMission('sell_food', (t) => (t.sold = { croissant: target - 1, cake: 1 })));
     expect(done).toEqual({ value: target, ratio: 1, met: true });
+  });
+
+  it('sell_food: counts every food item of the menu, the cookie too, and no drink (#206)', () => {
+    const cookies = progressOf(withMission('sell_food', (t) => (t.sold = { cookie: 50, latte: 20 })));
+    expect(cookies).toEqual({ value: 50, ratio: 1, met: true });
+    const food = MENU.filter((m) => m.category === 'food').map((m) => m.id);
+    expect(food).toEqual(expect.arrayContaining(['croissant', 'cake', 'cookie']));
+    const all = progressOf(withMission('sell_food', (t) => (t.sold = Object.fromEntries(MENU.map((m) => [m.id, 1])))));
+    expect(all.value).toBe(food.length);
   });
 
   it('end_rating: met when the projected end-of-day rating reaches the target (gte)', () => {

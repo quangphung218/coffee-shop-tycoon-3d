@@ -31,6 +31,8 @@ Luật của lịch:
 
 Sáng mỗi ngày có mở khoá, sim phát sự kiện `week_unlocks` (`day`, `unlocks`) để giao diện báo.
 
+Tối hôm trước, thẻ Ngày mai của báo cáo ngày ghi những thứ lịch sắp mở. Thẻ bỏ thứ cấp quán đã mở. Thẻ cũng ghi thời tiết và sự kiện của ngày kế. Từ tuần 2, thẻ chỉ còn dòng thời tiết và sự kiện.
+
 ## Mở khoá theo cấp hoặc theo ngày
 
 Một món hay nâng cấp mở khi một trong hai điều kiện đạt trước:

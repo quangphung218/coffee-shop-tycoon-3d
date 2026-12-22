@@ -149,7 +149,7 @@ export const DAY_EVENT_LABELS: Readonly<Record<DayEventId, string>> = labels({
 });
 
 /** A multiplier as a signed percent: 1.4 → "+40%", 0.75 → "-25%". */
-function percent(mult: number): string {
+export function percent(mult: number): string {
   const p = Math.round((mult - 1) * 100);
   return p > 0 ? `+${p}%` : `${p}%`;
 }

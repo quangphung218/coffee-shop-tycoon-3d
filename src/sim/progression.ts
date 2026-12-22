@@ -7,7 +7,8 @@ import {
   unlocksBetween,
   upgradeUnlockLevel,
 } from './data/levels';
-import { dayUnlockDay, weekReward } from './data/week';
+import { MENU } from './data/menu';
+import { dayUnlockDay, weekReward, weekUnlockDay } from './data/week';
 import { ingredientCostUsed } from './economy';
 import { nextRating } from './rating';
 import { mulberry32 } from './rng';
@@ -46,6 +47,30 @@ export function isUnlocked(state: GameState, kind: 'menu' | 'upgrade', id: MenuI
   if (state.week === undefined) return false;
   const day = dayUnlockDay(kind, id);
   return weekIndex(state) > 1 ? day !== Infinity : weekDay(state) >= day;
+}
+
+/**
+ * The part of `unlocks` the player cannot use yet. The level table and the
+ * week-1 calendar list many of the same items, so every "this opens" list goes
+ * through here and never names one that is open already (#211).
+ */
+export function stillLocked(state: GameState, unlocks: Unlocks): Unlocks {
+  return {
+    menu: unlocks.menu.filter((id) => !isUnlocked(state, 'menu', id)),
+    upgrades: unlocks.upgrades.filter((id) => !isUnlocked(state, 'upgrade', id)),
+    tools: unlocks.tools.filter((id) => !isUnlocked(state, 'upgrade', id)),
+  };
+}
+
+/** What the next shop levels, up to `level`, open that is still locked now. Call before `state.shopLevel` changes. */
+export function levelUnlocks(state: GameState, level: number): Unlocks {
+  return stillLocked(state, unlocksBetween(state.shopLevel, level));
+}
+
+/** What the week-1 calendar opens tomorrow morning that is still locked tonight (#213). Empty from week 2, when the whole calendar is open. */
+export function tomorrowUnlocks(state: GameState): Unlocks {
+  const entry = state.week && weekUnlockDay(weekDay(state) + 1);
+  return stillLocked(state, entry?.unlocks ?? { menu: [], upgrades: [], tools: [] });
 }
 
 interface MissionSpec {
@@ -94,7 +119,8 @@ const SPECS: Record<MissionId, MissionSpec> = {
     target: (lvl) => 2 + lvl,
     rewardXp: 60,
     rewardMoney: 100000,
-    measure: (s) => (s.today.sold.croissant ?? 0) + (s.today.sold.cake ?? 0),
+    // Every food item of the menu, so a new one counts too (#206).
+    measure: (s) => MENU.reduce((n, m) => (m.category === 'food' ? n + (s.today.sold[m.id] ?? 0) : n), 0),
     goal: 'gte',
   },
   end_rating: {
@@ -233,7 +259,7 @@ export function scoreProgression(state: GameState): ProgressionResult {
 
   const newLevel = levelForXp(state.xp);
   if (newLevel > state.shopLevel) {
-    const unlocks = unlocksBetween(state.shopLevel, newLevel);
+    const unlocks = levelUnlocks(state, newLevel);
     state.shopLevel = newLevel;
     state.events.push({ type: 'level_up', level: newLevel, unlocks });
     return { xpGained, levelUp: { level: newLevel, unlocks } };
