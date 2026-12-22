@@ -253,6 +253,17 @@ describe('decayVelocity', () => {
   });
 });
 
+/**
+ * A test canvas that is not in the document. jsdom 31.3+ has Element.setPointerCapture(), and it throws for the
+ * synthetic pointers these tests send (no active pointer, element not connected). A real browser pointerdown has
+ * an active pointer, so the game code keeps its optional call; the test canvas opts out of pointer capture (#200).
+ */
+function testCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  Object.assign(canvas, { setPointerCapture: undefined, releasePointerCapture: undefined, hasPointerCapture: undefined });
+  return canvas;
+}
+
 describe('CameraController motion', () => {
   const open: CameraController[] = [];
   afterEach(() => {
@@ -260,7 +271,7 @@ describe('CameraController motion', () => {
   });
 
   function make(opts: CameraOptions = {}): { cam: CameraController; canvas: HTMLCanvasElement } {
-    const canvas = document.createElement('canvas');
+    const canvas = testCanvas();
     const cam = new CameraController(canvas, { edgePan: false, reducedMotion: () => false, ...opts });
     open.push(cam);
     return { cam, canvas };
@@ -442,7 +453,7 @@ describe('CameraController touch (#77)', () => {
   });
 
   function make(opts: CameraOptions = {}): { cam: CameraController; canvas: HTMLCanvasElement; clicks: number[][] } {
-    const canvas = document.createElement('canvas');
+    const canvas = testCanvas();
     Object.defineProperty(canvas, 'clientWidth', { value: 390 });
     Object.defineProperty(canvas, 'clientHeight', { value: 844 });
     const clicks: number[][] = [];
@@ -451,7 +462,7 @@ describe('CameraController touch (#77)', () => {
     open.push(cam);
     return { cam, canvas, clicks };
   }
-  /** A touch pointer event: jsdom has no PointerEvent, so pointerId and isPrimary go on a MouseEvent. */
+  /** A touch pointer event: pointerId and isPrimary go on a MouseEvent, the same shape the controller reads from a PointerEvent. */
   const touch = (canvas: HTMLCanvasElement, type: string, id: number, x: number, y: number, isPrimary = false): void => {
     const e = new MouseEvent(type, { button: 0, clientX: x, clientY: y });
     Object.defineProperty(e, 'pointerId', { value: id });
