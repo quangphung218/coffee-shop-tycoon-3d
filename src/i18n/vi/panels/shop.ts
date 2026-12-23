@@ -109,6 +109,8 @@ export const viPanelsShop = {
   'panels.staff.task.idle': 'đang chờ',
   // staff.ts: rows
   'panels.staff.meta': 'Lương {wage:money}/ngày · tốc độ ×{speed}',
+  'panels.staff.crewShare': 'chung máy nên còn {pct}%',
+  'panels.staff.crewRule': 'Pha chế dùng chung máy: người thứ hai làm ở {second}% tốc độ, từ người thứ ba còn {more}%.',
   'panels.staff.train': 'Đào tạo',
   'panels.staff.trainPrice': '{money:money}',
   'panels.staff.trainPriceTem': '{money:money} · {tickets} Tem',
@@ -139,6 +141,7 @@ export const viPanelsShop = {
   'panels.staff.busy': 'Bận',
   'panels.staff.free': 'Rảnh',
   'panels.staff.othersOn': '{names} đang làm',
+  'panels.staff.othersBrew': '{names} đang làm, thêm người thì chậm hơn',
   'panels.staff.noneDoes': 'không làm gì',
   'panels.staff.roleOpen': 'trống',
   'panels.staff.autoRole': 'Tự động: {role}',

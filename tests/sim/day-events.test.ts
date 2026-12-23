@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalRate, sellPrice, serveCustomer, spawnCustomer } from '../../src/sim/customers';
+import { crewSpeedMult } from '../../src/sim/crew';
 import { customerMultiplier } from '../../src/sim/marketing';
 import { skipBlockedReason, skipWarningMessage } from '../../src/sim/skip';
 import { autoAssignRoles } from '../../src/sim/staff';
@@ -46,7 +47,7 @@ import { ingredientPrice, servingCost as servingCostOf, stockOf } from '../../sr
 import { isNextArrivalVip, isVipDay } from '../../src/sim/specialOrders';
 import { dayScore } from '../../src/sim/rating';
 import { createNewGame, generateCandidates, withTraits } from '../../src/sim/state';
-import type { DayEventId, GameEvent, GameState, IngredientId, StaffRole } from '../../src/sim/types';
+import type { DayEventId, GameEvent, GameState, IngredientId, Staff, StaffRole } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
 import { playDay, runOpenDay } from '../integration/helpers';
 import { viText } from '../../src/sim/messageNames';
@@ -489,6 +490,22 @@ describe('festival stall worker is away from every role in the shop', () => {
     expect(before).toBeGreaterThan(1);
     expect(dispatch(state, { type: 'answer_event', accept: true })).toBe(true);
     expect(customerMultiplier(state)).toBe(1);
+  });
+
+  it('lets the barista left in the shop work at full speed, and marks no shared machine on the one at the stall', () => {
+    const state = gameOn('street_festival_stall');
+    state.autoAssign = false;
+    hire(state, ['barista', 'barista']);
+    // The newest hire works the stall; make it the faster one, so the other shares its machines on a plain day.
+    const [stays, leaves] = state.staff as [Staff, Staff];
+    stays.speed = 0.8;
+    leaves.speed = 1.3;
+    expect([stays, leaves].map((m) => crewSpeedMult(state, m))).toEqual([0.5, 1]);
+    expect(dispatch(state, { type: 'answer_event', accept: true })).toBe(true);
+    expect([stays, leaves].map((m) => crewSpeedMult(state, m))).toEqual([1, 1]);
+    // Also when the slower one is away.
+    leaves.speed = 0.5;
+    expect([stays, leaves].map((m) => crewSpeedMult(state, m))).toEqual([1, 1]);
   });
 
   it('blocks the skip when the only cleaner is at the stall', () => {

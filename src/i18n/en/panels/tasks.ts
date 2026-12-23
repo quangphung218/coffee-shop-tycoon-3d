@@ -23,7 +23,9 @@ export const enPanelsTasks: Record<keyof typeof viPanelsTasks, string> = {
   'panels.marketing.daysLeft': '{n, plural, one {# day} other {# days}} left.',
   'panels.marketing.prepOnly': 'Campaigns start only while you prepare in the morning.',
   'panels.marketing.meta': 'Cost {cost} · +{pct}% guests · {days}',
-  'panels.marketing.intro': 'Pay once while you prepare; more guests come from today. Campaigns running together add up.',
+  'panels.marketing.intro': 'Pay once while you prepare; more guests come from today. Of the campaigns running together, only the strongest counts.',
+  'panels.marketing.stronger': 'No stacking: guests go from +{now}% to +{next}%.',
+  'panels.marketing.weaker': 'No extra guests today: the +{now}% campaign running is stronger.',
 
   'panels.tasks.eventTitle': 'Answer: {event}',
   'panels.tasks.eventDetail': 'Accept or Skip before you open; no answer means Skip.',

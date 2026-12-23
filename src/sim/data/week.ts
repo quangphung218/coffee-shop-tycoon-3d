@@ -5,20 +5,35 @@ import { levelDef } from './levels';
 export const WEEK_LENGTH = 7;
 
 /**
- * Week targets by difficulty. Revenue sits above what the best week-1
- * strategy makes, so only strong play nears a full score; Hard asks at least
- * as much as Normal from a shop whose prices are higher. Measured with
+ * Week 1 targets by difficulty. Good play that puts each new item on sale gets
+ * 2 cups, and 3 cups in about half to three quarters of the games on Normal;
+ * Easy asks for more profit, because that is what tells careful play from
+ * hiring everyone and running every campaign. Hard asks at least the revenue
+ * of Normal from a shop whose prices are higher. Measured with
  * tests/integration/p22-strategies.test.ts.
  */
-export const WEEK_GOALS: Readonly<Record<Difficulty, WeekGoal>> = {
-  easy: { revenue: 35_000_000, stars: 3.8 },
-  normal: { revenue: 32_000_000, stars: 4 },
-  hard: { revenue: 33_000_000, stars: 4.2 },
+export const WEEK_GOALS: Readonly<Record<Difficulty, Readonly<Required<Pick<WeekGoal, 'revenue' | 'stars' | 'profit'>>>>> = {
+  easy: { revenue: 36_000_000, stars: 3.8, profit: 26_000_000 },
+  normal: { revenue: 36_000_000, stars: 4, profit: 21_000_000 },
+  hard: { revenue: 36_000_000, stars: 4.2, profit: 12_500_000 },
+};
+
+/**
+ * Revenue the targets from week 2 on are multiples of (WEEK_GOAL_MULTS). It
+ * was the week 1 target until week 1 got its own (WEEK_GOALS), and stays so
+ * the later weeks, fitted with tests/integration/p23-long-run.test.ts, do not
+ * move with it.
+ */
+export const WEEK_GOAL_BASE: Readonly<Record<Difficulty, number>> = {
+  easy: 35_000_000,
+  normal: 32_000_000,
+  hard: 33_000_000,
 };
 
 /**
  * Week profit target as a share of the week's revenue target, by difficulty
- * (weekProfitTarget). Hard costs more to run, so its share is lower. Lowered
+ * (weekProfitTarget), for goals without a profit of their own: weeks 2 on, and
+ * week 1 of games started before WEEK_GOALS had one. Hard costs more to run, so its share is lower. Lowered
  * with the daily rent (E-04) so the a–e strategies in
  * tests/integration/p22-strategies.test.ts score 3 cups about as often as before.
  */
@@ -37,7 +52,7 @@ export function weekProfitTarget(difficulty: Difficulty, revenueTarget: number):
 }
 
 /**
- * Profit target of `goal`: its own `profit` when set (SIZE_GOAL weeks), else
+ * Profit target of `goal`: its own `profit` when set (week 1 and SIZE_GOAL weeks), else
  * derived from its revenue (weekProfitTarget), as goals saved before E-21 are.
  */
 export function goalProfitTarget(difficulty: Difficulty, goal: WeekGoal): number {
@@ -71,7 +86,7 @@ export function upgradeAmortizeWeeks(difficulty: Difficulty): number {
 }
 
 /**
- * Revenue target of weeks 1, 2, 3, 4 as a multiple of week 1, rising in even
+ * Revenue target of weeks 2, 3, 4 (entries 2 to 4) as a multiple of WEEK_GOAL_BASE, rising in even
  * steps so a shop that keeps growing never sees its score fall off a cliff.
  * Fitted with tests/integration/p23-long-run.test.ts.
  */
@@ -82,7 +97,7 @@ export const WEEK_GOAL_MULTS: Readonly<Record<Difficulty, readonly number[]>> = 
 };
 
 /**
- * Multiple of week 1 the revenue target adds each week after the last entry of
+ * Multiple of WEEK_GOAL_BASE the revenue target adds each week after the last entry of
  * WEEK_GOAL_MULTS, with no cap: endless play keeps asking a little more.
  */
 export const WEEK_GOAL_LATE_GROWTH: Readonly<Record<Difficulty, number>> = {
@@ -101,11 +116,12 @@ export function weekGoalMult(difficulty: Difficulty, index: number): number {
 
 /**
  * Targets of week `index` (from 1): week 1 is WEEK_GOALS, then revenue is
- * weekGoalMult times that, rounded to 100.000; the stars target stays.
+ * weekGoalMult times WEEK_GOAL_BASE, rounded to 100.000; the stars target stays.
  */
 export function weekGoal(difficulty: Difficulty, index: number): WeekGoal {
-  const base = WEEK_GOALS[difficulty];
-  return { revenue: Math.round((base.revenue * weekGoalMult(difficulty, index)) / 100_000) * 100_000, stars: base.stars };
+  const first = WEEK_GOALS[difficulty];
+  if (index <= 1) return { ...first };
+  return { revenue: Math.round((WEEK_GOAL_BASE[difficulty] * weekGoalMult(difficulty, index)) / 100_000) * 100_000, stars: first.stars };
 }
 
 /** Shop level from which a new week's revenue target follows the shop's recent revenue (scaledWeekGoal). */

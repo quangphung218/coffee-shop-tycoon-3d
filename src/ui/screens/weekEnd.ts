@@ -445,7 +445,8 @@ function factorText(x: number): string {
 /** Next week's revenue (with its multiple of week 1), profit and stars targets as one sentence; scaled from shop level 10 (nextWeekGoal). */
 export function nextWeekGoalText(state: GameState): string {
   const { goal } = nextWeekGoal(state);
-  const base = weekGoal(state.difficulty, 1).revenue;
+  // A week 1 played against an older target is compared with that one.
+  const base = (weekIndex(state) === 1 ? state.week?.goal : undefined)?.revenue ?? weekGoal(state.difficulty, 1).revenue;
   const profitTarget = goalProfitTarget(state.difficulty, goal);
   return t('report.wk.nextGoal', { revenue: goal.revenue, factor: factorText(base > 0 ? goal.revenue / base : 1), profit: profitTarget, stars: formatRating(goal.stars) });
 }

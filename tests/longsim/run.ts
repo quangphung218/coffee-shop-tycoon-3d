@@ -54,8 +54,10 @@ interface Strategy {
   spend: boolean;
   steady: boolean;
   chase: Chase;
-  /** Team size to grow to after the first hire, one role each from HIRE_ROLES; unset keeps the single barista. */
+  /** Team size to grow to after the first hire, one role each from `roles`; unset keeps the single barista. */
   staff?: number;
+  /** Roles in hiring order, HIRE_ROLES when unset; the first must be the barista. */
+  roles?: readonly StaffRole[];
   /** Week from which the price policy is high; unset keeps standard prices. */
   highPriceFromWeek?: number;
   /**
@@ -83,6 +85,8 @@ export const STRATEGIES = {
   c_spend: { hireDay: 1, spend: true, steady: false, chase: 'eager' },
   b_steady: { hireDay: 2, spend: false, steady: true, chase: 'relaxed' },
   d_manage: { hireDay: 1, spend: true, steady: false, chase: 'eager', staff: 4, highPriceFromWeek: 9 },
+  /** d_manage with a second barista in place of the marketer, the fourth hire the game suggests: the only bot whose baristas share the machines (src/sim/crew.ts). */
+  d_two_baristas: { hireDay: 1, spend: true, steady: false, chase: 'eager', staff: 4, highPriceFromWeek: 9, roles: ['barista', 'server', 'cleaner', 'barista'] },
   b_steady2: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2 },
   /** E-24: no upgrades at all (spend and steady off). */
   a2: { hireDay: 2, spend: false, steady: false, chase: 'relaxed', staff: 2 },
@@ -264,10 +268,11 @@ export function playWeeks(difficulty: Difficulty, seed: number, s: Strategy, wee
       const pick = [...state.candidates].sort((a, b) => a.wagePerDay - b.wagePerDay || a.id - b.id)[0]!;
       expect(dispatch(state, { type: 'hire_staff', candidateId: pick.id, role: 'barista' })).toBe(true);
     }
-    if (s.staff && state.day > s.hireDay && state.staff.length < Math.min(s.staff, HIRE_ROLES.length)) {
+    const roles = s.roles ?? HIRE_ROLES;
+    if (s.staff && state.day > s.hireDay && state.staff.length < Math.min(s.staff, roles.length)) {
       const pick = [...state.candidates].sort((a, b) => a.wagePerDay - b.wagePerDay || a.id - b.id)[0];
       if (pick && state.money - reserve(state) >= pick.wagePerDay * HIRE_BUFFER_DAYS) {
-        expect(dispatch(state, { type: 'hire_staff', candidateId: pick.id, role: HIRE_ROLES[state.staff.length]! })).toBe(true);
+        expect(dispatch(state, { type: 'hire_staff', candidateId: pick.id, role: roles[state.staff.length]! })).toBe(true);
       }
     }
     // E-28: High expires after HIGH_PRICE_DAYS days; 'renew' bots set it again the morning it lapses.
@@ -316,7 +321,7 @@ export function playWeeks(difficulty: Difficulty, seed: number, s: Strategy, wee
       challengeBest: c?.best ?? null,
       allStyles: nextChallengeStyle(state) === null,
       startLevels,
-      sized: week.goal.profit !== undefined,
+      sized: weekIndex(state) > 1 && week.goal.profit !== undefined,
       served: days.reduce((sum, d) => sum + d.customersServed, 0),
       regulars: days.reduce((sum, d) => sum + (d.regularsServed ?? 0), 0),
       sold,

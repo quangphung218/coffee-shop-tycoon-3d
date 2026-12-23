@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { startNextDay } from '../../src/sim/clock';
-import { WEEK_GOALS, WEEK_PROFIT_SHARE } from '../../src/sim/data/week';
+import { WEEK_GOALS, WEEK_GOAL_BASE, WEEK_PROFIT_SHARE } from '../../src/sim/data/week';
 import { createNewGame } from '../../src/sim/state';
 import type { Difficulty, GameState } from '../../src/sim/types';
 import { scoreWeek } from '../../src/sim/week';
@@ -9,7 +9,7 @@ import { formatMoney, formatRating } from '../../src/ui/core/format';
 import { nextWeekGoalText, weekProfitRule } from '../../src/ui/screens/weekEnd';
 import { weekGoalBlock, weekGoalView } from '../../src/ui/weekGoal';
 
-/** The E-12 goal curve, written out: weeks 1–4, then a fixed step a week with no cap. */
+/** The E-12 goal curve on WEEK_GOAL_BASE, written out (week 1 has WEEK_GOALS instead): weeks 1–4, then a fixed step a week with no cap. */
 const FACTORS: Record<Difficulty, { first: number[]; step: number }> = {
   easy: { first: [1, 1.7, 2.2, 2.35], step: 0.1 },
   normal: { first: [1, 1.7, 2.2, 2.4], step: 0.1 },
@@ -24,7 +24,8 @@ const round100k = (x: number) => Math.round(x / 100_000) * 100_000;
 function expected(d: Difficulty, week: number): { revenue: number; profit: number; factor: number } {
   const { first, step } = FACTORS[d];
   const factor = week <= first.length ? first[week - 1]! : first.at(-1)! + step * (week - first.length);
-  const revenue = round100k(WEEK_GOALS[d].revenue * factor);
+  if (week === 1) return { revenue: WEEK_GOALS[d].revenue, profit: WEEK_GOALS[d].profit, factor };
+  const revenue = round100k(WEEK_GOAL_BASE[d] * factor);
   return { revenue, profit: round100k(revenue * WEEK_PROFIT_SHARE[d]), factor };
 }
 

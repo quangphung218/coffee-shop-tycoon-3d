@@ -102,19 +102,21 @@ Sáng mỗi ngày, thời tiết lấy theo lịch. Save cũ không có `week` v
 
 ## Mục tiêu tuần
 
-Mục tiêu tuần N lấy từ `weekGoal(difficulty, N)` (`src/sim/data/week.ts`) và lưu ở `state.week.goal`. Tuần 1 là `WEEK_GOALS`; từ tuần 2 doanh thu bằng mức tuần 1 nhân hệ số trong `WEEK_GOAL_MULTS` (tuần 1, 2, 3, 4), làm tròn tới 100.000; từ tuần 5 hệ số tăng thêm `WEEK_GOAL_LATE_GROWTH` mỗi tuần (+0,1 ở cả ba độ khó), không có trần và mục tiêu không bao giờ giảm. Mục tiêu sao giữ nguyên.
+Mục tiêu tuần N lấy từ `weekGoal(difficulty, N)` (`src/sim/data/week.ts`) và lưu ở `state.week.goal`. Tuần 1 là `WEEK_GOALS`, có mục tiêu lợi nhuận riêng. Từ tuần 2, doanh thu bằng `WEEK_GOAL_BASE` (Dễ 35, Thường 32, Khó 33 triệu) nhân hệ số, làm tròn tới 100.000. Hệ số tuần 2, 3, 4 nằm trong `WEEK_GOAL_MULTS`. Từ tuần 5 hệ số tăng thêm `WEEK_GOAL_LATE_GROWTH` mỗi tuần (+0,1 ở cả ba độ khó), không có trần và mục tiêu không bao giờ giảm. Mục tiêu sao giữ nguyên.
 
-| Độ khó | Sao | Hệ số tuần 1 / 2 / 3 / 4 | Từ tuần 5 | Tuần 1 | Tuần 2 |
-| --- | --- | --- | --- | --- | --- |
-| Dễ | 3,8 | 1 / 1,7 / 2,2 / 2,35 | +0,1/tuần | 35.000.000 | 59.500.000 |
-| Thường | 4,0 | 1 / 1,7 / 2,2 / 2,4 | +0,1/tuần | 32.000.000 | 54.400.000 |
-| Khó | 4,2 | 1 / 1,65 / 2,1 / 2,25 | +0,1/tuần | 33.000.000 | 54.500.000 |
+| Độ khó | Sao | Hệ số tuần 2 / 3 / 4 | Từ tuần 5 | Tuần 1: doanh thu | Tuần 1: lợi nhuận | Tuần 2: doanh thu |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dễ | 3,8 | 1,7 / 2,2 / 2,35 | +0,1/tuần | 36.000.000 | 26.000.000 | 59.500.000 |
+| Thường | 4,0 | 1,7 / 2,2 / 2,4 | +0,1/tuần | 36.000.000 | 21.000.000 | 54.400.000 |
+| Khó | 4,2 | 1,65 / 2,1 / 2,25 | +0,1/tuần | 36.000.000 | 12.500.000 | 54.500.000 |
 
 Đường cong E-12 (thay đường E-11) theo luật chủ quán 30/10: người chơi thư giãn (`b_steady`) được 2 cúp ở tuần 3–8, muốn 3 cúp phải tối ưu như `c_spend`; quán không mua gì (`a_basic`) giảm dần nhưng giữ ít nhất 1 cúp. Điểm trung bình tuần 1 → 8 (xem bảng đầy đủ ở báo cáo): `a_basic` Dễ 89 65 55 52 51 50 49 47, Thường 93 68 59 53 53 51 50 49, Khó 85 68 59 54 53 52 50 49. Các hệ số khớp với kinh tế hiện tại; sau khi đổi kinh tế phải đo lại bằng `p23-long-run.test.ts`. Số đo 8 tuần: [reports/p23-long-economy.md](../reports/p23-long-economy.md#đã-sửa-ở-e-12).
 
+Mục tiêu tuần 1 đặt lại sau khi chiến dịch không còn cộng dồn và các Pha chế dùng chung máy. Số đo và lý do: [reports/week1-balance.md](../reports/week1-balance.md).
+
 Save cũ giữ mục tiêu đã lưu ở `state.week.goal`; chỉ các tuần mới mở sau khi đổi mới dùng đường cong này. `SAVE_VERSION` vẫn là 6.
 
-Mục tiêu tuần 1 được chọn bằng các chiến lược sau (số đo dưới đây là của lần chọn mục tiêu tuần 1 đó, chơi có lịch sự kiện):
+Mục tiêu tuần 1 cũ được chọn bằng các chiến lược sau. Số đo dưới đây là của lần chọn cũ đó, chơi có lịch sự kiện:
 
 | Chiến lược | Mỗi sáng | Test | Seed |
 | --- | --- | --- | --- |
@@ -137,7 +139,7 @@ Tối ngày 7, `closeDay` gọi `scoreWeek` (`src/sim/week.ts`) và lưu kết q
 
 - Doanh thu = tổng `revenue` của 7 ngày tuần (`history` và hôm nay).
 - Sao = `state.rating` lúc đóng ngày 7, làm tròn 1 chữ số thập phân như số hiển thị; đạt khi sao ≥ mục tiêu sao.
-- Lợi nhuận tuần = `weekProfit`: tổng lãi ngày (doanh thu trừ nguyên liệu, lương, marketing) trừ `weekUpgradeCharge`, phần tiền nâng cấp và dụng cụ mà tuần này phải gánh. Mục tiêu lợi nhuận = `weekProfitTarget` = mục tiêu doanh thu × `WEEK_PROFIT_SHARE` (Dễ 0,59, Thường 0,5, Khó 0,35), làm tròn 100.000. Lỗ không được điểm lợi nhuận.
+- Lợi nhuận tuần = `weekProfit`: tổng lãi ngày (doanh thu trừ nguyên liệu, lương, marketing) trừ `weekUpgradeCharge`, phần tiền nâng cấp và dụng cụ mà tuần này phải gánh. Mục tiêu lợi nhuận tuần 1 nằm trong `WEEK_GOALS`. Từ tuần 2 mục tiêu này là `weekProfitTarget`: mục tiêu doanh thu × `WEEK_PROFIT_SHARE`, làm tròn 100.000. `WEEK_PROFIT_SHARE` là Dễ 0,59, Thường 0,5, Khó 0,35. Tuần 1 của save cũ cũng tính như vậy. Lỗ không được điểm lợi nhuận.
 - Điểm = round(25 × min(1, doanh thu / mục tiêu) + 55 × min(1, lợi nhuận / mục tiêu lợi nhuận) + 20 × min(1, sao / mục tiêu sao)), từ 0 tới 100 (`SCORE_REVENUE`, `SCORE_PROFIT`, `SCORE_STARS`).
 - Cúp: điểm ≥ 90 được 3, ≥ 70 được 2, ≥ 40 được 1, còn lại 0.
 - Thưởng tiền (`WEEK_REWARDS`), cộng ngay tối ngày 7:

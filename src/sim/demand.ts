@@ -1,4 +1,5 @@
 import { CLOSING_MINUTE, isPeakMinute } from './clock';
+import { crewSpeedMult } from './crew';
 import { PEAK_MULT, addOnChance, arrivalRate, orderWeight } from './customers';
 import { getMenuItem } from './data/menu';
 import { PERSONAS, PERSONA_IDS, personaWeights } from './data/personas';
@@ -76,7 +77,7 @@ export function serviceCapacity(state: GameState, perGuest = servingsPerGuest(st
   for (const [id, n] of Object.entries(perGuest) as [MenuItemId, number][]) minutes += n * brewMinutes(state, id);
   const hands = floor
     .filter((m) => m.role === 'barista')
-    .reduce((s, m) => s + m.speed * staffSpeedMult(state) * growthSpeedMult(state, m, 'brew'), 1);
+    .reduce((s, m) => s + m.speed * staffSpeedMult(state) * growthSpeedMult(state, m, 'brew') * crewSpeedMult(state, m), 1);
   return ((CLOSING_MINUTE - DAY_START_MINUTE) * hands) / minutes;
 }
 

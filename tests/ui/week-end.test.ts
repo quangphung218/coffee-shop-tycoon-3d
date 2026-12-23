@@ -212,7 +212,7 @@ describe('week summary', () => {
     expect(r.revenue).toBe(20_000_000);
     const revenue = block(el, 'revenue');
     expect(revenue.textContent).toContain('20.000.000đ');
-    expect(revenue.textContent).toContain(`mục tiêu 33.000.000đ`);
+    expect(revenue.textContent).toContain(`mục tiêu 36.000.000đ`);
     const bar = revenue.querySelector<HTMLElement>('[role="progressbar"]')!;
     expect(bar.getAttribute('aria-valuenow')).toBe(String(Math.round((r.revenue / r.revenueTarget) * 100)));
     expect(revenue.textContent).toContain('Chưa đạt');
@@ -349,7 +349,7 @@ describe('week summary', () => {
   });
 
   it('lights all 3 cups when both goals are beaten', () => {
-    const { root, state } = openWeekEnd(atReport(WEEK_LENGTH, { pastRevenue: 5_000_000, todayRevenue: 5_000_000, rating: 5 }));
+    const { root, state } = openWeekEnd(atReport(WEEK_LENGTH, { pastRevenue: 5_200_000, todayRevenue: 5_200_000, rating: 5 }));
     const r = state.week!.result!;
     expect(r.cups).toBe(3);
     const el = weekEndEl(root);

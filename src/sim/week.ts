@@ -5,6 +5,7 @@ import {
   SCALED_GOAL_MIN_LEVEL,
   SIZE_GOAL_FIRST_WEEK,
   WEEK_GOALS,
+  WEEK_GOAL_BASE,
   WEEK_LENGTH,
   goalProfitTarget,
   scaledWeekGoal,
@@ -345,8 +346,8 @@ export function isLastWeekDay(state: GameState): boolean {
 export function scoreWeek(state: GameState): WeekResult | null {
   const week = state.week;
   if (!week) return null;
-  // Saves made before goals existed fall back to the difficulty's targets.
-  const goal = week.goal ?? WEEK_GOALS[state.difficulty];
+  // Saves made before goals existed keep the targets they were played against.
+  const goal = week.goal ?? { revenue: WEEK_GOAL_BASE[state.difficulty], stars: WEEK_GOALS[state.difficulty].stars };
   const profitTarget = goalProfitTarget(state.difficulty, goal);
   const lastDay = week.startedDay + week.length - 1;
   const stats = [...state.history, state.today].filter(
