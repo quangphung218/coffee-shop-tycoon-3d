@@ -1,6 +1,6 @@
 import { UPGRADES } from './data/upgrades';
 import { dailyRent, profit, settleDay, totalWages, updateBankruptcy } from './economy';
-import { buildInsights } from './insights';
+import { baristaBottleneck, buildInsights } from './insights';
 import { namedText } from './messageNames';
 import { msg, type Message } from './notify';
 import { autoRestockSuggestion, blockedMenuItems } from './inventory';
@@ -10,8 +10,12 @@ import { endOfDayChallenge } from './challenges';
 import { endOfDayRetention } from './retention';
 import { endOfDaySpecialOrder } from './specialOrders';
 import { closeDayEvent, reportEvent } from './dayEvents';
-import { endOfDayStaffGrowth } from './staffGrowth';
-import type { DailyReport, GameState, Insights, MenuItemId, Suggestion, UpgradeId } from './types';
+import { rolePlan } from './staff';
+import { endOfDayStaffGrowth, maxStaff } from './staffGrowth';
+import { MAX_CANDIDATE_SPEED, candidateWage } from './state';
+import { DIFFICULTIES } from './data/difficulty';
+import { wageMult } from './policies';
+import type { DailyReport, GameState, Insights, MenuItemId, StaffRole, Suggestion, UpgradeId } from './types';
 import { nextUpgradeCost, nextUpgradeTicketCost } from './upgrades';
 import { isLastWeekDay, scoreWeek, summarizeWeek } from './week';
 
@@ -26,6 +30,9 @@ export const WAIT_LOSS_SHARE = 0.1;
 /** Takeaway customers blocked by dirty tables that call for a cleaner. */
 export const DIRTY_HITS_MIN = 2;
 
+/** Days of a new wage the shop must hold, on top of what tomorrow costs, before a second barista is suggested. */
+export const HIRE_WAGE_DAYS = 7;
+
 function sum(values: readonly (number | undefined)[]): number {
   return values.reduce<number>((s, v) => s + (v ?? 0), 0);
 }
@@ -35,8 +42,36 @@ function tip(kind: Suggestion['kind'], m: Message): Suggestion {
   return { kind, text: namedText(m), message: m };
 }
 
-function hasRole(state: GameState, role: string): boolean {
-  return state.staff.some((s) => s.role === role);
+function countRole(state: GameState, role: StaffRole): number {
+  return state.staff.filter((s) => s.role === role).length;
+}
+
+/** True while the shop can take one more on: a full team is never told to hire. */
+function hasRoom(state: GameState): boolean {
+  return state.staff.length < maxStaff(state);
+}
+
+/** True when auto-assign would give a team of one more a second barista. */
+function plansSecondBarista(state: GameState): boolean {
+  const size = state.staff.length + 1;
+  return rolePlan(state.today, size).filter((role) => role === 'barista').length >= 2;
+}
+
+/** The hire that would shorten today's waits, or null when waits were short, the team is full or the hire would not help. */
+function hireForWaits(state: GameState, lostToWait: number, reserve: number): Suggestion | null {
+  if (!hasRoom(state)) return null;
+  const slow = lostToWait >= WAIT_LOSS_MIN && lostToWait >= state.today.customersArrived * WAIT_LOSS_SHARE;
+  const wait = baristaBottleneck(state, state.today);
+  if (wait !== null) {
+    // Auto-assign hands out the roles: say nothing when the next hire would get another one.
+    if (state.autoAssign && !plansSecondBarista(state)) return null;
+    // The dearest candidate, so the wage fits whoever comes tomorrow.
+    const wage = candidateWage(MAX_CANDIDATE_SPEED, DIFFICULTIES[state.difficulty].priceMult) * wageMult(state);
+    return state.money - reserve >= wage * HIRE_WAGE_DAYS ? tip('hire_barista', msg('report.tip.hireSecondBarista', { m: Math.round(wait) })) : null;
+  }
+  if (!slow) return null;
+  if (countRole(state, 'barista') === 0) return tip('hire_barista', msg('report.tip.hireBarista', { n: lostToWait }));
+  return tip('hire_server', msg('report.tip.hireServer', { n: lostToWait }));
 }
 
 /**
@@ -61,17 +96,14 @@ export function buildSuggestions(state: GameState, outOfStock: readonly MenuItem
 
   const lostToStock = sum(Object.values(t.outOfStock));
   const lostToWait = t.customersLost - lostToStock;
-  let hireTip: Suggestion | null = null;
-  if (lostToWait >= WAIT_LOSS_MIN && lostToWait >= t.customersArrived * WAIT_LOSS_SHARE) {
-    hireTip = !hasRole(state, 'barista')
-      ? tip('hire_barista', msg('report.tip.hireBarista', { n: lostToWait }))
-      : tip('hire_server', msg('report.tip.hireServer', { n: lostToWait }));
-  }
+  // Keep tomorrow's wages, rent and restock in hand before spending on a hire or an upgrade.
+  const reserve = totalWages(state) + dailyRent(state) + restock.totalCost;
+  const hireTip = hireForWaits(state, lostToWait, reserve);
   // The report shows only the first tip: the one behind more lost customers goes first (#88).
   const ordered = hireTip && lostToWait >= lostToStock ? [hireTip, restockTip] : [restockTip, hireTip];
   for (const tip of ordered) if (tip) out.push(tip);
 
-  if ((t.dirtyTableHits ?? 0) >= DIRTY_HITS_MIN && !hasRole(state, 'cleaner')) {
+  if ((t.dirtyTableHits ?? 0) >= DIRTY_HITS_MIN && countRole(state, 'cleaner') === 0 && hasRoom(state)) {
     out.push(tip('hire_cleaner', msg('report.tip.hireCleaner', { n: t.dirtyTableHits ?? 0 })));
   }
 
@@ -80,8 +112,6 @@ export function buildSuggestions(state: GameState, outOfStock: readonly MenuItem
     out.push(tip('marketing', msg('report.tip.marketing')));
   }
 
-  // Keep tomorrow's wages, rent and restock in hand before spending on upgrades.
-  const reserve = totalWages(state) + dailyRent(state) + restock.totalCost;
   const seatFillBad = insights?.metrics.find((m) => m.id === 'seat_fill')?.status === 'bad';
   if (seatFillBad) {
     const tablesDef = UPGRADES.find((u) => u.id === 'tables');

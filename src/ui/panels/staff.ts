@@ -69,10 +69,10 @@ function staffMeta(wage: number, speed: number): string {
   return t('panels.staff.meta', { wage, speed: currentLocale() === 'vi' ? fixed.replace('.', ',') : fixed });
 }
 
-/** " · chung máy nên còn 50%" after a barista's speed when faster ones share the machines; empty at full speed. */
+/** " · chung máy nên còn 50%" (the space before the dot does not break, so no line starts with it) after a barista's speed when faster ones share the machines; empty at full speed. */
 function crewShareText(state: GameState, member: Staff): string {
   const share = crewSpeedMult(state, member);
-  return share < 1 ? ` · ${t('panels.staff.crewShare', { pct: Math.round(share * 100) })}` : '';
+  return share < 1 ? `\u00a0· ${t('panels.staff.crewShare', { pct: Math.round(share * 100) })}` : '';
 }
 
 /** Shown above the candidates once someone brews, so it is read before a second barista is hired. */
@@ -129,8 +129,13 @@ function uniformSwatch(u: Uniform): HTMLElement {
   return el;
 }
 
-/** Role a new hire starts in: the next free slot of the default plan. */
+/**
+ * Role a new hire starts in: the next free slot of the default plan, or barista
+ * while the last report's tip for a second one is still open.
+ */
 export function roleForHire(state: GameState): StaffRole {
+  const asked = state.lastReport?.suggestions.some((s) => s.message?.key === 'report.tip.hireSecondBarista');
+  if (asked && state.staff.filter((s) => s.role === 'barista').length === 1) return 'barista';
   return rolePlan(null, state.staff.length + 1)[state.staff.length] ?? 'none';
 }
 
@@ -322,7 +327,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         if (!m) return;
         badge.className = m.busy ? 'badge badge-warn' : 'badge badge-ok';
         setIconText(badge, m.busy ? 'i-busy' : 'i-free', t(m.busy ? 'panels.staff.busy' : 'panels.staff.free'));
-        meta.textContent = `${staffMeta(paid(s, m.wagePerDay), m.speed)}${crewShareText(s, m)}${m.busy && m.task ? ` · ${taskText(m.task.kind)}` : ''}`;
+        meta.textContent = `${staffMeta(paid(s, m.wagePerDay), m.speed)}${crewShareText(s, m)}${m.busy && m.task ? `\u00a0· ${taskText(m.task.kind)}` : ''}`;
         const others: Partial<Record<StaffRole, string>> = {};
         for (const r of ROLE_ORDER) {
           const names = s.staff.filter((x) => x.id !== m.id && x.role === r).map((x) => personName(x.name));

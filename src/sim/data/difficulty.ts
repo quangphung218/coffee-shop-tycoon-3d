@@ -16,6 +16,8 @@ export const DIFFICULTIES: Readonly<Record<Difficulty, DifficultyDef>> = {
     priceMult: 0.9,
     startRating: 3.5,
     xpMult: 1.25,
+    // One slow barista (speed 0.8) held a whole game below 3 cups. From 0.9 up, bots that must stay near 2 cups get 3 too often (docs/reports/steady-30.md).
+    minCandidateSpeed: 0.85,
   },
   normal: {
     id: 'normal',

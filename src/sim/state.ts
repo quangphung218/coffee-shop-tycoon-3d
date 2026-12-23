@@ -20,6 +20,9 @@ export const STARTING_TABLES = 3;
 export const SEATS_PER_TABLE = 2;
 export const CANDIDATE_COUNT = 3;
 const BASE_WAGE = 150000;
+/** Slowest and fastest candidate. */
+export const MIN_CANDIDATE_SPEED = 0.8;
+export const MAX_CANDIDATE_SPEED = 1.3;
 
 /** Items on the menu on day 1; the rest can be enabled once stocked. */
 const STARTER_MENU: readonly MenuItemId[] = ['espresso', 'americano', 'latte', 'lemon_tea'];
@@ -58,6 +61,7 @@ export function createDayStats(day: number, rating: number, moneyStart?: number)
     waitMinutesSum: 0,
     waitCount: 0,
     seatMinutesUsed: 0,
+    baristaWaitMinutes: 0,
     wasteCost: 0,
     soldRevenue: {},
   };
@@ -77,16 +81,21 @@ export function tablePosition(index: number): { x: number; z: number } {
   return { x: TABLE_COLUMN_X[index % columns]!, z: TABLE_ROW_Z + Math.floor(index / columns) * TABLE_ROW_PITCH };
 }
 
+/** Daily wage of a candidate of this speed, before any wage policy. */
+export function candidateWage(speed: number, priceMult: number): number {
+  return Math.round((BASE_WAGE * speed * priceMult) / 10000) * 10000;
+}
+
 /** Hire candidates with random names, speed and matching wage. Advances the RNG. */
-export function generateCandidates(rng: RngHolder, firstId: number, count: number, priceMult: number): Staff[] {
+export function generateCandidates(rng: RngHolder, firstId: number, count: number, priceMult: number, minSpeed = MIN_CANDIDATE_SPEED): Staff[] {
   const out: Staff[] = [];
   for (let i = 0; i < count; i++) {
-    const speed = Math.round(randRange(rng, 0.8, 1.3) * 100) / 100;
+    const speed = Math.max(minSpeed, Math.round(randRange(rng, MIN_CANDIDATE_SPEED, MAX_CANDIDATE_SPEED) * 100) / 100);
     out.push({
       id: firstId + i,
       name: pick(rng, STAFF_NAMES),
       role: 'none',
-      wagePerDay: Math.round((BASE_WAGE * speed * priceMult) / 10000) * 10000,
+      wagePerDay: candidateWage(speed, priceMult),
       speed,
       busy: false,
       task: null,
@@ -125,7 +134,7 @@ export function createNewGame(shopName: string, chosen: Difficulty, seed: number
     tables.push({ id: nextId++, seats: SEATS_PER_TABLE, cash: 0, trash: 0, pos: tablePosition(i), occupants: [] });
   }
 
-  const candidates = withTraits(normSeed, generateCandidates(rng, nextId, CANDIDATE_COUNT, diff.priceMult));
+  const candidates = withTraits(normSeed, generateCandidates(rng, nextId, CANDIDATE_COUNT, diff.priceMult, diff.minCandidateSpeed));
   nextId += candidates.length;
 
   const name = shopName.trim() || formatMessage('vi', 'shop.defaultName');

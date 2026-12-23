@@ -6,6 +6,7 @@ import { createNewGame } from '../../src/sim/state';
 import { MAX_STAFF_LEVEL, maxStaff, STAFF_LEVEL_EXP, staffTraitOf, trainCost } from '../../src/sim/staffGrowth';
 import type { Command, GameState, Staff } from '../../src/sim/types';
 import { formatMoney } from '../../src/ui/core/format';
+import { setLocale } from '../../src/ui/core/i18n';
 import type { PanelContext, PanelHandle } from '../../src/ui/hud/panels';
 import { renderStaffPanel } from '../../src/ui/panels/staff';
 import { viText } from '../../src/sim/messageNames';
@@ -54,6 +55,22 @@ afterEach(() => {
 });
 
 describe('P27 staff panel', () => {
+  it.each(['vi', 'en'] as const)('ties every " · " to the word before it, so no line starts with the dot (%s)', (locale) => {
+    setLocale(locale);
+    try {
+      const { state } = withHire();
+      simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role: 'barista' });
+      const { body } = mount(state);
+      const lines = [...body.querySelectorAll('.item-meta')].map((el) => el.textContent ?? '').filter((text) => text.includes('×'));
+      // Two baristas (one sharing the machines, a second dot) and the candidates left.
+      expect(lines.length).toBeGreaterThanOrEqual(2 + state.candidates.length);
+      expect(lines.some((text) => text.split('·').length === 3)).toBe(true);
+      for (const text of lines) expect(text).not.toMatch(/(^|[^\u00a0])·/);
+    } finally {
+      setLocale('vi');
+    }
+  });
+
   it('shows the trait chip with its effect on staff and candidate rows', () => {
     const { state, member } = withHire();
     const { body } = mount(state);
@@ -82,7 +99,7 @@ describe('P27 staff panel', () => {
     member.exp = 120;
     const { body, handle } = mount(state);
     const row = q(body, `li[data-staff="${member.id}"]`);
-    expect(row.textContent).toContain(`Cấp 1/${MAX_STAFF_LEVEL} · KN 120/${STAFF_LEVEL_EXP[1]}`);
+    expect(row.textContent).toContain(`Cấp 1/${MAX_STAFF_LEVEL}\u00a0· KN 120/${STAFF_LEVEL_EXP[1]}`);
     const bar = q(row, '[role="progressbar"]');
     expect(bar.classList.contains('progress')).toBe(true);
     expect(bar.getAttribute('aria-label')).toContain(member.name);
@@ -92,10 +109,10 @@ describe('P27 staff panel', () => {
     member.exp = 600.7;
     member.level = 3;
     handle!.update!(state);
-    expect(row.textContent).toContain(`Cấp 3/${MAX_STAFF_LEVEL} · KN 600/${STAFF_LEVEL_EXP[3]}`);
+    expect(row.textContent).toContain(`Cấp 3/${MAX_STAFF_LEVEL}\u00a0· KN 600/${STAFF_LEVEL_EXP[3]}`);
     member.level = MAX_STAFF_LEVEL;
     handle!.update!(state);
-    expect(row.textContent).toContain(`Cấp ${MAX_STAFF_LEVEL}/${MAX_STAFF_LEVEL} · KN tối đa`);
+    expect(row.textContent).toContain(`Cấp ${MAX_STAFF_LEVEL}/${MAX_STAFF_LEVEL}\u00a0· KN tối đa`);
     expect(bar.getAttribute('aria-valuenow')).toBe('100');
   });
 
@@ -106,7 +123,7 @@ describe('P27 staff panel', () => {
     const { body, handle } = mount(state);
     const row = q(body, `li[data-staff="${member.id}"]`);
     const btn = q<HTMLButtonElement>(row, '[data-action="train"]');
-    expect(row.textContent).toContain(`Cấp 1/${MAX_STAFF_LEVEL} · Đủ KN\u00a0· đào tạo lên cấp 2 được`);
+    expect(row.textContent).toContain(`Cấp 1/${MAX_STAFF_LEVEL}\u00a0· Đủ KN\u00a0· đào tạo lên cấp 2 được`);
     expect(row.textContent).not.toContain(`KN ${STAFF_LEVEL_EXP[1]! * 7}/`);
     expect(btn.classList.contains('btn-primary')).toBe(true);
     expect(btn.classList.contains('btn-secondary')).toBe(false);

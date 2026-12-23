@@ -28,6 +28,8 @@ export function autoPlay(state: GameState): void {
 export interface RunOptions {
   /** The player serves customers (default true). */
   play?: boolean;
+  /** Minutes between two looks of the player at the shop, one job each; every minute when unset. */
+  playEvery?: number;
   /** Called after every one-minute step, before the events are drained. */
   onMinute?: (state: GameState) => void;
   /** Stop once the clock reaches this minute (for mid-day snapshots). */
@@ -39,11 +41,11 @@ export interface RunOptions {
  * draining `state.events` each minute. Returns every event seen.
  */
 export function runOpenDay(state: GameState, opts: RunOptions = {}): GameEvent[] {
-  const { play = true, onMinute, untilMinute } = opts;
+  const { play = true, playEvery = 1, onMinute, untilMinute } = opts;
   const events: GameEvent[] = [];
   for (let guard = 0; state.phase !== 'report' && guard < DAY_GUARD; guard++) {
     if (untilMinute !== undefined && state.minute >= untilMinute) break;
-    if (play) autoPlay(state);
+    if (play && guard % playEvery === 0) autoPlay(state);
     step(state, 1);
     onMinute?.(state);
     events.push(...state.events);

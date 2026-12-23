@@ -13,11 +13,11 @@ import { clampItemPrice } from '../../src/sim/menuPrice';
 import { isUnlocked, weekDay, weekIndex } from '../../src/sim/progression';
 import { policyLevel } from '../../src/sim/policies';
 import { createNewGame } from '../../src/sim/state';
-import { canTrain, trainCost } from '../../src/sim/staffGrowth';
+import { canTrain, maxStaff, trainCost } from '../../src/sim/staffGrowth';
 import { canAffordStyle } from '../../src/sim/styles';
 import { nextUpgradeTicketCost, upgradeBlockedReason } from '../../src/sim/upgrades';
 import { totalUpgradeLevels } from '../../src/sim/week';
-import type { Difficulty, GameEvent, GameState, MenuItemId, StaffRole, UpgradeId, WeekChallengeId } from '../../src/sim/types';
+import type { Difficulty, GameEvent, GameState, MenuItemId, StaffRole, SuggestionKind, UpgradeId, WeekChallengeId } from '../../src/sim/types';
 import { playDay } from '../integration/helpers';
 
 /**
@@ -78,6 +78,10 @@ interface Strategy {
   noDecor?: boolean;
   /** #131: every item's price set to this share of its base price (clampItemPrice) each morning from week 1; unset keeps base prices. */
   itemPriceRatio?: number;
+  /** Game minutes between two jobs the player takes on during the day; unset plays every minute. */
+  tapEvery?: number;
+  /** Hires only what the evening report's one tip asked for; hireDay, staff and roles are then unused. */
+  hireByTips?: boolean;
 }
 
 /** Bots by name; a new bot is one more entry here (the flags above), StrategyName follows. */
@@ -113,6 +117,12 @@ export const STRATEGIES = {
   b2_price70: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2, itemPriceRatio: 0.7 },
   /** E-29: c_spend with 4 staff that keeps High price and High wage from week 9 (set again every 7 days) and trains its staff. */
   c4_set: { hireDay: 1, spend: true, steady: false, chase: 'eager', staff: 4, highPriceFromWeek: 9, highPrice: 'renew', highWageFromWeek: 9, highWage: 'renew', train: true },
+  /** b_steady2 whose player takes one job every 30 game minutes. */
+  b2_tap30: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 2, tapEvery: 30 },
+  /** b2_tap30 with two baristas, a server and a cleaner. */
+  bbsc_tap30: { hireDay: 2, spend: false, steady: true, chase: 'relaxed', staff: 4, roles: ['barista', 'server', 'cleaner', 'barista'], tapEvery: 30 },
+  /** The steady player ("đều tay"): one job every 30 game minutes, and hires only what the report's tip says. */
+  phone_tap30: { hireDay: Infinity, spend: false, steady: true, chase: 'relaxed', tapEvery: 30, hireByTips: true },
 } satisfies Record<string, Strategy>;
 
 export type StrategyName = keyof typeof STRATEGIES;
@@ -141,6 +151,23 @@ function trainTeam(state: GameState): void {
     if (canTrain(state, member.id) !== null || state.money - reserve(state) < trainCost(member).money) continue;
     expect(dispatch(state, { type: 'train_staff', staffId: member.id })).toBe(true);
   }
+}
+
+/** The role each hire tip of the evening report asks for. */
+const TIP_ROLES: Readonly<Partial<Record<SuggestionKind, StaffRole>>> = { hire_barista: 'barista', hire_server: 'server', hire_cleaner: 'cleaner' };
+
+/**
+ * Hires into the role of last night's tip, the first one, which is all the
+ * report shows (REPORT_TIPS); nobody without a hire tip. The cheapest
+ * candidate, or the fastest when the tip says so (hireSecondBarista).
+ */
+function hireByTip(state: GameState): void {
+  const tip = state.lastReport?.suggestions[0];
+  const role = tip && TIP_ROLES[tip.kind];
+  const fastest = tip?.message?.key === 'report.tip.hireSecondBarista';
+  const pick = [...state.candidates].sort((a, b) => (fastest ? b.speed - a.speed : a.wagePerDay - b.wagePerDay) || a.id - b.id)[0];
+  if (!role || !pick || state.staff.length >= maxStaff(state)) return;
+  expect(dispatch(state, { type: 'hire_staff', candidateId: pick.id, role })).toBe(true);
 }
 
 function reserve(state: GameState): number {
@@ -275,6 +302,7 @@ export function playWeeks(difficulty: Difficulty, seed: number, s: Strategy, wee
         expect(dispatch(state, { type: 'hire_staff', candidateId: pick.id, role: roles[state.staff.length]! })).toBe(true);
       }
     }
+    if (s.hireByTips) hireByTip(state);
     // E-28: High expires after HIGH_PRICE_DAYS days; 'renew' bots set it again the morning it lapses.
     if (s.highPriceFromWeek && weekIndex(state) >= s.highPriceFromWeek && policyLevel(state, 'price') !== 'high' && !(s.highPrice === 'once' && highPriceSet)) {
       expect(dispatch(state, { type: 'set_policy', policy: 'price', level: 'high' })).toBe(true);
@@ -293,7 +321,7 @@ export function playWeeks(difficulty: Difficulty, seed: number, s: Strategy, wee
     if (s.chase === 'eager' && active && (challenge.id === 'served_week' || challenge.id === 'regular_visits') && state.money - reserve(state) >= CHEAPEST_CAMPAIGN.cost) {
       dispatch(state, { type: 'start_campaign', campaignId: CHEAPEST_CAMPAIGN.id });
     }
-    const events = playDay(state);
+    const events = playDay(state, { playEvery: s.tapEvery });
     onDay?.(state, events);
     if (state.bankrupt) {
       rows.bankruptDay = state.day;

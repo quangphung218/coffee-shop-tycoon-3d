@@ -356,7 +356,7 @@ export function clearStaffTasks(state: GameState): void {
 export function startStaffDay(state: GameState): void {
   state.candidates = withTraits(
     state.seed,
-    generateCandidates(state, state.nextId, CANDIDATE_COUNT, DIFFICULTIES[state.difficulty].priceMult),
+    generateCandidates(state, state.nextId, CANDIDATE_COUNT, DIFFICULTIES[state.difficulty].priceMult, DIFFICULTIES[state.difficulty].minCandidateSpeed),
   );
   state.nextId += state.candidates.length;
   clearStaffTasks(state);

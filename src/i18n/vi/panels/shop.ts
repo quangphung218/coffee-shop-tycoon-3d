@@ -108,7 +108,7 @@ export const viPanelsShop = {
   'panels.staff.task.promote': 'đang mời khách',
   'panels.staff.task.idle': 'đang chờ',
   // staff.ts: rows
-  'panels.staff.meta': 'Lương {wage:money}/ngày · tốc độ ×{speed}',
+  'panels.staff.meta': 'Lương {wage:money}/ngày\u00a0· tốc độ ×{speed}',
   'panels.staff.crewShare': 'chung máy nên còn {pct}%',
   'panels.staff.crewRule': 'Pha chế dùng chung máy: người thứ hai làm ở {second}% tốc độ, từ người thứ ba còn {more}%.',
   'panels.staff.train': 'Đào tạo',
@@ -136,7 +136,7 @@ export const viPanelsShop = {
   'panels.staff.exp': 'KN {exp}/{next}',
   'panels.staff.expReady': 'Đủ KN\u00a0· đào tạo lên cấp {level} được',
   'panels.staff.expReadyPrep': 'Đủ KN\u00a0· đào tạo lên cấp {level} lúc chuẩn bị',
-  'panels.staff.level': 'Cấp {level}/{max} · {exp}',
+  'panels.staff.level': 'Cấp {level}/{max}\u00a0· {exp}',
   'panels.staff.levelAria': 'Cấp {level}/{max}, {exp}',
   'panels.staff.busy': 'Bận',
   'panels.staff.free': 'Rảnh',
