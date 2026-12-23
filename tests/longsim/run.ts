@@ -12,12 +12,13 @@ import { autoRestockSuggestion } from '../../src/sim/inventory';
 import { clampItemPrice } from '../../src/sim/menuPrice';
 import { isUnlocked, weekDay, weekIndex } from '../../src/sim/progression';
 import { policyLevel } from '../../src/sim/policies';
+import { tipHireRole } from '../../src/sim/report';
 import { createNewGame } from '../../src/sim/state';
 import { canTrain, maxStaff, trainCost } from '../../src/sim/staffGrowth';
 import { canAffordStyle } from '../../src/sim/styles';
 import { nextUpgradeTicketCost, upgradeBlockedReason } from '../../src/sim/upgrades';
 import { totalUpgradeLevels } from '../../src/sim/week';
-import type { Difficulty, GameEvent, GameState, MenuItemId, StaffRole, SuggestionKind, UpgradeId, WeekChallengeId } from '../../src/sim/types';
+import type { Difficulty, GameEvent, GameState, MenuItemId, StaffRole, UpgradeId, WeekChallengeId } from '../../src/sim/types';
 import { playDay } from '../integration/helpers';
 
 /**
@@ -153,9 +154,6 @@ function trainTeam(state: GameState): void {
   }
 }
 
-/** The role each hire tip of the evening report asks for. */
-const TIP_ROLES: Readonly<Partial<Record<SuggestionKind, StaffRole>>> = { hire_barista: 'barista', hire_server: 'server', hire_cleaner: 'cleaner' };
-
 /**
  * Hires into the role of last night's tip, the first one, which is all the
  * report shows (REPORT_TIPS); nobody without a hire tip. The cheapest
@@ -163,7 +161,8 @@ const TIP_ROLES: Readonly<Partial<Record<SuggestionKind, StaffRole>>> = { hire_b
  */
 function hireByTip(state: GameState): void {
   const tip = state.lastReport?.suggestions[0];
-  const role = tip && TIP_ROLES[tip.kind];
+  // The role "Tuyển" gives (roleForHire in src/ui/panels/staff.ts), so the bot hires what a player gets.
+  const role = tip?.kind.startsWith('hire_') ? tipHireRole(state) : null;
   const fastest = tip?.message?.key === 'report.tip.hireSecondBarista';
   const pick = [...state.candidates].sort((a, b) => (fastest ? b.speed - a.speed : a.wagePerDay - b.wagePerDay) || a.id - b.id)[0];
   if (!role || !pick || state.staff.length >= maxStaff(state)) return;

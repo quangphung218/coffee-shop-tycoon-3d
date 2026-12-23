@@ -81,16 +81,15 @@ const ORDERS = [
  * with the starter menu only; kept within ±5. Measured with the week 1 goals
  * set after campaigns stopped adding up and baristas began to share the
  * machines. Before, restock first was 16 / 7 / 1 (E-03): those goals were met
- * without selling a single new item. Easy was [3, 13] before its profit goal
- * went from 26 to 28 million (docs/reports/steady-30.md).
+ * without selling a single new item.
  */
-const THREE_CUPS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [1, 5], normal: [0, 2], hard: [0, 1] };
+const THREE_CUPS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [3, 13], normal: [0, 2], hard: [0, 1] };
 /**
  * The same with each new item on sale the morning it opens (#214). Before,
  * restock first was 24 / 24 / 9, where 24 is every game of b–e: a_basic, who
- * hires nobody, never gets 3 cups. Easy was [18, 24] with the 26 million goal.
+ * hires nobody, never gets 3 cups.
  */
-const THREE_CUPS_NEW_ITEMS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [9, 18], normal: [9, 14], hard: [5, 12] };
+const THREE_CUPS_NEW_ITEMS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [18, 24], normal: [9, 14], hard: [5, 12] };
 const CUPS_BAND = 5;
 /** b–e: the sensible strategies that hire. */
 const HIRING = SENSIBLE.filter((name) => STRATEGIES[name]!.hire !== 'none');
@@ -100,12 +99,12 @@ const SHARE_SEEDS = [...SEEDS, 7, 2026, 123, 555];
 const NORMAL_SHARE = [0.5, 0.75] as const;
 /**
  * Most games of SHARE_SEEDS the spenders get 3 cups in, hiring first with new
- * items on sale. Easy was 9 and 10 of 10. The aim there is half (5): a goal
- * that high puts b–e on Easy below b–e on Normal, because the score counts only
- * half of what the spenders pay for tools (docs/reports/steady-30.md).
+ * items on sale. Easy is not held back: a goal that does so costs b–e more games
+ * than the spenders, because the score counts only half of what the spenders pay
+ * for tools (docs/reports/steady-30.md).
  */
 const SPENDER_THREE_CUPS: Readonly<Record<Difficulty, Readonly<Record<(typeof SPENDERS)[number], number>>>> = {
-  easy: { f_bad: 7, f_split: 9 },
+  easy: { f_bad: 9, f_split: 10 },
   normal: { f_bad: 5, f_split: 5 },
   hard: { f_bad: 0, f_split: 0 },
 };

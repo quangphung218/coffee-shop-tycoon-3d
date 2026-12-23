@@ -3,6 +3,7 @@ import { totalWages } from '../../sim/economy';
 import { canChangePolicy, HIGH_WAGE_DAYS, highWageDaysLeft, highWageJustEnded, policyLevel, WAGE_POLICY, wageMult } from '../../sim/policies';
 import { STAFF_TRAITS } from '../../sim/data/staffTraits';
 import { UNIFORMS, uniformOf, type Uniform } from '../../sim/data/uniforms';
+import { tipHireRole } from '../../sim/report';
 import { rolePlan } from '../../sim/staff';
 import { LEVEL_SPEED_STEP, MAX_STAFF_LEVEL, maxStaff, PROMOTION_WAGE_MULT, STAFF_LEVEL_EXP, staffExp, staffLevel, staffTraitOf, trainBlockedMessage, trainCost } from '../../sim/staffGrowth';
 import type { GameState, PolicyLevel, Staff, StaffRole, StaffTaskKind } from '../../sim/types';
@@ -129,14 +130,9 @@ function uniformSwatch(u: Uniform): HTMLElement {
   return el;
 }
 
-/**
- * Role a new hire starts in: the next free slot of the default plan, or barista
- * while the last report's tip for a second one is still open.
- */
+/** Role a new hire starts in: the one last night's tip asks for (tipHireRole), else the next free slot of the default plan. */
 export function roleForHire(state: GameState): StaffRole {
-  const asked = state.lastReport?.suggestions.some((s) => s.message?.key === 'report.tip.hireSecondBarista');
-  if (asked && state.staff.filter((s) => s.role === 'barista').length === 1) return 'barista';
-  return rolePlan(null, state.staff.length + 1)[state.staff.length] ?? 'none';
+  return tipHireRole(state) ?? rolePlan(null, state.staff.length + 1)[state.staff.length] ?? 'none';
 }
 
 /**

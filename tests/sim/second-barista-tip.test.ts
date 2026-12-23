@@ -146,6 +146,30 @@ describe('the second barista tip', () => {
     expect(roleForHire(asked)).toBe('server');
   });
 
+  it('"Tuyển" gives the role every hire tip asks for, once', () => {
+    const cases: [StaffRole[], Partial<GameState['today']>, StaffRole][] = [
+      [['server'], { customersServed: 80, customersLost: 20 }, 'barista'],
+      [['barista', 'server'], { customersServed: 80, customersLost: 20, baristaWaitMinutes: undefined }, 'server'],
+      [['barista', 'server', 'barista'], { dirtyTableHits: 9 }, 'cleaner'],
+      [['barista', 'server', 'barista'], { customersServed: 80, customersLost: 20 }, 'server'],
+    ];
+    for (const [team, day, role] of cases) {
+      const s = evening(2, team);
+      Object.assign(s.today, day);
+      s.lastReport = buildDailyReport(s);
+      expect(s.lastReport.suggestions[0]!.kind).toBe(`hire_${role}`);
+      expect(roleForHire(s), team.join()).toBe(role);
+      const plan = roleForHire({ ...s, lastReport: null } as GameState);
+      expect(plan, team.join()).not.toBe(role);
+      // A save from before the count follows the plan.
+      const old = structuredClone(s);
+      delete old.lastReport!.staffCount;
+      expect(roleForHire(old)).toBe(plan);
+      hire(s, role);
+      expect(roleForHire(s)).toBe(roleForHire({ ...s, lastReport: null } as GameState));
+    }
+  });
+
   it('gives the long-wait advice the same answer as the tip', () => {
     expect(waitAdvice(evening(40))).toBe('report.advice.waitSecondBarista');
     expect(waitAdvice(evening(2))).toBe('report.advice.waitServer');
