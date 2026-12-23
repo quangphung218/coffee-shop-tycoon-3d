@@ -60,7 +60,8 @@ describe('CI workflow (.github/workflows/check.yml)', () => {
     const wf = code(read('.github/workflows/check.yml'));
     const sw = wf.slice(wf.indexOf('\n  sw:'), wf.indexOf('\n  layout:'));
     expect(sw).toMatch(/^ {8}run: npm run sw$/m);
-    expect(sw).not.toMatch(/continue-on-error|SW_ONLY|steps\.\w+\.outputs/);
+    expect(sw).toMatch(/^ {10}CHROME_PATH: \/usr\/bin\/google-chrome$/m);
+    expect(sw).not.toMatch(/continue-on-error|SW_ONLY|MEDIA_CHROMIUM|steps\.\w+\.outputs/);
     const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
     expect(pkg.scripts.sw).toBe('node scripts/check-sw.mjs');
   });

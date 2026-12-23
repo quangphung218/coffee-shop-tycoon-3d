@@ -49,12 +49,13 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      # The runner's own Google Chrome, not Playwright's headless shell: in the
+      # shell (160) an update often stays unseen and 4 to 6 of the 14 cases fail,
+      # while Chrome 159 and 160 pass them all.
       - name: Service Worker in a real browser
         run: npm run sw
         env:
-          MEDIA_CHROMIUM: '1'
+          CHROME_PATH: /usr/bin/google-chrome
           MEDIA_GPU: any
           SW_WAIT_MS: '90000'
 
