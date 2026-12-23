@@ -66,6 +66,21 @@ describe('openInLanguage (#191)', () => {
     expect(src.match(/\bstart\(canvas/g)).toHaveLength(2); // its declaration and the call above
     expect(src).toMatch(/performance\.mark\('cst:world'\);\s*prepareAudioWhenIdle\(document, \(\) => audio\);/);
   });
+
+  // #193: npm run sw checks these in a real browser, but not in CI: without a GPU its update checks take 20 s and more.
+  it('main.ts and index.html join the Service Worker to the UI', () => {
+    const src = readFileSync('src/main.ts', 'utf8');
+    expect(src).toMatch(/^ *applyUpdate: \(\) => appUpdate\.apply\(\),$/m);
+    expect(src).toMatch(/^ *onNewerSave: \(\) => appUpdate\.takeLatest\(\),$/m);
+    expect(src).toMatch(/^ *onReady: \(\) => shell\.updateReady\(\),$/m);
+    expect(src).toMatch(/^ *container: import\.meta\.env\.PROD && __SERVICE_WORKER__ \? workerContainer\(\) : undefined,$/m);
+    expect(src).toMatch(/^ *whenIdle\(\(\) => void appUpdate\.start\(\)\);$/m);
+    expect(src).toMatch(/^ *if \(workerContainer\(\)\?\.controller\) void appUpdate\.start\(\);$/m);
+    expect(src).toMatch(/^ *const recover = \(\): void => void appUpdate\.recover\(\);$/m);
+    expect(src.match(/retryModule\(\(\) => import\('[^']+'\), online, recover\)/g)).toHaveLength(2);
+    const html = readFileSync('index.html', 'utf8');
+    expect(html).toMatch(/if \(!sw \|\| !sw\.controller\) return reload\(\);[\s\S]*?fetch\('\.\/', \{ method: 'HEAD', cache: 'no-store' \}\)[\s\S]*?\.unregister\(\)/);
+  });
 });
 
 describe('prepareAudioWhenIdle (#194)', () => {

@@ -147,7 +147,8 @@ Service Worker giữ bản build trên máy người chơi ([cách chạy](archi
 Sau khi deploy:
 
 - Lần mở trang đầu tiên vẫn hiện bản trong cache. Trong lần mở đó, trình duyệt tải `sw.js` mới, rồi worker và cache bị xoá.
-- Lần mở sau tải mọi file từ server và không đăng ký worker.
+- Trên máy vẽ 3D rất chậm, bản gỡ có thể tới sau khoảng một phút hoặc ở lần mở sau.
+- Khi bản gỡ đã chạy xong, lần mở sau tải mọi file từ server và không đăng ký worker.
 - Tab đang mở không bị tải lại. Tab đó hiện "Có bản mới".
 - Nếu worker cũ vừa được cài ngay trước lúc deploy, Chrome có lúc giữ bản gỡ ở trạng thái chờ. Bấm **Tải lại** ở "Có bản mới", hoặc đóng mọi tab của game rồi mở lại.
 
