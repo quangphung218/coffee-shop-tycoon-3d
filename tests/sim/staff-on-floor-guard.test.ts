@@ -45,6 +45,8 @@ const ALLOWED: readonly (readonly [string, string, string])[] = [
   ['src/sim/report.ts', 'return state.staff.filter((s) => s.role === role).length;', 'countRole: suggestions are for tomorrow, the stall worker is back then'],
   ['src/sim/report.ts', 'return state.staff.length < maxStaff(state);', 'hasRoom: the team size, the stall worker counts'],
   ['src/sim/report.ts', 'const size = state.staff.length + 1;', 'plansSecondBarista: the team tomorrow, the stall worker is back then'],
+  ['src/sim/report.ts', 'if (!report || report.staffCount === undefined || state.staff.length > report.staffCount) return null;', 'tipHireRole: the team size, the stall worker counts'],
+  ['src/sim/report.ts', 'staffCount: state.staff.length,', 'buildDailyReport: the team size, the stall worker counts'],
   ['src/sim/insights.ts', 'const roles = state.staff.map((s) => s.role);', 'baristaBottleneck: the team to hire for; the next line reads staffOnFloor for who worked today'],
   ['src/sim/insights.ts', "const hasBarista = state.staff.some((s) => s.role === 'barista');", 'the advice names a role to hire: the stall worker is still on the team'],
   ['src/sim/customers.ts', 'const firstDay = state.day === 1 && state.staff.length === 0 ? FIRST_DAY_SOLO_ARRIVALS : 1;', 'day 1 with no one hired; day 1 has no stall'],
