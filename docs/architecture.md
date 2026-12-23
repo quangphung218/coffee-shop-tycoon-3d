@@ -446,6 +446,8 @@ Code ở `src/sim/staffGrowth.ts` và `src/sim/data/staffTraits.ts`; con số �
 | Phần | Chi tiết |
 | --- | --- |
 | Đặc điểm (`Staff.trait`) | 4 loại trong `STAFF_TRAITS`, mỗi loại nhân tốc độ của vài loại việc (`taskMult`). `staffTrait(seed, id)` chọn bằng hash của seed và id nhân viên, không rút từ `rngState`; `withTraits` gắn cho ứng viên lúc tạo ván và mỗi sáng (`startStaffDay`). Nhân viên của save cũ không có `trait` thì `staffTraitOf` tính từ cùng hash mà không ghi vào state. |
+| Tốc độ ứng viên | `generateCandidates` rút từ `MIN_CANDIDATE_SPEED` (0,8) tới `MAX_CANDIDATE_SPEED` (1,3). Ở Dễ, `minCandidateSpeed` (0,85) nâng người chậm hơn lên 0,85 và tính lương theo tốc độ đó. Số lần rút `rngState` không đổi. Số đo: [reports/steady-30.md](reports/steady-30.md#mức-dễ-seed-2026). |
+| Vai lúc tuyển | `roleForHire` (`src/ui/panels/staff.ts`) lấy ô trống kế tiếp của `rolePlan`. Khi báo cáo gần nhất gợi ý Pha chế thứ hai và quán còn 1 Pha chế, vai là Pha chế. |
 | Kinh nghiệm (`Staff.exp`) | `onStaffTick` cộng 1 mỗi phút game nhân viên đang bận (`busy`), trừ pha `preparation` và `report`; chặn ở mốc cấp cuối của `STAFF_LEVEL_EXP`. |
 | Cấp (`Staff.level`, 1–5) | Chỉ lên khi đào tạo (`train_staff`). Mỗi cấp trên 1 cộng `LEVEL_SPEED_STEP` (6%) tốc độ. |
 | Tốc độ làm | `workSpeed` = `speed` × `staffSpeedMult` (mức lương) × `growthSpeedMult(state, member, kind)` (cấp × đặc điểm theo việc đang làm) × `crewSpeedMult` (`src/sim/crew.ts`). Các Pha chế dùng chung máy: người nhanh nhất làm 100% tốc độ, người thứ hai 50%, từ người thứ ba 25%. Người đứng quầy lễ hội không tính. `customerMultiplier` chỉ tính chiến dịch mạnh nhất đang chạy. Thu hút khách của người tiếp thị (`customerMultiplier`, `src/sim/marketing.ts`) nhân thêm `growthSpeedMult(…, 'promote')`. |
@@ -559,6 +561,8 @@ Kết quả cache theo state. Hàm chỉ tính lại khi tồn kho, menu, pha, n
 ### Chỉ số kinh doanh
 
 `buildInsights(state, stats)` (`src/sim/insights.ts`) dựng `Insights` lúc `closeDay` và gắn vào `DailyReport.insights`: tám KPI (`metrics`), lãi gộp từng món (`itemProfits`) và lượng khách theo giờ (`arrivalsByHour`). Tab Chỉ số của Daily Report (`src/ui/report/insights.ts`) vẽ chúng; save cũ không có `insights` thì tab hiện ô rỗng.
+
+`today.baristaWaitMinutes` cộng mỗi phút game số khách đang xếp hàng và số order chưa ai pha. Order không tính khi cúp điện. `baristaBottleneck` chia số này cho số khách đến. Kết quả từ `BARISTA_WAIT_MINUTES` (10) phút, với 1 Pha chế và có Phục vụ, nghĩa là Pha chế là chỗ nghẽn. Khi đó `buildSuggestions` gợi ý thuê Pha chế thứ hai, và lời khuyên của `avg_wait` nói cùng ý. Save cũ thiếu trường này thì không có gợi ý đó. Điều kiện đầy đủ: [reports/steady-30.md](reports/steady-30.md#gợi-ý-mới).
 
 Ngưỡng ở `src/sim/data/benchmarks.ts` là mốc huấn luyện theo thông lệ quán cà phê (food cost, lương, prime cost). Các ngưỡng đã tinh chỉnh cho kinh tế trong game, không phải số kế toán thật. `lowerStatus` / `upperStatus` xếp mỗi KPI thành `good` / `watch` / `bad`:
 

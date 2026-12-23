@@ -9,7 +9,7 @@ Trước bản này, bot `f_bad` của `tests/integration/p22-strategies.test.ts
 | Nhiều chiến dịch cùng chạy | Nhân các hệ số với nhau | Chỉ tính chiến dịch mạnh nhất |
 | Phát tờ rơi / Giờ vàng / Mạng xã hội / Người nổi tiếng | +20 / 30 / 40 / 80% khách | +20 / 25 / 30 / 40% khách |
 | Tốc độ các Pha chế trong quán | Ai cũng 100% | Nhanh nhất 100%, thứ hai 50%, từ thứ ba 25% |
-| Mục tiêu tuần 1 Dễ (doanh thu / lợi nhuận) | 35 / 20,7 triệu | 36 / 26 triệu |
+| Mục tiêu tuần 1 Dễ (doanh thu / lợi nhuận) | 35 / 20,7 triệu | 36 / 26 triệu, sau đó là [36 / 28 triệu](steady-30.md#tuần-1-ở-dễ) |
 | Mục tiêu tuần 1 Thường | 32 / 16 triệu | 36 / 21 triệu |
 | Mục tiêu tuần 1 Khó | 33 / 11,6 triệu | 36 / 12,5 triệu |
 
@@ -27,6 +27,16 @@ Trung bình 6 seed, tắt món mới, đơn vị triệu đồng.
 | Thường, thuê trước | 21,9 | 5,4 | 15,5 | 6/6 | 0/6 |
 | Khó, nhập trước | −3,5 | −3,7 | 8,1 | 0/6 | 0/6 |
 | Khó, thuê trước | 3,5 | 2,8 | 9,1 | 2/6 | 0/6 |
+
+Doanh thu của `f_bad` khi thuê trước, tắt món mới, đơn vị triệu đồng:
+
+| Độ khó | `f_bad` | Bot a–e tốt nhất |
+| --- | --- | --- |
+| Dễ | 54,0 | 38,9 |
+| Thường | 43,5 | 33,7 |
+| Khó | 30,6 | 27,2 |
+
+Doanh thu cao mà lợi nhuận thấp vì `f_bad` trả khoảng 16 triệu mỗi tuần cho chiến dịch và dụng cụ. Bot này cũng trả lương cả đội và bán giá Thấp. Khi nhập trước, doanh thu của `f_bad` thấp hơn bot tốt nhất ở cả ba mức.
 
 Khi bật món mới, `f_bad` được 3 cúp ở 5/6 ván Dễ nếu thuê trước. Con số này trước là 4/6. Các ô khác đều 0/6. Bot b–e được 40/40 ở cùng ô Dễ đó.
 

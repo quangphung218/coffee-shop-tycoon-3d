@@ -22,6 +22,7 @@ Báo cáo mới thêm một hàng vào bảng dưới đây.
 
 | Báo cáo | Nội dung |
 | --- | --- |
+| [reports/steady-30.md](reports/steady-30.md) | Người chơi đều tay (bấm mỗi 30 phút game, thuê theo gợi ý): gợi ý Pha chế thứ hai, tốc độ thấp nhất của ứng viên ở Dễ, mục tiêu tuần 1 Dễ, giá Người nổi tiếng. Số đo trước/sau và phần chưa đạt. |
 | [reports/week1-balance.md](reports/week1-balance.md) | Cân tuần 1: chiến dịch không cộng dồn, các Pha chế dùng chung máy, mục tiêu tuần 1 mới. Số đo trước/sau ở cả hai thứ tự nhập và thuê. |
 | [reports/day-events.md](reports/day-events.md) | #133, 6 sự kiện ngày mới từ tuần 3 (3 tự động, 3 có Nhận/Bỏ qua), luật rút lịch tuần mới, tần suất sự kiện và số `sim:long` trước/sau (mọi band giữ nguyên). |
 | [reports/day-events-choice.md](reports/day-events-choice.md) | Follow-up #150: 3 sự kiện chọn lời hay lỗ theo tình trạng quán (48–52% ngày), dòng báo cáo ghi lợi nhuận chênh ước tính, câu hỏi chưa trả lời thành việc; probe `probe:events` trước/sau. |
