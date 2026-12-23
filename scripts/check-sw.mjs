@@ -1,0 +1,436 @@
+// Checks the Service Worker (#193) end to end in a real Chrome, on real
+// builds behind a stand-in for GitHub Pages (scripts/lib/pages-server.mjs).
+// Run with `npm run sw`. Each case has its own browser context:
+//   first     the worker installs after cst:world, one cache, no notice
+//   offline   server stopped: the page reaches cst:world, Tiếp tục opens the
+//             save, the lazy chunks (English, confetti, week card) load
+//   update    a new build is deployed during an open day: the notice shows, the
+//             day goes on, "Tải lại" saves the game and starts the new build,
+//             one cache left
+//   tabs      two tabs: one reloads, the other keeps its day and can still
+//             import its old lazy chunk, which the server no longer has
+//   menu      the notice on the Main Menu of the next visit
+//   link      a `#save=` link opened on a page the worker serves
+//   mixed     new sw.js next to an old index.html (CDN mid-deploy): not
+//             installed, the old build keeps working, the next check gets it
+//   newer     a `#save=` link of a newer build opened on the old one: a plain
+//             reload opens the new build with the link still on offer
+//   broken    a cached build that fails at start: "Thử lại" offline keeps the
+//             worker, online it gets the new build
+//   noscene   a cached build whose 3D chunk fails: it still says "Có bản mới",
+//             and "Thử lại" on the loading list gets the new build
+//   kill      a build with the kill switch: no registration and no cache left,
+//             the next visit comes from the network and registers nothing
+// SW_ONLY=update,tabs runs those cases only. Exits 1 on any FAIL.
+import { cpSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
+import { startPages } from './lib/pages-server.mjs';
+import { acquirePerfLock } from './lib/perf-lock.mjs';
+import { loadSim, newGame, saveText } from './lib/saves.mjs';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const WAIT_MS = 20_000;
+/** Cases at the same time, each in its own context of the one browser. */
+const AT_ONCE = 3;
+const SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd', language: 'vi' };
+
+/**
+ * Builds the tree into `outDir` as version `tag`: the main, English and
+ * confetti chunks each get a line of their own, so their hashed names differ
+ * between tags. `main` and `scene` are extra code at the top of main.ts and of
+ * the 3D chunk, `oldSaves` makes the build refuse today's saves as newer ones,
+ * `off` turns the kill switch on.
+ */
+async function buildAs(outDir, tag, { main = '', scene = '', oldSaves = false, off = false } = {}) {
+  if (off) process.env.CST_SW = 'off';
+  try {
+    await build({
+      root: ROOT,
+      logLevel: 'error',
+      define: { __APP_VERSION__: JSON.stringify(tag) },
+      build: { outDir, emptyOutDir: true },
+      plugins: [
+        {
+          name: 'check-sw-tag',
+          enforce: 'pre',
+          transform(code, id) {
+            const at = id.replace(ROOT, '');
+            if (at === '/src/main.ts') return `${main}\n${code}\nglobalThis.__cstBuild = ${JSON.stringify(tag)};\n`;
+            if (at === '/src/render/scene/index.ts' && scene) return `${scene}\n${code}`;
+            if (at === '/src/save/slots.ts' && oldSaves) {
+              const old = code.replace(/SAVE_VERSION = (\d+)/, (_, n) => `SAVE_VERSION = ${n - 1}`);
+              if (old === code) throw new Error('check-sw: SAVE_VERSION is not in slots.ts');
+              return old;
+            }
+            if (at === '/src/ui/fx/confetti.ts' || at === '/src/i18n/en.ts') return `${code}\nglobalThis.__cstLazy = ${JSON.stringify(tag)};\n`;
+            return null;
+          },
+        },
+      ],
+    });
+  } finally {
+    delete process.env.CST_SW;
+  }
+}
+
+const chunk = (dir, name) => readdirSync(join(dir, 'assets')).find((f) => new RegExp(`^${name}-[\\w-]+\\.js$`).test(f));
+
+/** What the browser holds for the game: registrations and cache names with their sizes. */
+const held = (page) =>
+  page.evaluate(async () => {
+    const names = await caches.keys();
+    return {
+      registrations: (await navigator.serviceWorker.getRegistrations()).length,
+      caches: await Promise.all(names.map(async (n) => ({ name: n, files: (await (await caches.open(n)).keys()).length }))),
+    };
+  });
+
+const buildOf = (page) => page.evaluate(() => globalThis.__cstBuild);
+const world = (page) => page.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, { timeout: WAIT_MS });
+/** Polls async `fn` in the page until it is truthy (page.waitForFunction takes the promise itself as truthy). */
+async function until(page, what, fn, ms = WAIT_MS) {
+  const end = Date.now() + ms;
+  while (!(await page.evaluate(fn))) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await sleep(100);
+  }
+}
+/** The worker of this page's build is active and in charge. */
+const installed = (page) => until(page, 'the worker to be active', async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated' && navigator.serviceWorker.controller !== null);
+/** What the hourly check of an open tab does (appUpdate.ts check()). */
+const askForUpdate = (page) => page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update().then(() => 'ok', (e) => String(e)));
+const oneCache = (page) => until(page, 'one cache', async () => (await caches.keys()).length === 1, 10_000).then(() => true, () => false);
+const clock = (page) => page.locator('.hud [data-stat="clock"]').textContent();
+
+async function main() {
+  const lock = await acquirePerfLock(ROOT, { label: 'check-sw' });
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'cst-sw-')));
+  const dirs = Object.fromEntries(['v1', 'v2', 'off', 'broken', 'noscene', 'old', 'mixed'].map((d) => [d, join(tmp, d)]));
+  let browser;
+  const rows = [];
+  try {
+    await buildAs(dirs.v1, 'v1');
+    await buildAs(dirs.v2, 'v2');
+    await buildAs(dirs.off, 'off', { off: true });
+    await buildAs(dirs.broken, 'broken', { main: "if (!globalThis.__never) throw new Error('check-sw: broken build');" });
+    await buildAs(dirs.noscene, 'noscene', { scene: "if (!globalThis.__never) throw new Error('check-sw: broken scene');" });
+    await buildAs(dirs.old, 'old', { oldSaves: true });
+    cpSync(dirs.v2, dirs.mixed, { recursive: true });
+    cpSync(join(dirs.v1, 'index.html'), join(dirs.mixed, 'index.html'));
+
+    const mods = await loadSim(ROOT, { transfer: '/src/save/transfer.ts' });
+    const state = newGame(mods);
+    state.phase = 'peak';
+    state.minute = 12 * 60;
+    const save = saveText(mods.save, state, Date.now() - 60_000);
+    const payload = await mods.transfer.encodeTransfer(save.text);
+
+    browser = await launchBrowser({ headless: process.env.SW_HEADED !== '1' });
+
+    /** One case: its own server and browser profile. `run` gets helpers and returns the list of failures. */
+    const only = process.env.SW_ONLY?.split(',');
+    const queue = [];
+    const runCase = (name, run) => {
+      if (!only || only.includes(name)) queue.push(() => play(name, run));
+    };
+    const play = async (name, run) => {
+      const server = await startPages({ dir: dirs.v1, maxAge: 600 });
+      const context = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 1280, height: 800 } });
+      await context.addInitScript(
+        ({ save, settings }) => {
+          if (!localStorage.getItem('cst3d:settings')) localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+          // Once per profile: later loads must see what the game saved itself.
+          if (!localStorage.getItem('check-sw:seeded')) {
+            localStorage.setItem('check-sw:seeded', '1');
+            localStorage.setItem(save.key, save.text);
+          }
+        },
+        { save, settings: SETTINGS },
+      );
+      const errors = [];
+      const open = async (hash = '') => {
+        const page = await context.newPage();
+        page.on('pageerror', (e) => errors.push(String(e)));
+        await page.goto(server.url + hash);
+        await world(page);
+        return page;
+      };
+      /** First visit: the build is served from the network and its worker installed. */
+      const firstVisit = async () => {
+        const page = await open();
+        await installed(page);
+        return page;
+      };
+      const resume = async (page) => {
+        await page.locator('nav.w-menu .btn-primary').click();
+        await page.locator('.hud [data-action="pause"]').waitFor();
+      };
+      const fails = [];
+      const notes = [];
+      const check = (ok, what) => (ok ? notes : fails).push(what);
+      try {
+        await run({ server, context, open, firstVisit, resume, check, errors, notes });
+        check(errors.length === 0, `page errors: ${errors.join(' | ') || 'none'}`);
+      } catch (err) {
+        fails.push(String(err?.message ?? err).split('\n')[0]);
+      } finally {
+        await context.close();
+        await server.stop();
+      }
+      rows.push({ name, pass: fails.length === 0, notes, fails });
+      console.log(`${fails.length === 0 ? 'PASS' : 'FAIL'} ${name}${fails.length ? `: ${fails.join('; ')}` : ` (${notes.join('; ')})`}`);
+    };
+
+    runCase('first', async ({ server, open, check }) => {
+      const page = await open();
+      const early = server.state.requests.some((r) => r.path === 'sw.js');
+      check(!early || (await page.evaluate(() => performance.getEntriesByName('cst:world').length > 0)), 'sw.js asked for after cst:world');
+      await installed(page);
+      const h = await held(page);
+      check(h.registrations === 1 && h.caches.length === 1, `1 registration, 1 cache (${JSON.stringify(h)})`);
+      await sleep(1000);
+      check(await page.locator('[data-menu-line="update"]').isHidden(), 'no update notice on a first visit');
+    });
+
+    runCase('offline', async ({ server, context, firstVisit, open, resume, check }) => {
+      const page = await firstVisit();
+      await page.close();
+      await server.stop();
+      let refused = false;
+      await fetch(server.url).catch(() => (refused = true));
+      check(refused, 'server is down');
+      const off = await open();
+      check((await buildOf(off)) === 'v1', 'page and 3D scene open with the server down');
+      await resume(off);
+      const from = await clock(off);
+      await off.waitForFunction((t) => document.querySelector('.hud [data-stat="clock"]').textContent !== t, from, { timeout: WAIT_MS });
+      check(true, `Tiếp tục opens the saved day at ${from}`);
+      for (const name of ['en', 'confetti', 'weekCard']) {
+        const file = chunk(dirs.v1, name);
+        check(await off.evaluate((f) => import(f).then(() => true, () => false), new URL(`assets/${file}`, server.url).href), `${name} chunk loads offline`);
+      }
+      await off.evaluate(() => localStorage.setItem('cst3d:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('cst3d:settings')), language: 'en' })));
+      await off.close();
+      const en = await open();
+      check((await en.locator('html').getAttribute('lang')) === 'en', 'the game opens in English offline');
+      void context;
+    });
+
+    runCase('update', async ({ server, firstVisit, resume, check }) => {
+      const page = await firstVisit();
+      await resume(page);
+      await page.evaluate(() => (window.__sameLoad = true));
+      server.state.dir = dirs.v2;
+      check((await askForUpdate(page)) === 'ok', 'update check ran');
+      const toast = page.locator('.toast', { hasText: 'Có bản mới' });
+      await toast.waitFor({ timeout: WAIT_MS });
+      const at = await clock(page);
+      await toast.hover();
+      await sleep(4000);
+      check((await page.evaluate(() => window.__sameLoad === true)) && (await clock(page)) !== at, `no reload by itself: the day went on from ${at} to ${await clock(page)}`);
+      const pressedAt = await clock(page);
+      await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), toast.locator('[data-action="update"]').click()]);
+      await world(page);
+      check((await buildOf(page)) === 'v2', 'Tải lại starts the new build');
+      check(await oneCache(page), `one cache left (${JSON.stringify((await held(page)).caches)})`);
+      await resume(page);
+      const after = await clock(page);
+      check(after >= pressedAt, `the game was saved: ${pressedAt} at the click, ${after} after Tiếp tục`);
+    });
+
+    runCase('tabs', async ({ server, firstVisit, open, resume, check }) => {
+      const a = await firstVisit();
+      const b = await open();
+      await resume(b);
+      await b.evaluate(() => (window.__sameLoad = true));
+      const old = new URL(`assets/${chunk(dirs.v1, 'confetti')}`, server.url).href;
+      server.state.dir = dirs.v2;
+      check((await fetch(old)).status === 404, 'the server no longer has the old confetti chunk');
+      await a.bringToFront();
+      await askForUpdate(a);
+      const line = a.locator('[data-menu-line="update"]');
+      await line.waitFor({ timeout: WAIT_MS });
+      await Promise.all([a.waitForEvent('load', { timeout: WAIT_MS }), line.locator('[data-action="update"]').click()]);
+      await world(a);
+      check((await buildOf(a)) === 'v2', 'tab A runs the new build');
+      await sleep(3000);
+      check((await b.evaluate(() => window.__sameLoad === true)) && (await buildOf(b)) === 'v1', 'tab B was not reloaded');
+      check((await held(a)).caches.length === 2, 'the old cache stays while tab B is open');
+      const got = await b.evaluate((u) => import(u).then(() => globalThis.__cstLazy, (e) => String(e)), old);
+      check(got === 'v1', `tab B imports its old lazy chunk (${got})`);
+      await b.bringToFront();
+      // Hidden while A was in front, so the day is paused, as for any hidden tab.
+      const go = b.locator('.w-pause .btn-primary');
+      if (await go.isVisible()) await go.click();
+      const at = await clock(b);
+      await b.waitForFunction((t) => document.querySelector('.hud [data-stat="clock"]').textContent !== t, at, { timeout: WAIT_MS });
+      const toast = b.locator('.toast', { hasText: 'Có bản mới' });
+      await toast.waitFor({ timeout: WAIT_MS });
+      check(true, 'tab B plays on and shows the notice');
+      await a.close();
+      await Promise.all([b.waitForEvent('load', { timeout: WAIT_MS }), toast.locator('[data-action="update"]').click()]);
+      await world(b);
+      check((await buildOf(b)) === 'v2' && (await oneCache(b)), 'tab B reloads into the new build when asked; one cache left');
+    });
+
+    runCase('menu', async ({ server, firstVisit, open, check }) => {
+      const page = await firstVisit();
+      await page.close();
+      server.state.dir = dirs.v2;
+      const next = await open();
+      check((await buildOf(next)) === 'v1', 'the next visit shows the cached build at once');
+      const line = next.locator('[data-menu-line="update"]');
+      await line.waitFor({ timeout: WAIT_MS });
+      check(true, 'the menu says a new build is ready, with no click');
+      await next.close();
+      const last = await open();
+      check((await buildOf(last)) === 'v2', 'closing every tab is enough: the visit after runs the new build');
+      check(await oneCache(last), 'one cache left');
+    });
+
+    runCase('link', async ({ firstVisit, open, server, check }) => {
+      const page = await firstVisit();
+      await page.close();
+      const before = server.state.requests.length;
+      const linked = await open(`#save=${payload}`);
+      const group = linked.locator('[data-group="link"]');
+      await group.waitFor({ timeout: WAIT_MS });
+      const pages = server.state.requests.slice(before).filter((r) => r.path === 'index.html' && r.method === 'GET').length;
+      check(pages === 0, 'the page came from the worker');
+      await group.locator('[data-import-slot="1"]').waitFor({ timeout: WAIT_MS });
+      check(!(await linked.evaluate(() => location.hash)), 'Tải game offers the save of the link and the address drops it');
+    });
+
+    runCase('newer', async ({ server, context, check }) => {
+      server.state.dir = dirs.old;
+      const first = await context.newPage();
+      await first.goto(server.url);
+      await world(first);
+      await installed(first);
+      await first.close();
+      server.state.dir = dirs.v2;
+      const page = await context.newPage();
+      await page.goto(`${server.url}#save=${payload}`);
+      await world(page);
+      check((await buildOf(page)) === 'old', 'the link opens on the old build');
+      await page.locator('[data-group="link"] .is-error').waitFor({ timeout: WAIT_MS });
+      check((await page.evaluate(() => location.hash)) === `#save=${payload}`, 'which refuses it and keeps it on the address');
+      await until(page, 'the new build to take over', async () => (await navigator.serviceWorker.getRegistration()).waiting === null && (await caches.keys()).length === 2);
+      await sleep(500);
+      check((await buildOf(page)) === 'old', 'no reload by itself');
+      await page.reload();
+      await world(page);
+      check((await buildOf(page)) === 'v2', 'a plain reload opens the new build');
+      await page.locator('[data-group="link"] [data-import-slot="1"]').waitFor({ timeout: WAIT_MS });
+      check(true, 'which offers the save of the link');
+    });
+
+    runCase('noscene', async ({ server, context, firstVisit, check, errors }) => {
+      const page = await firstVisit();
+      await page.close();
+      server.state.dir = dirs.noscene;
+      const next = await context.newPage();
+      await next.goto(server.url);
+      await world(next);
+      await until(next, 'the broken build to wait', async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+      await next.close();
+      server.state.dir = dirs.v2;
+      const bad = await context.newPage();
+      await bad.goto(server.url);
+      await bad.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      check((await buildOf(bad)) === 'noscene', 'the build without a scene still says that a newer one is ready');
+      const retry = bad.locator('.w-menu .scene-load button:visible').first();
+      await Promise.all([bad.waitForEvent('load', { timeout: WAIT_MS }), retry.click()]);
+      await world(bad);
+      check((await buildOf(bad)) === 'v2', 'Thử lại on the loading list loads the build on the server');
+      errors.length = 0;
+    });
+
+    runCase('mixed', async ({ server, firstVisit, check, open }) => {
+      const page = await firstVisit();
+      server.state.dir = dirs.mixed;
+      await askForUpdate(page);
+      await sleep(3000);
+      const h = await held(page);
+      check(h.caches.length === 1 && (await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).waiting === null)), `half a deploy is not installed (${h.caches.length} cache)`);
+      await page.close();
+      const again = await open();
+      check((await buildOf(again)) === 'v1', 'the old build still opens');
+      server.state.dir = dirs.v2;
+      await askForUpdate(again);
+      await again.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      check(true, 'the whole deploy is installed at the next check');
+    });
+
+    runCase('broken', async ({ server, context, firstVisit, check, errors }) => {
+      const page = await firstVisit();
+      await page.close();
+      server.state.dir = dirs.broken;
+      const stuck = await context.newPage();
+      await stuck.goto(server.url);
+      await world(stuck);
+      await until(stuck, 'the broken build to wait', async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+      await stuck.close();
+      const bad = await context.newPage();
+      await bad.goto(server.url);
+      await bad.locator('.boot-retry').waitFor({ timeout: WAIT_MS });
+      check(true, 'the broken build came from the cache and shows Thử lại');
+      await context.setOffline(true);
+      await Promise.all([bad.waitForEvent('load', { timeout: WAIT_MS }), bad.locator('.boot-retry').click()]);
+      await bad.locator('.boot-retry').waitFor({ timeout: WAIT_MS });
+      check((await held(bad)).registrations === 1, 'offline, Thử lại keeps the worker');
+      await context.setOffline(false);
+      server.state.dir = dirs.v2;
+      await Promise.all([bad.waitForEvent('load', { timeout: WAIT_MS }), bad.locator('.boot-retry').click()]);
+      await world(bad);
+      check((await buildOf(bad)) === 'v2', 'Thử lại loads the build on the server');
+      errors.length = 0;
+    });
+
+    runCase('kill', async ({ server, firstVisit, open, resume, check }) => {
+      // The HTTP cache of the visit before has expired, as 10 minutes later.
+      server.state.maxAge = 0;
+      const page = await firstVisit();
+      const before = await held(page);
+      check(before.registrations === 1 && before.caches.length === 1, `before: ${JSON.stringify(before)}`);
+      await page.close();
+      server.state.dir = dirs.off;
+      const visit = await open();
+      await until(visit, 'the kill switch', async () => (await navigator.serviceWorker.getRegistrations()).length === 0 && (await caches.keys()).length === 0);
+      check(true, 'one visit after the kill switch: 0 registrations, 0 caches');
+      await resume(visit);
+      await Promise.all([visit.waitForEvent('load', { timeout: WAIT_MS }), visit.locator('.toast [data-action="update"]').click()]);
+      await world(visit);
+      await resume(visit);
+      check((await buildOf(visit)) === 'off', 'Tải lại during a day opens the build without a worker, the game goes on');
+      await visit.close();
+      const at = server.state.requests.length;
+      const next = await open();
+      await sleep(3000);
+      const h = await held(next);
+      const asked = server.state.requests.slice(at).map((r) => r.path);
+      check((await buildOf(next)) === 'off' && asked.includes('index.html'), 'the next visit comes from the network');
+      check(h.registrations === 0 && h.caches.length === 0 && !asked.includes('sw.js'), `and registers nothing: ${JSON.stringify(h)}`);
+    });
+    await Promise.all(
+      Array.from({ length: AT_ONCE }, async () => {
+        for (let next = queue.shift(); next; next = queue.shift()) await next();
+      }),
+    );
+  } finally {
+    await browser?.close();
+    lock.release();
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  const failed = rows.filter((r) => !r.pass);
+  console.log(`\n${rows.length - failed.length}/${rows.length} cases PASS`);
+  if (rows.length === 0) console.log(`no case ran: SW_ONLY=${process.env.SW_ONLY}`);
+  process.exitCode = failed.length > 0 || rows.length === 0 ? 1 : 0;
+}
+
+await main();

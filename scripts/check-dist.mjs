@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { precacheList, readPrecache } from './lib/service-worker.mjs';
 
 const file = process.argv[2] ?? 'dist/index.html';
 const html = readFileSync(file, 'utf8');
@@ -58,3 +59,34 @@ if (!readFileSync(join(dirname(file), enFile), 'utf8').includes(EN_TEXT)) fail(`
 for (const n of names) if (`assets/${n}` !== enFile && readFileSync(join(assets, n), 'utf8').includes(EN_TEXT)) fail(`${n} holds the English catalogue: load it with loadLocale()`);
 if ([...lists.boot, ...lists.scene].some(([f]) => f === enFile)) fail(`${enFile} is also in the boot or scene list`);
 console.log(`check-dist: ${enFile} is its own chunk`);
+
+// #193: the Service Worker's precache list must be the build, file for file. A
+// file missing from it breaks offline play (or a lazy chunk after the next
+// deploy); a wrong hash stops the worker from ever installing.
+const dist = dirname(file);
+let worker;
+try {
+  worker = readFileSync(join(dist, 'sw.js'), 'utf8');
+} catch {
+  fail(`no ${join(dist, 'sw.js')}`);
+}
+const csp = metas[0][1].split(';').map((d) => d.trim());
+if (!csp.includes("worker-src 'self'")) fail("CSP must have worker-src 'self' for ./sw.js");
+const listed = readPrecache(worker);
+if (listed === null) {
+  if (!worker.includes('registration.unregister()')) fail('sw.js has neither a precache list nor the kill switch');
+  console.log('check-dist: sw.js is the KILL SWITCH (SERVICE_WORKER off): installed workers remove themselves');
+} else {
+  const want = new Map(precacheList(dist));
+  const got = new Map(listed);
+  for (const [f, hash] of want) {
+    if (!got.has(f)) fail(`sw.js does not precache ${f || 'index.html'}`);
+    if (got.get(f) !== hash) fail(`sw.js has an old hash for ${f || 'index.html'}`);
+  }
+  // Straight from the folders too, so a new entry in NOT_PRECACHED cannot hide one of these.
+  for (const dir of ['assets', 'icons3d']) for (const n of readdirSync(join(dist, dir))) if (!got.has(`${dir}/${n}`)) fail(`sw.js does not precache ${dir}/${n}`);
+  for (const f of got.keys()) if (!want.has(f)) fail(`sw.js precaches ${f}, which is not in the build`);
+  for (const f of ['', enFile, ...lists.boot.map(([b]) => b), ...lists.scene.map(([s]) => s)]) if (!got.has(f)) fail(`sw.js does not precache ${f || 'index.html'}`);
+  if (/__CST_CACHE__|CST_FILES/.test(worker)) fail('sw.js still has a placeholder');
+  console.log(`check-dist: sw.js precaches all ${got.size} files of the build`);
+}

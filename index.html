@@ -335,7 +335,22 @@
           retry.focus();
         }
         retry.addEventListener('click', function () {
-          location.reload();
+          var reload = function () {
+            location.reload();
+          };
+          var sw = navigator.serviceWorker;
+          if (!sw || !sw.controller) return reload();
+          // #193: this page came from the Service Worker, so a plain reload would show the
+          // same broken build. When the site answers, drop the worker and load from there;
+          // the game registers it again once it runs.
+          fetch('./', { method: 'HEAD', cache: 'no-store' })
+            .then(function (r) {
+              return r.ok ? sw.getRegistration() : null;
+            })
+            .then(function (r) {
+              return r && r.unregister();
+            })
+            .then(reload, reload);
         });
         // Resource errors do not bubble; catch them on the way down.
         window.addEventListener(

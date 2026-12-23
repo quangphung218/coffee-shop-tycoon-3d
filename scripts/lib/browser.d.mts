@@ -15,6 +15,8 @@ export interface LaunchOptions {
 }
 
 export const BROWSER_ARGS: readonly string[];
+export const DEFAULT_LOCALE: string;
+export function defaultLocale<B extends Pick<Browser, 'newContext' | 'newPage'>>(browser: B): B;
 export function findChrome(): string | null;
 export function gpuName(browser: Browser): Promise<string>;
 export function isSoftwareGl(gpu: string): boolean;

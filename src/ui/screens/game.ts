@@ -86,6 +86,8 @@ export const ANGRY_HINT = formatMessage('vi', 'screens.game.angryHint');
 export const ANGRY_HINT_DAY1 = formatMessage('vi', 'screens.game.angryHintDay1');
 /** Day 1: the "Khách bỏ đi" toast hides by itself after this long (UX-306). */
 export const DAY1_WALKOUT_TOAST_MS = 6000;
+/** "Có bản mới" stays this long on the shop (#193); the Main Menu keeps its line. */
+export const UPDATE_TOAST_MS = 12_000;
 /** A save refused because the running game holds values a save cannot (#86); the slot keeps its last good save. */
 export const INVALID_SAVE = formatMessage('vi', 'screens.game.invalidSave');
 /** An autosave the browser refused for lack of room (#120): every key stays as it was. */
@@ -106,6 +108,13 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   const { root, storage, scene, screens } = base;
   let state: GameState | null = null;
   const toasts = new Toasts();
+  // #193: set once a newer build is ready; its toast leaves by itself and the
+  // day's report clears it, so each morning shows it again.
+  let updateReload: (() => void) | null = null;
+  function showUpdate(): void {
+    if (!updateReload) return;
+    toasts.show({ key: 'update', replace: true, level: 'info', icon: 'i-sparkle', title: t('screens.update.ready'), text: t('screens.update.text'), action: { label: t('screens.update.reload'), name: 'update', run: updateReload }, visibleMs: UPDATE_TOAST_MS });
+  }
   const serveHints = createServeHints(storage, options.locateHint);
   // E-30: one pill a day for a brewed drink nobody carries (tap carries it).
   const carryHint = createCarryHint((cmd) => dispatch(cmd));
@@ -418,6 +427,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   const buildLoad = (): ReturnType<typeof createLoadGame> => createLoadGame(storage, {
     onLoaded: (loaded, slot, text) => startGame(loaded, slot, text),
     onBack: () => screens.show('menu'),
+    onNewerSave: (link) => {
+      if (link !== null) options.keepTransfer?.(link);
+      options.onNewerSave?.();
+    },
   }, scene);
   let load = buildLoad();
   screens.add('load', load);
@@ -717,6 +730,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       const milestone = events.some((e) => e.type === 'regular_milestone');
       const expired = highExpiry.take(state);
       let prepSeen = false;
+      let morning = false;
       // #161: the day's toasts close when its report or the week end comes up, so none lies over their numbers.
       let reportUp = false;
       // A uniform unlocked by a level-up on the day's last tick shows after that clear, as the High expiry does (#166).
@@ -754,6 +768,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         if (event.type === 'phase') {
           logPlay('phase', event.phase);
           if (event.phase === 'opening') hintSpeed();
+          if (event.phase === 'preparation') morning = true;
         }
         else if (event.type === 'week_ended') {
           logPlay('week_end');
@@ -779,6 +794,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         toasts.clear();
         for (const u of unlocked) toasts.show(u);
       }
+      if (morning) showUpdate();
       // Should the sim's notifies move, the button still shows.
       for (const policy of expired) toasts.show(highExpiryToast(policy, dispatch));
     },
@@ -791,6 +807,12 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       load.receive(payload);
     },
     transferWaiting: () => toasts.show({ key: 'transfer', replace: true, level: 'info', icon: 'i-load', title: t('loadGame.link.waiting'), text: t('loadGame.link.waitingText'), visibleMs: 8000 }),
+    linkPending: () => load.linkPending(),
+    updateReady(reload) {
+      updateReload = reload;
+      showUpdate();
+    },
+    updateNotSaved: (error, reload) => toasts.show({ key: 'update-not-saved', replace: true, level: 'error', icon: 'i-save', title: t('screens.update.notSaved'), text: error, action: { label: t('screens.sceneLost.anyway'), name: 'update-anyway', run: reload } }),
     continueGame(slot) {
       const r = openSave(slot, storage);
       if (r.ok) startGame(r.value.state, slot, r.value.text);

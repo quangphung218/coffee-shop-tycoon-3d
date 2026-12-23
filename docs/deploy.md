@@ -7,6 +7,7 @@ Trang dành cho người bảo trì repo có quyền push `main`.
 - [Build thử ở máy](#build-thử-ở-máy)
 - [Version và phát hành](#version-và-phát-hành)
 - [Deploy](#deploy)
+- [Gỡ Service Worker](#gỡ-service-worker)
 - [Bật Pages bằng tay](#bật-pages-bằng-tay)
 - [Lỗi hay gặp](#lỗi-hay-gặp)
 
@@ -23,6 +24,7 @@ Trang dành cho người bảo trì repo có quyền push `main`.
 2. Build: `npm run build` (kiểm tra kiểu rồi build ra `dist/`).
 3. Xem bản build: `npm run preview`, mở `http://localhost:4173`.
 
+- `npm run preview` ở mọi worktree dùng chung `localhost:4173`, nên Service Worker của bản build trước có thể trả bản cũ. Mở bằng cửa sổ ẩn danh, hoặc build bằng `CST_SW=off npm run build`.
 - `vite.config.ts` đặt `base: './'`, nên `dist/` chạy được ở mọi đường dẫn con, kể cả `https://<owner>.github.io/<repo>/`.
 - Đo tốc độ mở trang: xem [Kiến trúc → Khởi động](architecture.md#khởi-động).
 - `dist/index.html` có `<meta http-equiv="Content-Security-Policy">`. Hàm `contentSecurityPolicy()` trong `vite.config.ts` sinh thẻ này lúc build, vì GitHub Pages không gửi header được.
@@ -115,6 +117,12 @@ Sau khi deploy:
 - Script chạy lại được nhiều lần. Mỗi lần thay toàn bộ `gh-pages` và không tăng version khi không có commit mới.
 - Để test các nhánh dừng và bước push, chạy `npx vitest run tests/scripts/deploy-pages.test.ts`. Test dùng repo git tạm và `npm`/`gh` giả.
 
+### Service Worker sau khi deploy
+
+- Người chơi đã từng mở game thấy bản cũ ở lần mở kế tiếp, kèm thông báo "Có bản mới". Bấm **Tải lại** để sang bản mới.
+- Để xem đúng bản trên server, dùng `curl` hoặc cửa sổ ẩn danh. `curl` không qua worker.
+- Rollback cũng là một bản mới với worker: người chơi nhận bản cũ hơn theo cùng cách. Nếu rollback về bản trước #193, bản đó không có `sw.js`. Khi đó, [deploy bản gỡ](#gỡ-service-worker) trước.
+
 ### Rollback và đổi bố cục save
 
 Rollback là deploy lại một bản cũ hơn. Nếu bố cục `localStorage` không đổi, bản cũ vẫn mở được save của người chơi. Mốc #120 đổi bố cục: mỗi dòng chơi có một key Tự lưu riêng.
@@ -126,6 +134,27 @@ Rollback là deploy lại một bản cũ hơn. Nếu bố cục `localStorage` 
 - Tab bản cũ còn mở sau khi deploy bản có #120 vẫn chạy luật cũ tới khi đóng tab. Tab đó ghi `auto` và có thể chép bản cứu vào Ô 1–3. Lần mở trang sau, bản mới migrate các key đó sang `line:`. Không key nào bị ghi đè.
 
 Chỉ rollback qua mốc #120 khi bản mới hỏng nặng. Khi đó, báo người chơi rằng các bản Tự lưu hiện lại khi bản mới quay về.
+
+## Gỡ Service Worker
+
+Service Worker giữ bản build trên máy người chơi ([cách chạy](architecture.md#service-worker-193)). Nếu một bản worker hỏng đã lên production, deploy bản gỡ. Bản gỡ là một `sw.js` tự xoá cache của game và tự huỷ đăng ký. Save trong `localStorage` không đổi.
+
+1. Trong `vite.config.ts`, đổi `SERVICE_WORKER` từ `'on'` sang `'off'`.
+2. Chạy `npm run check`. Kiểm dòng `check-dist: sw.js is the KILL SWITCH`.
+3. Mở PR, merge vào `main`, rồi [deploy](#deploy).
+4. Chạy `curl -s https://<owner>.github.io/<repo>/sw.js`. Kiểm kết quả có `registration.unregister()`.
+
+Sau khi deploy:
+
+- Lần mở trang đầu tiên vẫn hiện bản trong cache. Trong lần mở đó, trình duyệt tải `sw.js` mới, rồi worker và cache bị xoá.
+- Lần mở sau tải mọi file từ server và không đăng ký worker.
+- Tab đang mở không bị tải lại. Tab đó hiện "Có bản mới".
+
+> **Chú ý:** giữ `'off'` tới khi bản worker đã sửa sẵn sàng. Không xoá `sw.js` khỏi bản build. Khi `sw.js` trả 404, trình duyệt có thể giữ worker cũ.
+
+Để bật lại, đổi `SERVICE_WORKER` về `'on'` rồi deploy.
+
+Thử bản gỡ ở máy, không sửa file: `CST_SW=off npm run build`. Ca `kill` của `npm run sw` cài worker thật, đổi sang bản gỡ, rồi kiểm registration và cache đều hết.
 
 ## Bật Pages bằng tay
 
@@ -155,3 +184,5 @@ Khi máy không có `gh`:
 | Push bị từ chối | Kiểm tra quyền push và `git remote get-url origin`. |
 | `gh api` trả 404 hoặc 403 khi bật Pages | Chạy `gh auth status`; tài khoản cần quyền admin trên repo. |
 | Trang trắng sau deploy | Đợi 1–2 phút cho Pages build xong. Sau đó tải lại trang, không dùng cache. |
+| Máy mình vẫn thấy bản cũ sau deploy | Bấm **Tải lại** ở thông báo "Có bản mới", hoặc đóng mọi tab của game rồi mở lại. |
+| `check-dist: … sw.js does not precache <file>` | File có trong `dist/` nhưng không có trong danh sách của worker. Build lại; nếu vẫn lỗi, xem `scripts/lib/service-worker.mjs`. |
