@@ -14,7 +14,7 @@ import { browserLanguages, detectLanguage, loadSettings, storedLanguage, type Se
 import { defaultStorage, type StorageLike } from './save/storage';
 import { clearTransfer, keepTransfer, readTransfer } from './save/transferLink';
 import { loadLocale, localeReady } from './i18n/format';
-import { createAppUpdate } from './ui/core/appUpdate';
+import { createAppUpdate, workerContainer } from './ui/core/appUpdate';
 import { fresh } from './ui/core/fresh';
 import { t } from './ui/core/i18n';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
@@ -141,7 +141,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const shell = createMenuShell(options);
   // #193: the Service Worker. Started once the scene is up, so a first visit loads as fast as without it.
   const appUpdate = createAppUpdate({
-    container: import.meta.env.PROD && __SERVICE_WORKER__ ? navigator.serviceWorker : undefined,
+    container: import.meta.env.PROD && __SERVICE_WORKER__ ? workerContainer() : undefined,
     doc: document,
     entry: import.meta.url,
     reload,
@@ -249,7 +249,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
       .catch((err: unknown) => {
         console.error('3D scene failed to load', err);
         // A build whose scene does not start must still be able to say that a newer one is ready.
-        if (navigator.serviceWorker?.controller) void appUpdate.start();
+        if (workerContainer()?.controller) void appUpdate.start();
         scene.setComponent(step, { status: 'error' });
         scene.set({
           slow: false,

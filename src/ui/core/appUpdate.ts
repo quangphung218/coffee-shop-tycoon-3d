@@ -11,8 +11,20 @@ export const CHECK_EVERY_MS = 60 * 60_000;
 /** The new worker did not take over in this long after the player's click: reload anyway, ms. */
 export const TAKE_OVER_MS = 3000;
 
+/**
+ * navigator.serviceWorker, or undefined where the page may not use it: reading
+ * it throws a SecurityError in an iframe with `sandbox` and no allow-same-origin.
+ */
+export function workerContainer(nav: Pick<Navigator, 'serviceWorker'> = navigator): ServiceWorkerContainer | undefined {
+  try {
+    return nav.serviceWorker;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface UpdateHost {
-  /** navigator.serviceWorker; undefined where the browser has none (http, some private windows). */
+  /** workerContainer(); undefined where the browser has none (http, some private windows, a sandboxed iframe). */
   container: ServiceWorkerContainer | undefined;
   doc: Pick<Document, 'hidden' | 'addEventListener'>;
   /** URL of the main chunk, which tells the worker what build this page runs. */

@@ -62,7 +62,7 @@ export async function startPages({ dir, port = 0, maxAge = 600, rtt = 0, mbps = 
       return;
     }
     const { body, gzip, etag } = file(full);
-    const headers = { 'content-type': TYPES[extname(full)] ?? 'application/octet-stream', 'cache-control': `max-age=${state.maxAge}`, etag, vary: 'Accept-Encoding' };
+    const headers = { 'content-type': TYPES[extname(full)] ?? 'application/octet-stream', 'cache-control': `max-age=${state.maxAge}`, etag, vary: 'Accept-Encoding', 'access-control-allow-origin': '*' };
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, headers).end();
       return;

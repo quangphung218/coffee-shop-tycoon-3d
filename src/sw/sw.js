@@ -23,17 +23,25 @@ const HASHED = new URL('assets/', SCOPE).href;
 /** Vary only names Accept-Encoding, which the Cache API cannot see. */
 const ANY = { ignoreVary: true };
 
+async function matches(bytes, integrity) {
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return `sha256-${btoa(String.fromCharCode(...sum))}` === integrity;
+}
+
 /**
  * One file of the build, checked against its hash: right after a deploy the
  * CDN may still hand out the old page next to the new sw.js, and the two must
- * not end up in one cache. A hashed file an older build already holds is copied.
+ * not end up in one cache. A hashed file an older build already holds is copied,
+ * checked too: after "Thử lại" the cache of a page that did not start is still
+ * there, and a damaged file in it must not come back.
  */
 async function load([file, integrity]) {
   const url = new URL(file, SCOPE).href;
   const hashed = url.startsWith(HASHED);
   const held = hashed ? await caches.match(url, ANY) : undefined;
   // Read in full: the cache it comes from may be deleted below.
-  if (held) return [url, new Response(await held.blob(), { headers: held.headers })];
+  const bytes = await held?.arrayBuffer();
+  if (bytes && (await matches(bytes, integrity))) return [url, new Response(bytes, { headers: held.headers })];
   const res = await fetch(url, { integrity, cache: hashed ? 'default' : 'reload', credentials: 'same-origin' });
   if (!res.ok) throw new Error(`sw: ${url} answered ${res.status}`);
   return [url, res];
@@ -66,6 +74,12 @@ async function dropOlder() {
 /** Open windows of the game, the ones an older worker still serves included. */
 const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
 
+/**
+ * Ids of the pages that said they run this build (CLEAN). Lost when the browser
+ * stops the idle worker: the older caches then stay until a visit with one page.
+ */
+const current = new Set();
+
 self.addEventListener('install', (e) => e.waitUntil(install()));
 
 self.addEventListener('activate', (e) => {
@@ -81,12 +95,12 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('message', (e) => {
   const data = e.data ?? {};
   if (data.type === 'SKIP_WAITING') e.waitUntil(self.skipWaiting());
-  // A started page of this very build (`entry` is its main chunk) that is the only one open.
+  // A started page of this very build (`entry` is its main chunk). Once every open page is one, no page needs an older cache.
   if (data.type === 'CLEAN' && URLS.has(data.entry)) {
     e.waitUntil(
       (async () => {
-        const open = await windows();
-        if (open.every((c) => c.id === e.source?.id)) await dropOlder();
+        if (e.source) current.add(e.source.id);
+        if ((await windows()).every((c) => current.has(c.id))) await dropOlder();
       })(),
     );
   }

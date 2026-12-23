@@ -22,7 +22,7 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 
 ## Kiểm trên Chrome thật
 
-`npm run sw` build các bản thật và chạy 11 ca:
+`npm run sw` build các bản thật và chạy 14 ca:
 
 | Ca | Kết quả cần có |
 | --- | --- |
@@ -36,6 +36,9 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 | `mixed` | `sw.js` mới đi cùng `index.html` cũ: không cài; lần hỏi sau cài đủ. |
 | `broken` | Bản trong cache lỗi lúc khởi động: **Thử lại** ra bản trên server; mất mạng thì giữ worker. |
 | `noscene` | Bản trong cache lỗi cảnh 3D: vẫn báo có bản mới, **Thử lại** ra bản trên server. |
+| `both` | Hai tab cùng sang bản mới: còn một cache khi cả hai còn mở. |
+| `damaged` | File hỏng trong cache: **Thử lại** mở được, lần mở sau cũng mở được từ cache. |
+| `sandbox` | Game mở trong iframe `sandbox`, nơi không dùng được worker. |
 | `kill` | Bản gỡ: 0 registration, 0 cache. Lần mở sau tải từ server và không đăng ký lại. |
 
 CI không chạy `npm run sw`. CI chạy luật của worker và của trang qua `tests/scripts/service-worker.test.ts` và `tests/ui/app-update.test.ts`.
@@ -43,7 +46,7 @@ CI không chạy `npm run sw`. CI chạy luật của worker và của trang qua
 ## Chỗ làm khác issue
 
 - Issue đề nghị tải `index.html` mới ở nền rồi ghi vào cache. Worker không làm vậy, vì trang mới sẽ trỏ tới chunk không có trong cache cũ. Bản mới vào nguyên khối qua `sw.js` mới.
-- Issue đề nghị xoá cache cũ khi worker mới nhận quyền. Worker chỉ xoá khi không còn tab nào khác, vì tab cũ có thể cần chunk tải sau.
+- Issue đề nghị xoá cache cũ khi worker mới nhận quyền. Worker chỉ xoá khi không còn tab nào chạy bản cũ, vì tab đó có thể cần chunk tải sau.
 
 ## Giới hạn còn lại
 

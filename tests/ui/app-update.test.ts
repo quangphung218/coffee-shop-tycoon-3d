@@ -8,7 +8,7 @@ import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { encodeTransfer } from '../../src/save/transfer';
 import { step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
-import { CHECK_EVERY_MS, createAppUpdate, TAKE_OVER_MS, type AppUpdate } from '../../src/ui/core/appUpdate';
+import { CHECK_EVERY_MS, createAppUpdate, TAKE_OVER_MS, workerContainer, type AppUpdate } from '../../src/ui/core/appUpdate';
 import { setLocale } from '../../src/ui/core/i18n';
 import { mountGame, UPDATE_TOAST_MS } from '../../src/ui/screens/game';
 import { createMenuShell } from '../../src/ui/screens/menuShell';
@@ -218,6 +218,26 @@ describe('createAppUpdate', () => {
     await expect(page(refused).update.start()).resolves.toBeUndefined();
     await expect(page(new FakeContainer(undefined)).update.start()).resolves.toBeUndefined();
     vi.restoreAllMocks();
+  });
+});
+
+describe('workerContainer', () => {
+  it('is undefined, not an error, in a sandboxed iframe', () => {
+    const blocked = {
+      get serviceWorker(): ServiceWorkerContainer {
+        throw new DOMException('Service worker is disabled because the context is sandboxed', 'SecurityError');
+      },
+    };
+    expect(workerContainer(blocked)).toBeUndefined();
+    const container = {} as ServiceWorkerContainer;
+    expect(workerContainer({ serviceWorker: container })).toBe(container);
+  });
+
+  it('is the only reader of navigator.serviceWorker in the game', () => {
+    const files = import.meta.glob('../../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const readers = Object.keys(files).filter((f) => files[f]!.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').includes('navigator.serviceWorker'));
+    expect(Object.keys(files).length).toBeGreaterThan(50);
+    expect(readers).toEqual([]);
   });
 });
 

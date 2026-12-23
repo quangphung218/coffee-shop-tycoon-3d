@@ -338,7 +338,10 @@
           var reload = function () {
             location.reload();
           };
-          var sw = navigator.serviceWorker;
+          var sw;
+          try {
+            sw = navigator.serviceWorker;
+          } catch (e) {} // an iframe with sandbox: no worker there
           if (!sw || !sw.controller) return reload();
           // #193: this page came from the Service Worker, so a plain reload would show the
           // same broken build. When the site answers, drop the worker and load from there;

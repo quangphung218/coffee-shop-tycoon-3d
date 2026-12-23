@@ -19,6 +19,9 @@
 //             worker, online it gets the new build
 //   noscene   a cached build whose 3D chunk fails: it still says "Có bản mới",
 //             and "Thử lại" on the loading list gets the new build
+//   both      two tabs both move to the new build: the old cache goes
+//   damaged   a damaged file in the cache: "Thử lại" and the visit after it work
+//   sandbox   the game in an iframe with `sandbox`, which may not use a worker
 //   kill      a build with the kill switch: no registration and no cache left,
 //             the next visit comes from the network and registers nothing
 // SW_ONLY=update,tabs runs those cases only. Exits 1 on any FAIL.
@@ -47,7 +50,8 @@ const SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, c
  * `off` turns the kill switch on.
  */
 async function buildAs(outDir, tag, { main = '', scene = '', oldSaves = false, off = false } = {}) {
-  if (off) process.env.CST_SW = 'off';
+  // Always set: SERVICE_WORKER in vite.config.ts may be 'off' in the repo.
+  process.env.CST_SW = off ? 'off' : 'on';
   try {
     await build({
       root: ROOT,
@@ -143,6 +147,8 @@ async function main() {
       const context = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 1280, height: 800 } });
       await context.addInitScript(
         ({ save, settings }) => {
+          // The sandboxed iframe has no storage.
+          if (self.origin === 'null') return;
           if (!localStorage.getItem('cst3d:settings')) localStorage.setItem('cst3d:settings', JSON.stringify(settings));
           // Once per profile: later loads must see what the game saved itself.
           if (!localStorage.getItem('check-sw:seeded')) {
@@ -390,6 +396,52 @@ async function main() {
       await world(bad);
       check((await buildOf(bad)) === 'v2', 'Thử lại loads the build on the server');
       errors.length = 0;
+    });
+
+    runCase('both', async ({ server, firstVisit, open, check }) => {
+      const a = await firstVisit();
+      const b = await open();
+      server.state.dir = dirs.v2;
+      await askForUpdate(a);
+      for (const tab of [a, b]) {
+        await tab.bringToFront();
+        const button = tab.locator('[data-menu-line="update"] [data-action="update"]');
+        await button.waitFor({ timeout: WAIT_MS });
+        await Promise.all([tab.waitForEvent('load', { timeout: WAIT_MS }), button.click()]);
+        await world(tab);
+        check((await buildOf(tab)) === 'v2', 'the tab runs the new build');
+      }
+      check(await oneCache(b), 'one cache left with both tabs open');
+    });
+
+    runCase('damaged', async ({ server, context, firstVisit, open, check, errors }) => {
+      const page = await firstVisit();
+      await page.evaluate(async (main) => {
+        const cache = await caches.open((await caches.keys())[0]);
+        const url = (await cache.keys()).map((r) => r.url).find((u) => u.endsWith(main));
+        await cache.put(url, new Response("throw new Error('check-sw: damaged file');", { headers: { 'content-type': 'text/javascript' } }));
+      }, await page.evaluate(() => new URL(document.querySelector('script[type="module"][src]').src).pathname));
+      await page.close();
+      const bad = await context.newPage();
+      await bad.goto(server.url);
+      await bad.locator('.boot-retry').waitFor({ timeout: WAIT_MS });
+      await Promise.all([bad.waitForEvent('load', { timeout: WAIT_MS }), bad.locator('.boot-retry').click()]);
+      await world(bad);
+      await installed(bad);
+      await bad.close();
+      const at = server.state.requests.length;
+      const next = await open();
+      check(!server.state.requests.slice(at).some((r) => r.path === 'index.html' && r.method === 'GET'), 'the visit after Thử lại opens from the cache');
+      errors.length = 0;
+    });
+
+    runCase('sandbox', async ({ server, context, check, errors }) => {
+      const page = await context.newPage();
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.setContent(`<iframe sandbox="allow-scripts" style="width:900px;height:700px" src="${server.url}"></iframe>`);
+      const frame = await (await page.locator('iframe').elementHandle()).contentFrame();
+      await frame.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, { timeout: WAIT_MS });
+      check(true, 'the menu and the 3D scene open');
     });
 
     runCase('kill', async ({ server, firstVisit, open, resume, check }) => {

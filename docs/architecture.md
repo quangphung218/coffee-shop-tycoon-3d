@@ -951,10 +951,11 @@ Khi có bản mới:
 Các luật khác:
 
 - Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và hiện thông báo.
-- Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi trang đó là cửa sổ duy nhất.
+- Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi mọi tab đang mở đều đã gửi.
 - Worker không trả lời `HEAD`. `main.ts` dùng `HEAD` để biết server có trả lời không.
 - Tải lại trang bằng trình duyệt vẫn mở bản trong cache, vì worker mới còn chờ. Khi viết chữ bảo người chơi tải lại trang để có bản mới, kiểm lại luồng này.
-- Hai nút **Thử lại** (màn chờ `#boot` và danh sách tải cảnh 3D) gỡ worker rồi tải lại khi server trả lời. Nhờ vậy, một bản hỏng trong cache không giữ người chơi lại. Khi mất mạng, worker còn nguyên.
+- Hai nút **Thử lại** (màn chờ `#boot` và danh sách tải cảnh 3D) gỡ worker rồi tải lại khi server trả lời. Nhờ vậy, một bản hỏng trong cache không giữ người chơi lại. Khi mất mạng, worker còn nguyên. Lượt cài sau so hash của file lấy từ cache cũ; file hỏng thì tải lại từ server.
+- Trong iframe có `sandbox` mà không có `allow-same-origin`, đọc `navigator.serviceWorker` ném `SecurityError`. Dùng `workerContainer()` của `appUpdate.ts`, không đọc trực tiếp.
 - Bản lưu hoặc link `#save=` đến từ bản mới hơn: `takeLatest()` cho bản mới nhận quyền ngay khi cài xong. Payload của link trở lại địa chỉ. Khi người chơi tải lại trang, bản mới mở đúng link đó.
 - Toast trong quán hiện một lần khi có bản mới, rồi hiện lại mỗi sáng. Dòng ở Main Menu còn tới khi tải lại.
 - Danh sách có mọi file của `dist/`, trừ `sw.js` và `og.jpg`. `scripts/check-dist.mjs` so danh sách với `dist/`; thiếu một file thì `npm run check` lỗi.

@@ -149,6 +149,7 @@ Sau khi deploy:
 - Lần mở trang đầu tiên vẫn hiện bản trong cache. Trong lần mở đó, trình duyệt tải `sw.js` mới, rồi worker và cache bị xoá.
 - Lần mở sau tải mọi file từ server và không đăng ký worker.
 - Tab đang mở không bị tải lại. Tab đó hiện "Có bản mới".
+- Nếu worker cũ vừa được cài ngay trước lúc deploy, Chrome có lúc giữ bản gỡ ở trạng thái chờ. Bấm **Tải lại** ở "Có bản mới", hoặc đóng mọi tab của game rồi mở lại.
 
 > **Chú ý:** giữ `'off'` tới khi bản worker đã sửa sẵn sàng. Không xoá `sw.js` khỏi bản build. Khi `sw.js` trả 404, trình duyệt có thể giữ worker cũ.
 

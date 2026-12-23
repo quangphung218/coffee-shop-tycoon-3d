@@ -10,6 +10,12 @@ const PREFIX = 'cst3d-';
 
 self.addEventListener('install', () => self.skipWaiting());
 
+// "Tải lại" of an open page. Chrome sometimes leaves this worker waiting when it
+// arrives right after the first worker was installed, and a reload then hung.
+self.addEventListener('message', (e) => {
+  if (e.data?.type === 'SKIP_WAITING') e.waitUntil(self.skipWaiting());
+});
+
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     (async () => {

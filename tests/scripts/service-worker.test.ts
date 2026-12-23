@@ -31,7 +31,8 @@ describe('dist/sw.js of a real build', () => {
   let source = '';
   let files: PrecacheFile[] = [];
   beforeAll(() => {
-    const r = vite(dist);
+    // Named, so the test holds while SERVICE_WORKER is 'off' in vite.config.ts (docs/deploy.md).
+    const r = vite(dist, { CST_SW: 'on' });
     expect(r.status, r.stderr).toBe(0);
     source = fs.readFileSync(`${dist}/sw.js`, 'utf8');
     files = readPrecache(source)!;
@@ -170,6 +171,7 @@ describe('src/sw/sw.js', () => {
   const source = workerSource(template, FILES);
   const network = () => vi.fn(async (url: string | Request, _init?: RequestInit) => new Response(`net:${typeof url === 'string' ? url : url.url}`));
   const get = (path: string, init: { method?: string; mode?: string } = {}) => ({ request: { method: 'GET', mode: 'no-cors', url: new URL(path, SCOPE).href, ...init } });
+  const sha256 = async (s: string): Promise<string> => `sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))))}`;
   const text = async (r: unknown): Promise<string> => (await (r as Promise<Response>)).text();
 
   it('install downloads every file, checks each against its hash and skips the HTTP cache for names without a hash', async () => {
@@ -196,6 +198,7 @@ describe('src/sw/sw.js', () => {
   });
 
   it('copies a hashed file an older build holds instead of downloading it, never one without a hash', async () => {
+    const source = workerSource(template, [FILES[0]!, ['assets/index-1.js', await sha256('old:assets/index-1.js')], FILES[2]!]);
     const caches = new FakeCaches();
     const old = await caches.open('cst3d-old');
     for (const f of ['assets/index-1.js', 'icons3d/atlas@1x.webp']) await old.put(SCOPE + f, new Response(`old:${f}`));
@@ -204,6 +207,15 @@ describe('src/sw/sw.js', () => {
     await w.fire('install');
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([SCOPE, `${SCOPE}icons3d/atlas@1x.webp`]);
     expect(await caches.all.get(w.cache)!.get(`${SCOPE}assets/index-1.js`)!.text()).toBe('old:assets/index-1.js');
+  });
+
+  it('downloads a hashed file again when the copy an older build holds is damaged', async () => {
+    const source = workerSource(template, [FILES[0]!, ['assets/index-1.js', await sha256('the real chunk')], FILES[2]!]);
+    const caches = new FakeCaches();
+    await (await caches.open('cst3d-old')).put(`${SCOPE}assets/index-1.js`, new Response('damaged'));
+    const w = run(source, caches, network());
+    await w.fire('install');
+    expect(await caches.all.get(w.cache)!.get(`${SCOPE}assets/index-1.js`)!.text()).toBe(`net:${SCOPE}assets/index-1.js`);
   });
 
   it('activate claims the pages and deletes older caches only when no window is open', async () => {
@@ -234,6 +246,19 @@ describe('src/sw/sw.js', () => {
     expect(await after({ type: 'CLEAN', entry }, [{ id: 'a' }, { id: 'b' }])).toEqual(['cst3d-old', 'own', 'cst3d-newer']);
     // The page itself runs another build.
     expect(await after({ type: 'CLEAN', entry: `${SCOPE}assets/index-0.js` }, [{ id: 'a' }])).toEqual(['cst3d-old', 'own', 'cst3d-newer']);
+  });
+
+  it('CLEAN deletes older caches once every open page runs this build', async () => {
+    const caches = new FakeCaches();
+    await caches.open('cst3d-old');
+    const w = run(source, caches, network(), [{ id: 'a' }, { id: 'b' }]);
+    await w.fire('install');
+    const data = { type: 'CLEAN', entry: `${SCOPE}assets/index-1.js` };
+    await w.fire('message', { data, source: { id: 'a' } });
+    await w.fire('message', { data: { ...data, entry: `${SCOPE}assets/index-0.js` }, source: { id: 'b' } });
+    expect(await caches.keys()).toEqual(['cst3d-old', w.cache]);
+    await w.fire('message', { data, source: { id: 'b' } });
+    expect(await caches.keys()).toEqual([w.cache]);
   });
 
   it('takes over only when the page asks (SKIP_WAITING)', async () => {
@@ -295,6 +320,9 @@ describe('src/sw/kill.js', () => {
     expect(await caches.keys()).toEqual(['other-app']);
     expect(w.scope.unregister).toHaveBeenCalledOnce();
     expect(await w.fire('fetch', { request: { method: 'GET', mode: 'navigate', url: SCOPE } })).toBeUndefined();
+    // Left waiting by the browser, it still lets "Tải lại" in.
+    await w.fire('message', { data: { type: 'SKIP_WAITING' } });
+    expect(w.scope.skipWaiting).toHaveBeenCalledTimes(2);
   });
 
   it('the worker writes its list from the folder, with the page as the address players open', () => {
