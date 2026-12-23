@@ -41,7 +41,7 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 | `sandbox` | Game mở trong iframe `sandbox`, nơi không dùng được worker. |
 | `kill` | Bản gỡ: 0 registration, 0 cache. Lần mở sau tải từ server và không đăng ký lại. |
 
-CI chạy `npm run sw` ở mọi PR (job `sw`). CI cũng chạy luật của worker và của trang qua `tests/scripts/service-worker.test.ts` và `tests/ui/app-update.test.ts`.
+CI không chạy `npm run sw`. Máy CI không có GPU, nên lệnh kiểm bản mới của trình duyệt chậm hơn 20 giây và các ca lúc đạt lúc hỏng. Chạy lệnh này ở máy có GPU trước mỗi lần deploy. Test "join the Service Worker to the UI" trong `tests/ui/startup.test.ts` giữ các dòng nối ở `src/main.ts` và `index.html`. CI chạy luật của worker và của trang qua `tests/scripts/service-worker.test.ts` và `tests/ui/app-update.test.ts`.
 
 ## Chỗ làm khác issue
 

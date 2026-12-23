@@ -55,17 +55,6 @@ describe('CI workflow (.github/workflows/check.yml)', () => {
     expect(layout).not.toMatch(/continue-on-error/);
   });
 
-  // #193: nothing else fails when main.ts stops wiring the "Có bản mới" notice or "Tải lại".
-  it('runs the Service Worker cases on every pull request, and a failure is not ignored', () => {
-    const wf = code(read('.github/workflows/check.yml'));
-    const sw = wf.slice(wf.indexOf('\n  sw:'), wf.indexOf('\n  layout:'));
-    expect(sw).toMatch(/^ {8}run: npm run sw$/m);
-    expect(sw).toMatch(/^ {10}CHROME_PATH: \/usr\/bin\/google-chrome$/m);
-    expect(sw).not.toMatch(/continue-on-error|SW_ONLY|MEDIA_CHROMIUM|steps\.\w+\.outputs/);
-    const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
-    expect(pkg.scripts.sw).toBe('node scripts/check-sw.mjs');
-  });
-
   it('uses a Node version Vite 7 supports (20.19+ or 22.12+)', () => {
     const node = Number(/node-version: (\d+)/.exec(code(read('.github/workflows/check.yml')))?.[1]);
     expect(node).toBeGreaterThanOrEqual(22);

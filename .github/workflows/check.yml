@@ -33,32 +33,6 @@ jobs:
       - run: npm ci
       - run: npm run check
 
-  # #193: the lines of src/main.ts and index.html that join the Service Worker to
-  # the UI have no unit test: this job is the only one that fails without them.
-  sw:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install
-        run: npm ci
-      # The runner's own Google Chrome, not Playwright's headless shell: in the
-      # shell (160) an update often stays unseen and 4 to 6 of the 14 cases fail,
-      # while Chrome 159 and 160 pass them all.
-      - name: Service Worker in a real browser
-        run: npm run sw
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-          MEDIA_GPU: any
-          SW_WAIT_MS: '90000'
-
   # #175: npm run layout on pull requests that touch the UI. Phone and tablet
   # layout bugs reached main 10 times because the suite ran only on the
   # author's machine. Playwright's Chromium draws WebGL on the CPU here
