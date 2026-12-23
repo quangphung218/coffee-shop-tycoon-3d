@@ -39,7 +39,7 @@ Báo cáo ngày hiện "Mỗi khách đợi Pha chế khoảng N phút: thuê Ph
 
 Khi Pha chế là chỗ nghẽn, báo cáo không gợi ý thuê thêm Phục vụ. Khi đội đầy, báo cáo không gợi ý thuê ai. Lời khuyên "Thời gian đợi" ở tab **Chỉ số** nói cùng một ý.
 
-Nút **Tuyển** cũng đổi theo. Trước đây người thứ ba luôn vào vai Dọn dẹp. Khi gợi ý này đang mở, người mới vào vai Pha chế.
+Nút **Tuyển** đưa người mới vào đúng vai của gợi ý thuê đầu tiên trong báo cáo tối qua: Pha chế, Phục vụ hoặc Dọn dẹp (`tipHireRole` trong `src/sim/report.ts`). Sau khi thuê một người, nút quay về thứ tự mặc định. Bot `phone_tap30` dùng cùng hàm này.
 
 Cách chọn người ảnh hưởng nhiều. Tỉ lệ tuần 21–40 từ 2 cúp, mức Thường:
 
@@ -107,11 +107,11 @@ Vì vậy bản này chọn 0,85, giữa dải 0,83–0,87 đạt mọi biên. M
 
 ## Tuần 1 ở Dễ
 
-Bot `f_bad` thuê hết ứng viên làm Pha chế và chạy mọi chiến dịch mỗi ngày. Bot mới `f_split` cũng vậy nhưng chia vai Pha chế, Phục vụ, Dọn dẹp. Mục tiêu lợi nhuận tuần 1 của Dễ tăng từ 26 lên 28 triệu.
+Bot `f_bad` thuê hết ứng viên làm Pha chế và chạy mọi chiến dịch mỗi ngày. Bot mới `f_split` cũng vậy nhưng chia vai Pha chế, Phục vụ, Dọn dẹp. Bản này thử tăng mục tiêu lợi nhuận tuần 1 của Dễ, rồi giữ mức 26 triệu.
 
 Số ván 3 cúp, thuê trước, bật món mới, 10 seed:
 
-| Bot | Dễ trước | Dễ sau | Thường sau | Khó sau |
+| Bot | Dễ, 26 triệu (đang dùng) | Dễ, 28 triệu (đã thử) | Thường | Khó |
 | --- | --- | --- | --- | --- |
 | `f_bad` | 9/10 | 7/10 | 1/10 | 0/10 |
 | `f_split` | 10/10 | 9/10 | 3/10 | 0/10 |
@@ -123,14 +123,14 @@ Số ván 3 cúp, thuê trước, bật món mới, 10 seed:
 | Mục tiêu Dễ | `f_bad` | `f_split` | b–e nhập trước, cần ≥ 22/40 | b–e thuê trước, cần ≥ 29/40 |
 | --- | --- | --- | --- | --- |
 | 27 triệu | 7/10 | 10/10 | 28/40 | 39/40 |
-| **28 triệu** | 7/10 | 9/10 | 23/40 | 34/40 |
+| 28 triệu | 7/10 | 9/10 | 23/40 | 34/40 |
 | 28,5 triệu | 6/10 | 8/10 | 21/40 | 33/40 |
 | 29 triệu | 6/10 | 8/10 | 15/40 | 31/40 |
 | 30 triệu | 4/10 | 6/10 | 12/40 | 26/40 |
 
 Nguyên nhân là điểm tuần chỉ tính một nửa tiền dụng cụ (`UPGRADE_AMORTIZE_WEEKS`). Lợi nhuận thật của `f_bad` là 19,5 triệu, nhưng lợi nhuận tính điểm là 24,3 triệu, gần bằng `c_tools` (25,4 triệu). Nếu tuần 1 tính đủ tiền dụng cụ và mục tiêu là 25 triệu, hai bot còn 4/10 và 5/10. Khi đó b–e được 31/40 và 40/40. Số này chấm lại từ log, chưa chạy thật. Cách đó bỏ luật E-11 ở tuần 1 của Dễ, nên cần chủ quán quyết.
 
-Mục tiêu tăng làm số ván 3 cúp của a–e ở Dễ giảm. Vì vậy p22 đo lại tâm của biên ±5 cho Dễ. Khi tắt món mới, tâm đổi từ 3 / 13 thành 1 / 5. Khi bật món mới, tâm đổi từ 18 / 24 thành 9 / 18. Độ rộng biên không đổi. Thường và Khó giữ nguyên.
+Mức 28 triệu lấy của b–e 17 ván 3 cúp trên 80, nhưng chỉ lấy của hai bot kia 3 ván trên 20. Mức đó làm người chơi hợp lý thiệt nhiều hơn, nên bản này không dùng. Hai bot vẫn lời ít hơn bot a–e tốt nhất.
 
 ## Người nổi tiếng
 

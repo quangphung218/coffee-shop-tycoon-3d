@@ -9,7 +9,7 @@ Trước bản này, bot `f_bad` của `tests/integration/p22-strategies.test.ts
 | Nhiều chiến dịch cùng chạy | Nhân các hệ số với nhau | Chỉ tính chiến dịch mạnh nhất |
 | Phát tờ rơi / Giờ vàng / Mạng xã hội / Người nổi tiếng | +20 / 30 / 40 / 80% khách | +20 / 25 / 30 / 40% khách |
 | Tốc độ các Pha chế trong quán | Ai cũng 100% | Nhanh nhất 100%, thứ hai 50%, từ thứ ba 25% |
-| Mục tiêu tuần 1 Dễ (doanh thu / lợi nhuận) | 35 / 20,7 triệu | 36 / 26 triệu, sau đó là [36 / 28 triệu](steady-30.md#tuần-1-ở-dễ) |
+| Mục tiêu tuần 1 Dễ (doanh thu / lợi nhuận) | 35 / 20,7 triệu | 36 / 26 triệu |
 | Mục tiêu tuần 1 Thường | 32 / 16 triệu | 36 / 21 triệu |
 | Mục tiêu tuần 1 Khó | 33 / 11,6 triệu | 36 / 12,5 triệu |
 

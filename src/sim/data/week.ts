@@ -13,7 +13,7 @@ export const WEEK_LENGTH = 7;
  * tests/integration/p22-strategies.test.ts.
  */
 export const WEEK_GOALS: Readonly<Record<Difficulty, Readonly<Required<Pick<WeekGoal, 'revenue' | 'stars' | 'profit'>>>>> = {
-  easy: { revenue: 36_000_000, stars: 3.8, profit: 28_000_000 },
+  easy: { revenue: 36_000_000, stars: 3.8, profit: 26_000_000 },
   normal: { revenue: 36_000_000, stars: 4, profit: 21_000_000 },
   hard: { revenue: 36_000_000, stars: 4.2, profit: 12_500_000 },
 };

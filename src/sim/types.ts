@@ -607,6 +607,8 @@ export interface DailyReport {
   /** Today's reviews, newest last. */
   reviews: Review[];
   suggestions: Suggestion[];
+  /** Team size when the report was made, so a hire made since closes its hire tip (tipHireRole); absent in old reports. */
+  staffCount?: number;
   /** Management insights for the day; absent when built from a save without the extra day stats. */
   insights?: Insights;
   /** Today's daily missions with their final progress and status. */

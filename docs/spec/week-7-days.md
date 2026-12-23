@@ -106,13 +106,13 @@ Mục tiêu tuần N lấy từ `weekGoal(difficulty, N)` (`src/sim/data/week.ts
 
 | Độ khó | Sao | Hệ số tuần 2 / 3 / 4 | Từ tuần 5 | Tuần 1: doanh thu | Tuần 1: lợi nhuận | Tuần 2: doanh thu |
 | --- | --- | --- | --- | --- | --- | --- |
-| Dễ | 3,8 | 1,7 / 2,2 / 2,35 | +0,1/tuần | 36.000.000 | 28.000.000 | 59.500.000 |
+| Dễ | 3,8 | 1,7 / 2,2 / 2,35 | +0,1/tuần | 36.000.000 | 26.000.000 | 59.500.000 |
 | Thường | 4,0 | 1,7 / 2,2 / 2,4 | +0,1/tuần | 36.000.000 | 21.000.000 | 54.400.000 |
 | Khó | 4,2 | 1,65 / 2,1 / 2,25 | +0,1/tuần | 36.000.000 | 12.500.000 | 54.500.000 |
 
 Đường cong E-12 (thay đường E-11) theo luật chủ quán 30/10: người chơi thư giãn (`b_steady`) được 2 cúp ở tuần 3–8, muốn 3 cúp phải tối ưu như `c_spend`; quán không mua gì (`a_basic`) giảm dần nhưng giữ ít nhất 1 cúp. Điểm trung bình tuần 1 → 8 (xem bảng đầy đủ ở báo cáo): `a_basic` Dễ 89 65 55 52 51 50 49 47, Thường 93 68 59 53 53 51 50 49, Khó 85 68 59 54 53 52 50 49. Các hệ số khớp với kinh tế hiện tại; sau khi đổi kinh tế phải đo lại bằng `p23-long-run.test.ts`. Số đo 8 tuần: [reports/p23-long-economy.md](../reports/p23-long-economy.md#đã-sửa-ở-e-12).
 
-Mục tiêu tuần 1 đặt lại sau khi chiến dịch không còn cộng dồn và các Pha chế dùng chung máy. Số đo và lý do: [reports/week1-balance.md](../reports/week1-balance.md). Mục tiêu lợi nhuận của Dễ sau đó tăng từ 26 lên 28 triệu: [reports/steady-30.md](../reports/steady-30.md#tuần-1-ở-dễ).
+Mục tiêu tuần 1 đặt lại sau khi chiến dịch không còn cộng dồn và các Pha chế dùng chung máy. Số đo và lý do: [reports/week1-balance.md](../reports/week1-balance.md).
 
 Save cũ giữ mục tiêu đã lưu ở `state.week.goal`; chỉ các tuần mới mở sau khi đổi mới dùng đường cong này. `SAVE_VERSION` vẫn là 6.
 

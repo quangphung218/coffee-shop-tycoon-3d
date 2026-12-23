@@ -15,7 +15,7 @@ import { endOfDayStaffGrowth, maxStaff } from './staffGrowth';
 import { MAX_CANDIDATE_SPEED, candidateWage } from './state';
 import { DIFFICULTIES } from './data/difficulty';
 import { wageMult } from './policies';
-import type { DailyReport, GameState, Insights, MenuItemId, StaffRole, Suggestion, UpgradeId } from './types';
+import type { DailyReport, GameState, Insights, MenuItemId, StaffRole, Suggestion, SuggestionKind, UpgradeId } from './types';
 import { nextUpgradeCost, nextUpgradeTicketCost } from './upgrades';
 import { isLastWeekDay, scoreWeek, summarizeWeek } from './week';
 
@@ -137,6 +137,20 @@ export function buildSuggestions(state: GameState, outOfStock: readonly MenuItem
   return out;
 }
 
+/** The role each hire tip asks for. */
+const TIP_ROLES: Readonly<Partial<Record<SuggestionKind, StaffRole>>> = { hire_barista: 'barista', hire_server: 'server', hire_cleaner: 'cleaner' };
+
+/** Role the last report's first hire tip asks for; null without one, or once someone was hired since. */
+export function tipHireRole(state: GameState): StaffRole | null {
+  const report = state.lastReport;
+  if (!report || report.staffCount === undefined || state.staff.length > report.staffCount) return null;
+  for (const { kind } of report.suggestions) {
+    const role = TIP_ROLES[kind];
+    if (role) return role;
+  }
+  return null;
+}
+
 /**
  * Summary of the current day. Call after settleDay and updateRating so costs
  * and rating are final. `prog` carries the XP earned and any level-up from
@@ -173,6 +187,7 @@ export function buildDailyReport(state: GameState, prog?: ProgressionResult): Da
     ratingEnd: t.ratingEnd,
     reviews: state.reviews.filter((r) => r.day === t.day).slice(-REPORT_REVIEWS),
     suggestions: buildSuggestions(state, outOfStock, insights),
+    staffCount: state.staff.length,
     insights,
     missions: state.missions,
     xpGained: prog?.xpGained ?? 0,
