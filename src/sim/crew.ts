@@ -1,4 +1,4 @@
-import { staffOnFloor } from './dayEvents';
+import { isAtStall, staffOnFloor } from './dayEvents';
 import { growthSpeedMult } from './staffGrowth';
 import type { GameState, Staff } from './types';
 
@@ -17,12 +17,13 @@ export function baristaCrewSpeed(rank: number): number {
 }
 
 /**
- * Crew multiplier of this member: 1 for every role but barista. The fastest
+ * Crew multiplier of this member: 1 for every role but barista, and for a
+ * barista away at the festival stall, who shares no machine. The fastest
  * barista in the shop always works at full speed, so hiring one more never
  * slows the best one down; ties go to whoever was hired first (lower id).
  */
 export function crewSpeedMult(state: GameState, member: Staff): number {
-  if (member.role !== 'barista') return 1;
+  if (member.role !== 'barista' || isAtStall(state, member)) return 1;
   const pace = (m: Staff) => m.speed * growthSpeedMult(state, m, 'brew');
   const own = pace(member);
   let rank = 0;

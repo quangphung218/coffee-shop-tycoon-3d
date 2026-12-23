@@ -50,6 +50,12 @@ Mục tiêu cũ quá thấp: ở Thường, b–e bật món mới thắng 3 cú
 - Thuê từng người theo gợi ý (Pha chế, Phục vụ, Dọn dẹp, Pha chế thứ hai) được điểm cao hơn không thuê. Điểm trung bình: Dễ 91 so với 65, Thường 80 so với 63, Khó 68 so với 62.
 - Một chiến dịch Mạng xã hội từ ngày 4 làm lợi nhuận tuần tăng ở 18/18 ván, từ 0,3 tới 2,0 triệu.
 
+## Chơi dài hạn
+
+`npm run sim:long` chạy đủ trên bản cũ và bản mới: cả hai đều đạt 36 test, bỏ qua 1. Lượt này đo Dễ và Thường, 4 seed. Số cúp của mọi bot giống nhau ở cả 40 tuần. `b_steady2` vẫn được đúng 2 cúp ở 100% tuần 21–40. Chỉ điểm tuần 1 đổi, nên điểm trung bình 40 tuần lệch nhiều nhất 0,2.
+
+Các bot cũ thuê nhiều nhất một Pha chế, nên không chạm vào luật dùng chung máy. Bot mới `d_two_baristas` thuê Pha chế thứ hai làm người thứ tư. Bot này được 3 cúp ở 100% tuần 9–40, trước và sau, ở Dễ và Thường. Doanh thu tuần 9–40 ở Thường (seed 1 và 42) giảm khoảng 7%.
+
 ## Test đổi nghĩa
 
 Test cũ đòi `f_bad` phá sản ở ít nhất 3/6 seed Thường khi nhập trước. Trước bản này là 6/6, nay là 0/6: ít khách hơn nên kho không cạn nhanh như trước. Test mới đòi ở mọi seed Thường: tiền xuống dưới 0 và dưới 2 cúp. Ở Khó, test phá sản giữ nguyên và vẫn đạt 6/6.

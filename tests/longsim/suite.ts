@@ -33,7 +33,8 @@ import { STRATEGIES, WEEKS, allStylesWeek, avgScore, inWeeks, playWeeks, share, 
  * b2_train, b2_wage_train and b2_spend_train (every upgrade plus training,
  * at most 30% 3-cup weeks), since training scales the goal. #131: the
  * per-item price bots (every item at 130%, 150%, 70%; means-price-*.sim.ts)
- * are held both ways the same way (THREE_CUP_MEANS, TWO_WAY_MEANS).
+ * are held both ways the same way (THREE_CUP_MEANS, TWO_WAY_MEANS). d_two_baristas
+ * (means-crew-*.sim.ts), the one bot with two baristas, stays managed play.
  */
 
 /** Node's stdout and env (the tsconfig has no Node types); vitest drops console output of afterAll here. */
@@ -110,6 +111,8 @@ export const THREE_CUP_MEANS = {
   b2_nodecor: [0, 0.2],
   d_manage: [MANAGE_THREE_CUPS_MIN, 1],
   c4_set: [0.7, 1],
+  /** Measured 100% on Easy and Normal, before and after baristas share the machines. */
+  d_two_baristas: [MANAGE_THREE_CUPS_MIN, 1],
   /**
    * #131: every item at 130% / 150% of its base price is no shortcut to 3
    * cups, and every item at 70% is no win either. Measured on weeks 21-40
@@ -138,6 +141,7 @@ export const TWO_WAY_MEANS = {
   b2_train: { from: 9, to: 40, threeMax: 0.2, belowTwoMax: 0.1 },
   b2_wage_train: { from: 9, to: 40, threeMax: 0.3, belowTwoMax: 0.1 },
   b2_spend_train: { from: 9, to: 40, threeMax: 0.3, belowTwoMax: 0.1 },
+  d_two_baristas: { from: 9, to: 40, threeMax: 1, belowTwoMax: 0.1 },
   /**
    * #131, weeks 9-40 (4-seed mean), measured: 3 cups Normal 12% / 6% / 0%,
    * Easy 6% / 2% / 0%; below 2 cups Normal 1% / 7% / 62%, Easy 0% / 2% / 60%
@@ -150,7 +154,7 @@ export const TWO_WAY_MEANS = {
 } as const satisfies Partial<Record<keyof typeof THREE_CUP_MEANS, { from: number; to: number; threeMax: number; belowTwoMax: number }>>;
 
 /** Bots only measured on the 4-seed mean (threeCupMeans), not run by longSim. */
-const MEAN_ONLY: readonly StrategyName[] = ['b2_train', 'b2_wage_train', 'b2_nodecor', 'c4_set', 'b2_spend_train', 'b2_price130', 'b2_price150', 'b2_price70'];
+const MEAN_ONLY: readonly StrategyName[] = ['b2_train', 'b2_wage_train', 'b2_nodecor', 'c4_set', 'b2_spend_train', 'd_two_baristas', 'b2_price130', 'b2_price150', 'b2_price70'];
 
 /**
  * Asserts each of `bots` (keys of THREE_CUP_MEANS) on its mean 3-cup share of

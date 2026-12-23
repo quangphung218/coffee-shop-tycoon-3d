@@ -41,6 +41,15 @@ describe('campaigns running together', () => {
     expect(customerMultiplier(s)).toBeCloseTo(getCampaign('flyers').customerMult);
   });
 
+  it('fall back to the weaker one the day after the strongest ends', () => {
+    const s = createNewGame('A', 'normal', 1);
+    s.campaigns = [{ id: 'influencer', daysLeft: 1 }, { id: 'social_media', daysLeft: 3 }];
+    expect(customerMultiplier(s)).toBeCloseTo(1.4);
+    s.phase = 'report';
+    expect(dispatch(s, { type: 'next_day' })).toBe(true);
+    expect(customerMultiplier(s)).toBeCloseTo(1.3);
+  });
+
   it('bring 20, 25, 30 and 40% more guests, more for a higher price a day', () => {
     expect(MARKETING.map((c) => c.customerMult)).toEqual([1.2, 1.25, 1.3, 1.4]);
   });
