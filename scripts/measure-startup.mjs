@@ -103,6 +103,9 @@ const PROBE = `window.__cst = new Promise((resolve) => {
   observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 });`;
 
+/** Runs in the page before any of its scripts: register() does nothing, as with Playwright's serviceWorkers: 'block'. */
+const NO_WORKER = `if (navigator.serviceWorker) navigator.serviceWorker.register = async () => undefined;`;
+
 function parseArgs(argv) {
   const args = { base: null, runs: 3, fps: false, qualities: FPS_QUALITIES, locale: 'vi' };
   for (let i = 0; i < argv.length; i++) {
@@ -234,6 +237,8 @@ async function measureOnce(cdp, url, profile, locale) {
       await s('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile });
       await s('Emulation.setTouchEmulationEnabled', { enabled: true });
     }
+    // No Service Worker (#193): the runs share one profile, and a worker from run 1 would answer run 2.
+    await s('Page.addScriptToEvaluateOnNewDocument', { source: NO_WORKER });
     await s('Page.addScriptToEvaluateOnNewDocument', { source: PROBE });
     await s('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.protocol.startsWith('http')) localStorage.setItem('cst3d:settings', '{"language":"${locale}"}');` });
     await s('Page.navigate', { url });
@@ -318,6 +323,7 @@ async function measureFps(cdp, url, quality) {
     // Each frame advances the game by at most 0.1 s, so the day reaches the peak faster in a tiny window.
     await s('Emulation.setDeviceMetricsOverride', { ...FPS_WAIT_VIEW, mobile: false });
     const settings = { musicVolume: 0, sfxVolume: 0, quality, gameSpeed: 1, cameraKeys: 'qe-wasd' };
+    await s('Page.addScriptToEvaluateOnNewDocument', { source: NO_WORKER });
     await s('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('cst3d:settings', ${JSON.stringify(JSON.stringify(settings))});` });
     await s('Page.navigate', { url });
     // The page may still be on about:blank for a moment; retry until the game page answers.

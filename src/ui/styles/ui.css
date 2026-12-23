@@ -495,6 +495,19 @@ kbd {
   text-align: right;
   white-space: nowrap;
 }
+/* "Có bản mới" + Tải lại (#193). The button goes under the text when the two do not fit one line. */
+.menu-update {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-semibold);
+}
+.menu-update .btn {
+  margin-left: auto;
+  white-space: nowrap;
+}
 .menu-foot {
   margin-top: var(--space-6);
   font-size: var(--font-size-sm);
@@ -2213,8 +2226,8 @@ legend {
   font-size: var(--font-size-sm);
   color: var(--text-muted);
 }
-/* ⌄ shows the detail on a phone held upright only (#162). */
-.toast-more {
+/* ⌄ shows the detail on a phone held upright only (#162); two classes, to win over .icon-btn. */
+.toast > .toast-more {
   display: none;
 }
 /* The one action of a toast ("Chuyển 2x"), under its text. */
@@ -2222,8 +2235,49 @@ legend {
   margin-top: var(--space-2);
 }
 /* UX-410: "Đặt lại giá Cao" / "Đặt lại lương Cao" stay on one line (scripts/check-layout.mjs reset). */
-.toast-action:where([data-action="toast-price-high-again"], [data-action="toast-wage-high-again"]) {
+.toast-action:where([data-action="toast-price-high-again"], [data-action="toast-wage-high-again"], [data-action="update"], [data-action="update-anyway"]) {
   white-space: nowrap;
+}
+/* #193 "Có bản mới" and the question of a failed save, where toasts are cards:
+   beside the icon and Đóng the text had 135 px and the card was 390 px tall.
+   The text takes the whole width under the title. On a screen up to 500 px
+   tall the button also moves up beside the title, so the card stays between
+   the HUD and the dock. */
+@media (min-width: 641px), (max-height: 500px) {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: var(--space-1) var(--space-3);
+    align-items: center;
+  }
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-body {
+    display: contents;
+  }
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-close {
+    grid-area: 1 / 3;
+  }
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-text {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-action {
+    grid-area: 3 / 1 / auto / -1;
+    justify-self: start;
+    margin-top: 0;
+  }
+}
+@media (max-height: 500px) {
+  #ui > .toasts:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) {
+    width: min(544px, calc(100% - var(--space-6)));
+  }
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) {
+    grid-template-columns: auto 1fr auto auto;
+  }
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-close {
+    grid-area: 1 / 4;
+  }
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-action {
+    grid-area: 1 / 3;
+  }
 }
 
 /* Day-1 serving hint (serveHints.ts): a cream pill over what to tap next.

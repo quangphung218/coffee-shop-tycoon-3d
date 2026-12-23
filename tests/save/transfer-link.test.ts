@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAVE_VERSION, openSave, saveGame } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { IMPORT_MAX_BYTES, decodeTransfer, encodeTransfer, readImport } from '../../src/save/transfer';
-import { TRANSFER_HASH, clearTransfer, readTransfer } from '../../src/save/transferLink';
+import { TRANSFER_HASH, clearTransfer, keepTransfer, readTransfer } from '../../src/save/transferLink';
 import { createNewGame } from '../../src/sim/state';
 import { playDay } from '../integration/helpers';
 
@@ -91,6 +91,12 @@ describe('#176 readTransfer, clearTransfer', () => {
     expect(p.replaceState).not.toHaveBeenCalled();
     clearTransfer(p.loc, p.history);
     expect(p.replaceState).toHaveBeenCalledWith({ k: 1 }, '', '/coffee-shop-tycoon-3d/?lang=en');
+  });
+
+  it('keepTransfer puts the payload back as readTransfer reads it, keeping path and query (#193)', () => {
+    const p = page('');
+    keepTransfer(p.loc, p.history, 'AbC-_9');
+    expect(p.replaceState).toHaveBeenCalledWith({ k: 1 }, '', '/coffee-shop-tycoon-3d/?lang=en#save=AbC-_9');
   });
 
   it('reads an empty payload for a bare #save= (Tải game says the link is broken)', () => {

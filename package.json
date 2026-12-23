@@ -27,6 +27,8 @@
     "media:loading": "npm run build && node scripts/capture-loading.mjs",
     "review:p22": "npm run build && node scripts/review-p22.mjs",
     "layout": "npm run build && node scripts/check-layout.mjs",
+    "sw": "node scripts/check-sw.mjs",
+    "perf:repeat": "node scripts/measure-repeat.mjs",
     "perf:frames": "npm run build && node scripts/measure-frames.mjs",
     "icons": "node scripts/build-icons.mjs",
     "probe:events": "vitest run --configLoader runner --config tests/longsim/vitest.probe.config.ts"

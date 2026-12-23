@@ -255,6 +255,11 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.pause.title': 'Paused',
   'screens.pause.run': 'Seed {seed} · {label}',
 
+  'screens.update.ready': 'New version ready',
+  'screens.update.text': 'The game autosaves before it reloads.',
+  'screens.update.reload': 'Reload',
+  'screens.update.notSaved': 'Reloading now loses progress',
+
   'screens.sceneLost.title': 'The 3D scene stopped',
   'screens.sceneLost.text': 'The browser stopped the 3D scene. If it does not come back in a few seconds, press Reload page.',
   'screens.sceneLost.saves': 'The game is paused. It autosaves before the page reloads.',

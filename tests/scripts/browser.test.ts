@@ -1,6 +1,6 @@
 // scripts/lib/browser.mjs: where Chrome is looked for and how software WebGL is told apart.
-import { afterEach, describe, expect, it } from 'vitest';
-import { BROWSER_ARGS, findChrome, isSoftwareGl } from '../../scripts/lib/browser.mjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BROWSER_ARGS, defaultLocale, findChrome, isSoftwareGl } from '../../scripts/lib/browser.mjs';
 
 // The project has no Node types; the env comes through globalThis.
 const proc = (globalThis as unknown as { process: { env: Record<string, string | undefined>; execPath: string } }).process;
@@ -39,6 +39,21 @@ describe('findChrome', () => {
     proc.env.MEDIA_CHROMIUM = '1';
     proc.env.CHROME_PATH = proc.execPath;
     expect(findChrome()).toBeNull();
+  });
+});
+
+describe('defaultLocale', () => {
+  // #193: a worker of run 1 would answer run 2 from its cache, and page.route() does not see its requests.
+  it('blocks the Service Worker in every context and page, unless a script asks for it', () => {
+    const newContext = vi.fn(async (_o?: object) => ({}));
+    const newPage = vi.fn(async (_o?: object) => ({}));
+    const browser = defaultLocale({ newContext, newPage } as never) as unknown as { newContext(o?: object): unknown; newPage(o?: object): unknown };
+    browser.newContext();
+    browser.newPage({ deviceScaleFactor: 2 });
+    browser.newContext({ serviceWorkers: 'allow' });
+    expect(newContext.mock.calls[0]![0]).toMatchObject({ serviceWorkers: 'block', locale: 'vi-VN' });
+    expect(newPage.mock.calls[0]![0]).toMatchObject({ serviceWorkers: 'block', deviceScaleFactor: 2 });
+    expect(newContext.mock.calls[1]![0]).toMatchObject({ serviceWorkers: 'allow' });
   });
 });
 

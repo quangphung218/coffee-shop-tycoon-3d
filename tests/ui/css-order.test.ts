@@ -20,8 +20,8 @@ const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ FS_MODULE
  */
 const MAIN = ['src/ui/styles/tokens.css', 'src/ui/styles/ui.css', 'src/ui/styles/scrollbar.css'];
 const GAME = ['src/ui/panels/panels.css', 'src/ui/report/report.css'];
-/** ui.css ancestors whose markup (loading list, HUD controls, Pause save row) never holds panel or report elements. */
-const NEVER_HOLDS_GAME = ['.scene-load', '.hud-controls', '.save-row'];
+/** ui.css ancestors whose markup (loading list, HUD controls, Pause save row, Main Menu's update line) never holds panel or report elements. */
+const NEVER_HOLDS_GAME = ['.scene-load', '.hud-controls', '.save-row', '.menu-update'];
 
 interface Rule {
   file: string;

@@ -47,6 +47,12 @@ export interface ShellOptions {
   transfer?: string | null;
   /** Tải game holds the `transfer` save now: the address can drop it. */
   onTransferTaken?(): void;
+  /** Moves to the newer build updateReady() told about and reloads the page (#193, appUpdate.ts); called once the running game is saved. */
+  applyUpdate?(): void;
+  /** Tải game refused a save of a newer build (#193): that build should be the one the next reload opens. */
+  onNewerSave?(): void;
+  /** Puts a `#save=` payload Tải game took back on the address, so it is offered again after the reload (#193). */
+  keepTransfer?(payload: string): void;
   /** Loads the page again ("Tải lại trang" while the 3D scene is gone); location.reload when omitted. */
   reload?(): void;
 }
@@ -59,6 +65,12 @@ export interface GameMount {
   openTransfer(payload: string): void;
   /** A `#save=` link came in during a running game and waits for the Main Menu (#198): says so on the shop. */
   transferWaiting(): void;
+  /** The payload Tải game still offers: no slot picked yet, not cancelled. */
+  linkPending(): string | null;
+  /** A newer build is ready (#193): says so on the shop now and each later morning, with a button that runs `reload`. */
+  updateReady(reload: () => void): void;
+  /** The autosave before that reload failed with `error`: the page stays, and `reload` runs only if the player still wants it. */
+  updateNotSaved(error: string, reload: () => void): void;
   /** Settings is opening: pauses a running game and returns where Back goes. */
   beforeSettings(): ShellScreen;
   /** The WebGL context is gone (#205): opens Tạm dừng over a day in play, as a hidden tab does; any other screen stays. */
@@ -111,6 +123,8 @@ export interface MenuShell {
   sceneLost(): void;
   /** The context is back: the notice gives way to the screen it covered, as the player left it. */
   sceneRestored(): void;
+  /** A newer build is ready (#193): the Main Menu shows it from now on, the shop once and each later morning. Never reloads by itself. */
+  updateReady(): void;
   dispose(): void;
 }
 
@@ -146,6 +160,32 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     if (!game || !untold || screens.current !== null) return;
     untold = false;
     game.transferWaiting();
+  }
+  // #193: a newer build is ready, and the player in the shop was not told yet.
+  let update = false;
+  let updateUntold = false;
+  function updateReady(): void {
+    if (update) return;
+    update = updateUntold = true;
+    menu.showUpdate();
+    tellUpdate();
+  }
+  /** As tellTransfer: an open screen covers the notice, so it waits for the shop. */
+  function tellUpdate(): void {
+    if (!game || !updateUntold || screens.current !== null) return;
+    updateUntold = false;
+    game.updateReady(() => reloadForUpdate());
+  }
+  /** "Tải lại": autosaves the running game first, as "Tải lại trang" does (#205); a failed save asks before going on. */
+  function reloadForUpdate(force = false): void {
+    const error = force ? null : (game?.saveForReload() ?? null);
+    if (error !== null) {
+      game?.updateNotSaved(error, () => reloadForUpdate(true));
+      return;
+    }
+    const link = game?.linkPending() ?? null;
+    if (link !== null) options.keepTransfer?.(link);
+    options.applyUpdate?.();
   }
   const root = options.root;
   const scene = options.scene ?? new SceneGate();
@@ -193,14 +233,20 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     screens.show('settings');
   }
 
-  const buildMenu = (): ReturnType<typeof createMainMenu> =>
-    createMainMenu(storage, {
+  const buildMenu = (): ReturnType<typeof createMainMenu> => {
+    menu = createMainMenu(storage, {
       // The scene gate keeps "Tiếp tục" locked until the game part is in.
       onContinue: (slot) => game?.continueGame(slot),
       onNewGame: () => openGameScreen('newGame'),
       onLoad: () => openGameScreen('load'),
       onSettings: () => openSettings(),
+      onUpdate: () => reloadForUpdate(),
     }, scene, { languageFailed: currentLocale() !== settings.language });
+    if (update) menu.showUpdate();
+    return menu;
+  };
+  /** The Main Menu on the page; built again on a language change. */
+  let menu: ReturnType<typeof createMainMenu>;
   screens.add('menu', buildMenu());
   const buildSettings = (): ReturnType<typeof createSettings> =>
     createSettings(storage, settings, {
@@ -316,8 +362,10 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   // A link that waited is offered on every way back to the Main Menu, once show() and its
   // caller are done (it shows another screen), and told on every way into the shop.
   screens.onChange((name) => {
-    if (name === null) tellTransfer();
-    else
+    if (name === null) {
+      tellTransfer();
+      tellUpdate();
+    } else
       queueMicrotask(() => {
         syncLanguage();
         if (name === 'menu') offerTransfer();
@@ -343,6 +391,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     openSettings,
     sceneLost,
     sceneRestored,
+    updateReady,
     changeSettings: (patch) => settingsScreen.apply(patch),
     attachGame(next) {
       game = next;

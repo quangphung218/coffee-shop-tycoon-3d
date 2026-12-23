@@ -102,7 +102,13 @@
 // notice; it must not overflow, as it opens and with the question of a failed
 // save, its button labels stay on one line and every button is at least
 // --size-target. The restored context brings Tạm dừng back, the day still paused.
-// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, lost, comma-separated) runs those parts
+// #193 "Có bản mới" (part "update") at the LOAD_VIEWPORTS sizes, with a
+// stand-in for a Service Worker whose new build waits: the line on the Main
+// Menu, the toast in the shop and the toast of a failed save before the
+// reload. Each stays inside the viewport with its text whole, does not
+// overflow, its button label stays on one line and every button is at least
+// --size-target; the toasts do not cover the dock or a HUD cluster.
+// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, lost, update, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything. A part name that does not exist
 // stops the run.
@@ -212,7 +218,7 @@ function offlineBrowser() {
   return {
     async newContext(options) {
       const browser = await chromium.launch({ headless: process.env.LAYOUT_HEADED !== '1', args: [...BROWSER_ARGS, '--single-process'] });
-      const context = await browser.newContext(options);
+      const context = await browser.newContext({ serviceWorkers: 'block', ...options });
       await context.route(`${URL_BASE}**`, (route) => {
         const path = decodeURIComponent(new URL(route.request().url()).pathname);
         const file = join(dist, normalize(path.endsWith('/') ? `${path}index.html` : path));
@@ -3297,6 +3303,92 @@ const SWEEP_WIDTHS = [...new Set([...Array.from({ length: 113 }, (_, i) => 320 +
 /** #106: heights of the sweep: a phone held landscape (the max-height: 500px rules) and a tall window. */
 const SWEEP_HEIGHTS = [375, 800];
 
+/** Runs in the page (#193): the notice at `sel` inside the viewport, its text whole, clear of the elements `clear`. */
+function noticeProbe({ sel, texts, clear, target, eps }) {
+  const el = document.querySelector(sel);
+  if (!el?.checkVisibility()) return [`${sel} not shown`];
+  const fails = [];
+  const r = el.getBoundingClientRect();
+  if (r.left < -eps || r.right > innerWidth + eps || r.top < -eps || r.bottom > innerHeight + eps) fails.push(`${sel} ${r.left.toFixed(1)},${r.top.toFixed(1)}..${r.right.toFixed(1)},${r.bottom.toFixed(1)} outside ${innerWidth}×${innerHeight}`);
+  for (const t of texts) {
+    const line = el.querySelector(t);
+    if (!line?.checkVisibility()) fails.push(`${t} not shown`);
+    else if (line.scrollWidth > line.clientWidth + 1 || line.scrollHeight > line.clientHeight + 1) fails.push(`"${line.textContent}" is cut (${line.scrollWidth}×${line.scrollHeight} in ${line.clientWidth}×${line.clientHeight})`);
+  }
+  for (const b of el.querySelectorAll('button')) {
+    if (!b.checkVisibility()) continue;
+    const q = b.getBoundingClientRect();
+    if (q.width < target - eps || q.height < target - eps) fails.push(`button "${b.textContent}" ${q.width.toFixed(1)}×${q.height.toFixed(1)} < ${target} px`);
+    if (q.left < r.left - eps || q.right > r.right + eps || q.bottom > r.bottom + eps) fails.push(`button "${b.textContent}" leaves the notice`);
+  }
+  const action = el.querySelector('.btn');
+  const lineHeight = parseFloat(getComputedStyle(action).lineHeight) || parseFloat(getComputedStyle(action).fontSize) * 1.25;
+  const range = document.createRange();
+  range.selectNodeContents(action.lastChild);
+  if (range.getBoundingClientRect().height > lineHeight * 1.5) fails.push(`"${action.textContent}" takes two lines`);
+  for (const other of document.querySelectorAll(clear)) {
+    if (!other.checkVisibility()) continue;
+    const o = other.getBoundingClientRect();
+    if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > eps && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > eps) fails.push(`${sel} covers ${other.className}`);
+  }
+  return fails;
+}
+
+/** #193: "Có bản mới" on the Main Menu, in the shop, and the question of a failed save. */
+async function checkUpdateNotice(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await context.addInitScript(
+    ({ now, save, settings }) => {
+      // A Service Worker is active and a newer build waits; nothing is really registered.
+      const worker = (state) => Object.assign(new EventTarget(), { state, postMessage() {} });
+      const registration = Object.assign(new EventTarget(), { active: worker('activated'), waiting: worker('installed'), installing: null, update: async () => undefined });
+      const container = Object.assign(new EventTarget(), { controller: registration.active, register: async () => registration, getRegistration: async () => registration });
+      Object.defineProperty(navigator, 'serviceWorker', { value: container, configurable: true });
+      Date.now = () => now;
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+      localStorage.setItem(save.key, save.text);
+    },
+    { now: FIXED_NOW, save, settings: QUIET_SETTINGS },
+  );
+  try {
+    const page = await context.newPage();
+    await page.goto(URL_BASE);
+    await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
+    const line = page.locator('[data-menu-line="update"]');
+    await line.waitFor();
+    await settle(page);
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const probe = async (screen, sel, texts, clear) => {
+      const fails = await page.evaluate(noticeProbe, { sel, texts, clear, target, eps: EPS });
+      results.push({ viewport: size, screen, pass: fails.length === 0, detail: `nút ≥ ${target} px, chữ đủ`, fails });
+      await shot(page, `update-${screen.replace(/[^a-z]+/gi, '-')}-${size}-${LOCALE}-${TEXT_SIZE}`);
+    };
+    // The card scrolls on a short screen.
+    await line.scrollIntoViewIfNeeded();
+    await probe('Bản mới: menu', '[data-menu-line="update"]', ['span[role="status"]'], '.w-menu .menu-list .btn, .w-menu .menu-foot');
+    await checkScreen(page, results, size, 'Bản mới: menu', { frame: 'nav.w-menu', scrollers: ['nav.w-menu'] });
+    await page.getByRole('button', { name: new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'screens.menu.continue')}`) }).click();
+    const toast = page.locator('.toast', { has: page.locator('[data-action="update"]') });
+    await toast.waitFor();
+    // Hold it while measuring (it closes by itself).
+    await toast.dispatchEvent('pointerenter');
+    await settle(page);
+    await probe('Bản mới: trong quán', '.toast:has([data-action="update"])', ['.toast-title'], '.hud > .hud-cluster, nav.dock');
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    });
+    await toast.locator('[data-action="update"]').click();
+    await page.locator('.toast [data-action="update-anyway"]').waitFor();
+    await settle(page);
+    await probe('Bản mới: chưa lưu được', '.toast:has([data-action="update-anyway"])', ['.toast-title', '.toast-text'], '.hud > .hud-cluster, nav.dock');
+  } finally {
+    await context.close();
+  }
+}
+
 /**
  * #106: on one page in `phase` (open: speed group or cycling button
  * shown), the window is resized through SWEEP_WIDTHS × SWEEP_HEIGHTS and the
@@ -3738,6 +3830,18 @@ const JOBS = [
       }
     }
   }),
+  job('update', async ({ browser, mods, overflow, out }) => {
+    const updateSave = menuSave(mods);
+    for (const viewport of LOAD_VIEWPORTS) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkUpdateNotice(browser, viewport, updateSave, overflow);
+      } catch (err) {
+        out.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: '#193: có bản mới', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+  }),
   job('reset', async ({ browser, mods, overflow, out }) => {
     const resetSave = highExpirySave(mods);
     for (const viewport of MENU_VIEWPORTS) {
@@ -3898,7 +4002,7 @@ async function main() {
   const part = (name) => !ONLY || ONLY.includes(name);
   let rows;
   try {
-    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') ? await loadTree() : null;
+    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') || part('update') ? await loadTree() : null;
     const report = part('day') || part('consent') || part('report') ? firstDaySave(mods) : null;
     rows = await runJobs(jobs, { limit: LIMIT, ctx: { browser, mods, report } });
   } finally {
