@@ -251,6 +251,8 @@ export interface DifficultyDef {
   startRating: number;
   /** Multiplier on all XP earned, so the shop levels up faster on Easy and slower on Hard. */
   xpMult: number;
+  /** Slowest hire candidate; a slower draw is raised to it. Absent: MIN_CANDIDATE_SPEED. */
+  minCandidateSpeed?: number;
 }
 
 export interface InventoryItem {
@@ -480,6 +482,8 @@ export interface DayStats {
   waitCount?: number;
   /** Seat-minutes used in opening hours: occupied seats summed once per open minute. Absent in old saves. */
   seatMinutesUsed?: number;
+  /** Customer-minutes spent waiting for a barista: in line to order, or with an order nobody has started (accrueBaristaWait). Absent in old saves. */
+  baristaWaitMinutes?: number;
   /** #133: what today's day event did so far (src/sim/dayEvents.ts); absent on days without one and in old saves. */
   dayEvent?: DayEventRun;
   /** Base-price ingredient cost of servings made for customers who then left; a subset of ingredientsUsed. Absent in old saves. */

@@ -30,7 +30,7 @@ export const MARKETING: readonly MarketingDef[] = [
   {
     id: 'influencer',
     icon: '🌟',
-    cost: 1500000,
+    cost: 1200000,
     days: 3,
     customerMult: 1.4,
   },

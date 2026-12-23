@@ -12,6 +12,7 @@ import {
   upperStatus,
 } from './data/benchmarks';
 import { DIFFICULTIES } from './data/difficulty';
+import { staffOnFloor } from './dayEvents';
 import { getMenuItem } from './data/menu';
 import { namedText } from './messageNames';
 import { msg, type Message } from './notify';
@@ -31,6 +32,25 @@ export function itemCost(state: GameState, id: Parameters<typeof getMenuItem>[0]
 /** Advice and panel only matter when the status calls for action; otherwise the hint is blank. */
 function hint(status: InsightStatus | null, advice: Message, panel?: InsightPanel): { advice: string; adviceMessage?: Message; panel?: InsightPanel } {
   return status === 'watch' || status === 'bad' ? { advice: namedText(advice), adviceMessage: advice, panel } : { advice: '' };
+}
+
+/** Minutes a customer waits for a barista, on average over the day's arrivals, that call for a second one: a quarter of the usual 40-minute patience. */
+export const BARISTA_WAIT_MINUTES = 10;
+
+/**
+ * Minutes each customer waited for the shop's only barista on the day of
+ * `stats`, when that barista is what holds the shop up (BARISTA_WAIT_MINUTES
+ * or more); null otherwise. Null too without a server, who then helps more
+ * than a second barista (docs/reports/steady-30.md), and on a day a barista
+ * stood at the festival stall (#133): tomorrow they are back.
+ */
+export function baristaBottleneck(state: GameState, stats: DayStats): number | null {
+  const roles = state.staff.map((s) => s.role);
+  if (roles.filter((r) => r === 'barista').length !== 1 || !roles.includes('server')) return null;
+  if (!staffOnFloor(state).some((s) => s.role === 'barista')) return null;
+  if (stats.baristaWaitMinutes === undefined || stats.customersArrived <= 0) return null;
+  const wait = stats.baristaWaitMinutes / stats.customersArrived;
+  return wait >= BARISTA_WAIT_MINUTES ? wait : null;
 }
 
 /**
@@ -120,7 +140,12 @@ export function buildInsights(state: GameState, stats: DayStats): Insights {
       : null;
   const waitStatus = avgWait === null ? null : lowerStatus(avgWait, AVG_WAIT_MINUTES);
   const hasBarista = state.staff.some((s) => s.role === 'barista');
-  const waitAdvice = hasBarista ? msg('report.advice.waitServer') : msg('report.advice.waitBarista');
+  // One barista who holds the shop up needs a second one, as the day's tip says (report.ts), not another server.
+  const waitAdvice = !hasBarista
+    ? msg('report.advice.waitBarista')
+    : baristaBottleneck(state, stats) !== null
+      ? msg('report.advice.waitSecondBarista')
+      : msg('report.advice.waitServer');
   metrics.push({ id: 'avg_wait', value: avgWait, status: waitStatus, ...hint(waitStatus, waitAdvice, 'staff') });
 
   const wasteDong = stats.wasteCost !== undefined ? Math.round(stats.wasteCost * priceMult) : null;

@@ -108,6 +108,8 @@
 // reload. Each stays inside the viewport with its text whole, does not
 // overflow, its button label stays on one line and every button is at least
 // --size-target; the toasts do not cover the dock or a HUD cluster.
+// Second Pha chế tip (part "report"): the report that opens with the longest
+// hire tip, at HIRE_TIP_VIEWPORTS; the whole text shows inside its card.
 // LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, lost, update, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything. A part name that does not exist
@@ -694,6 +696,23 @@ function firstDaySave(mods) {
   return saveText(mods.save, state, FIXED_NOW);
 }
 
+/**
+ * firstDaySave whose report opens with the longest hire tip, "thuê Pha chế thứ
+ * hai" (docs/reports/steady-30.md): one Pha chế and one Phục vụ, a long wait
+ * for the Pha chế and money for the wage.
+ */
+function secondBaristaSave(mods) {
+  const state = playFirstDay(mods, { ...NEW_GAME, seed: FIXED_NOW >>> 0, hires: HIRES });
+  state.money = 50_000_000;
+  state.today.outOfStock = {};
+  state.today.baristaWaitMinutes = state.today.customersArrived * 25;
+  const peek = structuredClone(state);
+  mods.sim.step(peek, 1);
+  const key = peek.lastReport?.suggestions[0]?.message?.key;
+  if (key !== 'report.tip.hireSecondBarista') throw new Error(`the report opens with ${key ?? 'no tip'}, expected report.tip.hireSecondBarista`);
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
 /** HUD of an EVENT day (from eventDaySave) before opening, with the menu and while open. */
 async function runEventDay(browser, viewport, results, eventSave) {
   const size = `${viewport.width}×${viewport.height}`;
@@ -967,6 +986,37 @@ async function runViewport(browser, viewport, overflow, shift, report) {
     await checkScreen(rp, overflow, size, 'Đánh giá', REPORT_FRAME);
   } finally {
     await rc.close();
+  }
+}
+
+/** Phone and desktop sizes of the second Pha chế tip. */
+const HIRE_TIP_VIEWPORTS = [...[390, 360, 768].map((width) => ({ width, height: 844 })), { width: 1280, height: 720 }];
+
+/** The report with the second Pha chế tip: nothing overflows and the whole text shows inside the card, in at most 4 lines. */
+async function checkHireTip(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) .rpt-tip[data-kind="hire_barista"]');
+  try {
+    const tip = page.locator('.rpt-layer:not([hidden]) .rpt-tip[data-kind="hire_barista"] p');
+    await tip.scrollIntoViewIfNeeded();
+    await checkScreen(page, results, size, 'Daily Report: gợi ý Pha chế thứ hai', REPORT_FRAME);
+    await shot(page, `report-hire-tip-${size}`);
+    const m = await tip.evaluate((p, eps) => {
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      const text = range.getBoundingClientRect();
+      const card = p.closest('[data-block="tomorrow"]').getBoundingClientRect();
+      const fails = [];
+      if (text.width <= 1 || text.height <= 1) fails.push('tip not shown');
+      if (text.left < card.left - eps || text.right > card.right + eps || text.top < card.top - eps || text.bottom > card.bottom + eps) fails.push(`tip ${text.left.toFixed(1)}..${text.right.toFixed(1)} outside its card ${card.left.toFixed(1)}..${card.right.toFixed(1)}`);
+      const lines = Math.round(text.height / parseFloat(getComputedStyle(p).lineHeight));
+      if (lines > 4) fails.push(`tip takes ${lines} lines, at most 4`);
+      if (p.scrollWidth > p.clientWidth + eps || p.scrollHeight > p.clientHeight + eps) fails.push('tip text is cut');
+      return { fails, detail: `"${p.textContent}", ${lines} dòng` };
+    }, EPS);
+    results.push({ viewport: size, screen: 'Gợi ý Pha chế thứ hai đủ chữ', pass: m.fails.length === 0, detail: m.detail, fails: m.fails });
+  } finally {
+    await context.close();
   }
 }
 
@@ -3865,7 +3915,17 @@ const JOBS = [
       }
     }
   }),
-  job('report', async ({ browser, report, overflow, out }) => {
+  job('report', async ({ browser, mods, report, overflow, out }) => {
+    const hireTip = secondBaristaSave(mods);
+    for (const viewport of HIRE_TIP_VIEWPORTS) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkHireTip(browser, viewport, hireTip, overflow);
+      } catch (err) {
+        out.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Gợi ý Pha chế thứ hai', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
     for (const viewport of PHONE_REPORT_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {

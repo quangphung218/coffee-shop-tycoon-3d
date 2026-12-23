@@ -355,7 +355,7 @@ function repairValues(state: GameState): void {
 }
 
 /** DayStats fields createDayStats sets that older saves may lack (optional in the type). */
-const OPTIONAL_DAY_FIELDS: ReadonlySet<string> = new Set(['missedDemand', 'arrivalsByHour', 'revenueByHour', 'waitMinutesSum', 'waitCount', 'seatMinutesUsed', 'wasteCost', 'soldRevenue']);
+const OPTIONAL_DAY_FIELDS: ReadonlySet<string> = new Set(['missedDemand', 'arrivalsByHour', 'revenueByHour', 'waitMinutesSum', 'waitCount', 'seatMinutesUsed', 'baristaWaitMinutes', 'wasteCost', 'soldRevenue']);
 /** Optional DayStats numbers createDayStats does not set; a broken one is dropped, as in a save that never had it. */
 const OPTIONAL_DAY_NUMBERS = ['firedWages', 'rent', 'ingredientsUsed', 'waitShareSum', 'dirtyTableHits', 'regularsServed'] as const;
 

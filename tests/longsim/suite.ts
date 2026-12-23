@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { weekIndex } from '../../src/sim/progression';
 import type { Difficulty } from '../../src/sim/types';
-import { STRATEGIES, WEEKS, allStylesWeek, avgScore, inWeeks, playWeeks, share, styleSeasons, summary, type DayHook, type StrategyName, type WeekRow, type WeekRows } from './run';
+import { STRATEGIES, WEEKS, allStylesWeek, avgScore, inWeeks, pct, playWeeks, share, styleSeasons, summary, type DayHook, type StrategyName, type WeekRow, type WeekRows } from './run';
 
 /**
  * E-19 40-week sim for one difficulty and some seeds: 1 and 42 in
@@ -153,8 +153,15 @@ export const TWO_WAY_MEANS = {
   b2_price70: { from: 9, to: 40, threeMax: 0.05, belowTwoMax: 0.8 },
 } as const satisfies Partial<Record<keyof typeof THREE_CUP_MEANS, { from: number; to: number; threeMax: number; belowTwoMax: number }>>;
 
+/**
+ * b2_hi_weekly per seed and on the mean, by difficulty, tighter than
+ * THREE_CUP_MEANS. On Easy seed 2026 its barista had speed 0.8 and 0 of its
+ * weeks 21-40 reached 3 cups, which the mean (72.5%) let through.
+ */
+const HI_WEEKLY_EASY = { seedMin: 0.5, meanMin: 0.8 } as const;
+
 /** Bots only measured on the 4-seed mean (threeCupMeans), not run by longSim. */
-const MEAN_ONLY: readonly StrategyName[] = ['b2_train', 'b2_wage_train', 'b2_nodecor', 'c4_set', 'b2_spend_train', 'd_two_baristas', 'b2_price130', 'b2_price150', 'b2_price70'];
+const MEAN_ONLY: readonly StrategyName[] = ['b2_train', 'b2_wage_train', 'b2_nodecor', 'c4_set', 'b2_spend_train', 'd_two_baristas', 'b2_price130', 'b2_price150', 'b2_price70', 'b2_tap30', 'bbsc_tap30', 'phone_tap30'];
 
 /**
  * Asserts each of `bots` (keys of THREE_CUP_MEANS) on its mean 3-cup share of
@@ -175,12 +182,50 @@ export function threeCupMeans(difficulty: Difficulty, seeds: number[], bots: rea
           return share(late, (r) => r.cups === 3);
         });
         const mean = rates.reduce((s, r) => s + r, 0) / rates.length;
+        if (name === 'b2_hi_weekly' && difficulty === 'easy') {
+          rates.forEach((r, i) => expect(r, `${difficulty} s${seeds[i]} ${name} 3-cup share weeks 21-40`).toBeGreaterThanOrEqual(HI_WEEKLY_EASY.seedMin));
+          expect(mean, `${difficulty} ${name} mean 3-cup share weeks 21-40`).toBeGreaterThanOrEqual(HI_WEEKLY_EASY.meanMin);
+        }
         if (name in TWO_WAY_MEANS) assertTwoWay(difficulty, name, seeds, runs, TWO_WAY_MEANS[name as keyof typeof TWO_WAY_MEANS]);
         process.stdout.write(
           `\n${difficulty} ${name} 3 cups weeks 21-40: ${seeds.map((s, i) => `s${s} ${Math.round(rates[i]! * 100)}%`).join(', ')} | mean ${Math.round(mean * 1000) / 10}%\n`,
         );
         expect(mean, `${difficulty} ${name} mean 3-cup share weeks 21-40`).toBeGreaterThanOrEqual(min);
         expect(mean, `${difficulty} ${name} mean 3-cup share weeks 21-40`).toBeLessThanOrEqual(max);
+      });
+    }
+  });
+}
+
+/**
+ * The steady player ("đều tay", docs/spec/week-7-days.md): one job every 30
+ * game minutes, hiring what the evening report asks for (phone_tap30). Every
+ * seed gets at least 2 cups in STEADY_TAP_TWO_MIN of weeks 21-40 and 3 cups in
+ * at most STEADY_THREE_CUPS_MAX; over weeks 9-40 the mean below 2 cups stays
+ * under STEADY_TAP_BELOW_MAX. Two fixed teams that hire the cheapest candidate
+ * are printed for comparison: b2_tap30 never gets a second barista, bbsc_tap30
+ * has two baristas, a server and a cleaner.
+ */
+const STEADY_TAP_TWO_MIN = 0.7;
+const STEADY_TAP_BELOW_MAX = 0.25;
+export function steadyTaps(difficulty: Difficulty, seeds: number[]): void {
+  describe(`one job every 30 game minutes, ${difficulty}`, () => {
+    for (const name of ['phone_tap30', 'bbsc_tap30', 'b2_tap30'] as const) {
+      it(`${name}: cups on seeds ${seeds.join(', ')}`, { timeout: TIMEOUT }, () => {
+        const runs = seeds.map((seed) => playWeeks(difficulty, seed, STRATEGIES[name], WEEKS));
+        const late = runs.map((rows) => inWeeks(rows, 21, 40));
+        const two = late.map((rows) => share(rows, (r) => r.cups >= 2));
+        const three = late.map((rows) => share(rows, (r) => r.cups === 3));
+        const below = runs.map((rows) => share(inWeeks(rows, 9, 40), (r) => r.cups < 2));
+        const line = (xs: number[]) => seeds.map((s, i) => `s${s} ${pct(xs[i]!)}`).join(', ');
+        process.stdout.write(`\n${difficulty} ${name} weeks 21-40: 2+ cups ${line(two)}; 3 cups ${line(three)}; weeks 9-40 below 2 ${line(below)}\n`);
+        if (name !== 'phone_tap30') return;
+        seeds.forEach((s, i) => {
+          expect(late[i], `${difficulty} s${s} ${name} weeks 21-40`).toHaveLength(20);
+          expect(two[i], `${difficulty} s${s} ${name} at least 2 cups`).toBeGreaterThanOrEqual(STEADY_TAP_TWO_MIN);
+          expect(three[i], `${difficulty} s${s} ${name} 3 cups`).toBeLessThanOrEqual(STEADY_THREE_CUPS_MAX);
+        });
+        expect(below.reduce((s, x) => s + x, 0) / below.length, `${difficulty} ${name} mean below 2 cups weeks 9-40`).toBeLessThanOrEqual(STEADY_TAP_BELOW_MAX);
       });
     }
   });

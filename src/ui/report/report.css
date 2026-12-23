@@ -601,8 +601,13 @@
   list-style: none;
 }
 @media (min-width: 641px) {
+  /* The button takes a row of its own when it would leave the text a narrow column (768 px at a large "Cỡ chữ"). */
+  .rpt-tips {
+    flex-wrap: wrap;
+  }
   /* #213: what opens takes one row, the weather and event share the next one with the tip. */
   .rpt-tips-lines {
+    flex: 1 1 calc(4 * var(--space-16));
     flex-flow: row wrap;
     column-gap: var(--space-4);
   }

@@ -15,7 +15,7 @@ import { setItemPrice } from './menuPrice';
 import { answerNewItem, newItemOffer } from './newItem';
 import { claimDailyGift } from './retention';
 import { startDaySpecialOrder, tickSpecialOrders } from './specialOrders';
-import { answerEvent, startDayEvent, tickDayEvent } from './dayEvents';
+import { answerEvent, isPowerOut, startDayEvent, tickDayEvent } from './dayEvents';
 import { trainStaff } from './staffGrowth';
 import { uniformById, uniformOf } from './data/uniforms';
 import { buyStyle, selectStyle } from './styles';
@@ -33,6 +33,18 @@ function accrueSeatMinutes(state: GameState): void {
   state.today.seatMinutesUsed += occupied;
 }
 
+/**
+ * Counts this minute for every customer who waits for a barista: in line to
+ * order, or with an order nobody has started. A power cut (#133) stops the
+ * machines, so the orders it holds up are not counted.
+ */
+function accrueBaristaWait(state: GameState): void {
+  if (state.today.baristaWaitMinutes === undefined) return;
+  const inLine = state.customers.filter((c) => c.state === 'queueing').length;
+  const orders = isPowerOut(state) ? 0 : state.orders.filter((o) => o.status === 'pending').length;
+  state.today.baristaWaitMinutes += inLine + orders;
+}
+
 /** One fixed tick: one game minute. */
 function tick(state: GameState): void {
   advanceClock(state);
@@ -47,6 +59,7 @@ function tick(state: GameState): void {
   updatePlayerTasks(state);
   updateStaff(state);
   updateCustomers(state, layout);
+  accrueBaristaWait(state);
   tickSpecialOrders(state);
   // Customers who just started waiting got their takeaway spot after staff were placed; keep staff off it.
   placeStaff(state, layout);

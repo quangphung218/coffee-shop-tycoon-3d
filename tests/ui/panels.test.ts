@@ -626,7 +626,7 @@ describe('one row template for Nhân viên, Marketing, Nâng cấp and Việc', 
     const member = state.staff[0]!;
     const { body } = mount(renderStaffPanel, state);
     const row = q(body, `li[data-staff="${member.id}"]`);
-    expect(q(row, '.item-meta').textContent).toMatch(/^Lương [\d.]+đ\/ngày · tốc độ ×\d,\d\d$/);
+    expect(q(row, '.item-meta').textContent).toMatch(/^Lương [\d.]+đ\/ngày\u00a0· tốc độ ×\d,\d\d$/);
     expect(q(row, '.item-status').textContent).toBe('Rảnh');
     // Đổi vai stays a menu in the row and Cho nghỉ sits next to it: no "Vai" label, no modal.
     expect([...q(row, '.item-control').children].map((c) => c.className.split(' ')[0])).toEqual(['dd', 'btn']);

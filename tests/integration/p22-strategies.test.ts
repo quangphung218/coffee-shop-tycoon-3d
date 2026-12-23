@@ -7,7 +7,7 @@ import { dispatch, nextUpgradeCost } from '../../src/sim/index';
 import { policyLevel } from '../../src/sim/policies';
 import { isUnlocked } from '../../src/sim/progression';
 import { createNewGame } from '../../src/sim/state';
-import type { Difficulty, GameState, ToolId } from '../../src/sim/types';
+import type { Difficulty, GameState, StaffRole, ToolId } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
 import { cupsSold, playDay, unlockedIds } from './helpers';
 
@@ -49,11 +49,13 @@ interface Strategy {
   marketing: 'none' | 'odd' | 'daily';
   /** Turns each calendar item on the morning it opens, before the restock, as "Bán thử" does (#214); off when absent. */
   newItems?: boolean;
+  /** Roles in hiring order, starting over past the last; everyone a barista when absent. */
+  roles?: readonly StaffRole[];
   /** Hires before the restock, so the suggestion counts the team (#195); restocks first when absent. */
   hireFirst?: boolean;
 }
 
-/** a–e are sensible play; f ('chơi tồi') plays badly. */
+/** a–e are sensible play; f ('chơi tồi') plays badly: f_bad makes everyone a barista, f_split hands out every role. */
 const STRATEGIES: Record<string, Strategy> = {
   a_basic: { hire: 'none', tools: 'none', price: 'standard', marketing: 'none' },
   b_hire: { hire: 'one', tools: 'none', price: 'standard', marketing: 'none' },
@@ -61,9 +63,12 @@ const STRATEGIES: Record<string, Strategy> = {
   d_high_price: { hire: 'one', tools: 'level1', price: 'high', marketing: 'none' },
   e_marketing: { hire: 'one', tools: 'level1', price: 'standard', marketing: 'odd' },
   f_bad: { hire: 'all', tools: 'all', price: 'low', marketing: 'daily' },
+  f_split: { hire: 'all', tools: 'all', price: 'low', marketing: 'daily', roles: ['barista', 'server', 'cleaner'] },
 };
 const SENSIBLE = ['a_basic', 'b_hire', 'c_tools', 'd_high_price', 'e_marketing'];
 const BAD = 'f_bad';
+/** Both ways of hiring everyone and running every campaign. */
+const SPENDERS = [BAD, 'f_split'] as const;
 /** On Hard, some a–e strategy's lowest money falls below this share of the starting money. */
 const HARD_LOW_SHARE = 0.3;
 /** Both morning orders, as Strategy.hireFirst. */
@@ -76,15 +81,16 @@ const ORDERS = [
  * with the starter menu only; kept within ±5. Measured with the week 1 goals
  * set after campaigns stopped adding up and baristas began to share the
  * machines. Before, restock first was 16 / 7 / 1 (E-03): those goals were met
- * without selling a single new item.
+ * without selling a single new item. Easy was [3, 13] before its profit goal
+ * went from 26 to 28 million (docs/reports/steady-30.md).
  */
-const THREE_CUPS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [3, 13], normal: [0, 2], hard: [0, 1] };
+const THREE_CUPS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [1, 5], normal: [0, 2], hard: [0, 1] };
 /**
  * The same with each new item on sale the morning it opens (#214). Before,
  * restock first was 24 / 24 / 9, where 24 is every game of b–e: a_basic, who
- * hires nobody, never gets 3 cups.
+ * hires nobody, never gets 3 cups. Easy was [18, 24] with the 26 million goal.
  */
-const THREE_CUPS_NEW_ITEMS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [18, 24], normal: [9, 14], hard: [5, 12] };
+const THREE_CUPS_NEW_ITEMS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [9, 18], normal: [9, 14], hard: [5, 12] };
 const CUPS_BAND = 5;
 /** b–e: the sensible strategies that hire. */
 const HIRING = SENSIBLE.filter((name) => STRATEGIES[name]!.hire !== 'none');
@@ -92,6 +98,17 @@ const HIRING = SENSIBLE.filter((name) => STRATEGIES[name]!.hire !== 'none');
 const SHARE_SEEDS = [...SEEDS, 7, 2026, 123, 555];
 /** b–e with new items on sale get 3 cups in this share of Normal games. */
 const NORMAL_SHARE = [0.5, 0.75] as const;
+/**
+ * Most games of SHARE_SEEDS the spenders get 3 cups in, hiring first with new
+ * items on sale. Easy was 9 and 10 of 10. The aim there is half (5): a goal
+ * that high puts b–e on Easy below b–e on Normal, because the score counts only
+ * half of what the spenders pay for tools (docs/reports/steady-30.md).
+ */
+const SPENDER_THREE_CUPS: Readonly<Record<Difficulty, Readonly<Record<(typeof SPENDERS)[number], number>>>> = {
+  easy: { f_bad: 7, f_split: 9 },
+  normal: { f_bad: 5, f_split: 5 },
+  hard: { f_bad: 0, f_split: 0 },
+};
 
 interface WeekRow {
   revenue: number;
@@ -149,7 +166,7 @@ function hireMorning(state: GameState, s: Strategy, weekDay: number): void {
   }
   if (s.hire === 'all' && weekDay === 1) {
     // Stops being accepted once the team is full.
-    for (const c of [...state.candidates]) dispatch(state, { type: 'hire_staff', candidateId: c.id, role: 'barista' });
+    for (const c of [...state.candidates]) dispatch(state, { type: 'hire_staff', candidateId: c.id, role: s.roles?.[state.staff.length % s.roles.length] ?? 'barista' });
   }
 }
 
@@ -261,7 +278,7 @@ function markdownTable(head: string[], body: string[][]): string {
   return [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...body.map((r) => `| ${r.join(' | ')} |`)].join('\n');
 }
 
-describe('P22 strategies: 3 difficulties × 6 strategies × 6 seeds', { timeout: 300_000 }, () => {
+describe('P22 strategies: 3 difficulties × 7 strategies × 6 seeds', { timeout: 300_000 }, () => {
   const runs = new Map<string, WeekRow[]>();
   for (const d of DIFFICULTIES) {
     for (const [name, s] of Object.entries(STRATEGIES)) runs.set(`${d}/${name}`, SEEDS.map((seed) => playWeek(d, seed, s)));
@@ -442,13 +459,31 @@ describe('P22 in both morning orders: careful play against hiring everyone and r
     }
   });
 
-  it('gives f with new items 3 cups less often than b–e on each difficulty', () => {
+  it('gives f with new items 3 cups less often than b–e on each difficulty, and keeps both spenders under SPENDER_THREE_CUPS', () => {
     for (const d of DIFFICULTIES) {
       for (const { label, hireFirst } of ORDERS) {
-        const bad = weeks(d, [BAD], SEEDS, hireFirst, true);
         const good = weeks(d, HIRING, SHARE_SEEDS, hireFirst, true);
-        console.log(`${d}, ${label}, new items on: f 3 cups in ${threeCups(bad)}/${bad.length}, b–e in ${threeCups(good)}/${good.length}`);
-        expect(threeCups(bad) / bad.length, `${d}, ${label}`).toBeLessThan(threeCups(good) / good.length);
+        for (const name of SPENDERS) {
+          const bad = weeks(d, [name], SHARE_SEEDS, hireFirst, true);
+          console.log(`${d}, ${label}, new items on: ${name} 3 cups in ${threeCups(bad)}/${bad.length}, b–e in ${threeCups(good)}/${good.length}`);
+          expect(threeCups(bad), `${d}, ${label}, ${name}`).toBeLessThanOrEqual(hireFirst ? SPENDER_THREE_CUPS[d][name] : 0);
+          if (name === BAD) expect(threeCups(bad) / bad.length, `${d}, ${label}`).toBeLessThan(threeCups(good) / good.length);
+        }
+      }
+    }
+  });
+
+  it('gives both spenders less real profit than the best of a–e with new items, though they sell more on Easy and Normal when they hire first', () => {
+    for (const d of DIFFICULTIES) {
+      for (const { label, hireFirst } of ORDERS) {
+        const of = (name: string, key: 'profit' | 'revenue') => mean(weeks(d, [name], SEEDS, hireFirst, true), key);
+        const best = Math.max(...SENSIBLE.map((name) => of(name, 'profit')));
+        for (const name of SPENDERS) {
+          console.log(`${d}, ${label}, new items on: ${name} revenue ${k(of(name, 'revenue'))}, profit ${k(of(name, 'profit'))}, best profit of a–e ${k(best)}`);
+          expect(of(name, 'profit'), `${d}, ${label}, ${name}`).toBeLessThan(best);
+          // On Hard they go bankrupt before the week ends.
+          if (hireFirst && d !== 'hard') expect(of(name, 'revenue'), `${d}, ${name}`).toBeGreaterThan(Math.max(...SENSIBLE.map((s) => of(s, 'revenue'))));
+        }
       }
     }
   });
@@ -487,6 +522,29 @@ describe('P22 the advice of the game still pays', { timeout: 300_000 }, () => {
       });
       console.log(`${d}: social media on day 4 changes the week's profit by ${gains.map(k).join(' / ')}`);
       expect(avg(gains), d).toBeGreaterThan(0);
+    }
+  });
+
+  /** Mean change of the week's profit from one campaign on day 4, hiring `team` one a day from day 1. */
+  function campaignGain(d: Difficulty, campaignId: 'social_media' | 'influencer', team: readonly ('barista' | 'server')[]): number {
+    const plan = (campaign: boolean) => (state: GameState, weekDay: number) => {
+      if (team[weekDay - 1]) hire(state, team[weekDay - 1]!);
+      if (campaign && weekDay === 4) expect(dispatch(state, { type: 'start_campaign', campaignId })).toBe(true);
+    };
+    return avg(SEEDS.map((seed) => weekWith(d, seed, plan(true)).profit - weekWith(d, seed, plan(false)).profit));
+  }
+
+  // At 1.500.000đ it lost 2.12 million on Hard with one barista: three seeds could not pay for the next restock.
+  it('the influencer pays on every difficulty; social media wins for a lone barista, the influencer for a crew on Easy and Normal', () => {
+    const crew = ['barista', 'server', 'barista'] as const;
+    for (const d of DIFFICULTIES) {
+      const alone = { social: campaignGain(d, 'social_media', ['barista']), influencer: campaignGain(d, 'influencer', ['barista']) };
+      const full = { social: campaignGain(d, 'social_media', crew), influencer: campaignGain(d, 'influencer', crew) };
+      console.log(`${d}: from day 4, lone barista social ${k(alone.social)} / influencer ${k(alone.influencer)}; crew social ${k(full.social)} / influencer ${k(full.influencer)}`);
+      expect(alone.influencer, d).toBeGreaterThan(0);
+      expect(full.influencer, d).toBeGreaterThan(0);
+      expect(alone.social, d).toBeGreaterThan(alone.influencer);
+      if (d !== 'hard') expect(full.influencer, d).toBeGreaterThan(full.social);
     }
   });
 

@@ -105,7 +105,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.staff.task.promote': 'inviting customers',
   'panels.staff.task.idle': 'waiting',
   // staff.ts: rows
-  'panels.staff.meta': 'Wage {wage:money}/day · speed ×{speed}',
+  'panels.staff.meta': 'Wage {wage:money}/day\u00a0· speed ×{speed}',
   'panels.staff.crewShare': 'shared machines, {pct}% of it',
   'panels.staff.crewRule': 'Baristas share the machines: the second works at {second}% speed, any more at {more}%.',
   'panels.staff.train': 'Train',
@@ -133,7 +133,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.staff.exp': 'XP {exp}/{next}',
   'panels.staff.expReady': 'Enough XP\u00a0· can train to level {level}',
   'panels.staff.expReadyPrep': 'Enough XP\u00a0· train to level {level} during prep',
-  'panels.staff.level': 'Level {level}/{max} · {exp}',
+  'panels.staff.level': 'Level {level}/{max}\u00a0· {exp}',
   'panels.staff.levelAria': 'Level {level}/{max}, {exp}',
   'panels.staff.busy': 'Busy',
   'panels.staff.free': 'Idle',
