@@ -41,7 +41,7 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 | `sandbox` | Game mở trong iframe `sandbox`, nơi không dùng được worker. |
 | `kill` | Bản gỡ: 0 registration, 0 cache. Lần mở sau tải từ server và không đăng ký lại. |
 
-CI không chạy `npm run sw`. CI chạy luật của worker và của trang qua `tests/scripts/service-worker.test.ts` và `tests/ui/app-update.test.ts`.
+CI chạy `npm run sw` ở mọi PR (job `sw`). CI cũng chạy luật của worker và của trang qua `tests/scripts/service-worker.test.ts` và `tests/ui/app-update.test.ts`.
 
 ## Chỗ làm khác issue
 

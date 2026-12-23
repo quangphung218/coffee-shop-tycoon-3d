@@ -24,7 +24,8 @@
 //   sandbox   the game in an iframe with `sandbox`, which may not use a worker
 //   kill      a build with the kill switch: no registration and no cache left,
 //             the next visit comes from the network and registers nothing
-// SW_ONLY=update,tabs runs those cases only. Exits 1 on any FAIL.
+// SW_ONLY=update,tabs runs those cases only; SW_WAIT_MS is the longest wait of
+// one step (20000). Exits 1 on any FAIL. CI runs it on every pull request.
 import { cpSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -37,7 +38,8 @@ import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { loadSim, newGame, saveText } from './lib/saves.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const WAIT_MS = 20_000;
+/** SW_WAIT_MS: CI draws WebGL on the CPU and needs longer. */
+const WAIT_MS = Number(process.env.SW_WAIT_MS ?? 20_000);
 /** Cases at the same time, each in its own context of the one browser. */
 const AT_ONCE = 3;
 const SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd', language: 'vi' };
