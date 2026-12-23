@@ -46,13 +46,16 @@ export const DEFAULT_LOCALE = 'vi-VN';
 /**
  * Makes `browser.newContext()` and `browser.newPage()` default to
  * DEFAULT_LOCALE (navigator.language), so a script that writes no
- * `language` setting still gets the Vietnamese game. Returns the browser.
+ * `language` setting still gets the Vietnamese game, and to no Service
+ * Worker (#193), so every page loads from the server and the numbers stay
+ * comparable with older reports. check-sw.mjs and measure-repeat.mjs ask for
+ * serviceWorkers: 'allow'. Returns the browser.
  */
 export function defaultLocale(browser) {
   const newContext = browser.newContext.bind(browser);
   const newPage = browser.newPage.bind(browser);
-  browser.newContext = (options = {}) => newContext({ locale: DEFAULT_LOCALE, ...options });
-  browser.newPage = (options = {}) => newPage({ locale: DEFAULT_LOCALE, ...options });
+  browser.newContext = (options = {}) => newContext({ locale: DEFAULT_LOCALE, serviceWorkers: 'block', ...options });
+  browser.newPage = (options = {}) => newPage({ locale: DEFAULT_LOCALE, serviceWorkers: 'block', ...options });
   return browser;
 }
 

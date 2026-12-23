@@ -46,6 +46,13 @@ export interface MainMenuActions {
   onNewGame(): void;
   onLoad(): void;
   onSettings(): void;
+  /** "Tải lại" on the line about a newer build (#193). */
+  onUpdate?(): void;
+}
+
+export interface MainMenu extends Screen {
+  /** A newer build is ready (#193): says so under the buttons, with "Tải lại". */
+  showUpdate(): void;
 }
 
 /** Most recently saved slot that loads cleanly, or null. */
@@ -107,7 +114,7 @@ export function continueDetailText(slot: Pick<SlotInfo, 'shopName' | 'day'>, mom
  * "Tải game" always opens (#172): with no save, a line under it says that
  * Nhập file is there. ↑ ↓ move between the buttons.
  */
-export function createMainMenu(storage: StorageLike, actions: MainMenuActions, scene: SceneGate = new SceneGate(), notes: { languageFailed?: boolean } = {}): Screen {
+export function createMainMenu(storage: StorageLike, actions: MainMenuActions, scene: SceneGate = new SceneGate(), notes: { languageFailed?: boolean } = {}): MainMenu {
   const reasonId = uid('r-noload');
   let continueSlot: SaveSlot | null = null;
 
@@ -158,6 +165,18 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     next?.focus();
   });
 
+  // #193: under the buttons, so it does not push one away from a tap when it comes in.
+  // Outside `list`: ↑ ↓ keep to the four buttons, Tab reaches this one.
+  const updateText = h('span', { attrs: { role: 'status' } });
+  const updateLine = h(
+    'div',
+    { class: 'menu-update', attrs: { 'data-menu-line': 'update' } },
+    icon('i-sparkle'),
+    updateText,
+    h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'update' }, on: { click: () => actions.onUpdate?.() } }, icon('i-retry'), t('screens.update.reload')),
+  );
+  updateLine.hidden = true;
+
   // Saves live in memory only: say so above the foot (#85).
   const persistent = isPersistentStorage(storage);
   const card = h(
@@ -172,6 +191,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     // Above the buttons: on a short phone the card's end is below the fold.
     notes.languageFailed ? languageFailedLine() : null,
     list,
+    updateLine,
     persistent ? null : storageBlockedLine(),
     scene.statusLine(),
     h(
@@ -206,6 +226,10 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   return {
     el,
     onShow: refresh,
+    showUpdate() {
+      updateLine.hidden = false;
+      updateText.textContent = t('screens.update.ready');
+    },
     initialFocus: () => (continueBtn.hidden ? newBtn : continueBtn),
   };
 }

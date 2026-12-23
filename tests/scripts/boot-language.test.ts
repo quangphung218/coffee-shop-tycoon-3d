@@ -19,13 +19,15 @@ interface FakeEl {
   classList: { add(c: string): void; contains(c: string): boolean };
   style: { setProperty(): void };
   querySelector(sel: string): FakeEl;
-  addEventListener(): void;
+  addEventListener(type: string, fn: () => void): void;
+  click(): void;
   focus(): void;
 }
 
 function el(): FakeEl {
   const classes = new Set<string>();
   const kids = new Map<string, FakeEl>();
+  const clicks: (() => void)[] = [];
   const e: FakeEl = {
     textContent: '',
     hidden: true,
@@ -36,7 +38,8 @@ function el(): FakeEl {
       if (!kids.has(sel)) kids.set(sel, el());
       return kids.get(sel)!;
     },
-    addEventListener: () => undefined,
+    addEventListener: (type, fn) => void (type === 'click' && clicks.push(fn)),
+    click: () => clicks.forEach((fn) => fn()),
     focus: () => undefined,
   };
   return e;
@@ -44,14 +47,14 @@ function el(): FakeEl {
 
 type Storage = { getItem(key: string): string | null };
 
-function runBoot(storage: Storage, nav: { languages?: string[]; language?: string }): { lang: string; boot: FakeEl } {
+function runBoot(storage: Storage, nav: { languages?: string[]; language?: string }, reload = (): void => undefined): { lang: string; boot: FakeEl } {
   const boot = el();
   const documentElement = { lang: '' };
   const document = { getElementById: () => boot, documentElement };
   const window: Record<string, unknown> = { addEventListener: () => undefined };
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const run = new Function('window', 'document', 'localStorage', 'navigator', 'location', 'setTimeout', 'PerformanceObserver', BOOT_SCRIPT);
-  run(window, document, storage, nav, { origin: 'http://x', reload: () => undefined }, () => 0, undefined);
+  run(window, document, storage, nav, { origin: 'http://x', reload }, () => 0, undefined);
   return { lang: documentElement.lang, boot };
 }
 
@@ -95,6 +98,19 @@ describe('#134 boot screen language', () => {
       });
     }
   }
+
+  it('"Thử lại" still reloads in a sandboxed iframe, where reading navigator.serviceWorker throws (#193)', () => {
+    const nav = {
+      languages: ['vi'],
+      get serviceWorker(): never {
+        throw new Error('SecurityError');
+      },
+    };
+    let reloads = 0;
+    const { boot } = runBoot({ getItem: () => null }, nav, () => void reloads++);
+    boot.querySelector('.boot-retry').click();
+    expect(reloads).toBe(1);
+  });
 
   // #191: the built page lists the English catalogue; the boot script asks for it early, for English only.
   function runBuilt(lang: Language) {

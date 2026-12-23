@@ -1,6 +1,7 @@
 import type { Plugin, Rollup } from 'vite';
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json';
+import { writeServiceWorker } from './scripts/lib/service-worker.mjs';
 import { LOCALES, loadLocale } from './src/i18n/format';
 import { GOATCOUNTER_ENDPOINT, GOATCOUNTER_SCRIPT } from './src/ui/analytics';
 import { bootTexts } from './src/ui/core/tips';
@@ -9,6 +10,15 @@ type AssetList = [string, number][];
 
 /** Node's env without pulling @types/node into the app's tsconfig. */
 const hostEnv = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+
+/**
+ * The Service Worker (#193, src/sw/sw.js). 'off' is the kill switch: the build
+ * ships a sw.js that removes the installed worker and its caches, and its pages
+ * register none. Leave it 'off' in the repo until the fix is ready
+ * (docs/deploy.md). CST_SW=off does the same for one build.
+ */
+const SERVICE_WORKER: 'on' | 'off' = 'on';
+const swOn = (hostEnv.CST_SW ?? SERVICE_WORKER) !== 'off';
 
 /** Placeholders in the boot script of index.html. */
 const ASSETS_SLOT = '/*CST_ASSETS*/ { boot: [], scene: [], en: [] }';
@@ -71,7 +81,8 @@ async function scriptHash(text: string): Promise<string> {
  *   the style="" bars (setAttribute) of the report, tasks and week goal.
  * - img-src data: blob:: the icon atlas is a blob: URL in CSS and three.js
  *   textures may come from data: URLs.
- * - No 'unsafe-eval', no workers, no plugins, no <base> change.
+ * - worker-src 'self': the Service Worker, ./sw.js (#193).
+ * - No 'unsafe-eval', no plugins, no <base> change.
  * frame-ancestors only works as a header, so it is not listed.
  */
 export async function contentSecurityPolicy(html: string): Promise<string> {
@@ -86,7 +97,7 @@ export async function contentSecurityPolicy(html: string): Promise<string> {
     `img-src 'self' data: blob: ${counter}`,
     "font-src 'self'",
     `connect-src 'self' ${counter}`,
-    "worker-src 'none'",
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -132,13 +143,26 @@ function loadingScreen(): Plugin {
   };
 }
 
+/** Writes sw.js once every other file is on disk: index.html is final and public/ is copied. `vite build` only. */
+function serviceWorker(): Plugin {
+  return {
+    name: 'cst-service-worker',
+    apply: 'build',
+    enforce: 'post',
+    writeBundle(options) {
+      if (options.dir) writeServiceWorker(options.dir, swOn);
+    },
+  };
+}
+
 export default defineConfig({
   // Relative base so the build works under any GitHub Pages sub-path.
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __SERVICE_WORKER__: JSON.stringify(swOn),
   },
-  plugins: [loadingScreen()],
+  plugins: [loadingScreen(), serviceWorker()],
   build: {
     outDir: 'dist',
     target: 'es2022',

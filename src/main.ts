@@ -12,20 +12,24 @@ import './ui/styles/scrollbar.css';
 import type { World } from './render/scene';
 import { browserLanguages, detectLanguage, loadSettings, storedLanguage, type Settings } from './save/settings';
 import { defaultStorage, type StorageLike } from './save/storage';
-import { clearTransfer, readTransfer } from './save/transferLink';
+import { clearTransfer, keepTransfer, readTransfer } from './save/transferLink';
 import { loadLocale, localeReady } from './i18n/format';
+import { createAppUpdate, workerContainer } from './ui/core/appUpdate';
 import { fresh } from './ui/core/fresh';
 import { t } from './ui/core/i18n';
 import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
-import { gameFrame, guardFrame, once, openInLanguage, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss } from './ui/core/startup';
+import { gameFrame, guardFrame, once, openInLanguage, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss, whenIdle } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
 
 /** Game minutes per real second at 1x: a 07:00–21:00 day in about 7 minutes. */
 const GAME_MINUTES_PER_SECOND = 2;
 /** Longest frame fed to the sim, so a background tab does not fast-forward the day. */
 const MAX_FRAME_S = 0.1;
+/** False in a build with the kill switch (SERVICE_WORKER in vite.config.ts). */
+declare const __SERVICE_WORKER__: boolean;
+
 /** Fade-out of the #boot loading screen in index.html, ms. */
 const BOOT_FADE_MS = 300;
 /** Still loading the 3D scene after this long: say the network is slow, ms. */
@@ -130,8 +134,19 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     transfer: readTransfer(location),
     onTransferTaken: () => clearTransfer(location, history),
     reload,
+    applyUpdate: () => appUpdate.apply(),
+    onNewerSave: () => appUpdate.takeLatest(),
+    keepTransfer: (payload) => keepTransfer(location, history, payload),
   };
   const shell = createMenuShell(options);
+  // #193: the Service Worker. Started once the scene is up, so a first visit loads as fast as without it.
+  const appUpdate = createAppUpdate({
+    container: import.meta.env.PROD && __SERVICE_WORKER__ ? workerContainer() : undefined,
+    doc: document,
+    entry: import.meta.url,
+    reload,
+    onReady: () => shell.updateReady(),
+  });
   hideBoot();
   performance.mark('cst:menu');
 
@@ -229,9 +244,12 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         performance.mark('cst:world');
         prepareAudioWhenIdle(document, () => audio);
         void enableHdIcons();
+        whenIdle(() => void appUpdate.start());
       })
       .catch((err: unknown) => {
         console.error('3D scene failed to load', err);
+        // A build whose scene does not start must still be able to say that a newer one is ready.
+        if (workerContainer()?.controller) void appUpdate.start();
         scene.setComponent(step, { status: 'error' });
         scene.set({
           slow: false,
@@ -243,10 +261,12 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         clearTimeout(slowTimer);
       });
   };
+  // #193: from the cache, a plain reload would open the same build again.
+  const recover = (): void => void appUpdate.recover();
   scene.onRetry = (id) => {
     if (id === 'fonts') fetchFonts();
     else if (id === 'icons') retryIconAtlas();
-    else loadWorld(Promise.all([retryModule(() => import('./game'), online, reload), retryModule(() => import('./render/scene'), online, reload)]));
+    else loadWorld(Promise.all([retryModule(() => import('./game'), online, recover), retryModule(() => import('./render/scene'), online, recover)]));
   };
   loadWorld(Promise.all([gameModule, worldModule]));
 }

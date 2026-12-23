@@ -52,7 +52,7 @@ describe('Content-Security-Policy of the built page (#93)', () => {
     expect(d.get('img-src')).toEqual(["'self'", 'data:', 'blob:', counter]);
     expect(d.get('font-src')).toEqual(["'self'"]);
     expect(d.get('object-src')).toEqual(["'none'"]);
-    expect(d.get('worker-src')).toEqual(["'none'"]);
+    expect(d.get('worker-src')).toEqual(["'self'"]); // ./sw.js (#193)
     expect(d.get('base-uri')).toEqual(["'self'"]);
     for (const [name, sources] of d) expect(sources, name).not.toContain('*');
   });

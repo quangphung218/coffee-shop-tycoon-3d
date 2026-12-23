@@ -19,6 +19,8 @@ export interface LoadGameActions {
   /** `text` is the exact bytes the game was read from. */
   onLoaded(state: GameState, slot: SaveSlot, text: string): void;
   onBack(): void;
+  /** A file, or the link with this payload, holds a save of a newer build than this one (#193). */
+  onNewerSave?(link: string | null): void;
 }
 
 export function slotLabel(slot: SaveSlot): string {
@@ -282,6 +284,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
     linkStatus.setAttribute('role', 'status');
   }
   function importFailed(kind: keyof typeof IMPORT_TEXT): void {
+    if (kind === 'newer') actions.onNewerSave?.(null);
     importIdle();
     noteImport('file', false, t('screens.import.failed', { reason: t(IMPORT_TEXT[kind]) }));
     pickBtn.focus();
@@ -312,6 +315,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
   }
   /** The link's save cannot be read: its block says why, and Nhập file is the way left (focused without scrolling the reason away). */
   function refuseLink(kind: keyof typeof IMPORT_TEXT): void {
+    if (kind === 'newer') actions.onNewerSave?.(link);
     link = null;
     importIdle();
     setChildren(linkBody);

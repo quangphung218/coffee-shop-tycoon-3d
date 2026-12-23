@@ -244,8 +244,8 @@ describe('description, link preview, theme colour and manifest (#92)', () => {
     }
   });
 
-  it('registers no service worker (offline play is out of scope)', () => {
-    expect(html).not.toMatch(/serviceWorker/);
+  it('registers no service worker itself: main.ts does once the scene is up, and sw.js is written by the build (#193)', () => {
+    expect(html).not.toMatch(/serviceWorker\.register|\.register\(/);
     expect(fs.existsSync('public/sw.js')).toBe(false);
   });
 });

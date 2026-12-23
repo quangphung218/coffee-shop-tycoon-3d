@@ -810,6 +810,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
    Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy sim, chỉ bỏ qua phần vẽ.
 5. Sau `cst:world`, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)).
+6. Khi trang rảnh sau `cst:world`, `appUpdate.start()` đăng ký Service Worker ([Service Worker](#service-worker-193)).
 
 Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có ba danh sách:
 
@@ -924,6 +925,49 @@ npm run perf:frames -- --base <git-ref> --runs 5
 ```
 
 Thêm `--headed` để đo frame time trên cửa sổ có vsync; headless chỉ có số long task đáng tin. Script in tên GPU và cảnh báo khi WebGL vẽ bằng CPU (SwiftShader). Cách đọc kết quả và số đo: [reports/p23-loading-frames.md](reports/p23-loading-frames.md).
+
+### Service Worker (#193)
+
+Service Worker là script trình duyệt chạy riêng với trang. Script này trả file từ cache trên máy người chơi, nên lần mở sau không hỏi lại server. Game cũng mở được khi mất mạng.
+
+| File | Việc |
+| --- | --- |
+| `src/sw/sw.js` | Worker. JS thuần, không qua bundle. |
+| `src/sw/kill.js` | Bản gỡ, xem [deploy.md](deploy.md#gỡ-service-worker). |
+| `scripts/lib/service-worker.mjs` | Đọc `dist/` cuối mỗi `vite build`, ghi `dist/sw.js` với danh sách file và hash. |
+| `src/ui/core/appUpdate.ts` | Phía trang: đăng ký, báo có bản mới, chuyển sang bản mới. |
+| `scripts/check-sw.mjs` | `npm run sw`: kiểm trên Chrome thật. |
+
+**Một cache giữ đúng một bản build.** Tên cache là `cst3d-<hash>`, đổi khi một file bất kỳ hoặc chính worker đổi. Worker không ghi file mới vào cache đang dùng. Nhờ vậy, `index.html` và các chunk trong một cache luôn cùng bản.
+
+Khi có bản mới:
+
+1. Trình duyệt tải `sw.js` mỗi lần mở trang. Tab đang mở hỏi lại mỗi giờ.
+2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại.
+3. Worker mới chờ. Trang hiện "Có bản mới" kèm nút **Tải lại**: một dòng ở Main Menu và một toast trong quán.
+4. Người chơi bấm **Tải lại**. Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang giữ nguyên và hỏi trước.
+5. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
+
+Các luật khác:
+
+- Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và hiện thông báo.
+- Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi mọi tab đang mở đều đã gửi.
+- Worker không trả lời `HEAD`. `main.ts` dùng `HEAD` để biết server có trả lời không.
+- Tải lại trang bằng trình duyệt vẫn mở bản trong cache, vì worker mới còn chờ. Khi viết chữ bảo người chơi tải lại trang để có bản mới, kiểm lại luồng này.
+- Hai nút **Thử lại** (màn chờ `#boot` và danh sách tải cảnh 3D) gỡ worker rồi tải lại khi server trả lời. Nhờ vậy, một bản hỏng trong cache không giữ người chơi lại. Khi mất mạng, worker còn nguyên. Lượt cài sau so hash của file lấy từ cache cũ; file hỏng thì tải lại từ server.
+- Trong iframe có `sandbox` mà không có `allow-same-origin`, đọc `navigator.serviceWorker` ném `SecurityError`. Dùng `workerContainer()` của `appUpdate.ts`, không đọc trực tiếp.
+- Bản lưu hoặc link `#save=` đến từ bản mới hơn: `takeLatest()` cho bản mới nhận quyền ngay khi cài xong. Payload của link trở lại địa chỉ. Khi người chơi tải lại trang, bản mới mở đúng link đó.
+- Toast trong quán hiện một lần khi có bản mới, rồi hiện lại mỗi sáng. Dòng ở Main Menu còn tới khi tải lại.
+- Danh sách có mọi file của `dist/`, trừ `sw.js` và `og.jpg`. `scripts/check-dist.mjs` so danh sách với `dist/`; thiếu một file thì `npm run check` lỗi.
+- `npm run dev` không có worker. Script đo và script chụp chặn worker (`serviceWorkers: 'block'` trong `scripts/lib/browser.mjs`), nên số đo so được với báo cáo cũ.
+
+Đo lần mở đầu, lần quay lại sau 10 phút và lần mở khi mất mạng:
+
+```sh
+npm run perf:repeat -- --base <git-ref> --runs 5
+```
+
+Số đo trước/sau: [reports/service-worker.md](reports/service-worker.md).
 
 ### Khi chơi
 

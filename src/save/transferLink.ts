@@ -21,6 +21,11 @@ export function clearTransfer(loc: Pick<Location, 'hash' | 'pathname' | 'search'
   history.replaceState(history.state, '', loc.pathname + loc.search);
 }
 
+/** Puts a payload back on the address, so the page still has it after a reload (#193: a newer build is about to load). */
+export function keepTransfer(loc: Pick<Location, 'pathname' | 'search'>, history: Pick<History, 'replaceState' | 'state'>, payload: string): void {
+  history.replaceState(history.state, '', loc.pathname + loc.search + TRANSFER_HASH + payload);
+}
+
 /** The link that opens this game on a `#save=` payload: same page, no query, no other fragment. */
 export function transferUrl(loc: Pick<Location, 'origin' | 'pathname'>, payload: string): string {
   return `${loc.origin}${loc.pathname}${TRANSFER_HASH}${payload}`;
