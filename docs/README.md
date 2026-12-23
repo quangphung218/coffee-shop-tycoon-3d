@@ -22,6 +22,7 @@ Báo cáo mới thêm một hàng vào bảng dưới đây.
 
 | Báo cáo | Nội dung |
 | --- | --- |
+| [reports/week1-balance.md](reports/week1-balance.md) | Cân tuần 1: chiến dịch không cộng dồn, các Pha chế dùng chung máy, mục tiêu tuần 1 mới. Số đo trước/sau ở cả hai thứ tự nhập và thuê. |
 | [reports/day-events.md](reports/day-events.md) | #133, 6 sự kiện ngày mới từ tuần 3 (3 tự động, 3 có Nhận/Bỏ qua), luật rút lịch tuần mới, tần suất sự kiện và số `sim:long` trước/sau (mọi band giữ nguyên). |
 | [reports/day-events-choice.md](reports/day-events-choice.md) | Follow-up #150: 3 sự kiện chọn lời hay lỗ theo tình trạng quán (48–52% ngày), dòng báo cáo ghi lợi nhuận chênh ước tính, câu hỏi chưa trả lời thành việc; probe `probe:events` trước/sau. |
 | [reports/sandbox-seed.md](reports/sandbox-seed.md) | #136, Chơi tự do (mở hết, không phá sản, không thưởng, Tem, thành tích, thử thách) và Tuỳ chỉnh có seed và vốn đầu: tiêu chí và test tương ứng, phần chưa làm (hệ số khách và kiên nhẫn vì `customers.ts` đang khoá, HUD vì `hud.ts` đang khoá). |
