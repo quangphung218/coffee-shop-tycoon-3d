@@ -836,11 +836,12 @@ export interface WeekGoal {
   revenue: number;
   stars: number;
   /**
-   * Profit target over the 7 days (SIZE_GOAL weeks, E-21). Absent in older
-   * goals, which score against weekProfitTarget of their revenue.
+   * Profit target over the 7 days (week 1 from WEEK_GOALS, and SIZE_GOAL
+   * weeks, E-21). Absent in other goals and in older saves, which score
+   * against weekProfitTarget of their revenue.
    */
   profit?: number;
-  /** Total upgrade levels the shop had at the week's start; set with `profit`. */
+  /** Total upgrade levels the shop had at the week's start; set with `profit` in SIZE_GOAL weeks. */
   levels?: number;
   /**
    * SIZE_GOAL row the targets were read at (sizeGoalRowIndex: at least the

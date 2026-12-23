@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UPGRADE_AMORTIZE_WEEKS, WEEK_GOALS, WEEK_GOAL_LATE_GROWTH, WEEK_GOAL_MULTS, WEEK_LENGTH, upgradeAmortizeWeeks, weekGoal, weekGoalMult, weekProfitTarget } from '../../src/sim/data/week';
+import { UPGRADE_AMORTIZE_WEEKS, WEEK_GOALS, WEEK_GOAL_BASE, WEEK_GOAL_LATE_GROWTH, WEEK_GOAL_MULTS, WEEK_LENGTH, upgradeAmortizeWeeks, weekGoal, weekGoalMult, weekProfitTarget } from '../../src/sim/data/week';
 import { profit } from '../../src/sim/economy';
 import { dispatch } from '../../src/sim/index';
 import { weekDay } from '../../src/sim/progression';
@@ -102,7 +102,7 @@ describe('end of the week', { timeout: 30_000 }, () => {
     expect(result.revenueTarget).toBe(WEEK_GOALS.normal.revenue);
     expect(result.starsTarget).toBe(WEEK_GOALS.normal.stars);
     expect(result.profit).toBe(weekProfit(stats));
-    expect(result.profitTarget).toBe(weekProfitTarget('normal', WEEK_GOALS.normal.revenue));
+    expect(result.profitTarget).toBe(WEEK_GOALS.normal.profit);
     const expected = Math.round(
       25 * Math.min(1, result.revenue / result.revenueTarget) +
         55 * Math.min(1, Math.max(0, result.profit!) / result.profitTarget!) +
@@ -154,12 +154,12 @@ describe('end of the week', { timeout: 30_000 }, () => {
 });
 
 describe('weekGoal', () => {
-  it('is WEEK_GOALS in week 1, then follows WEEK_GOAL_MULTS to week 4, stars unchanged', () => {
+  it('is WEEK_GOALS in week 1, then follows WEEK_GOAL_MULTS on WEEK_GOAL_BASE to week 4, stars unchanged', () => {
     for (const d of ['easy', 'normal', 'hard'] as const) {
-      const at = (mult: number) => Math.round((WEEK_GOALS[d].revenue * mult) / 100_000) * 100_000;
+      const at = (mult: number) => Math.round((WEEK_GOAL_BASE[d] * mult) / 100_000) * 100_000;
       expect(weekGoal(d, 1)).toEqual(WEEK_GOALS[d]);
       expect(WEEK_GOAL_MULTS[d]).toHaveLength(4);
-      WEEK_GOAL_MULTS[d].forEach((mult, i) => expect(weekGoal(d, i + 1).revenue, `${d} week ${i + 1}`).toBe(at(mult)));
+      WEEK_GOAL_MULTS[d].forEach((mult, i) => i > 0 && expect(weekGoal(d, i + 1).revenue, `${d} week ${i + 1}`).toBe(at(mult)));
       for (let i = 2; i <= 8; i++) expect(weekGoal(d, i).stars).toBe(WEEK_GOALS[d].stars);
     }
   });
@@ -183,7 +183,7 @@ describe('weekGoal', () => {
 
 describe('week score formula', () => {
   const R = WEEK_GOALS.normal.revenue;
-  const P = weekProfitTarget('normal', R);
+  const P = WEEK_GOALS.normal.profit;
   const S = WEEK_GOALS.normal.stars;
 
   it('weights revenue 25, profit 55 and stars 20, each capped at the target', () => {
@@ -270,7 +270,7 @@ describe('week score formula', () => {
     state.day = WEEK_LENGTH;
     expect(scoreWeek(state)!.profitTarget).toBe(weekProfitTarget('hard', 23_200_000));
     delete (state.week as { goal?: unknown }).goal;
-    expect(scoreWeek(state)!.revenueTarget).toBe(WEEK_GOALS.hard.revenue);
+    expect(scoreWeek(state)!.revenueTarget).toBe(WEEK_GOAL_BASE.hard);
   });
 
   it('asks Hard for at least the revenue of Normal', () => {

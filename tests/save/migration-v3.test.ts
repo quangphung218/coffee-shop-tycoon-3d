@@ -4,7 +4,7 @@ import { SAVE_VERSION, loadGame, migrate, saveGame, saveKey } from '../../src/sa
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { HISTORY_DAYS } from '../../src/sim/clock';
-import { WEEK_LENGTH } from '../../src/sim/data/week';
+import { WEEK_GOALS, WEEK_GOAL_BASE, WEEK_LENGTH } from '../../src/sim/data/week';
 import { profit } from '../../src/sim/economy';
 import { dispatch } from '../../src/sim/index';
 import { createDayStats, createNewGame } from '../../src/sim/state';
@@ -81,6 +81,8 @@ function asV2(state: GameState): string {
 /** Plays a new game from day 1 through the report of `lastDay`. */
 function playedGame(seed: number, lastDay: number): GameState {
   const s = createNewGame('Quán Cũ', 'normal', seed);
+  // Week 1 had this goal when v2 saves were written.
+  s.week!.goal = { revenue: WEEK_GOAL_BASE.normal, stars: WEEK_GOALS.normal.stars };
   playOn(s, lastDay - 1);
   expect(s.day).toBe(lastDay);
   expect(s.phase).toBe('report');

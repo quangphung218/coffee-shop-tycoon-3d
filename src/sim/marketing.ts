@@ -41,14 +41,21 @@ export function advanceCampaigns(state: GameState): void {
   state.campaigns = state.campaigns.filter((c) => c.daysLeft > 0);
 }
 
-/** Arrival multiplier from running campaigns and staff on the marketer role. */
+/**
+ * Arrival multiplier of the running campaigns: the strongest one only, they do
+ * not add up. `extra` counts one more campaign as running, to show what buying
+ * it would change.
+ */
+export function campaignMultiplier(state: GameState, extra?: MarketingId): number {
+  const running = state.campaigns.filter((c) => c.daysLeft > 0).map((c) => c.id);
+  return Math.max(1, ...(extra ? [...running, extra] : running).map((id) => getCampaign(id).customerMult));
+}
+
+/** Arrival multiplier from the strongest running campaign and staff on the marketer role. */
 export function customerMultiplier(state: GameState): number {
-  const campaigns = state.campaigns
-    .filter((c) => c.daysLeft > 0)
-    .reduce((m, c) => m * getCampaign(c.id).customerMult, 1);
   // A marketer at the festival stall (#133) is not promoting the shop today.
   const marketers = staffOnFloor(state)
     .filter((s) => s.role === 'marketer')
     .reduce((sum, s) => sum + MARKETER_BONUS * s.speed * growthSpeedMult(state, s, 'promote'), 0);
-  return campaigns * (1 + marketers);
+  return campaignMultiplier(state) * (1 + marketers);
 }

@@ -1,5 +1,6 @@
 import { MARKETING } from '../../sim/data/marketing';
-import type { GameState } from '../../sim/types';
+import { campaignMultiplier } from '../../sim/marketing';
+import type { GameState, MarketingId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, Watcher } from '../core/dom';
 import { t } from '../core/i18n';
 import { campaignName } from '../core/names';
@@ -9,11 +10,23 @@ import { icon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
 import { keepFocus, reasonLine, sender, setIconText, setReason, shortOfMoney } from './widgets';
 
+/** A multiplier as whole percent of extra guests: 1.25 → 25. */
+const extraPct = (mult: number): number => Math.round((mult - 1) * 100);
+
+/** What starting `id` changes while another campaign runs, or null when none does. */
+export function campaignOverlapText(state: GameState, id: MarketingId): string | null {
+  const now = campaignMultiplier(state);
+  if (now <= 1) return null;
+  const next = campaignMultiplier(state, id);
+  return next > now ? t('panels.marketing.stronger', { now: extraPct(now), next: extraPct(next) }) : t('panels.marketing.weaker', { now: extraPct(now) });
+}
+
 /**
  * Marketing: one row per campaign (icon | name + price, effect (+% khách)
  * and length | "Đang chạy" while it runs | "Chạy hôm nay"). Running
  * campaigns show the days left; the run button is dimmed with a reason
- * outside preparation or when money is short.
+ * outside preparation or when money is short. While another campaign runs, the
+ * line says what this one would change before it is paid: only the strongest counts.
  */
 export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): PanelHandle {
   const w = new Watcher<GameState>();
@@ -31,7 +44,7 @@ export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): Pane
     w.watch(
       (s) => {
         const active = s.campaigns.find((c) => c.id === def.id && c.daysLeft > 0);
-        return `${active?.daysLeft ?? 0}|${s.phase === 'preparation' ? 1 : 0}|${s.money >= def.cost ? 1 : 0}|${s.money}`;
+        return `${active?.daysLeft ?? 0}|${s.phase === 'preparation' ? 1 : 0}|${s.money >= def.cost ? 1 : 0}|${s.money}|${campaignMultiplier(s)}`;
       },
       (_, s) => {
         const active = s.campaigns.find((c) => c.id === def.id && c.daysLeft > 0);
@@ -42,9 +55,11 @@ export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): Pane
         if (active) reason = t('panels.marketing.daysLeft', { n: active.daysLeft });
         else if (s.phase !== 'preparation') reason = t('panels.marketing.prepOnly');
         else if (s.money < def.cost) reason = shortOfMoney(def.cost, s.money, money);
-        setAriaDisabled(run, !active && reason !== null);
-        why.classList.toggle('reason-danger', !active);
-        setReason(why, run, reason, active ? 'i-clock' : 'i-lock');
+        const blocked = !active && reason !== null;
+        setAriaDisabled(run, blocked);
+        why.classList.toggle('reason-danger', blocked);
+        const overlap = active || blocked ? null : campaignOverlapText(s, def.id);
+        setReason(why, run, reason ?? overlap, active ? 'i-clock' : blocked ? 'i-lock' : 'i-info');
       },
     );
     const li = h(
@@ -55,7 +70,7 @@ export function renderMarketingPanel(body: HTMLElement, ctx: PanelContext): Pane
         'div',
         { class: 'item-text' },
         h('p', { class: 'item-title', text: campaignName(def.id) }),
-        h('p', { class: 'item-meta', text: t('panels.marketing.meta', { cost: money(def.cost), pct: Math.round((def.customerMult - 1) * 100), days }) }),
+        h('p', { class: 'item-meta', text: t('panels.marketing.meta', { cost: money(def.cost), pct: extraPct(def.customerMult), days }) }),
       ),
       h('span', { class: 'item-status' }, badge),
       run,

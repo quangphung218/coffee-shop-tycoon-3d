@@ -1,5 +1,10 @@
 import type { MarketingDef, MarketingId } from '../types';
 
+/**
+ * customerMult: only the strongest running campaign counts
+ * (campaignMultiplier in src/sim/marketing.ts), so a pricier campaign has to
+ * beat a cheaper one by itself, not on top of it.
+ */
 export const MARKETING: readonly MarketingDef[] = [
   {
     id: 'flyers',
@@ -13,21 +18,21 @@ export const MARKETING: readonly MarketingDef[] = [
     icon: '⏰',
     cost: 300000,
     days: 2,
-    customerMult: 1.3,
+    customerMult: 1.25,
   },
   {
     id: 'social_media',
     icon: '📱',
     cost: 600000,
     days: 3,
-    customerMult: 1.4,
+    customerMult: 1.3,
   },
   {
     id: 'influencer',
     icon: '🌟',
     cost: 1500000,
     days: 3,
-    customerMult: 1.8,
+    customerMult: 1.4,
   },
 ];
 

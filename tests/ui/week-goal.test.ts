@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { dispatch as simDispatch } from '../../src/sim';
-import { weekProfitTarget } from '../../src/sim/data/week';
 import { buildDailyReport } from '../../src/sim/report';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { Command, DayStats, GameState } from '../../src/sim/types';
@@ -88,7 +87,7 @@ describe('weekGoalView', () => {
     expect(v.bars.map((b) => b.id)).toEqual(['revenue', 'profit', 'stars']);
     expect(v.bars[0]!.value).toBe(r.revenue);
     expect(v.bars[1]!.value).toBe(r.profit);
-    expect(v.bars[1]!.target).toBe(weekProfitTarget('normal', state.week!.goal.revenue));
+    expect(v.bars[1]!.target).toBe(state.week!.goal.profit);
     expect(v.bars[2]!.target).toBe(state.week!.goal.stars);
     expect(v.cups).toBe(r.cups);
     expect(v.score).toBe(r.score);
@@ -107,7 +106,7 @@ describe('Việc panel: live week goal', () => {
     const { body } = mountTasks(state);
     const block = q(body, '[data-block="week-goal"]');
     expect(block.querySelectorAll('[role="progressbar"]')).toHaveLength(3);
-    expect(nums(block, 'revenue')).toBe(`6.000.000đ / 32.000.000đ`);
+    expect(nums(block, 'revenue')).toBe(`6.000.000đ / 36.000.000đ`);
     expect(nums(block, 'stars')).toBe('3,9 / 4,0');
     const v = weekGoalView(state)!;
     expect(q(block, '[data-goal="cups"]').textContent).toBe(`Hiện ${v.score} điểm · cần 70 để 2 cúp`);

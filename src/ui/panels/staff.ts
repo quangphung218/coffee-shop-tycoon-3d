@@ -1,3 +1,4 @@
+import { baristaCrewSpeed, crewSpeedMult } from '../../sim/crew';
 import { totalWages } from '../../sim/economy';
 import { canChangePolicy, HIGH_WAGE_DAYS, highWageDaysLeft, highWageJustEnded, policyLevel, WAGE_POLICY, wageMult } from '../../sim/policies';
 import { STAFF_TRAITS } from '../../sim/data/staffTraits';
@@ -67,6 +68,15 @@ function staffMeta(wage: number, speed: number): string {
   const fixed = speed.toFixed(2);
   return t('panels.staff.meta', { wage, speed: currentLocale() === 'vi' ? fixed.replace('.', ',') : fixed });
 }
+
+/** " · chung máy nên còn 50%" after a barista's speed when faster ones share the machines; empty at full speed. */
+function crewShareText(state: GameState, member: Staff): string {
+  const share = crewSpeedMult(state, member);
+  return share < 1 ? ` · ${t('panels.staff.crewShare', { pct: Math.round(share * 100) })}` : '';
+}
+
+/** Shown above the candidates once someone brews, so it is read before a second barista is hired. */
+export const crewRuleText = (): string => t('panels.staff.crewRule', { second: Math.round(baristaCrewSpeed(1) * 100), more: Math.round(baristaCrewSpeed(2) * 100) });
 
 /** Trait chip: the name, with what it does as the tooltip. */
 function traitChip(state: GameState, member: Staff): HTMLElement {
@@ -201,6 +211,13 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   const teamCount = h('span');
   w.text(teamCount, (s) => t('panels.staff.team', { n: s.staff.length, max: maxStaff(s) }));
 
+  // The barista crew rule: read before a second barista is hired, so it sits right above the candidates.
+  const crewRule = h('p', { class: 'intro', hidden: true, attrs: { 'data-hint': 'crew' }, text: crewRuleText() });
+  w.watch(
+    (s) => s.staff.some((m) => m.role === 'barista'),
+    (brewing) => (crewRule.hidden = !brewing),
+  );
+
   function staffRow(member: Staff, state: GameState): HTMLElement {
     const badge = h('span');
     const meta = h('p', { class: 'item-meta' });
@@ -298,18 +315,18 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     rowsW.watch(
       (s) => {
         const m = s.staff.find((x) => x.id === member.id);
-        return m ? `${m.role}|${m.busy ? 1 : 0}|${m.task?.kind ?? ''}|${s.autoAssign ? 1 : 0}|${s.staff.map((x) => x.role).join()}|${paid(s, m.wagePerDay)}` : '';
+        return m ? `${m.role}|${m.busy ? 1 : 0}|${m.task?.kind ?? ''}|${s.autoAssign ? 1 : 0}|${s.staff.map((x) => x.role).join()}|${paid(s, m.wagePerDay)}|${crewSpeedMult(s, m)}` : '';
       },
       (_, s) => {
         const m = s.staff.find((x) => x.id === member.id);
         if (!m) return;
         badge.className = m.busy ? 'badge badge-warn' : 'badge badge-ok';
         setIconText(badge, m.busy ? 'i-busy' : 'i-free', t(m.busy ? 'panels.staff.busy' : 'panels.staff.free'));
-        meta.textContent = `${staffMeta(paid(s, m.wagePerDay), m.speed)}${m.busy && m.task ? ` · ${taskText(m.task.kind)}` : ''}`;
+        meta.textContent = `${staffMeta(paid(s, m.wagePerDay), m.speed)}${crewShareText(s, m)}${m.busy && m.task ? ` · ${taskText(m.task.kind)}` : ''}`;
         const others: Partial<Record<StaffRole, string>> = {};
         for (const r of ROLE_ORDER) {
           const names = s.staff.filter((x) => x.id !== m.id && x.role === r).map((x) => personName(x.name));
-          others[r] = names.length > 0 ? t('panels.staff.othersOn', { names: names.join(', ') }) : t(r === 'none' ? 'panels.staff.noneDoes' : 'panels.staff.roleOpen');
+          others[r] = names.length > 0 ? t(r === 'barista' ? 'panels.staff.othersBrew' : 'panels.staff.othersOn', { names: names.join(', ') }) : t(r === 'none' ? 'panels.staff.noneDoes' : 'panels.staff.roleOpen');
         }
         dd.setNotes(others);
         const autoOn = !!s.autoAssign;
@@ -426,6 +443,7 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       h('p', { class: 'intro intro-icon' }, icon('i-people', { size: 16 }), teamCount),
       staffList,
       h('h3', { class: 'section-title', text: t('panels.staff.candidates') }),
+      crewRule,
       candList,
       h('h3', { class: 'section-title', id: uniformTitleId, text: t('panels.staff.uniforms') }),
       h('p', { class: 'intro', text: t('panels.staff.uniformIntro') }),

@@ -1,3 +1,4 @@
+import { crewSpeedMult } from './crew';
 import { DOOR_POS, claimSpot } from './customers';
 import { DIFFICULTIES } from './data/difficulty';
 import { isAtStall, isPowerOut, staffOnFloor } from './dayEvents';
@@ -294,9 +295,9 @@ export function placeStaff(state: GameState, layout: ShopLayout = getShopLayout(
   for (const member of state.staff) member.pos = spots.get(member.id) ?? member.pos;
 }
 
-/** Work done per minute: the member's speed times the wage policy, level and trait multipliers for the current task. */
+/** Work done per minute: the member's speed times the wage policy, level and trait multipliers for the current task, and the barista crew's (crewSpeedMult). */
 export function workSpeed(state: GameState, member: Staff): number {
-  return member.speed * staffSpeedMult(state) * growthSpeedMult(state, member, member.task?.kind ?? 'idle');
+  return member.speed * staffSpeedMult(state) * growthSpeedMult(state, member, member.task?.kind ?? 'idle') * crewSpeedMult(state, member);
 }
 
 /** One game minute of work for one staff member, at their speed. */

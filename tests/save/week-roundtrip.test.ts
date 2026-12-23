@@ -4,7 +4,7 @@ import { createMemoryStorage } from '../../src/save/storage';
 import { menuUnlockLevel, upgradeUnlockLevel } from '../../src/sim/data/levels';
 import { MENU } from '../../src/sim/data/menu';
 import { UPGRADES } from '../../src/sim/data/upgrades';
-import { WEEK_GOALS, WEEK_LENGTH, weekGoal } from '../../src/sim/data/week';
+import { WEEK_GOALS, WEEK_GOAL_BASE, WEEK_LENGTH, weekGoal } from '../../src/sim/data/week';
 import { dispatch } from '../../src/sim/index';
 import { isUnlocked } from '../../src/sim/progression';
 import { createNewGame } from '../../src/sim/state';
@@ -110,7 +110,7 @@ describe('a v2 save without a week', { timeout: 120_000 }, () => {
 });
 
 describe('a week saved without a goal', { timeout: 120_000 }, () => {
-  it('scores the week against the difficulty targets without throwing', () => {
+  it('scores the week against the targets of its time (WEEK_GOAL_BASE) without throwing', () => {
     const s = createNewGame('Quán Khó', 'hard', 777);
     const raw: { state: { week: Record<string, unknown> } } & Record<string, unknown> = JSON.parse(
       JSON.stringify({ version: SAVE_VERSION, savedAt: 1, state: s }),
@@ -127,7 +127,7 @@ describe('a week saved without a goal', { timeout: 120_000 }, () => {
     const ended = events.filter((e) => e.type === 'week_ended');
     expect(ended).toHaveLength(1);
     const result = g.week!.result!;
-    expect(result.revenueTarget).toBe(WEEK_GOALS.hard.revenue);
+    expect(result.revenueTarget).toBe(WEEK_GOAL_BASE.hard);
     expect(result.starsTarget).toBe(WEEK_GOALS.hard.stars);
     expect(Number.isFinite(result.score)).toBe(true);
     expect(dispatch(g, { type: 'next_day' })).toBe(true);

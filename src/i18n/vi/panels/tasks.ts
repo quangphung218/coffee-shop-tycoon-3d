@@ -24,7 +24,9 @@ export const viPanelsTasks = {
   'panels.marketing.daysLeft': 'Còn {n} ngày.',
   'panels.marketing.prepOnly': 'Chỉ chạy được khi chuẩn bị mở cửa buổi sáng.',
   'panels.marketing.meta': 'Giá {cost} · +{pct}% khách · {days}',
-  'panels.marketing.intro': 'Trả tiền một lần lúc chuẩn bị; khách tăng ngay từ hôm nay. Nhiều chiến dịch cùng chạy thì cộng dồn.',
+  'panels.marketing.intro': 'Trả tiền một lần lúc chuẩn bị; khách tăng ngay từ hôm nay. Nhiều chiến dịch cùng chạy thì chỉ tính cái mạnh nhất.',
+  'panels.marketing.stronger': 'Không cộng dồn: khách tăng từ +{now}% lên +{next}%.',
+  'panels.marketing.weaker': 'Hôm nay không thêm khách: chiến dịch +{now}% đang chạy mạnh hơn.',
 
   // tasks.ts: the checklist
   'panels.tasks.eventTitle': 'Trả lời {event}',

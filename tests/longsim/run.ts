@@ -316,7 +316,7 @@ export function playWeeks(difficulty: Difficulty, seed: number, s: Strategy, wee
       challengeBest: c?.best ?? null,
       allStyles: nextChallengeStyle(state) === null,
       startLevels,
-      sized: week.goal.profit !== undefined,
+      sized: weekIndex(state) > 1 && week.goal.profit !== undefined,
       served: days.reduce((sum, d) => sum + d.customersServed, 0),
       regulars: days.reduce((sum, d) => sum + (d.regularsServed ?? 0), 0),
       sold,
