@@ -27,6 +27,12 @@
      width and the chosen "Cỡ chữ" together (#243). */
   container: rows / inline-size;
 }
+/* Older Safari gives a size container its own stacking context: an open role
+   list would go under the next list (Nhân viên: the candidates). */
+.prep .stack:has(.dd-btn[aria-expanded='true']) {
+  position: relative;
+  z-index: 2;
+}
 .intro {
   font-size: var(--font-size-sm);
   color: var(--text-muted);
@@ -338,7 +344,7 @@ html[data-text-size] .prep .panel-foot > .foot-sum {
       '. control'
       '. more';
   }
-  .item-row:not(.menu-row, .price-row) > :is(.badge, .item-status) {
+  .item-row:not(.menu-row, .price-row, .regular-row) > :is(.badge, .item-status) {
     justify-self: start;
   }
 }
