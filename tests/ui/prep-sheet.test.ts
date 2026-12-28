@@ -154,7 +154,7 @@ describe('Nhập gợi ý', () => {
     expect(row().textContent).not.toContain('kho đủ');
   });
 
-  it('does not say "kho đủ" on day 2 for a list sized from a solo day 1 (#195)', () => {
+  it('does not say "kho đủ" on day 2 for a list sized from a solo day 1 (#195), and asks for more once someone is hired (#232)', () => {
     for (const roles of [[], ['barista'], ['barista', 'server', 'cleaner']] as const) {
       const state = game();
       simDispatch(state, { type: 'apply_restock' });
@@ -165,9 +165,10 @@ describe('Nhập gợi ý', () => {
       for (const role of roles) simDispatch(state, { type: 'hire_staff', candidateId: state.candidates[0]!.id, role });
       handle.update!(state);
       const row = q(body, '[data-task="restock"]');
-      expect(row.getAttribute('data-done')).toBe('true');
-      expect(row.textContent, roles.join('+')).toContain('đã nhập đủ gợi ý theo lượng bán gần nhất');
       expect(row.textContent).not.toContain('kho đủ');
+      expect(row.getAttribute('data-done'), roles.join('+')).toBe(String(roles.length === 0));
+      if (roles.length === 0) expect(row.textContent).toContain('đã nhập đủ gợi ý theo lượng bán gần nhất');
+      else expect(autoRestockSuggestion(state).items.length).toBeGreaterThan(0);
     }
   });
 

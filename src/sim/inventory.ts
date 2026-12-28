@@ -3,14 +3,14 @@ import { CLOSING_MINUTE } from './clock';
 import { DIFFICULTIES } from './data/difficulty';
 import { INGREDIENTS, getIngredient } from './data/ingredients';
 import { getMenuItem } from './data/menu';
-import { staffOnFloor, stallCupsLeft } from './dayEvents';
+import { crewOnFloor, staffOnFloor, stallCupsLeft } from './dayEvents';
 import { modelDemand } from './demand';
 import { itemDemandMult } from './menuPrice';
 import { totalUpgradeEffect } from './data/upgrades';
 import { DAY_START_MINUTE } from './state';
 import { viName } from './messageNames';
 import { messageText, msg, notify, type Message } from './notify';
-import type { DayStats, Difficulty, GameState, IngredientId, MenuItemId } from './types';
+import type { DayStats, Difficulty, GameState, IngredientId, MenuItemId, StaffRole } from './types';
 import { dayIngredientPriceMult } from './week';
 
 /**
@@ -167,7 +167,7 @@ export interface RestockSuggestion {
  * otherwise the last finished day. Undefined before the first day ends.
  */
 function referenceDay(state: GameState): DayStats | undefined {
-  if (state.phase === 'closing' || state.phase === 'report') return state.today;
+  if (doorsClosed(state)) return state.today;
   return state.history[state.history.length - 1];
 }
 
@@ -195,20 +195,50 @@ function totalServings(demand: Partial<Record<MenuItemId, number>>): number {
   return Object.values(demand).reduce<number>((s, n) => s + (n ?? 0), 0);
 }
 
-/** Where the plan comes from: a day with sales, or before one modelDemand with staff and DAY_ONE_SERVINGS alone (#195). */
-function planSource(state: GameState): 'sales' | 'model' | 'solo' {
-  if (totalServings(referenceDemand(state)) > 0) return 'sales';
-  return staffOnFloor(state).length > 0 ? 'model' : 'solo';
+/** True once the doors closed: the next day counts, and its staff and event are not known yet. */
+function doorsClosed(state: GameState): boolean {
+  return state.phase === 'closing' || state.phase === 'report';
 }
 
 /**
- * Expected servings per enabled item for the next day: what the reference
- * day asked for. An enabled item it did not ask for at all (just switched on,
- * or never offered) gets its popularity share (at its own price) of that day's servings. Before
- * there is a day with servings: modelDemand with staff, or shares of DAY_ONE_SERVINGS alone.
+ * True when a role has more people in the shop than when the reference day
+ * opened: hired since, given the role since, or back from the festival stall.
+ * That day's sales then say too little (#232). False for a day saved before
+ * DayStats.crew.
  */
-export function expectedDemand(state: GameState): Partial<Record<MenuItemId, number>> {
-  if (planSource(state) === 'model') return modelDemand(state);
+function crewGrew(state: GameState): boolean {
+  const before = referenceDay(state)?.crew;
+  if (!before) return false;
+  return (Object.entries(crewOnFloor(state)) as [StaffRole, number][]).some(([role, count]) => role !== 'none' && count > (before[role] ?? 0));
+}
+
+/**
+ * Where the guests' part of the need comes from:
+ * - 'sales': the last day with servings;
+ * - 'crew': that day's mix, scaled up to the servings of modelDemand when those
+ *   are more, as the crew grew since (#232);
+ * - 'stall': that day or modelDemand, the larger per item, while an accepted
+ *   stall takes one drink from the same stock: a few more guests for that
+ *   drink empty it (#244);
+ * - 'model': modelDemand, before there are sales, with staff (#195);
+ * - 'solo': DAY_ONE_SERVINGS, before there are sales, alone.
+ *
+ * modelDemand is not read on every day: buying the larger need each morning
+ * gave careful play 3 cups in 88% of Normal weeks (p22-strategies allows 75%).
+ */
+type NeedSource = 'sales' | 'crew' | 'stall' | 'model' | 'solo';
+
+function planSource(state: GameState): NeedSource {
+  if (totalServings(referenceDemand(state)) > 0) {
+    if (doorsClosed(state)) return 'sales';
+    return stallCupsLeft(state) ? 'stall' : crewGrew(state) ? 'crew' : 'sales';
+  }
+  return staffOnFloor(state).length > 0 ? 'model' : 'solo';
+}
+
+/** Servings per enabled item the guests of a whole day ask for, from `source`. */
+function guestDemand(state: GameState, source: NeedSource): Partial<Record<MenuItemId, number>> {
+  if (source === 'model') return modelDemand(state);
   const enabled = state.menu.filter((m) => m.enabled).map((m) => m.id);
   const observed = referenceDemand(state);
   const servings = totalServings(observed);
@@ -221,6 +251,31 @@ export function expectedDemand(state: GameState): Partial<Record<MenuItemId, num
     const seen = observed[id] ?? 0;
     demand[id] = seen > 0 ? seen : weight > 0 ? (total * pull(id)) / weight : 0;
   }
+  if (source !== 'crew' && source !== 'stall') return demand;
+  const model = modelDemand(state);
+  const planned = totalServings(demand);
+  const growth = planned > 0 ? Math.max(1, totalServings(model) / planned) : 1;
+  for (const id of enabled) demand[id] = source === 'stall' ? Math.max(demand[id]!, model[id] ?? 0) : demand[id]! * growth;
+  return demand;
+}
+
+/**
+ * The need of the day, in servings per item: the one place that says what the
+ * day takes from the stock (#244). The amount to buy, the stock levels and
+ * the text "kho đủ" all read it, so something new that takes stock is added
+ * here, with a line in tests/sim/restock-covers-the-day.test.ts.
+ *
+ * It is the guests' demand over the share `left` of the open day, plus the
+ * cups an accepted festival stall still sells from the same stock. An enabled
+ * item the reference day did not ask for at all (just switched on, or never
+ * offered) gets its popularity share of that day's servings.
+ */
+export function expectedDemand(state: GameState, left = 1, source: NeedSource = planSource(state)): Partial<Record<MenuItemId, number>> {
+  const demand = guestDemand(state, source);
+  if (left !== 1) for (const id of Object.keys(demand) as MenuItemId[]) demand[id] = demand[id]! * left;
+  // None left once the doors close: the stall sells its last cup by then.
+  const stall = stallCupsLeft(state);
+  if (stall) demand[stall.item] = (demand[stall.item] ?? 0) + stall.cups;
   return demand;
 }
 
@@ -238,34 +293,24 @@ function withBuffer(used: number): number {
   return Math.ceil(used * (1 + RESTOCK_BUFFER));
 }
 
-/** Servings today takes from the stock: the guests of modelDemand, plus the cups the accepted festival stall still sells. */
-function todayDemand(state: GameState): Partial<Record<MenuItemId, number>> {
-  const demand = modelDemand(state);
-  const stall = stallCupsLeft(state);
-  if (stall) demand[stall.item] = (demand[stall.item] ?? 0) + stall.cups;
-  return demand;
-}
-
 /**
  * What an empty suggestion may promise (#195), for the text that says so:
  * - 'guests': the stock covers the guests expected today with the staff on
  *   hand (modelDemand) and the cups an accepted festival stall takes from the
  *   same stock (stallCupsLeft), so it may be called enough;
  * - 'solo': it covers one person's pace, before there are sales (day 1 alone);
- * - 'sales': it covers the last day's sales. More guests may come: someone was
- *   hired since, day 1's calm is over, or today has an event or the stall.
+ * - 'sales': it covers the last day's sales. More guests may come: day 1's
+ *   calm is over, or today has an event or a campaign.
  * Once the doors close the next day counts, and its staff are not known yet.
  */
 export function restockedFor(state: GameState): 'guests' | 'solo' | 'sales' {
-  const nextDay = state.phase === 'closing' || state.phase === 'report';
-  if (!nextDay && [...ingredientUse(todayDemand(state))].every(([id, used]) => stockOf(state, id) >= withBuffer(used))) return 'guests';
+  if (!doorsClosed(state) && [...ingredientUse(expectedDemand(state, 1, 'model'))].every(([id, used]) => stockOf(state, id) >= withBuffer(used))) return 'guests';
   return planSource(state) === 'solo' ? 'solo' : 'sales';
 }
 
 /**
- * What to buy for tomorrow: expected usage from the previous day's sales
- * (day 1: modelDemand with staff, DAY_ONE_SERVINGS alone) plus a 20% buffer,
- * minus current stock, rounded up to whole packs.
+ * What to buy: the usage of expectedDemand plus a 20% buffer, minus current
+ * stock, rounded up to whole packs.
  */
 export function autoRestockSuggestion(state: GameState): RestockSuggestion {
   const usage = ingredientUse(expectedDemand(state));
@@ -306,12 +351,13 @@ const outlookCache = new WeakMap<GameState, { key: string; value: Readonly<Recor
 /**
  * Stock level per ingredient against the demand left today: "out" at zero,
  * "low" below that demand or below the fixed warning level, else "ok".
- * Cached per state until stock, menu or the 15-minute clock bucket, or
- * the modelDemand of a shop with no sales yet (hiring on day 1, #195) changes, so
- * callers can ask every frame.
+ * Cached per state until stock, menu, the 15-minute clock bucket, planSource
+ * or, where the need reads it, modelDemand changes, so callers can ask every
+ * frame.
  */
 export function stockOutlook(state: GameState): Readonly<Record<IngredientId, StockOutlook>> {
   const enabled = state.menu.filter((m) => m.enabled).map((m) => m.id);
+  const source = planSource(state);
   const key = [
     state.inventory.map((i) => `${i.id}:${i.qty}`).join(','),
     enabled.join(','),
@@ -320,32 +366,25 @@ export function stockOutlook(state: GameState): Readonly<Record<IngredientId, St
     state.history.length,
     state.difficulty,
     Math.floor(state.minute / OUTLOOK_BUCKET),
-    planSource(state) === 'model' ? Object.values(modelDemand(state)).join(',') : '',
+    source,
+    source === 'model' || source === 'crew' || source === 'stall' ? Object.values(modelDemand(state)).join(',') : '',
   ].join('|');
   const hit = outlookCache.get(state);
   if (hit?.key === key) return hit.value;
 
-  const demand = expectedDemand(state);
-  const left = dayLeft(state);
-  let servings = 0;
-  for (const id of enabled) servings += demand[id] ?? 0;
+  const demand = expectedDemand(state, 1, source);
+  const use = ingredientUse(expectedDemand(state, dayLeft(state), source));
   // Mix of one average serving: by expected demand, or by popularity when there is none.
-  const weights = enabled.map((id) => [id, servings > 0 ? (demand[id] ?? 0) : getMenuItem(id).popularity * itemDemandMult(state, id)] as const);
-  const weightSum = weights.reduce((s, [, w]) => s + w, 0);
-  const perServing = new Map<IngredientId, number>();
-  const dayUse = new Map<IngredientId, number>();
-  for (const [id, w] of weights) {
-    for (const need of getMenuItem(id).ingredients) {
-      if (weightSum > 0) perServing.set(need.id, (perServing.get(need.id) ?? 0) + (need.qty * w) / weightSum);
-      dayUse.set(need.id, (dayUse.get(need.id) ?? 0) + need.qty * (demand[id] ?? 0));
-    }
-  }
+  const weights: Partial<Record<MenuItemId, number>> =
+    totalServings(demand) > 0 ? demand : Object.fromEntries(enabled.map((id) => [id, getMenuItem(id).popularity * itemDemandMult(state, id)]));
+  const weightSum = totalServings(weights);
+  const mixUse = ingredientUse(weights);
 
   const value = {} as Record<IngredientId, StockOutlook>;
   for (const def of INGREDIENTS) {
     const qty = stockOf(state, def.id);
-    const need = Math.ceil((dayUse.get(def.id) ?? 0) * left);
-    const unit = perServing.get(def.id) ?? 0;
+    const need = Math.ceil(use.get(def.id) ?? 0);
+    const unit = weightSum > 0 ? (mixUse.get(def.id) ?? 0) / weightSum : 0;
     const level: StockLevel = qty <= 0 ? 'out' : qty < need || qty < def.lowStock ? 'low' : 'ok';
     value[def.id] = { qty, need, level, cups: unit > 0 ? Math.floor(qty / unit) : null };
   }

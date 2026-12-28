@@ -30,7 +30,7 @@ import {
   upgradeLevelPrice,
 } from '../../src/sim/upgrades';
 import { settleDay } from '../../src/sim/economy';
-import { updateRating } from '../../src/sim/rating';
+import { shownRating, updateRating } from '../../src/sim/rating';
 import { playDay, runOpenDay } from '../integration/helpers';
 
 /** A game with a clean, countable day: no missions, no reviews. */
@@ -520,7 +520,7 @@ describe('missionProgress', () => {
     expect(low.ratio).toBeCloseTo(low.value! / target, 6);
   });
 
-  it('end_rating: mid-day value equals the rating updateRating records at closing', () => {
+  it('end_rating: mid-day value equals the rating updateRating records at closing, as shown (#234)', () => {
     const s = createNewGame('Quán Sao', 'normal', 7);
     s.missions = [makeMission('end_rating', 1)];
     expect(dispatch(s, { type: 'apply_restock' })).toBe(true);
@@ -530,7 +530,7 @@ describe('missionProgress', () => {
     const live = progressOf(s);
     const closed = structuredClone(s);
     updateRating(closed);
-    expect(live.value).toBe(closed.today.ratingEnd);
+    expect(live.value).toBe(shownRating(closed.today.ratingEnd));
   });
 
   it('low_abandon: met at or under the target walk-out share (lte)', () => {

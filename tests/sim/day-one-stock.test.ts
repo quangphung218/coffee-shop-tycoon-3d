@@ -262,9 +262,9 @@ describe('restockedFor on a festival stall day', () => {
   });
 
   // Day 16 of a shop that hired on day 2: the stall accepted, then the suggestion bought.
-  // On each difficulty, seed 3 used to say "enough" and then the stall ran out.
-  it('does not promise enough on a stall day that then runs out, and does once the player buys for the stall too', { timeout: 60_000 }, () => {
-    let short = 0;
+  // On each difficulty, seed 3 used to say "enough" and then the stall ran out; until #244 the
+  // suggestion left the stall out, so it ran out here whatever the text said.
+  it('runs out of nothing on a stall day once the suggestion is bought', { timeout: 60_000 }, () => {
     for (const difficulty of ['easy', 'normal', 'hard'] as const) {
       for (const seed of [3, 7, 42]) {
         const label = `${difficulty}, seed ${seed}`;
@@ -278,24 +278,13 @@ describe('restockedFor on a festival stall day', () => {
         offerStall(s);
         expect(dispatch(s, { type: 'answer_event', accept: true }), label).toBe(true);
         dispatch(s, { type: 'apply_restock' });
-        const topped = structuredClone(s);
-
-        const promise = restockedFor(s);
+        expect(autoRestockSuggestion(s).items, label).toEqual([]);
+        expect(restockedFor(s), label).toBe('guests');
         playDay(s, { play: true });
-        const ranOut = servings(s.today.outOfStock) > 0 || s.today.dayEvent!.stallOut === true;
-        if (ranOut) short++;
-        expect(promise === 'guests' && ranOut, label).toBe(false);
-
-        for (let packs = 0; packs < 40 && restockedFor(topped) !== 'guests'; packs++) {
-          for (const i of topped.inventory) dispatch(topped, { type: 'buy_ingredient', ingredientId: i.id, packs: 1 });
-        }
-        expect(restockedFor(topped), label).toBe('guests');
-        playDay(topped, { play: true });
-        expect(topped.today.outOfStock, label).toEqual({});
-        expect(topped.today.dayEvent!.stallOut, label).toBeFalsy();
+        expect(s.today.outOfStock, label).toEqual({});
+        expect(s.today.dayEvent!.stallOut, label).toBeFalsy();
       }
     }
-    expect(short).toBeGreaterThan(0);
   });
 });
 

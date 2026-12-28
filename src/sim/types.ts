@@ -484,6 +484,11 @@ export interface DayStats {
   seatMinutesUsed?: number;
   /** Customer-minutes spent waiting for a barista: in line to order, or with an order nobody has started (accrueBaristaWait). Absent in old saves. */
   baristaWaitMinutes?: number;
+  /**
+   * Staff in the shop when the doors opened, by role (crewOnFloor), so the
+   * next morning's restock sees who is new (#232). Absent in old saves.
+   */
+  crew?: Partial<Record<StaffRole, number>>;
   /** #133: what today's day event did so far (src/sim/dayEvents.ts); absent on days without one and in old saves. */
   dayEvent?: DayEventRun;
   /** Base-price ingredient cost of servings made for customers who then left; a subset of ingredientsUsed. Absent in old saves. */
