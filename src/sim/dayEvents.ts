@@ -11,7 +11,7 @@ import { addTickets } from './retention';
 import { viName } from './messageNames';
 import { msg, notify } from './notify';
 import { autoAssignRoles } from './staff';
-import type { Customer, DayEventRun, GameState, IngredientId, MenuItemId, Staff } from './types';
+import type { Customer, DayEventRun, GameState, IngredientId, MenuItemId, Staff, StaffRole } from './types';
 import { todayPlan } from './week';
 
 /**
@@ -433,6 +433,13 @@ export function isAtStall(state: GameState, member: Staff): boolean {
  */
 export function staffOnFloor(state: GameState): Staff[] {
   return state.staff.filter((m) => !isAtStall(state, m));
+}
+
+/** staffOnFloor counted by role; roles nobody has are left out. */
+export function crewOnFloor(state: GameState): Partial<Record<StaffRole, number>> {
+  const crew: Partial<Record<StaffRole, number>> = {};
+  for (const m of staffOnFloor(state)) crew[m.role] = (crew[m.role] ?? 0) + 1;
+  return crew;
 }
 
 function acceptStall(state: GameState): boolean {

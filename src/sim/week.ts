@@ -18,6 +18,7 @@ import {
 import { UPGRADES } from './data/upgrades';
 import { profit } from './economy';
 import { weekDay, weekIndex } from './progression';
+import { shownRating } from './rating';
 import { weightedIndex, type RngHolder } from './rng';
 import type { DayEventId, DayPlan, DayStats, GameState, WeekGoal, WeekResult, WeekSummary } from './types';
 
@@ -365,8 +366,7 @@ export function scoreWeek(state: GameState): WeekResult | null {
     };
   });
   const revenue = days.reduce((s, d) => s + d.revenue, 0);
-  // Rounded to one decimal like the shown rating, so "4,0 / 4,0" always reaches the goal.
-  const stars = Math.round(state.rating * 10) / 10;
+  const stars = shownRating(state.rating);
   const weekProfitSum = weekProfit(stats, weekUpgradeCharge(state));
   const score = weekScore({
     revenue,

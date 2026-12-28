@@ -352,6 +352,10 @@ function repairValues(state: GameState): void {
   }
   for (const key of OPTIONAL_DAY_NUMBERS) if (today[key] !== undefined && !isFiniteNumber(today[key])) delete today[key];
   state.today = today as unknown as DayStats;
+  // #232: a broken crew is dropped, as in a save that never had it; the restock then follows the sales alone.
+  for (const day of [state.today, ...(Array.isArray(state.history) ? state.history : [])] as unknown[]) {
+    if (isObject(day) && day.crew !== undefined && !(isObject(day.crew) && Object.values(day.crew).every(isFiniteNumber))) delete day.crew;
+  }
 }
 
 /** DayStats fields createDayStats sets that older saves may lack (optional in the type). */

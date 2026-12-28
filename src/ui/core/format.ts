@@ -1,3 +1,5 @@
+import { shownRating } from '../../i18n/shownRating';
+
 /** Display formats from design/NOTES.md: 25.000đ, 3,8, 07:00. */
 
 function groupThousands(n: number): string {
@@ -64,7 +66,7 @@ export function formatClock(minute: number): string {
 
 /** 3.84 → "3,8". */
 export function formatRating(rating: number): string {
-  return (Math.round(rating * 10) / 10).toFixed(1).replace('.', ',');
+  return shownRating(rating).toFixed(1).replace('.', ',');
 }
 
 /** Epoch ms → "21:00, 13/10/2026" in local time. */

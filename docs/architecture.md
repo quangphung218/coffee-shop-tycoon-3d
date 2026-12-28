@@ -298,7 +298,7 @@ Hệ cấp quán ở `src/sim/progression.ts` và bảng cấp `src/sim/data/lev
 | Tuần (`state.week`) | Ván mới chơi liên tục từng tuần 7 ngày; tuần 1 mở khóa thêm theo lịch `WEEK_UNLOCKS` ([Tuần 7 ngày](#tuần-7-ngày)). Save không có `week` chỉ mở khóa theo cấp. |
 | XP (`state.xp`) | Mỗi khách phục vụ +2, mỗi review 4–5 sao trong ngày +6, mỗi nhiệm vụ hoàn thành cộng thưởng XP; tổng nhân `xpMult` của độ khó (Dễ 1,25 · Vừa 1 · Khó 0,8). Cộng lúc `closeDay`; qua ngưỡng `xpToReach` (cấp 2–10: 1100, 3500, 7000, 12000, 19000, 27000, 37000, 49000, 63000) thì lên cấp và phát `level_up`. Mốc thiết kế: chiến lược mẫu ở Vừa lên cấp 2 vào ngày 2–4, cấp 6 vào ngày 20–35 (`tests/integration/level-balance.test.ts`). |
 | Nhiệm vụ ngày (`state.missions`) | 3 nhiệm vụ rút từ pool 6 loại bằng hash(`seed`, `day`) — không rút từ `rngState`, nên cùng seed ra cùng nhiệm vụ. Mục tiêu N theo cấp. Chấm lúc `closeDay`; nhiệm vụ xong thưởng 50–70 XP và 80.000–120.000 đ. Kết quả nằm trong `DailyReport` (`missions`, `xpGained`, `levelUp?`). Ngày không có khách thì không nhiệm vụ nào tính; nhiệm vụ "giữ dưới ngưỡng" (`no_stockout_loss`, `low_abandon`, `food_cost`) cần ít nhất một món bán ra mới tính đạt (#88). Nhiệm vụ không có giá trị (`food_cost` khi chưa có doanh thu) giữ `progress: null`. |
-| Tiến độ nhiệm vụ | `missionProgress(state, mission)` trả `{ value, ratio, met }` từ số liệu đang chạy của ngày: `value` theo đơn vị nhiệm vụ, `ratio` 0..1 cho thanh tiến độ (nhiệm vụ "đạt tối thiểu" là `value / target`; nhiệm vụ "giữ dưới ngưỡng" là 0 khi chưa bán món nào, 1 khi còn trong ngưỡng, giảm khi vượt), `met` là kết quả nếu ngày kết thúc lúc đó. Hàm thuần, `closeDay` chấm bằng chính hàm này. Chỉ đọc trường có giá trị trong ngày: `food_cost` = `ingredientCostUsed(state)` / doanh thu, `value` là `null` (UI ghi "—", cả bảng Nhiệm vụ lẫn báo cáo) khi chưa có doanh thu; `end_rating` = `nextRating(state, today.ratingStart)`, đúng số `updateRating` ghi lúc chốt ngày. |
+| Tiến độ nhiệm vụ | `missionProgress(state, mission)` trả `{ value, ratio, met }` từ số liệu đang chạy của ngày: `value` theo đơn vị nhiệm vụ, `ratio` 0..1 cho thanh tiến độ (nhiệm vụ "đạt tối thiểu" là `value / target`; nhiệm vụ "giữ dưới ngưỡng" là 0 khi chưa bán món nào, 1 khi còn trong ngưỡng, giảm khi vượt), `met` là kết quả nếu ngày kết thúc lúc đó. Hàm thuần, `closeDay` chấm bằng chính hàm này. Chỉ đọc trường có giá trị trong ngày: `food_cost` = `ingredientCostUsed(state)` / doanh thu, `value` là `null` (UI ghi "—", cả bảng Nhiệm vụ lẫn báo cáo) khi chưa có doanh thu; `end_rating` = `nextRating(state, today.ratingStart)`, đúng số `updateRating` ghi lúc chốt ngày, làm tròn bằng `shownRating`. Mọi chỗ so sao với mục tiêu và `formatRating` đều dùng `shownRating` (`src/i18n/shownRating.ts`, #245), nên kết quả luôn khớp số người chơi thấy. |
 
 ### Tuần 7 ngày
 
@@ -510,12 +510,16 @@ Code ở `src/sim/dayEvents.ts`; mục dữ liệu ở `DAY_EVENTS` (`src/sim/da
 
 ### Trạng thái kho
 
-`expectedDemand(state)` (`src/sim/inventory.ts`) ước số ly mỗi món đang bật cho ngày tới. Ngày tham chiếu là hôm nay khi đã đóng cửa, còn lại là ngày gần nhất trong `history`. Cách tính:
+`expectedDemand(state)` (`src/sim/inventory.ts`) là hàm duy nhất tính nhu cầu của ngày, theo số ly mỗi món (#244). Lượng gợi ý nhập, `stockOutlook` và câu "kho đủ" đều đọc hàm này. Khi thêm một yếu tố lấy hàng từ kho, sửa hàm này và thêm một dòng vào `tests/sim/restock-covers-the-day.test.ts`.
+
+Nhu cầu gồm phần của khách và số ly quầy lễ hội đã nhận còn phải bán (`stallCupsLeft`). Ngày tham chiếu là hôm nay khi đã đóng cửa, còn lại là ngày gần nhất trong `history`. Phần của khách tính như sau:
 
 | Trường hợp | Nhu cầu |
 | --- | --- |
 | Món có nhu cầu quan sát > 0 | `sold` + `outOfStock` + `missedDemand` của món, không âm. |
 | Món đang bật mà nhu cầu quan sát = 0 (mới bật, hay bị ẩn vì hết hàng) | Mức nền: tổng nhu cầu quan sát của ngày tham chiếu × `popularity` món / tổng `popularity` các món đang bật. |
+| Quán có thêm người ở một vai so với lúc mở cửa ngày tham chiếu (`today.crew`, #232) | Hai dòng trên, nhân lên cho tổng bằng tổng của `modelDemand` khi `modelDemand` lớn hơn. |
+| Hôm nay đã nhận quầy lễ hội | Số lớn hơn ở từng món, giữa hai dòng đầu và `modelDemand`. |
 | Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán không có nhân viên | Như mức nền, với tổng là `DAY_ONE_SERVINGS` theo độ khó (nhịp một người tự phục vụ). |
 | Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán có nhân viên | `modelDemand` (`src/sim/demand.ts`, #195). |
 
@@ -526,7 +530,9 @@ Code ở `src/sim/dayEvents.ts`; mục dữ liệu ở `DAY_EVENTS` (`src/sim/da
 3. Số khách dự kiến là số nhỏ hơn trong hai số trên.
 4. Số khách chia theo món bằng `orderWeight` và gu từng nhóm khách (`personaWeights`), cùng công thức với `pickOrder`. Món ăn gọi kèm (`addOnChance`) được cộng thêm.
 
-Tuyển hoặc cho nghỉ nhân viên trong ngày 1 làm `modelDemand` đổi, nên gợi ý nhập và nhãn ở bảng Kho đổi theo.
+`openShop` ghi `today.crew`: số người theo vai có mặt trong quán lúc mở cửa. Người mới thuê, người mới được giao vai và người từ quầy lễ hội quay lại đều tính là thêm người. Vai `none` không tính. Save cũ thiếu trường này thì nhu cầu chỉ theo số bán. Sau giờ đóng cửa, nhu cầu cũng chỉ theo số bán.
+
+Các ngày khác không đọc `modelDemand`. Nếu ngày nào cũng mua theo số lớn hơn, 88% ván Thường đạt 3 cốc ở tuần 1. Biên của `p22-strategies.test.ts` là 75%.
 
 Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và bảng Kho, ở mọi ngày:
 
@@ -535,8 +541,6 @@ Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và b�
 | `guests` | Kho đủ cho `modelDemand` của hôm nay và số ly quầy lễ hội còn phải bán (`stallCupsLeft`), cộng `RESTOCK_BUFFER`. | "kho đủ cho lượng khách dự kiến" |
 | `solo` | Kho ít hơn mức trên, chưa có ngày bán nào và quán không có nhân viên. | "đã nhập đủ gợi ý cho một người phục vụ" |
 | `sales` | Các trường hợp còn lại, gồm mọi lúc sau giờ đóng cửa. | "đã nhập đủ gợi ý theo lượng bán gần nhất" |
-
-Hàm này chỉ chọn câu chữ. Lượng gợi ý từ ngày 2 vẫn theo `expectedDemand`.
 
 `DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ. Cách tính khi `pickOrder` chỉ chọn trong các món còn làm được:
 
@@ -552,11 +556,11 @@ Không rút thêm số ngẫu nhiên. Save cũ thiếu trường này coi như `
 
 | Trường | Ý nghĩa |
 | --- | --- |
-| `need` | Lượng mà số bán dự kiến còn lại trong ngày sẽ dùng: `expectedDemand` (ngày gần nhất) nhân phần ngày còn lại (cả ngày khi chuẩn bị và báo cáo, 0 khi đóng cửa). |
+| `need` | Lượng mà số bán dự kiến còn lại trong ngày sẽ dùng: phần của khách trong `expectedDemand` nhân phần ngày còn lại (cả ngày khi chuẩn bị và báo cáo, 0 khi đóng cửa), cộng số ly quầy lễ hội còn phải bán. |
 | `level` | `out` khi hết; `low` khi ít hơn `need` hoặc dưới ngưỡng cố định `lowStock`; còn lại `ok`. |
 | `cups` | Số ly của cơ cấu món hôm nay mà kho còn đủ; `null` khi menu không dùng nguyên liệu đó. |
 
-Kết quả cache theo state. Hàm chỉ tính lại khi tồn kho, menu, pha, ngày, khung 15 phút game hay `modelDemand` đổi, nên gọi mỗi khung được. Ba chỗ cùng đọc hàm này: nhãn Đủ / Sắp hết / Hết trong bảng Kho, huy hiệu dock Kho (`lowStockCount`) và toast `low_stock`. Bảng Kho đang mở cập nhật theo sim qua `Watcher`, không cần bấm Gợi ý.
+Kết quả cache theo state. Hàm chỉ tính lại khi tồn kho, menu, pha, ngày, khung 15 phút game hoặc nhu cầu của ngày đổi. Vì vậy gọi mỗi khung được. Ba chỗ cùng đọc hàm này: nhãn Đủ / Sắp hết / Hết trong bảng Kho, huy hiệu dock Kho (`lowStockCount`) và toast `low_stock`. Bảng Kho đang mở cập nhật theo sim qua `Watcher`, không cần bấm Gợi ý.
 
 ### Chỉ số kinh doanh
 
@@ -748,6 +752,7 @@ Mỗi slot là JSON:
   | `Customer.regularId` | Khách vô danh. |
   | `WeekState.challenge` (E-16) | Tuần đang chơi không có thử thách; nạp đúng sáng ngày 1 của tuần ≥ 5 (pha chuẩn bị) thì `migrate` gọi `ensureWeekChallenge` rút luôn, còn lại tuần kế tiếp tự rút. Thử thách đọc không được (mẫu hay món lạ) bị bỏ. |
   | `DayStats.regularsServed` | 0 khách quen được phục vụ hôm đó. |
+  | `DayStats.crew` (#232) | Sáng hôm sau, gợi ý nhập chỉ theo số bán, kể cả khi vừa tuyển người. Giá trị không phải số người theo vai bị bỏ khi nạp. |
   | `GameState.assist` (#137) | Tắt. Giá trị hỏng (không phải `{ patience: boolean }`) cũng thành tắt (`cleanAssist`). |
   | `Customer.assisted`, `DayStats.assisted`, `DailyReport.assisted`, `WeekResult.assisted` (#137) | Không có hỗ trợ; giá trị khác `true` bị bỏ khi nạp. |
   | `GameState.newItemsAnswered` (#214) | Chưa trả lời lời mời Bán thử nào. Giá trị không phải mảng và id món lạ bị bỏ khi nạp (`cleanNewItems`). |

@@ -2,6 +2,7 @@ import { isSandbox } from './custom';
 import { challengeSize, rollWeekChallenge } from './challenges';
 import { rollWeather } from './customers';
 import { weekUnlockDay } from './data/week';
+import { crewOnFloor } from './dayEvents';
 import { recordRevenue } from './economy';
 import { expireHighPrice, expireHighWage } from './policies';
 import { rollMissions, weekDay, weekIndex } from './progression';
@@ -48,6 +49,7 @@ export function openShop(state: GameState): boolean {
   if (state.phase !== 'preparation') return false;
   state.minute = DAY_START_MINUTE;
   state.tickAccumulator = 0;
+  state.today.crew = crewOnFloor(state);
   setPhase(state, openPhaseAt(state.minute));
   notify(state, 'info', msg('shop.opened'));
   return true;

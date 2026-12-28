@@ -823,6 +823,20 @@ legend {
 .set-row > :last-child {
   justify-self: end;
 }
+/* #243: a group too wide to leave its label 10em ("Kiểu phím camera") goes on
+   the next line instead of over it. */
+@media (min-width: 641px) {
+  .set-row:has(> .seg) {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: space-between;
+  }
+  .set-row > .field:has(+ .seg) {
+    flex: 1 1 10em;
+    min-width: 0;
+  }
+}
 .set-row .label,
 .save-row .label {
   display: inline-flex;
@@ -2089,6 +2103,13 @@ legend {
   font-weight: var(--font-weight-heavy);
   line-height: var(--line-height-tight);
 }
+/* #243: in the narrowest side panel (42vw) "Marketing" and "Upgrades" ran under
+   Đóng at a larger "Cỡ chữ"; the title takes the room of the icon tile. */
+@media (min-width: 641px) and (max-width: 767px) {
+  html[data-text-size] .panel-head-icon {
+    display: none;
+  }
+}
 .panel-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -2449,6 +2470,14 @@ legend {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* #243: seven columns of a narrow phone are 35–44 px wide, less than "23,4tr"
+   with its star or "Ngày" at a larger "Cỡ chữ": the days take two rows. */
+@container rpt-body (max-width: 19.6em) {
+  .wk-chart {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: var(--space-3);
+  }
 }
 .wk-col {
   display: flex;

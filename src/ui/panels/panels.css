@@ -12,6 +12,7 @@
   min-width: 0;
   overflow-x: clip;
   overflow-wrap: break-word;
+  container: prep / inline-size;
 }
 .prep ul {
   list-style: none;
@@ -22,6 +23,15 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  /* The width queries of the rows are in em, so they follow the list's own
+     width and the chosen "Cỡ chữ" together (#243). */
+  container: rows / inline-size;
+}
+/* Older Safari gives a size container its own stacking context: an open role
+   list would go under the next list (Nhân viên: the candidates). */
+.prep .stack:has(.dd-btn[aria-expanded='true']) {
+  position: relative;
+  z-index: 2;
 }
 .intro {
   font-size: var(--font-size-sm);
@@ -320,6 +330,23 @@ html[data-text-size] .prep .panel-foot > .foot-sum {
 }
 .item-row > .item-actions {
   grid-area: more;
+}
+
+/* #237, #243: beside the status label the name and meta kept 20–120 px in a
+   narrow panel and broke at any letter ("ngà / y", "72.000đ/g / ói"). The
+   label goes under the text there. */
+@container rows (max-width: 17.3em) {
+  .item.item-row:not(.menu-row, .price-row, .regular-row):has(> :is(.badge, .item-status)) {
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+      'icon text'
+      '. status'
+      '. control'
+      '. more';
+  }
+  .item-row:not(.menu-row, .price-row, .regular-row) > :is(.badge, .item-status) {
+    justify-self: start;
+  }
 }
 
 /* Menu (P25): icon 32 | name + meta | small switch on the first line, so a
@@ -816,12 +843,15 @@ html[data-text-size] .item.menu-row {
   text-align: left;
   cursor: pointer;
 }
+/* Both wrap at their spaces when the row is short, never inside a word (#243). */
 .fold-title {
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: min-content;
 }
 .fold-sum {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: min-content;
+  text-align: right;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--text-muted);
@@ -844,6 +874,23 @@ html[data-text-size] .item.menu-row {
 @media (prefers-reduced-motion: reduce) {
   .fold-chevron {
     transition: none;
+  }
+}
+/* #243: a third of a narrow sheet is less than "≥ 3.6 stars" at a larger "Cỡ
+   chữ", so there each tile takes a row. Not on a phone from 360 px up, where
+   the tiles fit and the sheet must not scroll (#163). */
+@media (min-width: 1024px), (max-width: 359px) {
+  @container prep (max-width: 20em) {
+    .mission-tiles {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+    .mission-tile {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
   }
 }
 /* #196: from 641 to 1023 px the sheet is a side panel of 42vw (269–380 px).
@@ -1743,6 +1790,13 @@ html[data-text-size] .style-opt > .badge {
   max-width: 100%;
   white-space: normal;
   text-wrap: pretty;
+}
+/* #243: beside "Đang dùng" the name kept 15–60 px ("Tườ / ng"): the badge goes under it. */
+@container style-list (max-width: 17.3em) {
+  .style-opt > .badge:not(.badge-neutral) {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
 }
 .style-text {
   display: flex;
