@@ -152,13 +152,16 @@ describe('weekly challenge progress (E-16)', () => {
     const state = gameInWeek(5);
     withChallenge(state, 'stars_week');
     const stars = WEEK_CHALLENGES.stars_week.minStars!;
-    // Rounded to one decimal: just above passes, just below fails.
+    // Rounded to one decimal, as shown: 0.04 below still passes, 0.06 below fails.
     state.rating = stars + 0.04;
     closeAndNext(state);
     expect(state.week!.challenge!.progress).toBe(1);
+    state.rating = stars - 0.04;
+    closeAndNext(state);
+    expect(state.week!.challenge!.progress).toBe(2);
     state.rating = stars - 0.06;
     closeAndNext(state);
-    expect(challengeProgress(state)).toEqual({ value: 1, target: 7, done: false, failed: true });
+    expect(challengeProgress(state)).toEqual({ value: 2, target: 7, done: false, failed: true });
     state.rating = 5;
     for (let i = 0; i < 6; i++) closeAndNext(state);
     expect(state.week!.challenge!.status).toBe('failed');

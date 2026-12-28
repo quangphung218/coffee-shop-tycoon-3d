@@ -22,6 +22,7 @@ export const PICK_HINT = formatMessage('vi', 'panels.inventory.pickHint');
 const NOTHING_TO_BUY_KEY = {
   guests: 'panels.inventory.nothingToBuy',
   solo: 'panels.inventory.nothingToBuySolo',
+  crew: 'panels.inventory.nothingToBuyCrew',
   sales: 'panels.inventory.nothingToBuySales',
 } as const;
 
