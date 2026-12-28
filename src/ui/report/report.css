@@ -122,6 +122,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  /* The width queries below are in em, so they follow the body's own width
+     and the chosen "Cỡ chữ" together (#243). */
+  container: rpt-body / inline-size;
 }
 .rpt-body.is-summary {
   padding: var(--space-3) var(--space-6);
@@ -346,6 +349,20 @@
 }
 .rpt-fig-delta.is-down b {
   color: var(--text-danger);
+}
+
+/* #233: beside three other cells, "+12.345.600đ" at 32 px needs a body of
+   43em. Below that the profit takes the first row, as on a phone, and
+   Doanh thu, Khách and Sao share the second. */
+@media (min-width: 641px) {
+  @container rpt-body (max-width: 43em) {
+    .rpt-figs {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr);
+    }
+    .rpt-fig.is-result {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 /* Week revenue against its goal: label, bar, numbers on one line. */
@@ -730,6 +747,7 @@
 /* Daily missions in the summary: label, name and reward, then the measure. */
 .rpt-missions {
   gap: var(--space-1);
+  container: rpt-missions / inline-size;
 }
 .rpt-mission {
   display: grid;
@@ -746,6 +764,17 @@
   font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* #243: beside the badge and the reward the name kept 0–50 px in a narrow
+   list and broke at any letter; the reward goes on its own line under it. */
+@container rpt-missions (max-width: 16.5em) {
+  .rpt-mission {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .rpt-mission-reward {
+    grid-column: 2;
+    white-space: normal;
+  }
 }
 /* Keeps the leading " · " and wraps on a narrow screen: "(kinh nghiệm, +N ngoài nhiệm vụ)" is long (UX-520). */
 .rpt-xp {
@@ -1283,6 +1312,37 @@
   }
   .rpt-figs > .rpt-fig:not(.is-result) .rpt-fig-value {
     font-size: var(--font-size-value);
+  }
+  /* #236: in a narrow card each column keeps at least its longest word, so
+     "Customers" never runs under the star. Sao is the shortest: its share goes
+     to Doanh thu, whose sum stays on one line at 390 px. */
+  @container rpt-body (max-width: 17.6em) {
+    .rpt-figs {
+      grid-template-columns: minmax(min-content, 5fr) minmax(min-content, 3fr) minmax(min-content, 2.6fr);
+      padding-inline: var(--space-2);
+    }
+  }
+  /* Narrower still, the three words do not fit one row: Doanh thu takes its own, label left, sum right. */
+  @container rpt-body (max-width: 15em) {
+    .rpt-figs {
+      grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 1fr);
+    }
+    .rpt-figs > .rpt-fig[data-fig='revenue'] {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      grid-template: auto auto / auto auto;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0 var(--space-2);
+      margin-bottom: var(--space-1);
+    }
+    .rpt-figs > .rpt-fig[data-fig='revenue'] .rpt-fig-deltas {
+      grid-column: 1 / -1;
+    }
+    /* "+12.345.600đ" stays inside a 320 px phone's card. */
+    .rpt-figs > .rpt-fig.is-result .rpt-fig-value {
+      font-size: var(--font-size-lg);
+    }
   }
   .rpt-fig-sub[data-empty] {
     display: none;
