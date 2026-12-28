@@ -2,7 +2,7 @@
 // #193: dist/sw.js. The build step on a real `vite build`, and the worker's
 // rules in a stand-in for its global scope. `npm run sw` runs the same worker
 // in a real Chrome.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { precacheList, readPrecache, workerSource, writeServiceWorker, type PrecacheFile } from '../../scripts/lib/service-worker.mjs';
 
 const load = <T>(name: string): Promise<T> => import(/* @vite-ignore */ name) as Promise<T>;
@@ -114,7 +114,8 @@ type Listener = (e: Record<string, unknown>) => void;
 /** CacheStorage as the worker uses it, on a Map: names in creation order, as in browsers. */
 class FakeCaches {
   readonly all = new Map<string, Map<string, Response>>();
-  failPut = false;
+  /** False: a put throws, as with no room left. */
+  room = (_url: string): boolean => true;
   keys = async (): Promise<string[]> => [...this.all.keys()];
   delete = async (name: string): Promise<boolean> => this.all.delete(name);
   open = async (name: string) => {
@@ -122,15 +123,15 @@ class FakeCaches {
     const store = this.all.get(name)!;
     return {
       put: async (url: string, res: Response) => {
-        if (this.failPut) throw new Error('QuotaExceededError');
+        if (!this.room(url)) throw new DOMException('Quota exceeded.', 'QuotaExceededError');
         store.set(url, res);
       },
       match: async (url: string) => store.get(url)?.clone(),
       keys: async () => [...store.keys()],
     };
   };
-  match = async (url: string): Promise<Response | undefined> => {
-    for (const store of this.all.values()) if (store.has(url)) return store.get(url)!.clone();
+  match = async (url: string, o: { cacheName?: string } = {}): Promise<Response | undefined> => {
+    for (const [name, store] of this.all) if (store.has(url) && (o.cacheName ?? name) === name) return store.get(url)!.clone();
     return undefined;
   };
 }
@@ -139,21 +140,24 @@ interface Worker {
   /** Fires an event; resolves once its waitUntil and respondWith settle, with what respondWith got (undefined: left to the browser). */
   fire(type: string, props?: Record<string, unknown>): Promise<unknown>;
   scope: { skipWaiting: ReturnType<typeof vi.fn>; claim: ReturnType<typeof vi.fn>; unregister: ReturnType<typeof vi.fn> };
+  registration: { installing: object | null; waiting: object | null };
   cache: string;
 }
 
 function run(source: string, caches: FakeCaches, fetch: (url: string | Request, init?: RequestInit) => Promise<Response>, windows: { id: string }[] = []): Worker {
   const listeners = new Map<string, Listener>();
   const scope = { skipWaiting: vi.fn(async () => undefined), claim: vi.fn(async () => undefined), unregister: vi.fn(async () => true) };
+  const registration = { scope: SCOPE, unregister: scope.unregister, installing: null, waiting: null };
   const self = {
     addEventListener: (type: string, fn: Listener) => listeners.set(type, fn),
     skipWaiting: scope.skipWaiting,
     clients: { claim: scope.claim, matchAll: async () => windows },
-    registration: { scope: SCOPE, unregister: scope.unregister },
+    registration,
   };
   new Function('self', 'caches', 'fetch', source)(self, caches, fetch);
   return {
     scope,
+    registration,
     cache: /^const CACHE = '(.*)';$/m.exec(source)?.[1] ?? '',
     async fire(type, props = {}) {
       let waited: unknown;
@@ -179,22 +183,24 @@ describe('src/sw/sw.js', () => {
     const fetch = network();
     const w = run(source, caches, fetch);
     await w.fire('install');
-    expect([...caches.all.get(w.cache)!.keys()]).toEqual([SCOPE, `${SCOPE}assets/index-1.js`, `${SCOPE}icons3d/atlas@1x.webp`]);
+    expect([...caches.all.get(w.cache)!.keys()]).toEqual([`${SCOPE}assets/index-1.js`, `${SCOPE}icons3d/atlas@1x.webp`, SCOPE]);
     expect(new Map(fetch.mock.calls.map(([, init]) => [init!.integrity, init!.cache]))).toEqual(new Map([['sha256-page', 'reload'], ['sha256-main', 'default'], ['sha256-atlas', 'reload']]));
     expect(w.scope.skipWaiting).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['a file fails its hash or the network drops', (url: string) => (url.endsWith('.webp') ? Promise.reject(new TypeError('integrity')) : Promise.resolve(new Response('x'))), false],
-    ['a file answers 404', (url: string) => Promise.resolve(new Response('x', { status: url.endsWith('.webp') ? 404 : 200 })), false],
-    ['the storage is full', () => Promise.resolve(new Response('x')), true],
-  ])('install fails whole and leaves no cache when %s', async (_why, answer, failPut) => {
-    const caches = new FakeCaches();
-    await caches.open('cst3d-old');
-    caches.failPut = failPut;
-    const w = run(source, caches, (url) => answer(url as string));
-    await expect(w.fire('install')).rejects.toThrow();
-    expect(await caches.keys()).toEqual(['cst3d-old']);
+    ['a file fails its hash or the network drops', (url: string) => (url.endsWith('.webp') ? Promise.reject(new TypeError('integrity')) : Promise.resolve(new Response('x')))],
+    ['a file answers 404', (url: string) => Promise.resolve(new Response('x', { status: url.endsWith('.webp') ? 404 : 200 }))],
+  ])('install fails whole and leaves no cache when %s', async (_why, answer) => {
+    // With room or without: the page must not hear of a build that did not arrive.
+    for (const room of [true, false]) {
+      const caches = new FakeCaches();
+      await caches.open('cst3d-old');
+      caches.room = () => room;
+      const w = run(source, caches, (url) => answer(url as string));
+      await expect(w.fire('install')).rejects.toThrow();
+      expect(await caches.keys()).toEqual(['cst3d-old']);
+    }
   });
 
   it('copies a hashed file an older build holds instead of downloading it, never one without a hash', async () => {
@@ -303,6 +309,129 @@ describe('src/sw/sw.js', () => {
       expect(await w.fire('fetch', get('https://gc.zgo.at/count.js'))).toBeUndefined();
       // Not in this build: an old copy without a hash in its name must not come back.
       expect(await w.fire('fetch', get('icons3d/tiers.json'))).toBeUndefined();
+    });
+  });
+
+  describe('with no room for a second cache (#235)', () => {
+    const ENTRY = `${SCOPE}assets/index-1.js`;
+    const clean = (id: string) => ({ data: { type: 'CLEAN', entry: ENTRY }, source: { id } });
+    const offline = (): Promise<Response> => Promise.reject(new TypeError('Failed to fetch'));
+    const OLD: [string, string][] = [['', 'old page'], ['assets/index-0.js', 'old main'], ['icons3d/atlas@1x.webp', 'old atlas']];
+    /** An older build in its cache, and this one installed and active without one. */
+    const cramped = async (windows: { id: string }[] = []) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const caches = new FakeCaches();
+      const old = await caches.open('cst3d-old');
+      for (const [f, body] of OLD) await old.put(SCOPE + f, new Response(body));
+      caches.room = () => false;
+      const fetch = network();
+      const w = run(source, caches, fetch, windows);
+      await w.fire('install');
+      await w.fire('activate');
+      fetch.mockClear();
+      return { caches, fetch, w };
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it('installs all the same, so the page says "Có bản mới", and keeps the older cache whole', async () => {
+      const { caches } = await cramped();
+      expect(await caches.keys()).toEqual(['cst3d-old']);
+      expect(caches.all.get('cst3d-old')!.size).toBe(OLD.length);
+    });
+
+    it('fails the install when even the half-written cache cannot be removed', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const caches = new FakeCaches();
+      caches.room = () => false;
+      const w = run(source, caches, network());
+      const del = caches.delete;
+      caches.delete = async (n) => (caches.all.has(n) ? Promise.reject(new Error('disk')) : del(n));
+      await expect(w.fire('install')).rejects.toThrow('disk');
+    });
+
+    it('opens the new build from the network, and makes no empty cache by answering', async () => {
+      const { caches, w, fetch } = await cramped();
+      expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe(`net:${SCOPE}`);
+      // Asked of the site itself: the HTTP cache may hold the page without its chunks.
+      expect(fetch.mock.calls.at(-1)![1]).toEqual({ cache: 'no-cache' });
+      expect(await text(await w.fire('fetch', get('assets/index-1.js')))).toBe(`net:${ENTRY}`);
+      expect(await text(await w.fire('fetch', get('icons3d/atlas@1x.webp')))).toBe(`net:${SCOPE}icons3d/atlas@1x.webp`);
+      expect(await caches.keys()).toEqual(['cst3d-old']);
+    });
+
+    it.each([
+      ['the network is down', offline],
+      ['the site is down', async () => new Response('busy', { status: 503 })],
+    ])('opens the older build when %s', async (_why, answer) => {
+      const { w, fetch } = await cramped();
+      fetch.mockImplementation(answer);
+      expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe('old page');
+      expect(await text(await w.fire('fetch', get('assets/index-0.js')))).toBe('old main');
+      expect(await text(await w.fire('fetch', get('icons3d/atlas@1x.webp')))).toBe('old atlas');
+    });
+
+    it('of two older builds, opens the newer one', async () => {
+      const { caches, w, fetch } = await cramped();
+      caches.room = () => true;
+      await (await caches.open('cst3d-old2')).put(SCOPE, new Response('old2 page'));
+      fetch.mockImplementation(offline);
+      expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe('old2 page');
+    });
+
+    it('a file no cache holds is still a network error offline', async () => {
+      const { w, fetch } = await cramped();
+      fetch.mockImplementation(offline);
+      expect(((await w.fire('fetch', get('assets/unknown-9.js'))) as Response).type).toBe('error');
+    });
+
+    it('tries again at each start of its page, and drops the older cache only once its own is whole', async () => {
+      const { caches, w, fetch } = await cramped([{ id: 'a' }]);
+      await w.fire('message', clean('a'));
+      expect(fetch).toHaveBeenCalledTimes(FILES.length);
+      expect(await caches.keys()).toEqual(['cst3d-old']);
+      caches.room = () => true;
+      fetch.mockImplementationOnce(offline);
+      await w.fire('message', clean('a'));
+      expect(await caches.keys()).toEqual(['cst3d-old']);
+      await w.fire('message', clean('a'));
+      expect(await caches.keys()).toEqual([w.cache]);
+      expect(caches.all.get(w.cache)!.size).toBe(FILES.length);
+      fetch.mockClear();
+      await w.fire('message', clean('a'));
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('two pages that start together download it once', async () => {
+      const { caches, w, fetch } = await cramped([{ id: 'a' }, { id: 'b' }]);
+      caches.room = () => true;
+      await Promise.all([w.fire('message', clean('a')), w.fire('message', clean('b'))]);
+      expect(fetch).toHaveBeenCalledTimes(FILES.length);
+      expect(await caches.keys()).toEqual([w.cache]);
+    });
+
+    it('a cache cut short, as when the browser stops the worker, is not taken for the build', async () => {
+      const { caches, w, fetch } = await cramped([{ id: 'a' }]);
+      caches.room = (url) => url !== SCOPE;
+      const del = caches.delete;
+      caches.delete = async () => false;
+      await w.fire('message', clean('a'));
+      caches.delete = del;
+      expect(await caches.keys()).toEqual(['cst3d-old', w.cache]);
+      // The next life of the worker, with room again but no network.
+      caches.room = () => true;
+      fetch.mockImplementation(offline);
+      await run(source, caches, fetch, [{ id: 'a' }]).fire('message', clean('a'));
+      expect(await caches.keys()).toEqual(['cst3d-old', w.cache]);
+      expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe('old page');
+    });
+
+    it.each(['installing', 'waiting'] as const)('leaves the caches alone while a newer build is %s', async (state) => {
+      const { caches, w } = await cramped([{ id: 'a' }]);
+      caches.room = () => true;
+      await caches.open('cst3d-newer');
+      w.registration[state] = {};
+      await w.fire('message', clean('a'));
+      expect(await caches.keys()).toEqual(['cst3d-old', 'cst3d-newer']);
     });
   });
 });

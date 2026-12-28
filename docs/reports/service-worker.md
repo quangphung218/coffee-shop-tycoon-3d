@@ -22,7 +22,7 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 
 ## Kiểm trên Chrome thật
 
-`npm run sw` build các bản thật và chạy 14 ca:
+`npm run sw` build các bản thật và chạy 17 ca:
 
 | Ca | Kết quả cần có |
 | --- | --- |
@@ -38,6 +38,9 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 | `noscene` | Bản trong cache lỗi cảnh 3D: vẫn báo có bản mới, **Thử lại** ra bản trên server. |
 | `both` | Hai tab cùng sang bản mới: còn một cache khi cả hai còn mở. |
 | `damaged` | File hỏng trong cache: **Thử lại** mở được, lần mở sau cũng mở được từ cache. |
+| `full` | Thiếu chỗ cho cache thứ hai (#235): thông báo hiện, **Tải lại** lưu ván và mở bản mới từ mạng, tải lại đúng một lần. Cache cũ chỉ mất khi có chỗ cho cache mới. |
+| `fullaway` | Như trên, nhưng người chơi đóng game rồi mở lại khi mất mạng: bản cũ mở, **Tiếp tục** mở save. |
+| `dropped` | Mất kết nối khi đang tải bản mới, lúc đủ chỗ và lúc thiếu chỗ: không có thông báo, bản cũ chạy tiếp. Lần hỏi sau báo có bản mới. |
 | `sandbox` | Game mở trong iframe `sandbox`, nơi không dùng được worker. |
 | `kill` | Bản gỡ: 0 registration, 0 cache. Lần mở sau tải từ server và không đăng ký lại. |
 
@@ -51,5 +54,7 @@ CI không chạy `npm run sw`. Máy CI không có GPU, nên lệnh kiểm bản 
 ## Giới hạn còn lại
 
 - Lần mở đầu tiên sau mỗi lần deploy vẫn là bản cũ, kèm thông báo.
+- Khi bộ nhớ vẫn thiếu chỗ (#235), game mở khi mất mạng là bản cũ. Nếu bản mới đã đổi `SAVE_VERSION`, bản cũ không mở được save của bản mới cho tới khi có mạng. Save không bị xoá. Mỗi lần mở, worker tải lại bản mới để thử ghi cache.
+- Ca `full` giới hạn bộ nhớ bằng `Storage.overrideQuotaForOrigin`. Chưa thử trên ổ đĩa đầy thật và trên Safari.
 - Icon trong `icons3d/` không có hash trong tên. Tab bản cũ có thể nhận icon của bản mới sau khi tab khác tải lại.
 - Sau khi deploy bản gỡ, tab bản cũ đang mở không tải được chunk chưa dùng tới. Trước khi có worker, mỗi lần deploy cũng như vậy.

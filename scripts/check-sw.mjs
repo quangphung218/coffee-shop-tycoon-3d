@@ -21,6 +21,13 @@
 //             and "Thử lại" on the loading list gets the new build
 //   both      two tabs both move to the new build: the old cache goes
 //   damaged   a damaged file in the cache: "Thử lại" and the visit after it work
+//   full      no room for a second cache (#235): the notice shows, "Tải lại"
+//             saves the game and opens the new build from the network, once;
+//             the old cache goes only when there is room for the new one
+//   fullaway  the same, but the player closes the game and comes back offline:
+//             the old build opens with the save
+//   dropped   the network drops while the new build downloads, with room and
+//             without: no notice, the old build goes on; the next check gets it
 //   sandbox   the game in an iframe with `sandbox`, which may not use a worker
 //   kill      a build with the kill switch: no registration and no cache left,
 //             the next visit comes from the network and registers nothing
@@ -109,6 +116,25 @@ const installed = (page) => until(page, 'the worker to be active', async () => (
 /** What the hourly check of an open tab does (appUpdate.ts check()). */
 const askForUpdate = (page) => page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update().then(() => 'ok', (e) => String(e)));
 const oneCache = (page) => until(page, 'one cache', async () => (await caches.keys()).length === 1, 10_000).then(() => true, () => false);
+/**
+ * Leaves the game `spare` bytes more storage than it uses now, or lifts the limit
+ * without `spare`. The limit lasts as long as the DevTools session, so it is held
+ * by a blank page: a page of the game would count as an open window.
+ */
+async function limiter(context, origin) {
+  const cdp = await context.newCDPSession(await context.newPage());
+  return async (spare) => {
+    if (spare === undefined) return void (await cdp.send('Storage.overrideQuotaForOrigin', { origin }));
+    const { usage } = await cdp.send('Storage.getUsageAndQuota', { origin });
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: Math.round(usage) + spare });
+    const now = await cdp.send('Storage.getUsageAndQuota', { origin });
+    if (!now.overrideActive) throw new Error('check-sw: the storage limit is not on');
+  };
+}
+/** As in the issue: less than a build takes (about 2.3 MB). */
+const SPARE = 600_000;
+/** The update check of this page has ended: nothing is being installed. */
+const settled = (page) => until(page, 'the install to end', async () => !(await navigator.serviceWorker.getRegistration())?.installing);
 const clock = (page) => page.locator('.hud [data-stat="clock"]').textContent();
 
 async function main() {
@@ -433,6 +459,86 @@ async function main() {
       const next = await open();
       check(!server.state.requests.slice(at).some((r) => r.path === 'index.html' && r.method === 'GET'), 'the visit after Thử lại opens from the cache');
       errors.length = 0;
+    });
+
+    runCase('full', async ({ server, context, firstVisit, open, resume, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      const old = (await held(page)).caches[0];
+      await limit(SPARE);
+      await resume(page);
+      let loads = 0;
+      page.on('load', () => loads++);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      const toast = page.locator('.toast', { hasText: 'Có bản mới' });
+      await toast.waitFor({ timeout: WAIT_MS });
+      const kept = (await held(page)).caches;
+      check(kept.length === 1 && kept[0].name === old.name && kept[0].files === old.files, `the notice shows, the old cache is whole (${JSON.stringify(kept)})`);
+      const at = await clock(page);
+      await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), toast.locator('[data-action="update"]').click()]);
+      await world(page);
+      check((await buildOf(page)) === 'v2', 'Tải lại opens the new build');
+      await sleep(4000);
+      check(loads === 1, `one reload (${loads})`);
+      check(await page.locator('[data-menu-line="update"]').isHidden(), 'no notice on the new build');
+      check((await held(page)).caches.map((c) => c.name).join() === old.name, 'the old cache stays while there is no room');
+      await resume(page);
+      const after = await clock(page);
+      check(after >= at, `the game was saved: ${at} at the click, ${after} after Tiếp tục`);
+      await page.close();
+      const again = await open();
+      check((await buildOf(again)) === 'v2', 'the next visit opens the new build too');
+      await again.close();
+      await limit();
+      const roomy = await open();
+      await roomy.evaluate((n) => (globalThis.__old = n), old.name);
+      await until(roomy, 'the new cache alone', async () => (await caches.keys()).length === 1 && !(await caches.has(globalThis.__old)));
+      await roomy.close();
+      await server.stop();
+      const off = await open();
+      check((await buildOf(off)) === 'v2', 'with room again the new build is kept, and opens with the server down');
+    });
+
+    runCase('fullaway', async ({ server, context, firstVisit, open, resume, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      await limit(SPARE);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.close();
+      await server.stop();
+      const off = await open();
+      const got = await buildOf(off);
+      check(got === 'v1', `closed without Tải lại, then offline: the old build opens (${got})`);
+      await resume(off);
+      check(true, 'and Tiếp tục opens the save');
+    });
+
+    runCase('dropped', async ({ server, context, firstVisit, open, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      const line = page.locator('[data-menu-line="update"]');
+      server.state.dir = dirs.v2;
+      server.state.drop = /^(?!sw\.js$)/;
+      for (const spare of [undefined, SPARE]) {
+        await limit(spare);
+        const from = server.state.requests.length;
+        await askForUpdate(page);
+        await settled(page);
+        await sleep(2000);
+        const tried = server.state.requests.slice(from).filter((r) => r.path !== 'sw.js').length;
+        check(tried > 0 && (await line.isHidden()) && (await held(page)).caches.length === 1, `${spare ? 'no room' : 'room'}: the download broke (${tried} files asked for), no notice, one cache`);
+      }
+      await page.close();
+      const next = await open();
+      check((await buildOf(next)) === 'v1', 'the old build still opens');
+      await settled(next);
+      server.state.drop = null;
+      await askForUpdate(next);
+      await next.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      check(true, 'the notice shows at the next check');
     });
 
     runCase('sandbox', async ({ server, context, check, errors }) => {

@@ -115,6 +115,15 @@ describe('createAppUpdate', () => {
     expect(later.reload).not.toHaveBeenCalled();
   });
 
+  it('says nothing of a build whose install failed, as when the network drops', async () => {
+    const { reg, update, onReady } = returning();
+    await update.start();
+    const w = reg.found();
+    reg.installing = null;
+    w.become('redundant');
+    expect(onReady).not.toHaveBeenCalled();
+  });
+
   it('apply() lets the waiting build take over and reloads once it has', async () => {
     const { reg, container, update, reload } = returning();
     const next = (reg.waiting = new FakeWorker());

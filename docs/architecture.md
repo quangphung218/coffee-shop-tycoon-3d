@@ -947,13 +947,19 @@ Service Worker là script trình duyệt chạy riêng với trang. Script này 
 Khi có bản mới:
 
 1. Trình duyệt tải `sw.js` mỗi lần mở trang. Tab đang mở hỏi lại mỗi giờ.
-2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại.
+2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại. Lượt cài đó không hiện thông báo.
 3. Worker mới chờ. Trang hiện "Có bản mới" kèm nút **Tải lại**: một dòng ở Main Menu và một toast trong quán.
 4. Người chơi bấm **Tải lại**. Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang giữ nguyên và hỏi trước.
 5. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
 
 Các luật khác:
 
+- Khi trình duyệt không còn chỗ cho cache thứ hai, bản mới vẫn cài xong nhưng không có cache (#235).
+  - Trang hiện "Có bản mới" như thường. **Tải lại** mở bản mới từ mạng.
+  - Cache cũ còn nguyên. Khi mất mạng hoặc server trả lỗi 5xx, worker mở bản cũ từ cache đó.
+  - Mỗi lần trang bản mới khởi động và gửi `CLEAN`, worker thử ghi cache lại. Cache cũ chỉ bị xoá khi cache mới đủ file.
+  - `index.html` được ghi cuối cùng, nên cache có `index.html` là cache đủ file. Khi sửa `keep()`, giữ thứ tự này.
+  - Chỉ đọc cache của bản này qua `own()`. `caches.open()` tạo một cache rỗng.
 - Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và hiện thông báo.
 - Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi mọi tab đang mở đều đã gửi.
 - Worker không trả lời `HEAD`. `main.ts` dùng `HEAD` để biết server có trả lời không.

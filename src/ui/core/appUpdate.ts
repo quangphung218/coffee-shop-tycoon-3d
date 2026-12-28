@@ -65,7 +65,10 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
     host.reload();
   }
 
-  /** Follows a worker being installed until it waits. The very first one (nothing active yet) is no update. */
+  /**
+   * Follows a worker being installed until it waits. The very first one (nothing active yet) is no update.
+   * One that fails ('redundant') did not arrive, e.g. offline: nothing to say. Lack of room does not fail it (#235, sw.js).
+   */
   function follow(worker: ServiceWorker | null): void {
     worker?.addEventListener('statechange', () => {
       if (worker.state !== 'installed' || !registration?.active) return;
