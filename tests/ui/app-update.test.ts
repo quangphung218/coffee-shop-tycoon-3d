@@ -8,7 +8,7 @@ import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { encodeTransfer } from '../../src/save/transfer';
 import { step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
-import { CHECK_EVERY_MS, createAppUpdate, TAKE_OVER_MS, workerContainer, type AppUpdate } from '../../src/ui/core/appUpdate';
+import { ASK_MS, CHECK_EVERY_MS, createAppUpdate, TAKE_OVER_MS, workerContainer, type AppUpdate } from '../../src/ui/core/appUpdate';
 import { setLocale } from '../../src/ui/core/i18n';
 import { mountGame, UPDATE_TOAST_MS } from '../../src/ui/screens/game';
 import { createMenuShell } from '../../src/ui/screens/menuShell';
@@ -17,9 +17,20 @@ import { createMenuShell } from '../../src/ui/screens/menuShell';
 
 const vt = (key: MessageKey, params?: Record<string, number | string>): string => formatMessage('vi', key, params);
 
+/** Delivers at once, so the tests need no real macrotask. */
+class FakeChannel {
+  port1 = { onmessage: null as ((e: { data: unknown }) => void) | null, close: vi.fn() };
+  port2 = { postMessage: (data: unknown) => this.port1.onmessage?.({ data }) };
+}
 class FakeWorker extends EventTarget {
   state = 'installing';
-  postMessage = vi.fn();
+  /** Its answer to "does this page run your build?"; undefined: it never answers, as the kill switch. */
+  runs: boolean | undefined = false;
+  postMessage = vi.fn((data: { type: string }, ports?: { postMessage(d: unknown): void }[]) => {
+    if (data.type === 'RUNS' && this.runs !== undefined) ports![0]!.postMessage(this.runs);
+  });
+  /** What the page told it, questions aside. */
+  told = () => this.postMessage.mock.calls.map(([data]) => data).filter((d) => d.type !== 'RUNS');
   become(state: string): void {
     this.state = state;
     this.dispatchEvent(new Event('statechange'));
@@ -57,26 +68,30 @@ class FakeContainer extends EventTarget {
   }
 }
 
-function page(container: FakeContainer | undefined) {
+function page(container: FakeContainer | undefined, ran = true) {
   const doc = Object.assign(new EventTarget(), { hidden: false });
   const reload = vi.fn();
   const onReady = vi.fn();
-  const update: AppUpdate = createAppUpdate({ container: container as unknown as ServiceWorkerContainer | undefined, doc, entry: 'https://x/assets/index-1.js', reload, onReady });
+  const update: AppUpdate = createAppUpdate({ container: container as unknown as ServiceWorkerContainer | undefined, doc, entry: 'https://x/assets/index-1.js', ran: () => ran, reload, onReady });
   return { doc, reload, onReady, update };
 }
 /** A page whose build a worker already serves. */
-function returning() {
+function returning(ran = true) {
   const reg = new FakeRegistration();
   reg.active = new FakeWorker();
   const container = new FakeContainer(reg);
   container.controller = reg.active;
-  return { reg, container, ...page(container) };
+  return { reg, container, ...page(container, ran) };
 }
+
+const flush = () => vi.advanceTimersByTimeAsync(0);
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubGlobal('MessageChannel', FakeChannel);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -92,11 +107,13 @@ describe('createAppUpdate', () => {
     reg.waiting = null;
     reg.active = first;
     container.take(first);
+    await flush();
     expect(container.register).toHaveBeenCalledExactlyOnceWith('./sw.js');
     expect(p.onReady).not.toHaveBeenCalled();
     expect(p.reload).not.toHaveBeenCalled();
     // The next one is.
     reg.installed(reg.found());
+    await flush();
     expect(p.onReady).toHaveBeenCalledOnce();
   });
 
@@ -104,11 +121,13 @@ describe('createAppUpdate', () => {
     const waits = returning();
     waits.reg.waiting = new FakeWorker();
     await waits.update.start();
+    await flush();
     expect(waits.onReady).toHaveBeenCalledOnce();
     const later = returning();
     await later.update.start();
     expect(later.onReady).not.toHaveBeenCalled();
     later.reg.installed(later.reg.found());
+    await flush();
     expect(later.onReady).toHaveBeenCalledOnce();
     vi.advanceTimersByTime(TAKE_OVER_MS * 10);
     expect(waits.reload).not.toHaveBeenCalled();
@@ -121,6 +140,7 @@ describe('createAppUpdate', () => {
     const w = reg.found();
     reg.installing = null;
     w.become('redundant');
+    await flush();
     expect(onReady).not.toHaveBeenCalled();
   });
 
@@ -129,7 +149,7 @@ describe('createAppUpdate', () => {
     const next = (reg.waiting = new FakeWorker());
     await update.start();
     update.apply();
-    expect(next.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SKIP_WAITING' });
+    expect(next.told()).toEqual([{ type: 'SKIP_WAITING' }]);
     expect(reload).not.toHaveBeenCalled();
     container.take(next);
     vi.advanceTimersByTime(TAKE_OVER_MS);
@@ -149,17 +169,48 @@ describe('createAppUpdate', () => {
     const { container, update, reload, onReady } = returning();
     await update.start();
     container.take(new FakeWorker());
-    vi.advanceTimersByTime(TAKE_OVER_MS * 10);
+    await vi.advanceTimersByTimeAsync(TAKE_OVER_MS * 10);
     expect(onReady).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
     update.apply();
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('tells the active worker which build it runs, so older caches can go', async () => {
-    const { reg, update } = returning();
+  it('tells the active worker which build it runs and whether its scene came up, so older caches can go', async () => {
+    for (const ran of [true, false]) {
+      const { reg, update } = returning(ran);
+      await update.start();
+      expect(reg.active!.told()).toEqual([{ type: 'CLEAN', entry: 'https://x/assets/index-1.js', ran }]);
+    }
+  });
+
+  it('says nothing of a build this page already runs: waiting, just in, or let in by another tab (#235)', async () => {
+    const same = (w: FakeWorker): FakeWorker => Object.assign(w, { runs: true });
+    const waits = returning();
+    waits.reg.waiting = same(new FakeWorker());
+    await waits.update.start();
+    const comes = returning();
+    await comes.update.start();
+    comes.reg.installed(same(comes.reg.found()));
+    const taken = returning();
+    await taken.update.start();
+    taken.container.take(same(new FakeWorker()));
+    await vi.advanceTimersByTimeAsync(ASK_MS * 2);
+    for (const p of [waits, comes, taken]) expect(p.onReady).not.toHaveBeenCalled();
+    // The build after that one is news again.
+    comes.reg.installed(comes.reg.found());
+    await flush();
+    expect(comes.onReady).toHaveBeenCalledOnce();
+  });
+
+  it('a worker that does not answer, as the kill switch, is a newer build', async () => {
+    const { reg, update, onReady } = returning();
     await update.start();
-    expect(reg.active!.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'CLEAN', entry: 'https://x/assets/index-1.js' });
+    reg.installed(Object.assign(reg.found(), { runs: undefined }));
+    await vi.advanceTimersByTimeAsync(ASK_MS - 1);
+    expect(onReady).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onReady).toHaveBeenCalledOnce();
   });
 
   it('an open tab checks every hour, and when it is shown again after an hour', async () => {
@@ -185,7 +236,7 @@ describe('createAppUpdate', () => {
     const here = returning();
     here.reg.waiting = new FakeWorker();
     await here.update.start();
-    expect(here.reg.waiting.postMessage).not.toHaveBeenCalled();
+    expect(here.reg.waiting.told()).toEqual([]);
     here.update.takeLatest();
     expect(here.reg.waiting.postMessage).toHaveBeenCalledWith(skip);
     here.container.take(here.reg.waiting);
@@ -197,6 +248,7 @@ describe('createAppUpdate', () => {
     const w = early.reg.found();
     early.reg.installed(w);
     expect(w.postMessage).toHaveBeenCalledWith(skip);
+    await flush();
     expect(early.onReady).toHaveBeenCalled();
     expect(early.reload).not.toHaveBeenCalled();
     // And after it: the open page asks for the new build at once.

@@ -10,6 +10,8 @@ export const WORKER_URL = './sw.js';
 export const CHECK_EVERY_MS = 60 * 60_000;
 /** The new worker did not take over in this long after the player's click: reload anyway, ms. */
 export const TAKE_OVER_MS = 3000;
+/** A worker that does not say in this long whether the page runs its build (an older one, the kill switch) is a newer build, ms. */
+export const ASK_MS = 1000;
 
 /**
  * navigator.serviceWorker, or undefined where the page may not use it: reading
@@ -29,6 +31,8 @@ export interface UpdateHost {
   doc: Pick<Document, 'hidden' | 'addEventListener'>;
   /** URL of the main chunk, which tells the worker what build this page runs. */
   entry: string;
+  /** The 3D scene came up: this build runs, so the worker may give up an older one for it (#235). */
+  ran(): boolean;
   reload(): void;
   /** A newer build is ready; called again for each later one. */
   onReady(): void;
@@ -66,13 +70,37 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
   }
 
   /**
+   * Says that a newer build is ready, unless the page already runs the build of
+   * `worker`: one that had no room for its cache opens the page from the network,
+   * which may be a deploy ahead of it (#235).
+   */
+  async function tell(worker: ServiceWorker | null): Promise<void> {
+    if (!(await runs(worker))) host.onReady();
+  }
+
+  function runs(worker: ServiceWorker | null): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (!worker) return resolve(false);
+      const { port1, port2 } = new MessageChannel();
+      const done = (same: boolean): void => {
+        clearTimeout(timer);
+        port1.close();
+        resolve(same);
+      };
+      const timer = setTimeout(done, ASK_MS, false);
+      port1.onmessage = (e) => done(e.data === true);
+      worker.postMessage({ type: 'RUNS', entry: host.entry }, [port2]);
+    });
+  }
+
+  /**
    * Follows a worker being installed until it waits. The very first one (nothing active yet) is no update.
    * One that fails ('redundant') did not arrive, e.g. offline: nothing to say. Lack of room does not fail it (#235, sw.js).
    */
   function follow(worker: ServiceWorker | null): void {
     worker?.addEventListener('statechange', () => {
       if (worker.state !== 'installed' || !registration?.active) return;
-      host.onReady();
+      void tell(worker);
       if (takingLatest) letIn(worker);
     });
   }
@@ -92,7 +120,7 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
       container.addEventListener('controllerchange', () => {
         if (applying) reloadOnce();
         // Another tab moved to the new build: this one goes on as it is and says so.
-        else if (hadWorker) host.onReady();
+        else if (hadWorker) void tell(container.controller);
         hadWorker = true;
       });
       try {
@@ -105,12 +133,12 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
       if (!registration) return;
       if (registration.active) hadWorker = true;
       if (registration.waiting && registration.active) {
-        host.onReady();
+        void tell(registration.waiting);
         if (takingLatest) letIn(registration.waiting);
       }
       follow(registration.installing);
       registration.addEventListener('updatefound', () => follow(registration!.installing));
-      registration.active?.postMessage({ type: 'CLEAN', entry: host.entry });
+      registration.active?.postMessage({ type: 'CLEAN', entry: host.entry, ran: host.ran() });
       lastCheck = Date.now();
       setInterval(check, CHECK_EVERY_MS);
       host.doc.addEventListener('visibilitychange', () => {

@@ -23,9 +23,13 @@
 //   damaged   a damaged file in the cache: "Thử lại" and the visit after it work
 //   full      no room for a second cache (#235): the notice shows, "Tải lại"
 //             saves the game and opens the new build from the network, once;
-//             the old cache goes only when there is room for the new one
+//             its cache then takes the place of the old one, and with the server
+//             down the new build opens, never the old one on the newer save
 //   fullaway  the same, but the player closes the game and comes back offline:
 //             the old build opens with the save
+//   gone      no room, and the site answers 404: the old build still opens
+//   third     no room, and a third build is deployed: the page opens on it from
+//             the network and shows no notice
 //   dropped   the network drops while the new build downloads, with room and
 //             without: no notice, the old build goes on; the next check gets it
 //   sandbox   the game in an iframe with `sandbox`, which may not use a worker
@@ -116,6 +120,8 @@ const installed = (page) => until(page, 'the worker to be active', async () => (
 /** What the hourly check of an open tab does (appUpdate.ts check()). */
 const askForUpdate = (page) => page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update().then(() => 'ok', (e) => String(e)));
 const oneCache = (page) => until(page, 'one cache', async () => (await caches.keys()).length === 1, 10_000).then(() => true, () => false);
+/** Bytes the browser counts for the game. */
+const usage = (page) => page.evaluate(async () => (await navigator.storage.estimate()).usage);
 /**
  * Leaves the game `spare` bytes more storage than it uses now, or lifts the limit
  * without `spare`. The limit lasts as long as the DevTools session, so it is held
@@ -140,12 +146,13 @@ const clock = (page) => page.locator('.hud [data-stat="clock"]').textContent();
 async function main() {
   const lock = await acquirePerfLock(ROOT, { label: 'check-sw' });
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'cst-sw-')));
-  const dirs = Object.fromEntries(['v1', 'v2', 'off', 'broken', 'noscene', 'old', 'mixed'].map((d) => [d, join(tmp, d)]));
+  const dirs = Object.fromEntries(['v1', 'v2', 'v3', 'off', 'broken', 'noscene', 'old', 'mixed'].map((d) => [d, join(tmp, d)]));
   let browser;
   const rows = [];
   try {
     await buildAs(dirs.v1, 'v1');
     await buildAs(dirs.v2, 'v2');
+    await buildAs(dirs.v3, 'v3');
     await buildAs(dirs.off, 'off', { off: true });
     await buildAs(dirs.broken, 'broken', { main: "if (!globalThis.__never) throw new Error('check-sw: broken build');" });
     await buildAs(dirs.noscene, 'noscene', { scene: "if (!globalThis.__never) throw new Error('check-sw: broken scene');" });
@@ -464,8 +471,11 @@ async function main() {
     runCase('full', async ({ server, context, firstVisit, open, resume, check }) => {
       const limit = await limiter(context, new URL(server.url).origin);
       const page = await firstVisit();
+      // Offline must mean the worker's caches, not the browser's HTTP cache.
+      server.state.maxAge = 0;
       const old = (await held(page)).caches[0];
       await limit(SPARE);
+      const before = await usage(page);
       await resume(page);
       let loads = 0;
       page.on('load', () => loads++);
@@ -475,34 +485,71 @@ async function main() {
       await toast.waitFor({ timeout: WAIT_MS });
       const kept = (await held(page)).caches;
       check(kept.length === 1 && kept[0].name === old.name && kept[0].files === old.files, `the notice shows, the old cache is whole (${JSON.stringify(kept)})`);
+      const leak = (await usage(page)) - before;
+      check(leak < SPARE, `the failed write leaves ${Math.round(leak / 1000)} kB counted`);
       const at = await clock(page);
       await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), toast.locator('[data-action="update"]').click()]);
       await world(page);
       check((await buildOf(page)) === 'v2', 'Tải lại opens the new build');
-      await sleep(4000);
+      await page.evaluate((n) => (globalThis.__old = n), old.name);
+      await until(page, 'the new cache in place of the old one', async () => {
+        const names = await caches.keys();
+        return names.length === 1 && names[0] !== globalThis.__old && Boolean(await caches.match('./', { ignoreVary: true }));
+      });
+      check((await held(page)).caches[0].files === old.files, 'still no room for two: the new cache took the place of the old one, whole');
+      await sleep(3000);
       check(loads === 1, `one reload (${loads})`);
       check(await page.locator('[data-menu-line="update"]').isHidden(), 'no notice on the new build');
-      check((await held(page)).caches.map((c) => c.name).join() === old.name, 'the old cache stays while there is no room');
       await resume(page);
       const after = await clock(page);
       check(after >= at, `the game was saved: ${at} at the click, ${after} after Tiếp tục`);
       await page.close();
-      const again = await open();
-      check((await buildOf(again)) === 'v2', 'the next visit opens the new build too');
-      await again.close();
-      await limit();
-      const roomy = await open();
-      await roomy.evaluate((n) => (globalThis.__old = n), old.name);
-      await until(roomy, 'the new cache alone', async () => (await caches.keys()).length === 1 && !(await caches.has(globalThis.__old)));
-      await roomy.close();
       await server.stop();
       const off = await open();
-      check((await buildOf(off)) === 'v2', 'with room again the new build is kept, and opens with the server down');
+      check((await buildOf(off)) === 'v2', 'with the server down the new build opens, not the old one on its save');
+      await resume(off);
+      check(true, 'and Tiếp tục opens the save');
+    });
+
+    runCase('gone', async ({ server, context, firstVisit, open, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      server.state.maxAge = 0;
+      await limit(SPARE);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.close();
+      server.state.dir = join(tmp, 'nothing');
+      check((await fetch(server.url)).status === 404, 'the site answers 404');
+      const got = await buildOf(await open());
+      check(got === 'v1', `the old build opens (${got})`);
+    });
+
+    runCase('third', async ({ server, context, firstVisit, open, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      server.state.maxAge = 0;
+      await limit(SPARE);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.close();
+      server.state.dir = dirs.v3;
+      const next = await open();
+      check((await buildOf(next)) === 'v3', 'the second build has no cache: the page opens on the third');
+      await until(next, 'the third build to wait', async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+      await sleep(2500);
+      check(await next.locator('[data-menu-line="update"]').isHidden(), 'no notice of the build it already runs');
+      await next.close();
+      const last = await open();
+      check((await buildOf(last)) === 'v3' && (await oneCache(last)), 'the visit after keeps it: one cache');
     });
 
     runCase('fullaway', async ({ server, context, firstVisit, open, resume, check }) => {
       const limit = await limiter(context, new URL(server.url).origin);
       const page = await firstVisit();
+      server.state.maxAge = 0;
       await limit(SPARE);
       server.state.dir = dirs.v2;
       await askForUpdate(page);

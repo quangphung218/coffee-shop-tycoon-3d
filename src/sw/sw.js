@@ -9,8 +9,8 @@
  * "Tải lại" (SKIP_WAITING) or once every tab is closed.
  *
  * With no room for its cache next to the old one, a build still installs
- * (#235): its pages come from the network, or from the older cache when the
- * network is down, and each start of one of its pages tries the cache again.
+ * (#235): its first page comes from the network, or the older build from its
+ * cache when the network is down. Once that page runs, the older cache makes room.
  */
 /** Cache of this build; the name changes with any file of the build and with this script. */
 const CACHE = '__CST_CACHE__';
@@ -48,13 +48,19 @@ async function load([file, integrity]) {
   if (bytes && (await matches(bytes, integrity))) return [url, new Response(bytes, { headers: held.headers })];
   const res = await fetch(url, { integrity, cache: hashed ? 'default' : 'reload', credentials: 'same-origin' });
   if (!res.ok) throw new Error(`sw: ${url} answered ${res.status}`);
-  return [url, res];
+  return [url, new Response(await res.arrayBuffer(), { headers: res.headers })];
 }
 
 /** This build's cached answer. Never through caches.open(), which would make an empty cache. */
 const own = (url) => caches.match(url, { ...ANY, cacheName: CACHE });
+/** Whether the cache `name` holds `url`. An answer nobody reads keeps its cache on the disk after caches.delete(), so it is let go here. */
+async function holds(name, url) {
+  const held = await caches.match(url, { ...ANY, cacheName: name });
+  await held?.body?.cancel();
+  return held !== undefined;
+}
 /** This build's cache holds every file: the page goes in last, so a cache cut short has none. */
-const whole = async () => (await own(PAGE)) !== undefined;
+const whole = () => holds(CACHE, PAGE);
 const ours = async () => (await caches.keys()).filter((n) => n.startsWith(PREFIX));
 
 /** Writes the downloaded build into its cache; leaves no cache behind when the browser has no room for it. */
@@ -63,8 +69,9 @@ async function keep(files) {
   await caches.delete(CACHE);
   try {
     const cache = await caches.open(CACHE);
-    await Promise.all(files.filter(([url]) => url !== PAGE).map(([url, res]) => cache.put(url, res)));
-    for (const [url, res] of files) if (url === PAGE) await cache.put(url, res);
+    // One at a time: Chrome goes on counting the files still being written when their cache is deleted.
+    const page = files.filter(([url]) => url === PAGE);
+    for (const [url, res] of [...files.filter(([url]) => url !== PAGE), ...page]) await cache.put(url, res);
   } catch (err) {
     console.warn('sw: no room to keep this build', err);
     await caches.delete(CACHE);
@@ -74,9 +81,9 @@ async function keep(files) {
 /**
  * Downloads everything before the cache exists, so a download that fails (no
  * network, half a deploy) fails the install and leaves nothing behind; the
- * browser tries again at the next update check. fetch() with `integrity` answers
- * only once the whole file is in, so an error in keep() is the storage, never the
- * network: the build installs without a cache, and the page says "Có bản mới".
+ * browser tries again at the next update check. load() reads each file to its
+ * end, so an error in keep() is the storage, never the network: the build
+ * installs without a cache, and the page says "Có bản mới".
  */
 async function install() {
   await keep(await Promise.all(FILES.map(load)));
@@ -84,13 +91,21 @@ async function install() {
 
 /** The attempt of keepLater() under way: two tabs that start together share it. */
 let keeping;
-/** Tries again to keep a build that installed without room. */
+/**
+ * Keeps a build that installed without room, once it runs in every open page and
+ * all its files are in memory: the older caches go first, to make the room.
+ * Offline, an older build would open the saves of this one, drop what it does not
+ * know and save them again; no build at all is better than that.
+ */
 function keepLater() {
   keeping ??= (async () => {
     if (await whole()) return;
     const files = await Promise.all(FILES.map(load));
     // A newer build has or is getting its cache; ours would come after it in caches.keys() and pass for the newest.
     if (self.registration.installing || self.registration.waiting) return;
+    // A page of an older build may have opened during the download.
+    if (!(await allCurrent())) return;
+    await Promise.all((await ours()).map((n) => caches.delete(n)));
     await keep(files);
   })()
     .catch(() => undefined) // offline: the next start tries again
@@ -99,9 +114,9 @@ function keepLater() {
 }
 
 /**
- * Deletes the caches of older builds, once this one is whole: until then they are
- * all there is without a network. caches.keys() is in creation order: a newer
- * build still installing comes after ours.
+ * Deletes the caches of older builds, once this one is whole (keepLater() makes
+ * room otherwise). caches.keys() is in creation order: a newer build still
+ * installing comes after ours.
  */
 async function dropOlder() {
   if (!(await whole())) return;
@@ -117,6 +132,7 @@ const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolle
  * stops the idle worker: the older caches then stay until a visit with one page.
  */
 const current = new Set();
+const allCurrent = async () => (await windows()).every((c) => current.has(c.id));
 
 self.addEventListener('install', (e) => e.waitUntil(install()));
 
@@ -138,8 +154,20 @@ self.addEventListener('message', (e) => {
     e.waitUntil(
       (async () => {
         if (e.source) current.add(e.source.id);
-        await keepLater();
-        if ((await windows()).every((c) => current.has(c.id))) await dropOlder();
+        if (!(await allCurrent())) return;
+        // `ran`: its 3D scene came up. A build that does not run must not cost the player the one that does.
+        if (data.ran) await keepLater();
+        await dropOlder();
+      })(),
+    );
+  }
+  // Does the page run this very build? Not when an older cache holds its main chunk: another file changed then.
+  if (data.type === 'RUNS') {
+    e.waitUntil(
+      (async () => {
+        const others = (await ours()).filter((n) => n !== CACHE);
+        const held = await Promise.all(others.map((n) => holds(n, data.entry)));
+        e.ports[0]?.postMessage(URLS.has(data.entry) && !held.includes(true));
       })(),
     );
   }
@@ -156,15 +184,15 @@ async function older(url) {
 
 /**
  * The file from this build's cache, else (an older tab's chunk) from an older one's,
- * else from the network. A build without a cache whose network or site is down
- * gets the older build.
+ * else from the network. A build without a cache gets the older build when the
+ * network is down or the site answers an error, 404 included.
  */
 async function answer(url, request) {
   const held = (await own(url)) ?? (url.startsWith(HASHED) ? await caches.match(url, ANY) : undefined);
   if (held) return held;
   // The HTTP cache may hold the page without its chunks: ask the site, so that offline the older build opens whole.
   const res = await fetch(request, url === PAGE ? { cache: 'no-cache' } : undefined).catch(() => undefined);
-  if (res && res.status < 500) return res;
+  if (res && res.status < 400) return res;
   return (await older(url)) ?? res ?? Response.error();
 }
 

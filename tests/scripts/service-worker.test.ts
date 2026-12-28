@@ -111,6 +111,9 @@ describe('the cache name', () => {
 const SCOPE = 'https://game.test/shop/';
 type Listener = (e: Record<string, unknown>) => void;
 
+/** A stored answer as browsers give it: a new one each time, not a clone(), whose body.cancel() waits for the stored one. */
+const fresh = async (res: Response): Promise<Response> => new Response(await res.clone().arrayBuffer(), res);
+
 /** CacheStorage as the worker uses it, on a Map: names in creation order, as in browsers. */
 class FakeCaches {
   readonly all = new Map<string, Map<string, Response>>();
@@ -126,12 +129,12 @@ class FakeCaches {
         if (!this.room(url)) throw new DOMException('Quota exceeded.', 'QuotaExceededError');
         store.set(url, res);
       },
-      match: async (url: string) => store.get(url)?.clone(),
+      match: async (url: string) => (store.has(url) ? fresh(store.get(url)!) : undefined),
       keys: async () => [...store.keys()],
     };
   };
   match = async (url: string, o: { cacheName?: string } = {}): Promise<Response | undefined> => {
-    for (const [name, store] of this.all) if (store.has(url) && (o.cacheName ?? name) === name) return store.get(url)!.clone();
+    for (const [name, store] of this.all) if (store.has(url) && (o.cacheName ?? name) === name) return fresh(store.get(url)!);
     return undefined;
   };
 }
@@ -314,7 +317,7 @@ describe('src/sw/sw.js', () => {
 
   describe('with no room for a second cache (#235)', () => {
     const ENTRY = `${SCOPE}assets/index-1.js`;
-    const clean = (id: string) => ({ data: { type: 'CLEAN', entry: ENTRY }, source: { id } });
+    const clean = (id: string) => ({ data: { type: 'CLEAN', entry: ENTRY, ran: true }, source: { id } });
     const offline = (): Promise<Response> => Promise.reject(new TypeError('Failed to fetch'));
     const OLD: [string, string][] = [['', 'old page'], ['assets/index-0.js', 'old main'], ['icons3d/atlas@1x.webp', 'old atlas']];
     /** An older build in its cache, and this one installed and active without one. */
@@ -362,12 +365,44 @@ describe('src/sw/sw.js', () => {
     it.each([
       ['the network is down', offline],
       ['the site is down', async () => new Response('busy', { status: 503 })],
+      ['the site answers 404', async () => new Response('404', { status: 404 })],
     ])('opens the older build when %s', async (_why, answer) => {
       const { w, fetch } = await cramped();
       fetch.mockImplementation(answer);
       expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe('old page');
       expect(await text(await w.fire('fetch', get('assets/index-0.js')))).toBe('old main');
       expect(await text(await w.fire('fetch', get('icons3d/atlas@1x.webp')))).toBe('old atlas');
+    });
+
+    it('knows a page of its own build, but not one an older cache served with the same main chunk', async () => {
+      const { caches, w } = await cramped();
+      const runs = async (entry: string): Promise<unknown> => {
+        const port = { postMessage: vi.fn() };
+        await w.fire('message', { data: { type: 'RUNS', entry }, ports: [port] });
+        return port.postMessage.mock.calls[0]![0];
+      };
+      expect(await runs(ENTRY)).toBe(true);
+      expect(await runs(`${SCOPE}assets/index-0.js`)).toBe(false);
+      caches.room = () => true;
+      await (await caches.open('cst3d-old')).put(ENTRY, new Response('main'));
+      expect(await runs(ENTRY)).toBe(false);
+    });
+
+    it('leaves no answer of a cache unread: Chrome keeps the space of a deleted cache until it is', async () => {
+      const { caches, w } = await cramped([{ id: 'a' }]);
+      caches.room = () => true;
+      const got: Response[] = [];
+      const match = caches.match;
+      caches.match = async (url, o) => {
+        const res = await match(url, o);
+        if (res) got.push(res);
+        return res;
+      };
+      await w.fire('message', { data: { type: 'RUNS', entry: `${SCOPE}assets/index-0.js` }, ports: [] });
+      await w.fire('message', clean('a'));
+      await w.fire('message', clean('a'));
+      expect(got.length).toBeGreaterThan(1);
+      expect(got.every((r) => r.bodyUsed)).toBe(true);
     });
 
     it('of two older builds, opens the newer one', async () => {
@@ -384,43 +419,87 @@ describe('src/sw/sw.js', () => {
       expect(((await w.fire('fetch', get('assets/unknown-9.js'))) as Response).type).toBe('error');
     });
 
-    it('tries again at each start of its page, and drops the older cache only once its own is whole', async () => {
+    it('once its page runs, the older cache makes room for the new one: an older build never opens a newer save', async () => {
       const { caches, w, fetch } = await cramped([{ id: 'a' }]);
-      await w.fire('message', clean('a'));
-      expect(fetch).toHaveBeenCalledTimes(FILES.length);
-      expect(await caches.keys()).toEqual(['cst3d-old']);
-      caches.room = () => true;
-      fetch.mockImplementationOnce(offline);
-      await w.fire('message', clean('a'));
-      expect(await caches.keys()).toEqual(['cst3d-old']);
+      // Room for one build, not for two.
+      caches.room = () => !caches.all.has('cst3d-old');
       await w.fire('message', clean('a'));
       expect(await caches.keys()).toEqual([w.cache]);
       expect(caches.all.get(w.cache)!.size).toBe(FILES.length);
       fetch.mockClear();
+      fetch.mockImplementation(offline);
+      expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe(`net:${SCOPE}`);
       await w.fire('message', clean('a'));
       expect(fetch).not.toHaveBeenCalled();
     });
 
-    it('two pages that start together download it once', async () => {
-      const { caches, w, fetch } = await cramped([{ id: 'a' }, { id: 'b' }]);
+    it('with no room even then: no cache, the network goes on, and the next start tries again', async () => {
+      const { caches, w } = await cramped([{ id: 'a' }]);
+      await w.fire('message', clean('a'));
+      expect(await caches.keys()).toEqual([]);
+      expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe(`net:${SCOPE}`);
       caches.room = () => true;
-      await Promise.all([w.fire('message', clean('a')), w.fire('message', clean('b'))]);
+      await w.fire('message', clean('a'));
+      expect(await caches.keys()).toEqual([w.cache]);
+    });
+
+    it.each<[string, { windows?: { id: string }[]; data?: object; down?: string; late?: boolean }]>([
+      ['another tab may still run the older build', { windows: [{ id: 'a' }, { id: 'b' }] }],
+      ['a tab opens during the download', { late: true }],
+      ['its 3D scene did not come up', { data: { ran: false } }],
+      ['the page is of another build', { data: { entry: `${SCOPE}assets/index-0.js` } }],
+      ['a file does not arrive', { down: 'icons3d/atlas@1x.webp' }],
+    ])('the older cache stays when %s', async (_why, { windows = [{ id: 'a' }], data = {}, down, late }) => {
+      const { caches, w, fetch } = await cramped(windows);
+      caches.room = () => true;
+      const net = fetch.getMockImplementation()!;
+      fetch.mockImplementation((url, init) => {
+        if (late && windows.length === 1) windows.push({ id: 'b' });
+        return down && url === SCOPE + down ? offline() : net(url, init);
+      });
+      const msg = clean('a');
+      await w.fire('message', { ...msg, data: { ...msg.data, ...data } });
+      expect(await caches.keys()).toEqual(['cst3d-old']);
+      expect(caches.all.get('cst3d-old')!.size).toBe(OLD.length);
+    });
+
+    it('two pages that start together download it once', async () => {
+      const { caches, w, fetch } = await cramped([{ id: 'a' }]);
+      caches.room = () => true;
+      await Promise.all([w.fire('message', clean('a')), w.fire('message', clean('a'))]);
       expect(fetch).toHaveBeenCalledTimes(FILES.length);
       expect(await caches.keys()).toEqual([w.cache]);
     });
 
+    it('writes one file at a time, so none is still being written when a failed cache is deleted', async () => {
+      const caches = new FakeCaches();
+      let writing = 0;
+      let most = 0;
+      const open = caches.open;
+      caches.open = async (name) => {
+        const cache = await open(name);
+        return {
+          ...cache,
+          put: async (url: string, res: Response) => {
+            most = Math.max(most, ++writing);
+            await new Promise((r) => setTimeout(r));
+            await cache.put(url, res);
+            writing--;
+          },
+        };
+      };
+      await run(source, caches, network()).fire('install');
+      expect(most).toBe(1);
+    });
+
     it('a cache cut short, as when the browser stops the worker, is not taken for the build', async () => {
       const { caches, w, fetch } = await cramped([{ id: 'a' }]);
-      caches.room = (url) => url !== SCOPE;
-      const del = caches.delete;
-      caches.delete = async () => false;
-      await w.fire('message', clean('a'));
-      caches.delete = del;
-      expect(await caches.keys()).toEqual(['cst3d-old', w.cache]);
-      // The next life of the worker, with room again but no network.
+      // As left by a worker stopped before the last file.
+      const cut = await caches.open(w.cache);
       caches.room = () => true;
+      await cut.put(ENTRY, new Response('main'));
       fetch.mockImplementation(offline);
-      await run(source, caches, fetch, [{ id: 'a' }]).fire('message', clean('a'));
+      await w.fire('message', clean('a'));
       expect(await caches.keys()).toEqual(['cst3d-old', w.cache]);
       expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe('old page');
     });

@@ -961,10 +961,15 @@ Các luật khác:
 
 - Khi trình duyệt không còn chỗ cho cache thứ hai, bản mới vẫn cài xong nhưng không có cache (#235).
   - Trang hiện "Có bản mới" như thường. **Tải lại** mở bản mới từ mạng.
-  - Cache cũ còn nguyên. Khi mất mạng hoặc server trả lỗi 5xx, worker mở bản cũ từ cache đó.
-  - Mỗi lần trang bản mới khởi động và gửi `CLEAN`, worker thử ghi cache lại. Cache cũ chỉ bị xoá khi cache mới đủ file.
+  - Trước khi trang bản mới chạy, cache cũ còn nguyên. Khi mất mạng hoặc server trả lỗi (kể cả 404), worker mở bản cũ từ cache đó.
+  - Trang gửi `CLEAN` kèm `ran` (đã tới `cst:world`). Khi mọi tab đều chạy bản mới, worker tải đủ file vào bộ nhớ, xoá cache cũ, rồi ghi cache mới.
+  - Không giữ cache cũ sau bước đó. Bản cũ mở save của bản mới sẽ bỏ phần nó không biết, rồi tự lưu đè.
+  - Nếu ghi vẫn hỏng, game chỉ mở được khi có mạng. Lần mở sau, worker thử ghi lại. Save không đổi.
+  - Ghi từng file một. Khi ghi song song và một file hỏng, Chrome vẫn tính chỗ của các file đang ghi dở.
+  - Khi chỉ hỏi cache có file hay không, dùng `holds()`. Nếu một response từ cache không được đọc, Chrome giữ chỗ của cache đó sau khi xoá.
   - `index.html` được ghi cuối cùng, nên cache có `index.html` là cache đủ file. Khi sửa `keep()`, giữ thứ tự này.
   - Chỉ đọc cache của bản này qua `own()`. `caches.open()` tạo một cache rỗng.
+- Trước khi báo "Có bản mới", trang gửi `RUNS` để hỏi worker mới: trang có đang chạy đúng bản đó không. Nếu đúng, trang không báo. Worker không trả lời trong 1 giây (bản cũ, bản gỡ) thì trang báo như thường.
 - Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và hiện thông báo.
 - Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi mọi tab đang mở đều đã gửi.
 - Worker không trả lời `HEAD`. `main.ts` dùng `HEAD` để biết server có trả lời không.
