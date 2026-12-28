@@ -243,7 +243,9 @@ describe('level and tool economic balance', { timeout: 120_000 }, () => {
   // -------------------------------------------------------------------------
   describe('tool payback on Normal', () => {
     const TOOLS: readonly ToolId[] = ['grinder', 'pastry_case', 'blender', 'ice_maker', 'dishwasher'];
-    const PAYBACK_SEEDS = [777, 101, 202, 303, 404, 505, 606, 808, 909, 111, 222, 333, 444, 555, 666, 999];
+    // 16 seeds alone put the dishwasher anywhere from 3 to 19 days on a small change of the warm-up money
+    // (standard error a third of its daily gain); on 80 seeds it is 3.1 days.
+    const PAYBACK_SEEDS = [777, 101, 202, 303, 404, 505, 606, 808, 909, 111, 222, 333, 444, 555, 666, 999, ...Array.from({ length: 24 }, (_, i) => 2001 + i)];
     const WARMUP_DAYS = 8;
     const PAYBACK_FORK_DAYS = 10;
 

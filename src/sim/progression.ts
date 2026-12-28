@@ -10,7 +10,7 @@ import {
 import { MENU } from './data/menu';
 import { dayUnlockDay, weekReward, weekUnlockDay } from './data/week';
 import { ingredientCostUsed } from './economy';
-import { nextRating } from './rating';
+import { nextRating, shownRating } from './rating';
 import { mulberry32 } from './rng';
 import { msg, notify } from './notify';
 import type { GameState, MenuEntry, MenuItemId, Mission, MissionId, Unlocks, UpgradeId, WeekResult } from './types';
@@ -127,8 +127,8 @@ const SPECS: Record<MissionId, MissionSpec> = {
     target: (lvl) => Math.round((3.4 + lvl * 0.15) * 10) / 10,
     rewardXp: 50,
     rewardMoney: 80000,
-    // The rating updateRating will record tonight, projected from the live day stats.
-    measure: (s) => nextRating(s, s.today.ratingStart),
+    // The rating updateRating will record tonight, projected from the live day stats, as the report shows it (#234).
+    measure: (s) => shownRating(nextRating(s, s.today.ratingStart)),
     goal: 'gte',
   },
   low_abandon: {

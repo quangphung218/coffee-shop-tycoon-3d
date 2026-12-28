@@ -16,6 +16,7 @@ import { MENU } from './data/menu';
 import { viName, viText } from './messageNames';
 import { WEEK_LENGTH, dayUnlockDay } from './data/week';
 import { weekDay, weekIndex } from './progression';
+import { shownRating } from './rating';
 import { addTickets } from './retention';
 import { isStyleUnlocked, unlockStyle } from './styles';
 import type { DailyReport, DayStats, Difficulty, GameState, MenuItemId, WeekChallenge } from './types';
@@ -217,8 +218,7 @@ export function endOfDayChallenge(state: GameState, report: DailyReport): void {
   if (amount !== null) {
     challenge.progress += amount;
   } else if (challenge.id === 'stars_week') {
-    // Rounded to one decimal like the shown rating.
-    const stars = Math.round(state.rating * 10) / 10;
+    const stars = shownRating(state.rating);
     keepBest(challenge, stars);
     if (stars >= (def.minStars ?? 0)) challenge.progress += 1;
     else challenge.status = 'failed';

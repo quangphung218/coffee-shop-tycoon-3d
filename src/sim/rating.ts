@@ -3,6 +3,8 @@ import { priceStarBonus } from './policies';
 import { menuPriceStars } from './menuPrice';
 import type { DayStats, GameState } from './types';
 
+export { shownRating } from '../i18n/shownRating';
+
 export const MIN_RATING = 1;
 export const MAX_RATING = 5;
 /** Share of the gap to today's score that the rating moves each day. */
