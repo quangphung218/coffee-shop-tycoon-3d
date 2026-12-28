@@ -929,6 +929,10 @@ Nhờ vậy, không khổ nào phải chờ một ngày game chạy ở 4x nữa
 Lệnh kiểm các điểm sau:
 
 - **Tràn ngang:** mỗi màn đạt khi không khung cuộn nào có `scrollWidth > clientWidth`. Không phần tử nào được lệch khỏi mép bảng.
+- **Lỗi chữ (#243):** `scripts/lib/text-faults.mjs` đo mọi chữ đang hiện trên từng màn, theo 3 luật.
+  - `cut`: một từ không được nằm trên hai dòng. Từ kết thúc ở dấu cách, hoặc sau `/`, `-`, `–`, `—`.
+  - `outside`: chữ không được lòi quá 1 px khỏi mép trái, phải của ô có nền, viền hoặc `overflow`.
+  - `overlap`: chữ không được đè lên chữ khác hay icon. Chữ cố ý đè lên chữ khác thì đặt `position: absolute`.
 - **Bảng Kho:** lệnh đổi số gói 4 lần và đòi CLS = 0. Khung tổng và danh sách hàng không được xê dịch.
 - **HUD:** lệnh đo lúc Chuẩn bị, lúc mở menu camera và lúc mở cửa. Khổ 1280×800 được thêm, chỉ để đo HUD. Điện thoại cầm dọc không có menu camera (#162), nên lệnh bỏ qua bước đó.
   - HUD phải đủ 3 cụm, nằm trong màn, không chồng nhau, nội dung không lòi khỏi khung.
@@ -976,6 +980,16 @@ Phần `small` cũng kiểm gợi ý phím (#202) trên Main Menu, Cài đặt v
 Phần `lost` (#205) ngắt WebGL context giữa ngày bằng `WEBGL_lose_context`, ở 7 cỡ màn từ 320×640 đến 1280×720. Đồng hồ phải dừng và chỉ màn "Cảnh 3D đã dừng" hiện. Màn này không tràn, kể cả khi hỏi vì không lưu được. Khi context trở lại, Tạm dừng hiện và ngày vẫn dừng.
 
 Phần `styles` (#114) quét tab ô Phong cách quán ở cùng các bề ngang. Bốn tab nằm một hàng, mỗi nhãn còn dư ít nhất 2 px trong tab. Số trước/sau: [reports/landscape-layout.md](reports/landscape-layout.md).
+
+### Kiểm khoảng dư cho Linux
+
+Chrome trên Linux (CI) vẽ cùng một font rộng hơn trên Mac. Để thấy trước chỗ hết khoảng dư, giãn mọi chữ thêm 2 %:
+
+```sh
+LAYOUT_LETTER_SPACING=0.02em LAYOUT_TEXT_SIZE=large node scripts/check-layout.mjs
+```
+
+Các phép kiểm khác (chiều cao, số hàng HUD) cũng đo trên chữ đã giãn. Chỉ xét các dòng `cut:`, `outside:`, `overlap:`.
 
 ### Chạy nhiều phần cùng lúc
 

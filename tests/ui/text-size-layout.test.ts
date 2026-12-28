@@ -292,3 +292,51 @@ describe('#137 no HUD step hides a chip', () => {
     });
   }
 });
+
+// #233, #236, #237, #243: text cut in a word, past its box or on other text.
+// The widths are measured by textFaults in `npm run layout` and
+// `LAYOUT_TEXT_SIZE=large npm run layout`; these keep the rules.
+describe('#243 text keeps its room in a narrow list, card or sheet', () => {
+  /** Body of the `@container <name> (max-width: …em)` block that styles `selector`. */
+  const containerBlock = (css: string, name: string, selector: string): string => {
+    for (const m of css.matchAll(new RegExp(`@container ${name} \\(max-width: [\\d.]+em\\) \\{`, 'g'))) {
+      let depth = 1;
+      let end = m.index + m[0].length;
+      for (; end < css.length && depth > 0; end++) depth += css[end] === '{' ? 1 : css[end] === '}' ? -1 : 0;
+      const block = css.slice(m.index + m[0].length, end - 1);
+      if (block.includes(selector)) return block;
+    }
+    return '';
+  };
+
+  it('names the containers the em widths are read from', () => {
+    expect(valueIn(topLevel(PANELS_CSS), '.prep', 'container')).toBe('prep / inline-size');
+    expect(valueIn(topLevel(PANELS_CSS), '.prep .stack', 'container')).toBe('rows / inline-size');
+    expect(valueIn(topLevel(REPORT_CSS), '.rpt-body', 'container')).toBe('rpt-body / inline-size');
+    expect(valueIn(topLevel(REPORT_CSS), '.rpt-missions', 'container')).toBe('rpt-missions / inline-size');
+  });
+
+  it('gives the profit its own row in a report narrower than its longest sum (#233)', () => {
+    const [wide = ''] = mediaBlocks(REPORT_CSS, '(min-width: 641px)');
+    expect(valueIn(containerBlock(wide, 'rpt-body', '.rpt-fig.is-result'), '.rpt-fig.is-result', 'grid-column')).toBe('1 / -1');
+  });
+
+  it('keeps each phone column at least its longest word wide (#236)', () => {
+    const phone = mediaBlocks(REPORT_CSS, '(max-width: 640px)').join('\n');
+    expect(valueIn(containerBlock(phone, 'rpt-body', 'minmax(min-content, 5fr)'), '.rpt-figs', 'grid-template-columns')).toBe('minmax(min-content, 5fr) minmax(min-content, 3fr) minmax(min-content, 2.6fr)');
+    expect(valueIn(containerBlock(phone, 'rpt-body', "[data-fig='revenue']"), ".rpt-figs > .rpt-fig[data-fig='revenue']", 'grid-column')).toBe('1 / -1');
+  });
+
+  it('puts the status label under the name in a narrow list (#237)', () => {
+    expect(containerBlock(PANELS_CSS, 'rows', '.item.item-row')).toMatch(/'icon text'\s+'\. status'\s+'\. control'\s+'\. more'/);
+    expect(valueIn(containerBlock(PANELS_CSS, 'style-list', '.badge:not(.badge-neutral)'), '.style-opt > .badge:not(.badge-neutral)', 'grid-column')).toBe('2 / -1');
+  });
+
+  it('never squeezes a fold title, a mission name or a Settings label below a word', () => {
+    const css = topLevel(PANELS_CSS);
+    expect(valueIn(css, '.fold-title', 'min-width')).toBe('min-content');
+    expect(valueIn(css, '.fold-sum', 'min-width')).toBe('min-content');
+    expect(valueIn(containerBlock(REPORT_CSS, 'rpt-missions', '.rpt-mission'), '.rpt-mission-reward', 'grid-column')).toBe('2');
+    expect(valueIn(mediaBlocks(UI_CSS, '(min-width: 641px)').join('\n'), '.set-row:has(> .seg)', 'flex-wrap')).toBe('wrap');
+  });
+});
