@@ -1339,9 +1339,9 @@
     .rpt-figs > .rpt-fig[data-fig='revenue'] .rpt-fig-deltas {
       grid-column: 1 / -1;
     }
-    /* "+12.345.600đ" stays inside a 320 px phone's card. */
+    /* "+12.345.600đ" stays inside a 320 px phone's card, and a larger "Cỡ chữ" never makes the sum smaller. */
     .rpt-figs > .rpt-fig.is-result .rpt-fig-value {
-      font-size: var(--font-size-lg);
+      font-size: min(var(--font-size-2xl), 13cqi);
     }
   }
   .rpt-fig-sub[data-empty] {

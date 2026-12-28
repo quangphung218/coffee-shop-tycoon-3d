@@ -327,6 +327,21 @@ describe('#243 text keeps its room in a narrow list, card or sheet', () => {
     expect(valueIn(containerBlock(phone, 'rpt-body', "[data-fig='revenue']"), ".rpt-figs > .rpt-fig[data-fig='revenue']", 'grid-column')).toBe('1 / -1');
   });
 
+  it('never makes the profit smaller at a larger "Cỡ chữ" (#248 review)', () => {
+    const phone = mediaBlocks(REPORT_CSS, '(max-width: 640px)').join('\n');
+    const block = containerBlock(phone, 'rpt-body', "[data-fig='revenue']");
+    const size = valueIn(block, '.rpt-figs > .rpt-fig.is-result .rpt-fig-value', 'font-size');
+    // The larger step, held to the card's width: not a smaller step (--font-size-lg was 26 px at Lớn, 32 px at Nhỏ).
+    expect(size).toMatch(/^min\(var\(--font-size-2xl\), [\d.]+cqi\)$/);
+  });
+
+  it('gives the cells of a regular two rows and the week figures their own line in a narrow sheet (#248 review)', () => {
+    const wide = mediaBlocks(PANELS_CSS, '(min-width: 481px)').join('\n');
+    const phone = mediaBlocks(PANELS_CSS, '(max-width: 480px)').join('\n');
+    for (const css of [wide, phone]) expect(valueIn(containerBlock(css, 'prep', '.book-cells'), '.book-cells', 'grid-template-columns')).toBe('repeat(2, minmax(0, 1fr))');
+    expect(valueIn(containerBlock(PANELS_CSS, 'prep', '.week-goal-num'), '.week-goal-num', 'grid-column')).toBe('1 / -1');
+  });
+
   it('puts the status label under the name in a narrow list (#237)', () => {
     expect(containerBlock(PANELS_CSS, 'rows', '.item.item-row')).toMatch(/'icon text'\s+'\. status'\s+'\. control'\s+'\. more'/);
     expect(valueIn(containerBlock(PANELS_CSS, 'style-list', '.badge:not(.badge-neutral)'), '.style-opt > .badge:not(.badge-neutral)', 'grid-column')).toBe('2 / -1');

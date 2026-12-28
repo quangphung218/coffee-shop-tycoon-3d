@@ -31,7 +31,9 @@ Mỗi chỗ lỗi có một cột chữ co về gần 0 px, vì cột bên cạn
 | Cài đặt | Nhóm nút xuống hàng khi nhãn còn dưới 10em. |
 | Tiêu đề bảng, 641–767 px, cỡ Vừa và Lớn | Ẩn icon trang trí để tiêu đề không đè nút Đóng. |
 | Biểu đồ Tổng kết tuần trên điện thoại hẹp | Bảy ngày chia hai hàng. |
+| Sổ khách quen trong Việc, bảng hẹp | Bốn mốc chia hai hàng. |
+| Mục tiêu tuần trong Việc, bảng hẹp hơn 20em | Số tiền có dòng riêng. |
 
-Hai hàng cuối không có trong #243. Phép đo thấy chúng ở 667×375 và 320×480.
+Bốn hàng cuối không có trong #243. Phép đo thấy chúng ở 667×375, 320×480, hoặc khi mở hết các dòng gập.
 
-Cỡ chữ giữ nguyên, trừ một chỗ. Ở báo cáo trong khung hẹp hơn 15em (điện thoại 320 px, cỡ Vừa và Lớn), số Lãi dùng `--font-size-lg` thay cho `--font-size-2xl`. Điện thoại thấp dưới 740 px đã dùng bậc này từ #184. Số vẫn nhân theo cỡ chữ đã chọn.
+Cỡ chữ giữ nguyên, trừ một chỗ. Ở báo cáo trong khung hẹp hơn 15em (điện thoại 320–360 px, cỡ Vừa và Lớn), số Lãi không vượt 13 % bề ngang khung. Nhờ vậy số 8 chữ số vẫn nằm trong thẻ, và cỡ Lớn không làm số nhỏ đi.
