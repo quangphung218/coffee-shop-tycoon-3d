@@ -112,7 +112,7 @@
 // --size-target; the toasts do not cover the dock or a HUD cluster.
 // Second Pha chế tip (part "report"): the report that opens with the longest
 // hire tip, at HIRE_TIP_VIEWPORTS; the whole text shows inside its card.
-// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, lost, update, comma-separated) runs those parts
+// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, lost, update, hire, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything. A part name that does not exist
 // stops the run.
@@ -1373,6 +1373,7 @@ async function resumeSave(browser, viewport, save, ready) {
       Date.now = () => now;
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
+      for (const [key, value] of Object.entries(save.also ?? {})) localStorage.setItem(key, value);
     },
     { now: FIXED_NOW, settings: QUIET_SETTINGS, save },
   );
@@ -3422,6 +3423,123 @@ async function checkUpdateNotice(browser, viewport, save, results) {
   }
 }
 
+/** #239: phones held upright and landscape (the issue's two sizes and the smallest of each), a tablet and a desktop. */
+const HIRE_VIEWPORTS = {
+  upright: [{ width: 390, height: 844 }, { width: 412, height: 915 }, { width: 430, height: 932 }, { width: 360, height: 640 }, { width: 320, height: 568 }],
+  landscape: [{ width: 844, height: 390 }, { width: 568, height: 320 }],
+  wide: [{ width: 768, height: 1024 }, { width: 1440, height: 900 }],
+};
+
+/** Day 1 at 08:05 on Normal, played alone, with the first four lessons done: the hire tip shows right after Tiếp tục. */
+function hireTipSave(mods) {
+  const { sim } = mods;
+  const state = mods.stateMod.createNewGame(NEW_GAME.shopName, 'normal', FIXED_NOW >>> 0);
+  sim.dispatch(state, { type: 'start_day' });
+  while (state.minute < 8 * 60 + 5) {
+    sim.step(state, 0.5);
+    if (state.playerTasks.length > 0) continue;
+    const order = state.orders.find((o) => o.status === 'ready') ?? state.orders.find((o) => o.status === 'pending');
+    const customer = state.customers.find((c) => c.state === 'queueing');
+    if (order) sim.dispatch(state, order.status === 'ready' ? { type: 'deliver', orderId: order.id } : { type: 'brew', orderId: order.id });
+    else if (customer) sim.dispatch(state, { type: 'take_order', customerId: customer.id });
+  }
+  state.events = [];
+  return { ...saveText(mods.save, state, FIXED_NOW), also: { 'cst3d:hint:serve': 'order,brew,serve,collect' } };
+}
+
+/** Runs in the page (#239): each of `sels` is in the panel's view as it opened, no scroll, and a tap on a button reaches it; no "Tuyển" in view lies under the toast. */
+function inPanelView({ sels, eps }) {
+  const fails = [];
+  const body = document.querySelector('#ui > .panel:not([hidden]) .panel-body');
+  const foot = body.querySelector('.panel-foot')?.getBoundingClientRect();
+  const view = body.getBoundingClientRect();
+  const bottom = Math.min(foot ? foot.top : view.bottom, view.bottom, innerHeight);
+  for (const sel of sels) {
+    const e = body.querySelector(sel);
+    if (!e?.checkVisibility()) {
+      fails.push(`${sel} not shown`);
+      continue;
+    }
+    const r = e.getBoundingClientRect();
+    if (r.top < view.top - eps || r.bottom > bottom + eps) fails.push(`${sel} ${r.top.toFixed(1)}..${r.bottom.toFixed(1)} outside the view ${view.top.toFixed(1)}..${bottom.toFixed(1)}`);
+    else if (e.matches('button') && !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) fails.push(`a tap on ${sel} does not reach it`);
+  }
+  const toast = document.querySelector('#ui > .toasts > .toast')?.getBoundingClientRect();
+  for (const e of toast ? body.querySelectorAll('[data-action="hire"]') : []) {
+    const r = e.getBoundingClientRect();
+    if (r.bottom <= view.top + eps || r.top >= bottom - eps) continue;
+    if (r.right > toast.left + eps && r.left < toast.right - eps && r.bottom > toast.top + eps && r.top < toast.bottom - eps) fails.push(`the toast covers ${e.getAttribute('aria-label')}`);
+  }
+  return fails;
+}
+
+/** Runs in the page (#239): a serving hint whose target is at the bottom edge stops above the toast (--hint-floor), as serveHints.ts places it. */
+function hintOverToast({ eps }) {
+  const toast = document.querySelector('#ui > .toasts > .toast').getBoundingClientRect();
+  const hint = document.querySelector('#ui > .serve-hint').cloneNode(true);
+  hint.hidden = false;
+  hint.firstElementChild.textContent = 'x';
+  hint.style.left = `${toast.left + toast.width / 2}px`;
+  hint.style.top = 'min(9999px, calc(100% - var(--hint-floor, 0px)))';
+  document.querySelector('#ui').append(hint);
+  const bottom = hint.getBoundingClientRect().bottom;
+  hint.remove();
+  return bottom > toast.top + eps ? [`a serving hint at the bottom edge (${bottom.toFixed(1)}) goes under the toast (${toast.top.toFixed(1)})`] : [];
+}
+
+/** #239: the day-1 hire tip, the candidates it opens, the toast after the hire and the stock step that opens. */
+async function checkDayOneHire(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.toast [data-action="hire-tip"]');
+  try {
+    const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
+    const add = async (screen, fails) => {
+      results.push({ viewport: size, screen, pass: fails.length === 0, detail: `nút ≥ ${target} px, chữ đủ, không cần cuộn`, fails });
+      await shot(page, `hire-${results.filter((r) => r.viewport === size).length}-${size}-${LOCALE}-${TEXT_SIZE}`);
+    };
+    const notice = async (action, clear) => {
+      const toast = page.locator('.toast', { has: page.locator(`[data-action="${action}"]`) });
+      await toast.waitFor();
+      // Hold it while measuring (it closes by itself).
+      await toast.dispatchEvent('pointerenter');
+      await settle(page);
+      const fails = await page.evaluate(noticeProbe, { sel: `.toast:has([data-action="${action}"])`, texts: ['.toast-title'], clear, target, eps: EPS });
+      // An open panel lifts the toast over its foot, and covers the shop with its hints on a phone.
+      if (await page.locator('#ui > .panel:not([hidden])').count()) return fails;
+      return [...fails, ...(await page.evaluate(hintOverToast, { eps: EPS }))];
+    };
+    await add('Gợi ý thuê Pha chế', await notice('hire-tip', '.hud > .hud-cluster, nav.dock, #ui > .serve-hint'));
+    await page.locator('[data-action="hire-tip"]').click();
+    await page.locator('#ui > .panel [data-action="hire"]').first().waitFor();
+    await settle(page);
+    await add('Gợi ý thuê: Ứng viên', await page.evaluate(inPanelView, { sels: ['[data-hint="full-wage"]', '[data-action="hire"]'], eps: EPS }));
+    await checkScreen(page, results, size, 'Gợi ý thuê: Ứng viên (tràn)', PANEL_FRAME);
+    await page.locator('#ui > .panel [data-action="hire"]').first().click();
+    const after = await notice('hire-stock', `nav.dock, ${viewport.width > 640 ? '#ui > .panel' : '#ui > .panel .panel-foot, #ui > .panel .panel-head'}`);
+    await add('Gợi ý thuê: vừa tuyển', [...after, ...(await page.evaluate(inPanelView, { sels: ['li[data-staff] .item-title'], eps: EPS }))]);
+    await page.locator('[data-action="hire-stock"]').click();
+    await page.locator('#ui > .panel [data-action="apply-restock"]').waitFor();
+    await settle(page);
+    await add('Gợi ý thuê: Nhập gợi ý', await page.evaluate(inPanelView, { sels: ['[data-action="apply-restock"]'], eps: EPS }));
+  } finally {
+    await context.close();
+  }
+}
+
+/** checkDayOneHire at each of `viewports`; a size that stops halfway is a failing row. */
+async function runDayOneHire(browser, viewports, mods, results, out) {
+  const save = hireTipSave(mods);
+  for (const viewport of viewports) {
+    const size = `${viewport.width}×${viewport.height}`;
+    try {
+      await checkDayOneHire(browser, viewport, save, results);
+    } catch (err) {
+      out.error(`${size}: ${err.stack ?? err}`);
+      results.push({ viewport: size, screen: '#239: gợi ý thuê Pha chế', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+    }
+  }
+}
+
 /**
  * #106: on one page in `phase` (open: speed group or cycling button
  * shown), the window is resized through SWEEP_WIDTHS × SWEEP_HEIGHTS and the
@@ -3876,6 +3994,9 @@ const JOBS = [
       }
     }
   }),
+  job('hire:upright', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.upright, mods, overflow, out)),
+  job('hire:landscape', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.landscape, mods, overflow, out)),
+  job('hire:wide', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.wide, mods, overflow, out)),
   job('reset', async ({ browser, mods, overflow, out }) => {
     const resetSave = highExpirySave(mods);
     for (const viewport of MENU_VIEWPORTS) {
@@ -4048,7 +4169,7 @@ async function main() {
   const part = (name) => !ONLY || ONLY.includes(name);
   let rows;
   try {
-    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') || part('update') ? await loadTree() : null;
+    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') || part('update') || part('hire') ? await loadTree() : null;
     const report = part('day') || part('consent') || part('report') ? firstDaySave(mods) : null;
     rows = await runJobs(jobs, { limit: LIMIT, ctx: { browser, mods, report } });
   } finally {

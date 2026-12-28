@@ -100,10 +100,10 @@ export class Toasts {
   private readonly live: Live[] = [];
   private max = MAX_TOASTS;
   /**
-   * #162: on a phone held upright a newer toast takes the line; an older one
-   * that waits for the player (a warning, an error or a button such as
-   * "Đặt lại lương Cao") waits here and comes back, newest first, when the
-   * line is free. Others are dropped as before.
+   * A toast with a button ("Đặt lại lương Cao", "Xem ứng viên") that a newer
+   * one pushes out waits here and comes back, newest first, when there is
+   * room, on every screen (#239). On a phone held upright, where one line
+   * shows at a time (#162), a warning or an error waits too. Others are dropped.
    */
   private readonly waiting: ToastInput[] = [];
   private readonly oneLine = typeof matchMedia === 'function' ? matchMedia(ONE_LINE_MEDIA) : null;
@@ -130,10 +130,10 @@ export class Toasts {
     while (this.live.length > this.cap) this.evict(this.live[0]!);
   }
 
-  /** Makes room for a newer toast: on the phone's line one the player must act on waits (#162). */
+  /** Makes room for a newer toast: one the player must act on waits (see `waiting`). */
   private evict(t: Live): void {
     // A button (such as "Đặt lại lương Cao") always waits; a warning or an error waits unless it closes by itself.
-    if (this.oneLine?.matches && (t.input.action || (t.input.visibleMs === undefined && (t.level === 'warning' || t.level === 'error')))) {
+    if (t.input.action || (this.oneLine?.matches && t.input.visibleMs === undefined && (t.level === 'warning' || t.level === 'error'))) {
       this.waiting.push(t.merged ? { ...t.input, merge: undefined, title: t.title.textContent ?? t.base, text: t.text?.textContent ?? undefined } : t.input);
       if (this.waiting.length > MAX_WAITING) this.waiting.shift();
     }
