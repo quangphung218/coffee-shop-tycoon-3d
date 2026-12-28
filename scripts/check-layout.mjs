@@ -11,7 +11,9 @@
 // browser. On every screen the scroll
 // boxes must not scroll sideways (scrollWidth <= clientWidth; a line cut with
 // text-overflow: ellipsis and its full text in a title is allowed) and no element
-// may stick out of the left or right edge of the panel or report card. In the
+// may stick out of the left or right edge of the panel or report card, and
+// (#243, scripts/lib/text-faults.mjs) no word may be cut in the middle, no text
+// may leave the box drawn around it or lie on other text or an icon. In the
 // Kho panel a layout-shift observer runs while the stepper, Auto-restock and
 // an over-budget pack count change the order: CLS (shifts without recent
 // input, as web-vitals counts it) must be 0, the foot and its rows (totals,
@@ -122,6 +124,8 @@
 // open: it shares the GPU with perf:frames and measure-startup, so it waits
 // for a running measurement (PERF_LOCK_WAIT_S) and keeps one from starting
 // over it.
+// LAYOUT_LETTER_SPACING=0.02em adds that letter-spacing to all text: Linux (CI)
+// draws the font wider than macOS, so this shows what fits with no room left.
 // LAYOUT_SHOTS=<dir> saves a screenshot of each landscape dock and report screen there.
 // LAYOUT_OFFLINE=1 is for a sandbox that cannot bind a port or start Chrome's
 // helper processes: no vite preview, the pages get dist/ through Playwright
@@ -139,6 +143,7 @@ import { jobLimit, pickJobs, runJobs } from './lib/jobs.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { foreignBuildError, isOwnBuild } from './lib/preview.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
+import { spaceLetters, textFaults } from './lib/text-faults.mjs';
 import { catalogueRegex, loadCatalogue, matchesCatalogue } from './lib/i18n.mjs';
 import { clockOf, loadSim, newGame, playDay, playFirstDay, playToReport, saveText } from './lib/saves.mjs';
 
@@ -168,6 +173,8 @@ const HIRES = 2;
 const NEW_GAME = { shopName: 'Cà Phê Gió Mùa', difficulty: 'easy' };
 /** Sub-pixel slack for box edges and the foot height, CSS px. */
 const EPS = 0.5;
+/** Slack of textFaults, CSS px: a glyph's advance may end up to 1 px past its box and still draw inside. */
+const TEXT_EPS = 1;
 /** Elements listed per failing check. */
 const SHOW = 6;
 
@@ -196,6 +203,12 @@ const L = (key, params) => i18n.formatMessage(LOCALE, key, params);
 const LR = (key, params, flags) => new RegExp(catalogueRegex(i18n.formatMessage, LOCALE, key, params), flags);
 /** True when `text` is catalogue string `key` in LOCALE for whole numbers in `ranges` (`{ n: [0, 60] }`); plural strings included. */
 const LM = (key, text, ranges, fixed) => matchesCatalogue(i18n.formatMessage, LOCALE, key, text ?? '', ranges, fixed);
+/**
+ * LAYOUT_LETTER_SPACING=0.02em (#243): every page adds this letter-spacing to
+ * all its text. Linux draws the same font a little wider than macOS, so a run
+ * with it here shows what has no room left before CI does. Unset = none.
+ */
+const LETTER_SPACING = process.env.LAYOUT_LETTER_SPACING;
 if (!['small', 'medium', 'large'].includes(TEXT_SIZE)) throw new Error(`LAYOUT_TEXT_SIZE must be small, medium or large, not ${TEXT_SIZE}`);
 const TEXT_SIZE_LABEL = { small: 'Nhỏ 100 %', medium: 'Vừa 115 %', large: 'Lớn 130 %' }[TEXT_SIZE];
 /** --font-scale of LAYOUT_TEXT_SIZE (src/save/settings.ts TEXT_SCALES). */
@@ -339,16 +352,20 @@ function measure({ frame, scrollers, eps }) {
   return { wide, outside, ellipsized, checked, scrollChecked };
 }
 
-/** One overflow row per screen. */
+/**
+ * One row per screen: nothing overflows (measure), and no text in it is cut in
+ * a word, leaves its box or lies on other text (textFaults, #243).
+ */
 async function checkScreen(page, results, viewport, screen, opts) {
   await settle(page);
   const m = await page.evaluate(measure, { ...opts, eps: EPS });
-  const fails = m.error ? [m.error] : [...m.wide, ...m.outside];
+  const text = await page.evaluate(textFaults, { root: opts.text ?? opts.frame, eps: TEXT_EPS });
+  const fails = m.error ? [m.error] : [...m.wide, ...m.outside, ...text.out];
   results.push({
     viewport,
     screen,
     pass: fails.length === 0,
-    detail: m.error ?? `${m.scrollChecked} scroll box, ${m.checked} phần tử; ${m.wide.length} tràn scroll, ${m.outside.length} lệch khung${m.ellipsized.length ? `; ${m.ellipsized.length} chữ "…" có title đủ tên` : ''}`,
+    detail: m.error ?? `${m.scrollChecked} scroll box, ${m.checked} phần tử, ${text.count} từ; ${m.wide.length} tràn scroll, ${m.outside.length} lệch khung, ${text.out.length} lỗi chữ${m.ellipsized.length ? `; ${m.ellipsized.length} chữ "…" có title đủ tên` : ''}`,
     fails,
   });
 }
@@ -776,7 +793,7 @@ async function runDecisionDay(browser, viewport, results, save) {
   }
 }
 
-const PANEL_FRAME = { frame: '#ui > .panel:not([hidden]) .panel-body', scrollers: ['#ui > .panel:not([hidden])', '#ui > .panel:not([hidden]) .panel-body'] };
+const PANEL_FRAME = { frame: '#ui > .panel:not([hidden]) .panel-body', scrollers: ['#ui > .panel:not([hidden])', '#ui > .panel:not([hidden]) .panel-body'], text: '#ui > .panel:not([hidden])' };
 const REPORT_FRAME = { frame: '.rpt-layer:not([hidden]) .rpt-dialog', scrollers: ['.rpt-layer:not([hidden])', '.rpt-layer:not([hidden]) .rpt-dialog', '.rpt-layer:not([hidden]) .rpt-body:not([hidden])'] };
 
 async function openPanel(page, id) {
@@ -1591,36 +1608,6 @@ async function checkPrepNotice(page, results, size, panel) {
 /** #196: side-panel widths of the prepare sheet (the panel is min(380px, 42vw)), from the first px above the phone layout to the last below desktop. */
 const PREP_WORD_WIDTHS = [641, 680, 720, 768, 820, 880, 1023];
 
-/**
- * Runs in the page: every word shown under `root` whose characters lie on
- * more than one line. A word is a run without a breaking space, so a sum
- * and its "₫" (joined by a no-break space) count as one; "walk-outs" may
- * break after its hyphen, as in any English text. Text of .sr-only is left
- * out: its 1 px box breaks every word.
- */
-function cutWords({ root }) {
-  const box = document.querySelector(root);
-  if (!box) return { out: [`${root} not found`], count: 0 };
-  const out = [];
-  let count = 0;
-  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const el = n.parentElement;
-    if (!el.checkVisibility() || el.closest('.sr-only')) continue;
-    for (const m of n.textContent.matchAll(/[^ \t\n\r-]+-*|-+/g)) {
-      const range = document.createRange();
-      range.setStart(n, m.index);
-      range.setEnd(n, m.index + m[0].length);
-      const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
-      if (lines.size === 0) continue;
-      count++;
-      if (lines.size > 1) out.push(`"${m[0]}" cut across ${lines.size} lines in .${el.className || el.parentElement.className} (${Math.round(el.getBoundingClientRect().width)} px)`);
-    }
-  }
-  if (count === 0) out.push(`no word measured under ${root}`);
-  return { out, count };
-}
-
 /** The morning of day 2 after a played day 1: the steps, the missions and the Week 1 goal with money in its sum (#196). */
 function prepDay2Save(mods) {
   const state = playFirstDay(mods, { ...NEW_GAME, seed: FIXED_NOW >>> 0, hires: HIRES });
@@ -1650,9 +1637,10 @@ const OFFER_VIEWPORTS = [{ width: 360, height: 640 }, { width: 390, height: 844 
 
 /**
  * #214: step 1 of the morning a new item opens, before and after a tap on
- * "Bán thử": the button and the step texts show whole (no word cut, no line
- * clamped away), nothing overflows and the buttons keep --size-target. The
- * tap leaves Sửa in step 1 and Nhập gợi ý in the marked step 2.
+ * "Bán thử": the button and the step texts show whole (no line clamped
+ * away; no word cut, by checkScreen), nothing overflows and the buttons keep
+ * --size-target. The tap leaves Sửa in step 1 and Nhập gợi ý in the marked
+ * step 2.
  */
 async function checkNewItemOffer(browser, viewport, day, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
@@ -1670,15 +1658,14 @@ async function checkNewItemOffer(browser, viewport, day, save, results) {
       }
       await settle(page);
       const screen = `Việc: ngày ${day}, ${tapped ? 'sau khi bấm Bán thử' : 'mời Bán thử'}`;
-      const words = await page.evaluate(cutWords, { root: `${panel} .prep-steps` });
       const clamped = await page.evaluate((sel) => {
         const e = document.querySelector(`${sel} [data-task="menu"] .item-meta`);
         return e.scrollHeight > e.clientHeight + 1 ? [`"${e.textContent}" cut: ${e.scrollHeight} px of text in ${e.clientHeight} px`] : [];
       }, panel);
       const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
       const small = await page.evaluate(smallButtons, { root: panel, target, eps: EPS });
-      const fails = [...words.out, ...clamped, ...small.out];
-      results.push({ viewport: size, screen, pass: fails.length === 0, detail: `${words.count} từ; ${small.count} nút ≥ ${target} px`, fails });
+      const fails = [...clamped, ...small.out];
+      results.push({ viewport: size, screen, pass: fails.length === 0, detail: `${small.count} nút ≥ ${target} px`, fails });
       await checkScreen(page, results, size, `${screen} (tràn)`, PANEL_FRAME);
       await shot(page, `new-item-day${day}-${tapped ? 'after' : 'offer'}-${viewport.width}`);
     }
@@ -1706,13 +1693,8 @@ async function checkPrepWords(browser, name, save, results) {
       for (const width of PREP_WORD_WIDTHS) {
         await page.setViewportSize({ width, height: 1024 });
         await settle(page);
-        const m = await page.evaluate(cutWords, { root: panel });
-        const screen = `Việc: ${name}${open ? ', mở hết dòng gập' : ''}`;
-        results.push({ viewport: `${width}×1024`, screen: `${screen}: từ không bị bẻ`, pass: m.out.length === 0, detail: `${m.count} từ`, fails: m.out });
-        if (width === 768) {
-          await checkScreen(page, results, `${width}×1024`, `${screen} (tràn)`, PANEL_FRAME);
-          await shot(page, `prep-words-${save.shot}-${open ? 'open' : 'folded'}-${width}`);
-        }
+        await checkScreen(page, results, `${width}×1024`, `Việc: ${name}${open ? ', mở hết dòng gập' : ''}`, PANEL_FRAME);
+        if (width === 768) await shot(page, `prep-words-${save.shot}-${open ? 'open' : 'folded'}-${width}`);
       }
     }
   } finally {
@@ -2949,6 +2931,7 @@ async function checkLandscapePanels(browser, viewport, results) {
         },
         { id, min: PANEL_BODY_MIN, eps: EPS },
       );
+      m.fails.push(...(await page.evaluate(textFaults, { root: PANEL_FRAME.text, eps: TEXT_EPS })).out);
       const buy = m.buy === null ? '' : `; Nhập hàng ở y ${m.buy}`;
       results.push({ viewport: size, screen: `Ngang: ${title}`, pass: m.fails.length === 0, detail: `bảng cao ${m.panel} px; thân ${m.body} / ${m.content} px, cuộn ${m.free} px${buy}`, fails: m.fails });
       await page.locator('#ui > .panel:not([hidden]) .panel-head button').click();
@@ -3618,7 +3601,8 @@ async function checkLandscapeReport(browser, viewport, save, results) {
       const over = await page.evaluate(measure, { frame: `${layer} .rpt-dialog`, scrollers: [`${layer} .rpt-body`], eps: EPS });
       const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
       const small = await page.evaluate(smallButtons, { root: layer, target, eps: EPS });
-      const fails = [...(over.error ? [over.error] : [...over.wide, ...over.outside]), ...small.out];
+      const text = await page.evaluate(textFaults, { root: `${layer} .rpt-dialog`, eps: TEXT_EPS });
+      const fails = [...(over.error ? [over.error] : [...over.wide, ...over.outside]), ...small.out, ...text.out];
       if (!body) fails.push('no shown .rpt-body');
       if (id === 'weekEnd' && !(await page.locator(`${layer} [data-block="score"] [data-action="share"]`).isVisible())) fails.push('no visible "Chia sẻ" in the score block');
       else if (!viewport.portrait && body.client < min) fails.push(`.rpt-body ${body.client} px tall, at least ${min} (half of ${viewport.height})`);
@@ -3749,7 +3733,7 @@ const JOBS = [
         await checkPrepWords(browser, name, save, overflow);
       } catch (err) {
         out.error(`${name}: ${err.stack ?? err}`);
-        overflow.push({ viewport: '768×1024', screen: `Việc: ${name}: từ không bị bẻ`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+        overflow.push({ viewport: '768×1024', screen: `Việc: ${name}`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     for (const [day, save] of [[2, prepDay2Save(mods)], [3, prepDay3Save(mods)]]) {
@@ -4057,8 +4041,10 @@ async function main() {
   console.log(`Ngôn ngữ: ${LOCALE} (LAYOUT_LOCALE hoặc --locale)`);
   console.log(`Số phần chạy cùng lúc: ${LIMIT} (LAYOUT_JOBS)`);
   i18n = await loadCatalogue(ROOT);
+  if (LETTER_SPACING) console.log(`Giãn chữ: ${LETTER_SPACING} (LAYOUT_LETTER_SPACING)`);
   const server = await startPreview();
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
+  if (LETTER_SPACING) spaceLetters(browser, LETTER_SPACING);
   const part = (name) => !ONLY || ONLY.includes(name);
   let rows;
   try {
