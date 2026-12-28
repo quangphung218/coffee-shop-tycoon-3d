@@ -36,4 +36,4 @@ Mỗi chỗ lỗi có một cột chữ co về gần 0 px, vì cột bên cạn
 
 Bốn hàng cuối không có trong #243. Phép đo thấy chúng ở 667×375, 320×480, hoặc khi mở hết các dòng gập.
 
-Cỡ chữ giữ nguyên, trừ một chỗ. Ở báo cáo trong khung hẹp hơn 15em (điện thoại 320–360 px, cỡ Vừa và Lớn), số Lãi không vượt 13 % bề ngang khung. Nhờ vậy số 8 chữ số vẫn nằm trong thẻ, và cỡ Lớn không làm số nhỏ đi.
+Cỡ chữ giữ nguyên, trừ số Lãi. Ở báo cáo trong khung hẹp hơn 15em (điện thoại 320–360 px, cỡ Vừa và Lớn), số Lãi không vượt 13 % bề ngang khung. Nhờ vậy số 8 chữ số vẫn nằm trong thẻ, và cỡ Lớn không làm số nhỏ đi. Trên điện thoại cao 501–740 px, số Lãi giữ 32 px ở mọi cỡ chữ, vì ba khối đầu phải vừa một màn (#184).

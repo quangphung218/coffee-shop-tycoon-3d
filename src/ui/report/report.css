@@ -1615,8 +1615,8 @@
 /* A short phone held upright at a larger "Cỡ chữ" (#184): at 360×640 and
    Lớn the result card, the Ngày mai card and Sang ngày mới needed 470 px
    of body and had 312 px (#164 wants the three without scrolling). The
-   frame, head, body and foot pack their padding, and the title and the
-   profit take a smaller step of the P24 scale. The words of the cards and
+   frame, head, body and foot pack their padding, the title takes a smaller
+   step of the P24 scale and the profit stays at 32 px, its size at Nhỏ. The words of the cards and
    buttons keep the chosen size. #213 added two lines to the Ngày mai card, so
    the padding packs at Cỡ chữ Nhỏ too. */
 @media (max-width: 640px) and (min-height: 501px) and (max-height: 740px) {
@@ -1634,7 +1634,7 @@
     gap: var(--space-1);
   }
   html[data-text-size] .rpt-layer[data-screen='report'] .rpt-fig.is-result .rpt-fig-value {
-    font-size: var(--font-size-lg);
+    font-size: max(var(--font-size-lg), 32px);
   }
   .rpt-layer[data-screen='report'] .rpt-foot {
     padding-block: var(--space-2);

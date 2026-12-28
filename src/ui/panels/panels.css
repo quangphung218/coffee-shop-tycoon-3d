@@ -1150,7 +1150,7 @@ html[data-text-size] .item.menu-row {
   }
 }
 @media (max-width: 480px) {
-  @container prep (max-width: 20.5em) {
+  @container prep (max-width: 22em) {
     .book-cells {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

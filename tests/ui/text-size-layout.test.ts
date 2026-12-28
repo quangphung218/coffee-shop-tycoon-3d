@@ -158,7 +158,7 @@ describe('#184 phone upright at Lớn', () => {
     expect(valueIn(css, 'html[data-text-size] .item.menu-row', 'padding-block')).toBe('2px');
   });
 
-  it('packs the Daily Report on a short phone; the title and the profit shrink at Vừa and Lớn only', () => {
+  it('packs the Daily Report on a short phone; the title shrinks at Vừa and Lớn only, and the profit stays at its size of Nhỏ', () => {
     const [block = ''] = mediaBlocks(REPORT_CSS, '(max-width: 640px) and (min-height: 501px) and (max-height: 740px)');
     const rpt = ".rpt-layer[data-screen='report']";
     // #213: the Ngày mai card grew by two lines, so Nhỏ packs its padding as well.
@@ -166,7 +166,7 @@ describe('#184 phone upright at Lớn', () => {
     expect(valueIn(block, `${rpt} .rpt-body.is-summary`, 'padding')).toBe('var(--space-1) var(--space-3)');
     expect(valueIn(block, `${rpt} .rpt-foot`, 'padding-block')).toBe('var(--space-2)');
     expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-head h3`, 'font-size')).toBe('var(--font-size-value)');
-    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-fig.is-result .rpt-fig-value`, 'font-size')).toBe('var(--font-size-lg)');
+    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-fig.is-result .rpt-fig-value`, 'font-size')).toBe('max(var(--font-size-lg), 32px)');
     // Nhỏ keeps #164's type sizes: a font-size of the block needs html[data-text-size].
     for (const m of block.matchAll(/([^{}]+)\{([^}]*)\}/g)) if (m[2]!.includes('font-size')) expect(m[1]!.trim()).toMatch(/^html\[data-text-size\] /);
   });

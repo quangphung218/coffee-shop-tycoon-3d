@@ -1687,7 +1687,11 @@ async function checkPrepWords(browser, name, save, results) {
     await page.locator(`${panel} .prep-steps`).waitFor();
     for (const open of [false, true]) {
       if (open) {
-        for (const row of await page.locator(`${panel} .fold-head[aria-expanded="false"]`).all()) if (await row.isVisible()) await row.click();
+        // Always the first one still closed: a list from .all() skips rows, as each click takes one out of it.
+        const closed = page.locator(`${panel} .fold-head[aria-expanded="false"]:visible`);
+        for (let left = await closed.count(); left > 0; left--) await closed.first().click();
+        if (await closed.count()) throw new Error('a folded row stayed closed');
+        await page.locator(`${panel} .week-goal`).first().waitFor();
         await page.locator(`${panel} .mission-tile`).first().click();
         // A regular's page: its milestone cells ("245 lần") show only while it is open.
         const book = page.locator(`${panel} [data-book] [aria-expanded="false"]`).first();
@@ -1696,7 +1700,7 @@ async function checkPrepWords(browser, name, save, results) {
           await page.locator(`${panel} .book-cells`).first().waitFor();
         }
       }
-      for (const width of open ? [320, 360, 390, ...PREP_WORD_WIDTHS, 1280] : PREP_WORD_WIDTHS) {
+      for (const width of open ? [320, 340, 360, 390, ...PREP_WORD_WIDTHS, 1280] : PREP_WORD_WIDTHS) {
         await page.setViewportSize({ width, height: 1024 });
         await settle(page);
         await checkScreen(page, results, `${width}×1024`, `Việc: ${name}${open ? ', mở hết dòng gập' : ''}`, PANEL_FRAME);
