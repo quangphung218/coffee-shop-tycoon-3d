@@ -731,9 +731,10 @@ html[data-text-size] .item.menu-row {
   margin-top: var(--space-1);
   flex-wrap: wrap;
 }
-/* No link to wrap here: the text stays beside its icon. */
-.step-short {
+/* No link to wrap here: the text stays beside its icon, clear of the hint above, which a larger "Cỡ chữ" cuts at two lines (#ui outranks the #ui p reset). */
+#ui .step-short {
   flex-wrap: nowrap;
+  margin-top: var(--space-2);
 }
 .step-why .link-btn {
   margin-left: 0;
