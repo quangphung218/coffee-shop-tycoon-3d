@@ -1,6 +1,6 @@
 import { isSandbox } from './custom';
 import { dayUnlockDay, weekUnlockDay } from './data/week';
-import { restockPlan } from './inventory';
+import { restockShort } from './inventory';
 import { isUnlocked, weekDay, weekIndex } from './progression';
 import type { GameState, MenuItemId } from './types';
 import { menuBlockedMessage } from './upgrades';
@@ -16,7 +16,8 @@ export function newItemToday(state: GameState): MenuItemId | null {
  * The new item "Bán thử" offers now (#214): today's, while preparing, still
  * off and not answered yet. Null too when the item needs a tool the shop does
  * not have, as set_menu_item would refuse it, and when the money does not
- * cover the restock suggestion with the item on: the tap would lock "Nhập gợi ý".
+ * cover the whole restock suggestion with the item on: the tap would lock
+ * "Nhập gợi ý", or leave it buying a cut list.
  */
 export function newItemOffer(state: GameState): MenuItemId | null {
   const id = newItemToday(state);
@@ -24,7 +25,7 @@ export function newItemOffer(state: GameState): MenuItemId | null {
   if (state.menu.find((m) => m.id === id)?.enabled !== false) return null;
   if (!isUnlocked(state, 'menu', id) || menuBlockedMessage(state, id) !== null) return null;
   const withItem: GameState = { ...state, menu: state.menu.map((m) => (m.id === id ? { ...m, enabled: true } : m)) };
-  return restockPlan(withItem).skipped.length === 0 ? id : null;
+  return restockShort(withItem) === 0 ? id : null;
 }
 
 /**

@@ -683,19 +683,20 @@ export function prepTodayParts(state: GameState): string[] {
   return [WEATHER_LABELS[state.weather], `${DAY_EVENT_LABELS[event]}: ${dayEventEffect(event)}`];
 }
 
-/** What "Nhập gợi ý" buys (#163): Kho's restockPlan, its cost, and the money still short when a line is left out. */
+/** What "Nhập gợi ý" buys (#163): Kho's restockPlan, its cost, and the money the whole suggestion still needs. */
 export interface RestockAction {
   /** Spent by apply_restock: the lines restockPlan buys, on credit included. */
   cost: number;
-  /** Money missing for the whole suggestion; > 0 disables the button, as Kho's "Nhập hàng" is with the same lines. */
+  /** Money missing for the whole suggestion (RestockPlan.short). */
   short: number;
+  /** A line is left out: the button is disabled, as Kho's "Nhập hàng" is with the same lines. A list only cut to fit still buys. */
+  locked: boolean;
 }
 
 export function restockAction(state: GameState): RestockAction {
   const plan = restockPlan(state);
   const cost = plan.buy.reduce((s, l) => s + l.cost, 0);
-  const short = plan.skipped.length > 0 ? Math.max(1, autoRestockSuggestion(state).totalCost - state.money) : 0;
-  return { cost, short };
+  return { cost, short: plan.short, locked: plan.skipped.length > 0 };
 }
 
 /** Step numbers (1-based, in list order) of the required tasks not done yet. */
@@ -920,20 +921,20 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     if (task.done) return [];
     if (task.id === 'event') return [eventLink(task.link)];
     if (task.id !== 'restock') return [linkBtn(task.link, task.panel)];
-    const { cost, short } = restockAction(s);
+    const { cost, locked } = restockAction(s);
     const btn = h(
       'button',
       { class: 'btn btn-primary btn-sm step-act', attrs: { type: 'button', 'data-action': 'apply-restock', 'aria-label': t('panels.tasks.restockApplySr', { cost }) } },
       h('span', { class: 'step-act-text' }, h('span', { text: t('panels.tasks.restockApply') }), h('span', { class: 'step-act-sum', text: money(cost) })),
     );
-    setAriaDisabled(btn, short > 0);
+    setAriaDisabled(btn, locked);
     btn.addEventListener('click', () => {
       if (!isAriaDisabled(btn)) send({ type: 'apply_restock' });
     });
     return [btn];
   };
 
-  const creditId = uid('restock-credit');
+  const noteId = uid('restock-note');
   w.watch(
     // The money and the restock sum matter only while preparing (the Nhập gợi ý step); in the open
     // shop they change every sale, and a rebuilt list would drop the focus and a press on Sửa (#168).
@@ -941,7 +942,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     // credit line update in place below.
     (s) => {
       const r = restockAction(s);
-      const state = `${r.short > 0}|${r.cost > s.money}`;
+      const state = `${r.locked}|${r.short > 0}|${r.cost > s.money}`;
       return `${s.phase}|${JSON.stringify(dayTasks(s))}|${state}${s.phase === 'preparation' ? `|${s.money}|${JSON.stringify(r)}` : ''}`;
     },
     (_, s) => {
@@ -953,12 +954,15 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         ...required.map((task, i) => {
           const restock = task.id === 'restock' && !task.done ? restockAction(s) : null;
           const reason =
-            restock && restock.short > 0
+            restock && restock.locked
               ? h('p', { class: 'reason reason-danger step-why' }, ...withIcon('i-lock', t('panels.tasks.restockShort', { short: restock.short })), ' ', linkBtn(task.link, task.panel))
               : // Nhập gợi ý buys a pack on credit when the money is short: said here as Kho says it (#168).
                 restock && restock.cost > s.money
-                ? h('p', { id: creditId, class: 'reason step-why step-credit' }, ...withIcon('i-warning', t('panels.inventory.credit', { left: s.money - restock.cost })))
-                : null;
+                ? h('p', { id: noteId, class: 'reason step-why step-credit' }, ...withIcon('i-warning', t('panels.inventory.credit', { left: s.money - restock.cost })))
+                : // The list was cut to fit the money: the button buys it, and this says what the rest needs.
+                  restock && restock.short > 0
+                  ? h('p', { id: noteId, class: 'reason step-why step-short' }, ...withIcon('i-warning', t('panels.tasks.restockShort', { short: restock.short })))
+                  : null;
           return h(
             'li',
             { class: `prep-step${task.done ? ' is-done' : ''}${task === now ? ' is-now' : ''}`, attrs: { 'data-task': task.id, 'data-done': String(task.done), ...(task === now ? { 'aria-current': 'step' } : {}) } },
@@ -976,7 +980,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         }),
       );
       const apply = list.querySelector('[data-action="apply-restock"]');
-      if (apply && list.querySelector(`#${creditId}`)) apply.setAttribute('aria-describedby', creditId);
+      if (apply && list.querySelector(`#${noteId}`)) apply.setAttribute('aria-describedby', noteId);
       else apply?.removeAttribute('aria-describedby');
       const open = s.phase === 'preparation';
       const left = stepsLeft(tasks);
@@ -987,7 +991,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     },
   );
 
-  // The Nhập gợi ý sum, its label and the credit line follow every sale without a rebuild.
+  // The Nhập gợi ý sum, its label and the line under it follow every sale without a rebuild.
   w.watch(
     (s) => {
       const r = restockAction(s);
@@ -996,13 +1000,14 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     (_, s) => {
       const apply = list.querySelector('[data-action="apply-restock"]');
       if (!apply) return;
-      const { cost, short } = restockAction(s);
+      const { cost, short, locked } = restockAction(s);
       const sum = apply.querySelector('.step-act-sum');
       if (sum) sum.textContent = money(cost);
       apply.setAttribute('aria-label', t('panels.tasks.restockApplySr', { cost }));
-      setAriaDisabled(apply as HTMLElement, short > 0);
-      const credit = list.querySelector(`#${creditId}`);
-      if (credit && cost > s.money) setChildren(credit as HTMLElement, ...withIcon('i-warning', t('panels.inventory.credit', { left: s.money - cost })));
+      setAriaDisabled(apply as HTMLElement, locked);
+      const note = list.querySelector(`#${noteId}`);
+      if (note && cost > s.money) setChildren(note as HTMLElement, ...withIcon('i-warning', t('panels.inventory.credit', { left: s.money - cost })));
+      else if (note && short > 0) setChildren(note as HTMLElement, ...withIcon('i-warning', t('panels.tasks.restockShort', { short })));
     },
   );
 

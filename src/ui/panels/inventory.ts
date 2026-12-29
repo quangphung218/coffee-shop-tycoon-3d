@@ -1,6 +1,6 @@
 import { INGREDIENTS, getIngredient } from '../../sim/data/ingredients';
 import { getMenuItem } from '../../sim/data/menu';
-import { canBuyOnCredit, ingredientPrice, planSource, restockPlan, restockedFor, stockOutlook, type NeedSource, type StockLevel } from '../../sim/inventory';
+import { canBuyOnCredit, ingredientPrice, planSource, restockPlan, restockShort, restockedFor, stockOutlook, type NeedSource, type StockLevel } from '../../sim/inventory';
 import type { GameState, IngredientDef, IngredientId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
@@ -72,6 +72,8 @@ interface Row {
  * button. "Gợi ý nhập tự động" fills the steppers from restockPlan (what
  * apply_restock buys, one pack on credit when the money is short) and tags
  * those rows "gợi ý", so the player sees the amounts before paying.
+ * When the money does not cover the whole suggestion, the hint says how much
+ * is missing, before the order and after it.
  * The buy button is dimmed while nothing is picked or money is short; the
  * hint under it always shows, so the foot never changes height. A purchase is
  * reported by the spend toast, never in the panel.
@@ -185,7 +187,8 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     const sum = lines.reduce((a, l) => a + l.cost, 0);
     const { short, credit } = payment(s, lines);
     const covers = restockedFor(s);
-    const key = `${s.money}|${nothingToBuy}|${covers}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
+    const missing = restockShort(s);
+    const key = `${s.money}|${missing}|${nothingToBuy}|${covers}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
     if (key === footKey) return;
     footKey = key;
     total.textContent = money(sum);
@@ -195,7 +198,8 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     setAriaDisabled(buyBtn, sum === 0 || short);
     // One slot for every message, at most two lines, so the foot keeps its height.
     hint.classList.toggle('reason-danger', short);
-    if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(nothingToBuy ? NOTHING_TO_BUY_KEY[covers] : 'panels.inventory.pickHint'));
+    if (sum === 0 && missing > 0) setIconText(hint, 'i-warning', t('panels.inventory.shortAll', { short: missing }));
+    else if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(nothingToBuy ? NOTHING_TO_BUY_KEY[covers] : 'panels.inventory.pickHint'));
     else if (short && leftOut.length > 0) {
       const names = leftOut.map((id) => ingredientName(id)).join(', ');
       setIconText(hint, 'i-lock', t('panels.inventory.leftOut', { names }));
@@ -206,6 +210,7 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
       setIconText(hint, 'i-lock', t('panels.inventory.short', { short: sum - s.money, name: ingredientName(top.id) }));
     }
     else if (credit) setIconText(hint, 'i-warning', t('panels.inventory.credit', { left: s.money - sum }));
+    else if (missing > 0) setIconText(hint, 'i-warning', t('panels.inventory.shortAll', { short: missing }));
     else setIconText(hint, 'i-info', t('panels.inventory.check'));
   }
 

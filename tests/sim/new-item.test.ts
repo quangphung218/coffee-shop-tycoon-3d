@@ -100,7 +100,7 @@ describe('newItemOffer', { timeout: 60_000 }, () => {
     for (s.money = 0; s.money <= 3_000_000; s.money += 50_000) {
       const on = structuredClone(s);
       turnOn(on, 'cappuccino');
-      const covered = restockPlan(on).skipped.length === 0;
+      const covered = autoRestockSuggestion(on).totalCost <= s.money;
       expect(newItemOffer(s), `${s.money}`).toBe(covered ? 'cappuccino' : null);
       if (covered) offered++;
       // The case that matters: buyable now, not after the tap.
@@ -109,6 +109,22 @@ describe('newItemOffer', { timeout: 60_000 }, () => {
     expect(offered).toBeGreaterThan(0);
     expect(withheld).toBeGreaterThan(0);
     expect(s.menu.find((m) => m.id === 'cappuccino')!.enabled).toBe(false);
+  });
+
+  it('is not made when a campaign started this morning leaves the money for a cut list only', () => {
+    const s = morning(2);
+    s.money = 10_000_000;
+    expect(dispatch(s, { type: 'start_campaign', campaignId: 'influencer' })).toBe(true);
+    expect(newItemOffer(s)).toBe('cappuccino');
+    const on = structuredClone(s);
+    turnOn(on, 'cappuccino');
+    const { totalCost } = autoRestockSuggestion(on);
+    s.money = on.money = totalCost - 1;
+    // Nothing is skipped, yet the list is shorter than the suggestion.
+    expect(restockPlan(on).skipped).toEqual([]);
+    expect(newItemOffer(s)).toBeNull();
+    s.money = totalCost;
+    expect(newItemOffer(s)).toBe('cappuccino');
   });
 
   it('is not made in Chơi tự do, where everything is open from day 1, nor in a game without weeks', () => {

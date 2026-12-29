@@ -288,6 +288,7 @@ export {
   canMake,
   consume,
   lowStockItems,
+  restockPlan,
   sellable,
   toggleMenuItem,
 } from './inventory';
