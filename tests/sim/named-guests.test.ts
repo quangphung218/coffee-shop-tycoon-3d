@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { spawnCustomer } from '../../src/sim/customers';
+import { serveCustomer, spawnCustomer } from '../../src/sim/customers';
 import { NAMED_GUESTS } from '../../src/sim/data/namedGuests';
 import { REGULARS } from '../../src/sim/data/regulars';
 import { dispatch } from '../../src/sim/index';
-import { expectedDemand } from '../../src/sim/inventory';
+import { expectedDemand, stockOutlook } from '../../src/sim/inventory';
 import { FRIEND_VISITS, NAMED_GUESTS_PER_DAY, arriveMinute, friendDrinks, namedGuestsDue, nextNamedGuest, onNamedGuestIn, recordNamedVisit } from '../../src/sim/namedGuests';
+import { finishTask } from '../../src/sim/orders';
+import { recordExperiencesSince } from '../../src/sim/reviews';
 import { createNewGame } from '../../src/sim/state';
 import type { Customer, GameEvent, GameState, NamedGuestId, NamedGuestVisits } from '../../src/sim/types';
 import { playDay, runOpenDay } from '../integration/helpers';
@@ -257,6 +259,43 @@ describe('named guests: a friend of the shop', () => {
     expect(run({ suong: { ...friend } })).toEqual(run({ suong: memory({ nextDay: 5 }) }));
   });
 
+  it('the friend takes none either while drinking and going home, and writes no review', () => {
+    const s = open(5, { suong: { ...friend } });
+    bringIn(s, 'suong');
+    const along = s.customers.find((c) => c.friendOf)!;
+    along.state = 'waiting';
+    const rng = s.rngState;
+    s.events = [];
+    serveCustomer(s, along, 'latte');
+    expect(along.state).toBe('drinking');
+    recordExperiencesSince(s, 0);
+    expect(s.events.some((e) => e.type === 'served')).toBe(true);
+    expect(s.rngState).toBe(rng);
+  });
+
+  it('neither a named guest nor the friend walks out over the price', () => {
+    const s = open(5, undefined);
+    s.rating = 3;
+    s.menu.find((m) => m.id === 'latte')!.price = 60_000;
+    let strangers = 0;
+    for (let i = 0; i < 200; i++) {
+      for (const tag of [{ guestId: 'suong' }, { friendOf: 'suong' }, {}] as const) {
+        const c = Object.assign(spawnCustomer(s, 'latte')!, tag);
+        // spawnCustomer('latte') brings a group member, who has prepaid.
+        delete c.group;
+        for (const i of s.inventory) i.qty = 10_000;
+        finishTask(s, { kind: 'take_order', targetId: c.id, remaining: 0 });
+        if (c.state === 'angry_leave') {
+          expect(tag).toEqual({});
+          strangers++;
+        }
+        s.customers = [];
+        s.orders = [];
+      }
+    }
+    expect(strangers).toBeGreaterThan(0);
+  });
+
   it('a named guest draws as many numbers as the stranger in their place', () => {
     const named = open(1, undefined);
     const strangers = open(1, { suong: memory({ nextDay: 99 }) });
@@ -276,6 +315,12 @@ describe('named guests: a friend of the shop', () => {
     expect(expectedDemand(s).latte! - expectedDemand(without).latte!).toBeCloseTo(1);
     bringIn(s, 'suong');
     expect(friendDrinks(s, 5)).toEqual([]);
+    // The shown need follows at once, not at the next ten-minute mark (stockOutlook keeps its value in between).
+    const shown = open(5, { suong: { ...friend } });
+    const need = stockOutlook(shown);
+    shown.namedGuests!.suong!.broughtFriend = true;
+    expect(stockOutlook(shown)).not.toEqual(need);
+    expect(stockOutlook(shown)).toEqual(stockOutlook(structuredClone(shown)));
     const evening = open(4, { suong: { ...friend } });
     expect(friendDrinks(evening, 4)).toEqual([]);
     expect(friendDrinks(evening, 5)).toEqual(['latte']);

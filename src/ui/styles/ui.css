@@ -2394,9 +2394,6 @@ legend {
   border-width: var(--size-outline-sm) 0 0 var(--size-outline-sm);
   transform: rotate(45deg);
 }
-#ui > :is(.guest-tag, .guest-line)[hidden] {
-  display: none;
-}
 /* UX-510: the count plus what to do; wraps to two lines on a narrow phone. */
 #ui > .walkout-count {
   position: absolute;
