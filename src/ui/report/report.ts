@@ -946,8 +946,9 @@ export function renderSummary(r: DailyReport, weekEnded = false, stats: SummaryS
     ...(stats.debt ? [debtBlock(stats.debt)] : []),
     ...(band ? [band] : []),
     figures(r, stats),
-    ...(stats.guests?.length ? [guestsBand(stats.guests)] : []),
     suggestions(r, weekEnded, stats.tomorrow ?? null, onOpenPanel),
+    // After "Ngày mai", which a phone must show without scrolling (#164); right under the figures from 641 px.
+    ...(stats.guests?.length ? [guestsBand(stats.guests)] : []),
     ...(stats.week ? [weekStrip(stats.week, stats.weekGoal, stats.sandbox)] : []),
     ...(stats.challenge ? [challengeLine(stats.challenge)] : []),
     h(

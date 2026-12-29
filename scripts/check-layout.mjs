@@ -1530,16 +1530,17 @@ async function p25Saves() {
 }
 
 /** A page at `viewport` with `save` in the autosave slot, resumed from the Main Menu until `ready`. */
+/** `init`: a function of the page, run before the game's own scripts. */
 async function resumeSave(browser, viewport, save, ready, init) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  if (init) await context.addInitScript(init);
   await context.addInitScript(
-    ({ now, settings, save }) => {
+    ({ now, settings, save, init }) => {
       Date.now = () => now;
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
+      if (init) (0, eval)(init);
     },
-    { now: FIXED_NOW, settings: QUIET_SETTINGS, save },
+    { now: FIXED_NOW, settings: QUIET_SETTINGS, save, init: init && `(${init})()` },
   );
   const page = await context.newPage();
   await page.goto(URL_BASE);
