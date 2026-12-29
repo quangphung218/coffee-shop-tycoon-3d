@@ -216,13 +216,14 @@ function crewGrew(state: GameState): boolean {
 }
 
 /**
- * True when today's campaigns bring more guests than those of the reference
- * day did: the first one, or a stronger one. A campaign that ran that day is
- * in its sales already. False for a day saved before DayStats.campaignMult.
+ * Guests today's campaigns bring for each one those of the reference day did:
+ * above 1 for the first campaign or a stronger one, else 1. A campaign that
+ * ran that day is in its sales already. 1 for a day saved before
+ * DayStats.campaignMult.
  */
-function campaignGrew(state: GameState): boolean {
+function campaignPull(state: GameState): number {
   const before = referenceDay(state)?.campaignMult;
-  return before !== undefined && campaignMultiplier(state) > before;
+  return before === undefined ? 1 : Math.max(1, campaignMultiplier(state) / before);
 }
 
 /**
@@ -230,8 +231,9 @@ function campaignGrew(state: GameState): boolean {
  * - 'sales': the last day with servings;
  * - 'crew': that day's mix, scaled up to the servings of modelDemand when those
  *   are more, as the crew grew since (#232);
- * - 'campaign': the same, as a campaign brings more guests than that day's
- *   did; 'crew_campaign' when both grew;
+ * - 'campaign': that day's mix, scaled up by the guests a new or stronger
+ *   campaign adds, at most campaignPull; 'crew_campaign' when the crew grew
+ *   too, scaled like 'crew' (demandGrowth);
  * - 'stall': that day or modelDemand, the larger per item, while an accepted
  *   stall takes one drink from the same stock: a few more guests for that
  *   drink empty it (#244);
@@ -247,7 +249,7 @@ export function planSource(state: GameState): NeedSource {
   if (totalServings(referenceDemand(state)) > 0) {
     if (doorsClosed(state)) return 'sales';
     if (stallCupsLeft(state)) return 'stall';
-    if (campaignGrew(state)) return crewGrew(state) ? 'crew_campaign' : 'campaign';
+    if (campaignPull(state) > 1) return crewGrew(state) ? 'crew_campaign' : 'campaign';
     return crewGrew(state) ? 'crew' : 'sales';
   }
   return staffOnFloor(state).length > 0 ? 'model' : 'solo';
@@ -256,6 +258,25 @@ export function planSource(state: GameState): NeedSource {
 /** Whether the need from `source` reads modelDemand. */
 function readsModel(source: NeedSource): boolean {
   return source !== 'sales' && source !== 'solo';
+}
+
+/**
+ * How many times the `planned` servings of the reference day today asks for,
+ * when the crew, the campaigns or both grew since. Never below 1.
+ *
+ * A larger crew goes up to modelDemand, as those sales were held down by the
+ * hands (#232). A campaign alone stops at campaignPull: the hands are the same,
+ * and modelDemand counts the most one person can serve, so a player alone
+ * would be told to buy 2–4 times what they sell for +20% guests.
+ * With both, modelDemand needs no cap of its own. It is the smaller of the
+ * guests who come, which grow by campaignPull, and those the crew can serve,
+ * which a campaign does not change: so today's campaigns add at most
+ * campaignPull to what the larger crew alone would get.
+ */
+function demandGrowth(state: GameState, source: NeedSource, planned: number): number {
+  if (planned <= 0) return 1;
+  const model = Math.max(1, totalServings(modelDemand(state)) / planned);
+  return source === 'campaign' ? Math.min(model, campaignPull(state)) : model;
 }
 
 /** Servings per enabled item the guests of a whole day ask for, from `source`. */
@@ -274,10 +295,13 @@ function guestDemand(state: GameState, source: NeedSource): Partial<Record<MenuI
     demand[id] = seen > 0 ? seen : weight > 0 ? (total * pull(id)) / weight : 0;
   }
   if (!readsModel(source)) return demand;
-  const model = modelDemand(state);
-  const planned = totalServings(demand);
-  const growth = planned > 0 ? Math.max(1, totalServings(model) / planned) : 1;
-  for (const id of enabled) demand[id] = source === 'stall' ? Math.max(demand[id]!, model[id] ?? 0) : demand[id]! * growth;
+  if (source === 'stall') {
+    const model = modelDemand(state);
+    for (const id of enabled) demand[id] = Math.max(demand[id]!, model[id] ?? 0);
+    return demand;
+  }
+  const growth = demandGrowth(state, source, totalServings(demand));
+  for (const id of enabled) demand[id] = demand[id]! * growth;
   return demand;
 }
 
@@ -385,8 +409,8 @@ const outlookCache = new WeakMap<GameState, { key: string; value: Readonly<Recor
  * Stock level per ingredient against the demand left today: "out" at zero,
  * "low" below that demand or below the fixed warning level, else "ok".
  * Cached per state until stock, menu, the 15-minute clock bucket, planSource
- * or, where the need reads it, modelDemand changes, so callers can ask every
- * frame.
+ * or, where the need reads modelDemand, the guests' demand changes, so callers
+ * can ask every frame.
  */
 export function stockOutlook(state: GameState): Readonly<Record<IngredientId, StockOutlook>> {
   const enabled = state.menu.filter((m) => m.enabled).map((m) => m.id);
@@ -400,7 +424,8 @@ export function stockOutlook(state: GameState): Readonly<Record<IngredientId, St
     state.difficulty,
     Math.floor(state.minute / OUTLOOK_BUCKET),
     source,
-    readsModel(source) ? Object.values(modelDemand(state)).join(',') : '',
+    // Not modelDemand itself: a stronger campaign can raise the need while the crew already caps the model.
+    readsModel(source) ? Object.values(guestDemand(state, source)).join(',') : '',
     friendDrinks(state, doorsClosed(state) ? state.day + 1 : state.day).join(','),
   ].join('|');
   const hit = outlookCache.get(state);
@@ -437,6 +462,14 @@ export interface RestockPlan {
   buy: RestockLine[];
   /** Suggested lines neither the money nor credit covers, at their suggested size. */
   skipped: RestockLine[];
+  /** Money missing to buy the whole suggestion (restockShort); above 0 also when `buy` was cut to fit and nothing is skipped. */
+  short: number;
+}
+
+/** Money missing to buy all of autoRestockSuggestion; 0 when the money covers it, and when there is nothing to buy, even in debt. */
+export function restockShort(state: GameState): number {
+  const { items, totalCost } = autoRestockSuggestion(state);
+  return items.length > 0 ? Math.max(0, totalCost - state.money) : 0;
 }
 
 /** Steps the campaign's share of the need is cut in when the money is short. */
@@ -451,12 +484,13 @@ const CAMPAIGN_CUTS = 20;
  * longer, the extra for the campaign shrinks on every line until it does.
  * Paying in order would drop whole lines instead: a shop that just paid for
  * the campaign then opened without cups. What is left out stays in
- * autoRestockSuggestion.
+ * autoRestockSuggestion, and `short` says the money it needs.
  */
 export function restockPlan(state: GameState): RestockPlan {
   const { items, totalCost } = autoRestockSuggestion(state);
+  const short = restockShort(state);
   const earlier = state.campaigns.filter((c) => c.daysLeft < getCampaign(c.id).days);
-  if (totalCost <= state.money || doorsClosed(state) || earlier.length === state.campaigns.length) return payLines(state, items);
+  if (totalCost <= state.money || doorsClosed(state) || earlier.length === state.campaigns.length) return { ...payLines(state, items), short };
   const full = expectedDemand(state);
   const base = expectedDemand({ ...state, campaigns: earlier });
   for (let cut = 1; cut <= CAMPAIGN_CUTS; cut++) {
@@ -464,10 +498,10 @@ export function restockPlan(state: GameState): RestockPlan {
     const demand: Partial<Record<MenuItemId, number>> = {};
     for (const id of Object.keys(full) as MenuItemId[]) demand[id] = (base[id] ?? 0) + share * (full[id]! - (base[id] ?? 0));
     const less = suggestionFor(state, demand);
-    if (less.items.length > 0 && less.totalCost <= state.money) return { buy: less.items, skipped: [] };
+    if (less.items.length > 0 && less.totalCost <= state.money) return { buy: less.items, skipped: [], short };
   }
   const least = suggestionFor(state, base).items;
-  return payLines(state, least.length > 0 ? least : items);
+  return { ...payLines(state, least.length > 0 ? least : items), short };
 }
 
 /**
@@ -475,8 +509,8 @@ export function restockPlan(state: GameState): RestockPlan {
  * is cut to one pack bought on credit when canBuyOnCredit allows it, else
  * skipped.
  */
-function payLines(state: GameState, lines: readonly RestockLine[]): RestockPlan {
-  const plan: RestockPlan = { buy: [], skipped: [] };
+function payLines(state: GameState, lines: readonly RestockLine[]): Pick<RestockPlan, 'buy' | 'skipped'> {
+  const plan: Pick<RestockPlan, 'buy' | 'skipped'> = { buy: [], skipped: [] };
   let money = state.money;
   for (const line of lines) {
     if (money >= line.cost) {

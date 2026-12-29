@@ -5,7 +5,7 @@ import { modelDemand } from '../../src/sim/demand';
 import { dispatch } from '../../src/sim/index';
 import { autoRestockSuggestion, expectedDemand, planSource, restockPlan, restockedFor, stockOutlook } from '../../src/sim/inventory';
 import { createNewGame } from '../../src/sim/state';
-import type { GameState, MarketingId, MenuItemId, StaffRole } from '../../src/sim/types';
+import type { Difficulty, GameState, MarketingId, MenuItemId, StaffRole } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
 import { playDay, runOpenDay } from '../integration/helpers';
 
@@ -30,6 +30,18 @@ function playOn(s: GameState): void {
   expect(dispatch(s, { type: 'next_day' })).toBe(true);
 }
 
+/** Morning of day 4 of a player alone who does one job every `playEvery` minutes; the last day ran without a campaign. */
+function soloDayFour(difficulty: Difficulty, playEvery: number): GameState {
+  const s = createNewGame('Quán', difficulty, 42);
+  s.money = 50_000_000;
+  for (let day = 1; day < 4; day++) {
+    dispatch(s, { type: 'apply_restock' });
+    playDay(s, { playEvery });
+    expect(dispatch(s, { type: 'next_day' })).toBe(true);
+  }
+  return s;
+}
+
 /** Morning of day 3 with a team of 3; `yesterday` ran on day 2. */
 function dayThree(yesterday?: MarketingId): GameState {
   const s = createNewGame('Quán', 'normal', 42);
@@ -52,7 +64,8 @@ describe('restock after a campaign starts', () => {
     start(s, id);
     expect(planSource(s)).toBe('campaign');
     expect(restockedFor(s)).toBe('campaign');
-    expect(total(expectedDemand(s))).toBeCloseTo(total(modelDemand(s)), 6);
+    // The campaign's extra guests, as far as the crew can serve them.
+    expect(total(expectedDemand(s))).toBeCloseTo(Math.min(total(modelDemand(s)), sales * getCampaign(id).customerMult), 6);
     expect(total(expectedDemand(s))).toBeGreaterThan(sales);
     expect(autoRestockSuggestion(s).items.length).toBeGreaterThan(0);
     expect(stockOutlook(s).cup.need).toBeGreaterThan(before.need);
@@ -60,12 +73,40 @@ describe('restock after a campaign starts', () => {
     expect(autoRestockSuggestion(s).items).toEqual([]);
   });
 
-  it('updates the stock levels when a stronger campaign starts the same morning', () => {
-    const s = dayThree();
+  it.each([
+    ['a team of 3', () => dayThree()],
+    // modelDemand is the same for both campaigns: one person serves no more.
+    ['a player alone', () => soloDayFour('easy', 5)],
+  ] as const)('updates the stock levels when a stronger campaign starts the same morning: %s', (_, morning) => {
+    const s = morning();
     start(s, 'flyers');
     const before = stockOutlook(s).cup.need;
     start(s, 'influencer');
     expect(stockOutlook(s).cup.need).toBeGreaterThan(before);
+  });
+
+  it.each([
+    ['easy', 5],
+    ['easy', 10],
+    ['normal', 5],
+    ['normal', 10],
+    ['hard', 5],
+    ['hard', 10],
+  ] as const)('asks a player alone for the campaign\'s share more, not for all one person could serve: %s, a job every %i minutes', (difficulty, playEvery) => {
+    for (const { id, customerMult } of MARKETING) {
+      const s = soloDayFour(difficulty, playEvery);
+      // Empty shelves, so the cost is the whole need and not what the stock leaves of it.
+      for (const i of s.inventory) i.qty = 0;
+      const sales = total(expectedDemand(s));
+      const cost = autoRestockSuggestion(s).totalCost;
+      start(s, id);
+      expect(total(expectedDemand(s)), id).toBeGreaterThan(sales);
+      expect(total(expectedDemand(s)), id).toBeLessThanOrEqual(sales * customerMult + 1e-6);
+      // Flyers bring 20% more guests: about 20% more to buy, never double.
+      if (id === 'flyers' && playEvery === 10) expect(total(expectedDemand(s)) / sales).toBeCloseTo(1.2, 6);
+      // A small order rounded up to whole packs grows by more than the guests do.
+      expect(autoRestockSuggestion(s).totalCost / cost, id).toBeLessThan(customerMult + 0.25);
+    }
   });
 
   it('counts a campaign once: from its second day the sales have it', () => {
@@ -86,6 +127,9 @@ describe('restock after a campaign starts', () => {
     start(up, 'influencer');
     expect(planSource(up)).toBe('campaign');
     expect(total(expectedDemand(up))).toBeGreaterThan(sales);
+    // Yesterday's guests had the flyers' 20% already: only the difference is new.
+    const pull = getCampaign('influencer').customerMult / getCampaign('flyers').customerMult;
+    expect(total(expectedDemand(up))).toBeLessThanOrEqual(sales * pull + 1e-6);
 
     const same = dayThree('flyers');
     start(same, 'flyers');
@@ -118,6 +162,36 @@ describe('restock after a campaign starts', () => {
     expect(total(expectedDemand(s))).toBeCloseTo(sales, 6);
   });
 
+  it('caps only the campaign\'s part next to a hire: the crew\'s part follows modelDemand', () => {
+    for (const { id, customerMult } of MARKETING) {
+      const s = soloDayFour('normal', 10);
+      const sales = total(expectedDemand(s));
+      hire(s, 'barista');
+      const crew = total(expectedDemand(s));
+      expect(crew).toBeCloseTo(total(modelDemand(s)), 6);
+      expect(crew).toBeGreaterThan(sales);
+      start(s, id);
+      expect(planSource(s)).toBe('crew_campaign');
+      const both = total(expectedDemand(s));
+      expect(both, id).toBeCloseTo(Math.min(total(modelDemand(s)), crew * customerMult), 6);
+      expect(both, id).toBeGreaterThanOrEqual(crew);
+    }
+  });
+
+  it('counts a hire next to yesterday\'s weaker campaign once', () => {
+    const s = dayThree('flyers');
+    const { sold } = s.history.at(-1)!;
+    // A slow day, so the crew's part decides.
+    for (const id of Object.keys(sold) as MenuItemId[]) sold[id] = Math.ceil(sold[id]! / 4);
+    hire(s, 'barista');
+    start(s, 'influencer');
+    const pull = getCampaign('influencer').customerMult / getCampaign('flyers').customerMult;
+    // What the larger crew would sell with yesterday's flyers still running.
+    const crew = total(modelDemand({ ...s, campaigns: [{ id: 'flyers', daysLeft: 1 }] }));
+    expect(total(expectedDemand(s))).toBeGreaterThan(crew);
+    expect(total(expectedDemand(s))).toBeLessThanOrEqual(crew * pull + 1e-6);
+  });
+
   it('counts a hire and a campaign of the same morning together, and names both', () => {
     for (const hireFirst of [true, false]) {
       const s = dayThree();
@@ -127,7 +201,7 @@ describe('restock after a campaign starts', () => {
       if (!hireFirst) hire(s, 'barista');
       expect(planSource(s)).toBe('crew_campaign');
       expect(total(expectedDemand(s))).toBeGreaterThanOrEqual(one);
-      expect(total(expectedDemand(s))).toBeCloseTo(total(modelDemand(s)), 6);
+      expect(total(expectedDemand(s))).toBeLessThanOrEqual(total(modelDemand(s)) + 1e-6);
       dispatch(s, { type: 'apply_restock' });
       expect(['crew_campaign', 'guests']).toContain(restockedFor(s));
     }
@@ -179,19 +253,36 @@ describe('restock for a campaign with little money left', () => {
       s.money = money;
       const plan = restockPlan(s);
       expect(plan.skipped, String(money)).toEqual([]);
+      expect(plan.short, String(money)).toBe(full.totalCost - money);
       expect(cost(s), String(money)).toBeLessThanOrEqual(money);
+      // Money above the usual list goes to the campaign's extra.
+      if (money > usual.totalCost) expect(cost(s), String(money)).toBeGreaterThan(usual.totalCost);
       for (const line of usual.items) expect(plan.buy.find((l) => l.id === line.id)?.qty ?? 0, line.id).toBeGreaterThanOrEqual(line.qty);
     }
     s.money = full.totalCost;
-    expect(restockPlan(s)).toEqual({ buy: full.items, skipped: [] });
+    expect(restockPlan(s)).toEqual({ buy: full.items, skipped: [], short: 0 });
+  });
+
+  it('misses nothing when there is nothing to buy, even in debt', () => {
+    const s = dayThree();
+    for (const i of s.inventory) i.qty = 1_000_000;
+    s.money = -50_000;
+    expect(restockPlan(s)).toEqual({ buy: [], skipped: [], short: 0 });
+    // With something to buy, the debt counts too.
+    for (const i of s.inventory) i.qty = 0;
+    expect(restockPlan(s).short).toBe(autoRestockSuggestion(s).totalCost + 50_000);
   });
 
   it('buys as before the campaign when the money does not cover the usual list either', () => {
-    const { s, usual } = short();
+    const { s, usual, full } = short();
     s.money = Math.round(usual.totalCost / 2);
     const plan = restockPlan(s);
+    expect(plan.short).toBe(full.totalCost - s.money);
     s.campaigns = [];
-    expect(plan).toEqual(restockPlan(s));
+    const before = restockPlan(s);
+    expect(plan.buy).toEqual(before.buy);
+    expect(plan.skipped).toEqual(before.skipped);
+    expect(before.short).toBe(usual.totalCost - s.money);
     expect(plan.skipped.length).toBeGreaterThan(0);
   });
 
