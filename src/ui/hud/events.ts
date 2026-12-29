@@ -59,9 +59,16 @@ export function uniformUnlockToast(event: GameEvent): ToastInput | null {
  */
 export function hiredStockToast(event: GameEvent, state: GameState): ToastInput | null {
   if (event.type !== 'notify' || event.key !== 'staff.hired' || typeof event.params?.person !== 'string') return null;
-  if (state.day !== 1 || state.staff.length !== 1 || (state.phase !== 'opening' && state.phase !== 'peak')) return null;
-  if (autoRestockSuggestion(state).items.length === 0) return null;
-  return { level: event.level, title: t('hud.toast.hiredStock', { person: personName(event.params.person) }), key: 'hired-stock', replace: true };
+  if (state.day !== 1 || state.staff.length !== 1 || !moreStockHelps(state)) return null;
+  return { level: event.level, title: t('hud.toast.hiredStock', { person: personName(event.params.person) }), key: HIRED_STOCK_TOAST, replace: true };
+}
+
+/** Key of the toast above: the shell closes it once moreStockHelps is false. */
+export const HIRED_STOCK_TOAST = 'hired-stock';
+
+/** Guests still come today and Nhập gợi ý has something to buy. */
+export function moreStockHelps(state: GameState): boolean {
+  return (state.phase === 'opening' || state.phase === 'peak') && autoRestockSuggestion(state).items.length > 0;
 }
 
 /** Real-time gap between two regular toasts; arrivals inside it get none (the Việc card lists them). */

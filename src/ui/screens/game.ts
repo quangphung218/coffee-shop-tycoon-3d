@@ -18,7 +18,7 @@ import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
 import { MAX_TOASTS, Toasts, type ToastInput } from '../core/toast';
 import { createHighExpiryWatch, highExpiryToast, isExpiryNotify } from '../highExpiry';
-import { hiredStockToast, resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToast } from '../hud/events';
+import { HIRED_STOCK_TOAST, hiredStockToast, moreStockHelps, resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToast } from '../hud/events';
 import { createHud, HUD_SPEEDS, type Hud } from '../hud/hud';
 import { phaseLabelAt } from '../core/phase';
 import { createCarryHint } from '../hud/carryHint';
@@ -128,6 +128,20 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     hud.openPanel('staff');
     if (hud.openPanelId === 'staff') focusCandidates(hud.panelEl);
   });
+  /** Cash when the "Nhập thêm hàng" toast (#239) was last checked; null with no such toast. */
+  let stockToastCash: number | null = null;
+  /** Closes that toast, shown or waiting its turn, once the player stocked up another way or guests stop coming. */
+  function checkStockToast(s: GameState): void {
+    if (stockToastCash === null) return;
+    // Buying takes cash, so the restock sum is worked out only then.
+    const open = s.phase === 'opening' || s.phase === 'peak';
+    if (open && (s.money >= stockToastCash || moreStockHelps(s))) {
+      stockToastCash = s.money;
+      return;
+    }
+    toasts.dismiss(HIRED_STOCK_TOAST);
+    stockToastCash = null;
+  }
   function showRestock(): void {
     hud.openPanel('tasks');
     if (hud.openPanelId === 'tasks') focusRestock(hud.panelEl);
@@ -381,6 +395,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     serveHints.start(state);
     guestTags.reset();
     hireTip.start(state, serveHints.mainStepsDone);
+    stockToastCash = null;
     carryHint.reset();
     angryHinted = false;
     highExpiry.reset(state);
@@ -743,6 +758,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       // On a phone an open panel covers the shop: the line at the door waits for it to close.
       guestTags.update(state, skipping || screens.current !== null || report.visible || (hud.openPanelId !== null && phone?.matches === true));
       hireTip.update(state, serveHints.mainStepsDone, screens.current !== null || report.visible || hud.openPanelId !== null);
+      if (state) checkStockToast(state);
       // The pill also says "hire a server": not on day 1 before the four main lessons, whose own label points at the drink (UX-501, #239).
       carryHint.update(state, screens.current !== null || report.visible || (state?.day === 1 && !serveHints.mainStepsDone));
       serveNext.update(state, screens.current !== null || report.visible);
@@ -778,6 +794,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         const hired = hiredStockToast(event, state);
         if (hired) {
           toast = { ...hired, action: { label: t('hud.toast.hiredStockAction'), name: 'hire-stock', run: showRestock }, visibleMs: HIRE_TOAST_MS };
+          stockToastCash = state.money;
         }
         // UX-310: the milestone toast opens the Việc panel at that regular's row.
         if (toast && event.type === 'regular_milestone') {
