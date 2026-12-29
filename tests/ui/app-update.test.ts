@@ -181,12 +181,13 @@ describe('createAppUpdate', () => {
     for (const ran of [true, false]) {
       const { reg, update } = returning(() => ran);
       await update.start();
-      expect(reg.active!.heard()).toEqual([{ type: 'CLEAN', entry: 'https://x/assets/index-1.js', ran }]);
+      expect(reg.active!.heard()).toEqual([{ type: 'CLEAN', entry: 'https://x/assets/index-1.js', ran, waits: false }]);
     }
   });
 
   it('tells every other worker too: any of them may open the next page (#235)', async () => {
-    const said = [{ type: 'CLEAN', entry: 'https://x/assets/index-1.js', ran: true }];
+    // `waits`: a worker of Firefox cannot tell that it is the waiting one.
+    const said = (waits: boolean) => [{ type: 'CLEAN', entry: 'https://x/assets/index-1.js', ran: true, waits }];
     const p = returning();
     const waits = (p.reg.waiting = new FakeWorker());
     await p.update.start();
@@ -195,14 +196,15 @@ describe('createAppUpdate', () => {
     const taken = new FakeWorker();
     p.container.take(taken);
     await flush();
-    for (const w of [waits, comes, taken]) expect(w.heard()).toEqual(said);
+    for (const w of [waits, comes]) expect(w.heard()).toEqual(said(true));
+    expect(taken.heard()).toEqual(said(false));
     // The first worker of this page: "Thử lại" may have left the cache of an older build.
     const reg = new FakeRegistration();
     const first = new FakeWorker();
     const container = new FakeContainer(reg);
     await page(container).update.start();
     container.take(first);
-    expect(first.heard()).toEqual(said);
+    expect(first.heard()).toEqual(said(false));
   });
 
   it('tells them again when the scene comes up after "Thử lại", and registers once', async () => {

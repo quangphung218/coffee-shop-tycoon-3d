@@ -103,8 +103,16 @@ async function install() {
 let turn = Promise.resolve();
 const inTurn = (job) => (turn = turn.then(job).catch(() => undefined));
 
-/** A newer build than this one waits to take over. This worker may be the waiting one itself. */
-const newerWaits = () => Boolean(self.registration.waiting) && self.registration.waiting !== self.serviceWorker;
+/** Whether the last page that said CLEAN sees this worker as the waiting one. */
+let waits = false;
+/**
+ * A newer build than this one waits to take over. This worker may be the waiting
+ * one itself: Firefox has no self.serviceWorker to tell by, so the page says it.
+ */
+const newerWaits = () => {
+  const { waiting } = self.registration;
+  return Boolean(waiting) && (self.serviceWorker ? waiting !== self.serviceWorker : !waits);
+};
 
 /**
  * Keeps a build that installed without room, once it runs in every open page. The
@@ -201,6 +209,7 @@ self.addEventListener('message', (e) => {
   if (data.type === 'SKIP_WAITING') e.waitUntil(self.skipWaiting());
   if (data.type === 'CLEAN') {
     if (e.source && URLS.has(data.entry)) current.add(e.source.id);
+    waits = data.waits === true;
     e.waitUntil(inTurn(() => settle(data)));
   }
   // Does the page run this very build? Not when an older cache holds its main chunk: another file changed then.

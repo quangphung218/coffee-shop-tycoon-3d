@@ -63,6 +63,7 @@ CI không chạy `npm run sw`. Máy CI không có GPU, nên lệnh kiểm bản 
 - Khi thiếu chỗ (#235) và bản mới đã chạy, bản cũ không mở nữa. Nếu cache mới chưa ghi được, game chỉ mở được khi có mạng, tới lần ghi được kế tiếp. Các ca thường gặp: còn tab bản cũ, mất mạng ngay sau **Tải lại**, vẫn không đủ chỗ.
 - Khi bản đang chạy không có cache mà server lên bản mới hơn, tab đang mở không tải được chunk chưa dùng tới.
 - Khi bản đang chạy không có cache và mạng rất chậm, trang chờ mạng, không có giới hạn thời gian.
-- Các ca thiếu chỗ giới hạn bộ nhớ bằng `Storage.overrideQuotaForOrigin`. Chưa thử trên ổ đĩa đầy thật, Safari và Firefox.
+- Các ca thiếu chỗ giới hạn bộ nhớ bằng `Storage.overrideQuotaForOrigin`. Reviewer đã thử bốn ca trên Firefox 162 với bộ nhớ bị giới hạn. Chưa thử trên ổ đĩa đầy thật và Safari.
+- Khi thiếu chỗ, bản v2 đang chờ mà server quay về đúng bản v1 thì cache của v1 mất. Game cần mạng ở lần mở sau. Save không bị đụng tới.
 - Icon trong `icons3d/` không có hash trong tên. Tab bản cũ có thể nhận icon của bản mới sau khi tab khác tải lại.
 - Sau khi deploy bản gỡ, tab bản cũ đang mở không tải được chunk chưa dùng tới. Trước khi có worker, mỗi lần deploy cũng như vậy.

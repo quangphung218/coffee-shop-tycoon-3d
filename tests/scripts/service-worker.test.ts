@@ -2,7 +2,7 @@
 // #193: dist/sw.js. The build step on a real `vite build`, and the worker's
 // rules in a stand-in for its global scope. `npm run sw` runs the same worker
 // in a real Chrome.
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { precacheList, readPrecache, workerSource, writeServiceWorker, type PrecacheFile } from '../../scripts/lib/service-worker.mjs';
 
 const load = <T>(name: string): Promise<T> => import(/* @vite-ignore */ name) as Promise<T>;
@@ -150,6 +150,10 @@ interface Worker {
   cache: string;
 }
 
+/** Firefox has no self.serviceWorker. */
+let knowsItself = true;
+afterEach(() => void (knowsItself = true));
+
 function run(source: string, caches: FakeCaches, fetch: (url: string | Request, init?: RequestInit) => Promise<Response>, windows: { id: string }[] = []): Worker {
   const listeners = new Map<string, Listener>();
   const scope = { skipWaiting: vi.fn(async () => undefined), claim: vi.fn(async () => undefined), unregister: vi.fn(async () => true) };
@@ -160,7 +164,7 @@ function run(source: string, caches: FakeCaches, fetch: (url: string | Request, 
     skipWaiting: scope.skipWaiting,
     clients: { claim: scope.claim, matchAll: async () => windows },
     registration,
-    serviceWorker: me,
+    ...(knowsItself ? { serviceWorker: me } : {}),
   };
   new Function('self', 'caches', 'fetch', source)(self, caches, fetch);
   return {
@@ -325,7 +329,7 @@ describe('src/sw/sw.js', () => {
 
   describe('with no room for a second cache (#235)', () => {
     const ENTRY = `${SCOPE}assets/index-1.js`;
-    const clean = (id: string) => ({ data: { type: 'CLEAN', entry: ENTRY, ran: true }, source: { id } });
+    const clean = (id: string, waits = false) => ({ data: { type: 'CLEAN', entry: ENTRY, ran: true, waits }, source: { id } });
     const offline = (): Promise<Response> => Promise.reject(new TypeError('Failed to fetch'));
     const OLD: [string, string][] = [['', 'old page'], ['assets/index-0.js', 'old main'], ['icons3d/atlas@1x.webp', 'old atlas']];
     /** An older build in its cache, and this one installed and active without one. */
@@ -465,7 +469,9 @@ describe('src/sw/sw.js', () => {
       }
     });
 
-    describe('once a newer page has run, the older build never opens on its saves', () => {
+    describe.each([['', true], [' in a browser with no self.serviceWorker (Firefox)', false]])('once a newer page has run, the older build never opens on its saves%s', (_, knows) => {
+      beforeEach(() => void (knowsItself = knows));
+
       const opens = async (w: Worker): Promise<string> => {
         const res = (await w.fire('fetch', get('', { mode: 'navigate' }))) as Response;
         return res.type === 'error' ? 'nothing' : res.text();
@@ -514,7 +520,7 @@ describe('src/sw/sw.js', () => {
         const { caches, w, fetch } = await cramped([{ id: 'a' }]);
         caches.room = () => true;
         w.registration.waiting = w.me;
-        await w.fire('message', clean('a'));
+        await w.fire('message', clean('a', true));
         expect(await caches.keys()).toEqual([w.cache]);
         fetch.mockImplementation(offline);
         expect(await opens(w)).toBe(`net:${SCOPE}`);

@@ -84,7 +84,7 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
    * worker of the game hears it: any of them may be the one that opens the next
    * page, and none may then open an older build on the saves of this one (#235).
    */
-  const clean = (worker: ServiceWorker | null | undefined): void => worker?.postMessage({ type: 'CLEAN', entry: host.entry, ran: host.ran() });
+  const clean = (worker: ServiceWorker | null | undefined): void => worker?.postMessage({ type: 'CLEAN', entry: host.entry, ran: host.ran(), waits: worker === registration?.waiting });
 
   function runs(worker: ServiceWorker | null): Promise<boolean> {
     return new Promise((resolve) => {
