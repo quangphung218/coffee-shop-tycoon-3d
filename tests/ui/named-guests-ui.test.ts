@@ -5,7 +5,7 @@ import { createNewGame } from '../../src/sim/state';
 import type { Customer, GameEvent, GameState, NamedGuestId, NamedGuestVisits } from '../../src/sim/types';
 import { namedGuestName } from '../../src/ui/core/guestNames';
 import { setLocale } from '../../src/ui/core/i18n';
-import { GUEST_LINE_MS, TAG_LIFT, createGuestTags, guestLineText, tagLifts, tagShift, taggedGuests, type LocateGuest, type PlacedTag } from '../../src/ui/hud/guestTags';
+import { GUEST_LINE_MS, TAG_LIFT, createGuestTags, guestLineText, placeOffsets, tagLifts, tagShift, taggedGuests, type LocateGuest, type PlacedTag } from '../../src/ui/hud/guestTags';
 import { renderSummary, reportGuests } from '../../src/ui/report/report';
 import { createMemoryStorage } from '../../src/save/storage';
 import { registerPrepPanels } from '../../src/ui/panels';
@@ -93,6 +93,28 @@ describe('name tags', () => {
     expect(tagShift(tag, [box(180)])).toBe(20);
     expect(tagShift(tag, [box(180), box(150)])).toBe(50);
     expect(tagShift(tag, [box(180), box(150), box(60)])).toBe(0);
+  });
+
+  it('keeps two tags apart after a move to the left, whatever the turn of the camera', () => {
+    // Side by side at first; the bubble at 248 pushes the right one onto the left one.
+    const pair: PlacedTag[] = [{ x: 200, y: 200, width: 70, height: 20 }, { x: 250, y: 185, width: 70, height: 20 }];
+    const bubble = (x: number, y: number) => ({ left: x - 27, right: x + 15, top: y, bottom: y + 32 });
+    const touch = (tags: readonly PlacedTag[], boxes: Parameters<typeof placeOffsets>[1]): boolean => {
+      const [a, b] = placeOffsets(tags, boxes).map(({ lift, shift }, i) => ({ x: tags[i]!.x - shift, y: tags[i]!.y - lift, width: tags[i]!.width, height: tags[i]!.height }));
+      return a!.x > b!.x - b!.width && b!.x > a!.x - a!.width && a!.y > b!.y - b!.height && b!.y > a!.y - a!.height;
+    };
+    expect(touch(pair, [bubble(200, 200), bubble(250, 185), bubble(275, 195)])).toBe(false);
+    // Six in line, 14 px and up apart, turned the whole way round; the two guests at any two places.
+    for (const gap of [14, 27, 50]) {
+      for (let deg = 0; deg < 360; deg += 3) {
+        const line = Array.from({ length: 6 }, (_, i) => ({ x: 400 + Math.cos((deg * Math.PI) / 180) * gap * i, y: 400 + Math.sin((deg * Math.PI) / 180) * gap * 0.6 * i }));
+        const boxes = line.map((p) => bubble(p.x, p.y));
+        for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
+          const two = [line[i]!, line[j]!].map((p) => ({ ...p, width: 70, height: 20 }));
+          expect(touch(two, boxes), `gap ${gap}, ${deg}°, places ${i + 1} and ${j + 1}`).toBe(false);
+        }
+      }
+    }
   });
 
   it('reads the bubbles of the others in line from the scene', () => {

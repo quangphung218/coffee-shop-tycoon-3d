@@ -1272,8 +1272,8 @@ const GUEST_REPORT_VIEWPORTS = [...GUEST_VIEWPORTS, { width: 390, height: 844 },
 /** What a guest remembers in the saves below: a visit on day 1, back today. */
 const guestMemory = (over) => ({ visits: 1, good: 1, item: 'latte', last: 'good', lastDay: 1, nextDay: 2, ...over });
 
-/** Day 2 with two named guests next to each other in line, the first a friend of the shop; `expanded` adds the side room and the sidewalk. */
-function guestQueueSave(mods, expanded) {
+/** Day 2 with two named guests in line, the first a friend of the shop and `second` places before the other; `expanded` adds the side room and the sidewalk. */
+function guestQueueSave(mods, expanded, second = 1) {
   const { state } = JSON.parse(prepDay2Save(mods).text);
   state.events = [];
   mods.sim.dispatch(state, { type: 'apply_restock' });
@@ -1282,14 +1282,15 @@ function guestQueueSave(mods, expanded) {
   state.staff = [];
   if (expanded) Object.assign(state.upgrades, { expand_area: 2, outdoor_seating: 1 });
   const line = () => state.customers.filter((c) => c.state === 'queueing' && !c.vip && !c.regularId);
-  for (let i = 0; i < 780 && line().length < 4; i++) mods.sim.step(state, 1);
-  if (line().length < 4) throw new Error('day 2 never has four customers in line');
+  const least = Math.max(4, second + 1);
+  for (let i = 0; i < 780 && line().length < least; i++) mods.sim.step(state, 1);
+  if (line().length < least) throw new Error(`day 2 never has ${least} customers in line`);
   for (const c of state.customers) {
     delete c.guestId;
     c.patience = c.maxPatience;
   }
   line()[0].guestId = 'nguyet';
-  line()[1].guestId = 'suong';
+  line()[second].guestId = 'suong';
   state.namedGuests = { nguyet: guestMemory({ visits: 3, good: 3 }), suong: guestMemory() };
   return saveText(mods.save, state, FIXED_NOW);
 }
@@ -1360,6 +1361,8 @@ async function checkGuestTags(browser, viewport, name, save, results) {
       ['xoay', async () => page.keyboard.press('KeyQ', { delay: 600 }), true],
       ['zoom gần', async () => { await page.mouse.move(middle.x, middle.y); await page.mouse.wheel(0, -500); }, false],
       ['zoom xa', async () => page.mouse.wheel(0, 3000), true],
+      // The other way round in small turns: a move off the bubbles once put one tag on the other (#246).
+      ...[1, 2, 3, 4].map((n) => [`xoay E ${n}`, async () => page.keyboard.press('KeyE', { delay: 350 }), false]),
     ];
     for (const [view, move, both] of views) {
       await move();
@@ -4247,7 +4250,7 @@ const JOBS = [
     }
   }),
   job('guests', async ({ browser, mods, report, overflow, out }) => {
-    const saves = [['quán đầu', guestQueueSave(mods, false)], ['quán mở rộng', guestQueueSave(mods, true)]];
+    const saves = [['quán đầu', guestQueueSave(mods, false)], ['quán mở rộng', guestQueueSave(mods, true)], ['cách xa', guestQueueSave(mods, false, 4)]];
     const line = guestLineSave(mods);
     const longWait = guestWaitSave(report);
     for (const viewport of GUEST_VIEWPORTS) {

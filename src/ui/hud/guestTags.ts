@@ -101,6 +101,23 @@ export function tagShift(tag: PlacedTag, boxes: readonly Box[]): number {
   return x >= tag.width ? tag.x - x : 0;
 }
 
+/**
+ * Where two tags go: moved left off `boxes`, and the upper one lifted off the
+ * other. A move left can bring together two tags that stood side by side, so
+ * the lifts are measured again after it; a lifted tag has other boxes beside
+ * it, so its move is too. The lower tag never lifts: after one more round
+ * the two lie apart in height, whatever the moves.
+ */
+export function placeOffsets(tags: readonly PlacedTag[], boxes: readonly Box[]): { lift: number; shift: number }[] {
+  const shifts = (lifts: readonly number[]) => tags.map((tag, i) => Math.ceil(tagShift({ ...tag, y: tag.y - lifts[i]! }, boxes)));
+  const first = tagLifts(tags).map(Math.ceil);
+  const moved = shifts(first);
+  const again = tagLifts(tags.map((tag, i) => ({ ...tag, x: tag.x - moved[i]! })));
+  const lifts = first.map((lift, i) => Math.max(lift, Math.ceil(again[i]!)));
+  const last = shifts(lifts);
+  return tags.map((_, i) => ({ lift: lifts[i]!, shift: last[i]! }));
+}
+
 export interface GuestTags {
   /** Holds the tags and the line; takes no room of its own. */
   readonly els: readonly HTMLElement[];
@@ -215,11 +232,9 @@ export function createGuestTags(locate?: LocateGuest, now: () => number = () => 
       const m = at?.perMetre;
       if (at && m) boxes.push({ left: at.x - OVERHEAD.left * m, right: at.x + OVERHEAD.right * m, top: at.y, bottom: at.y + OVERHEAD.down * m });
     }
-    const lifts = tagLifts(shown.map((s) => s.place));
+    const offsets = placeOffsets(shown.map((s) => s.place), boxes);
     shown.forEach(({ el, place }, i) => {
-      const lift = Math.round(lifts[i]!);
-      // Tags lie apart in height by now, so a move to the left brings no two together.
-      const shift = Math.ceil(tagShift({ ...place, y: place.y - lift }, boxes));
+      const { lift, shift } = offsets[i]!;
       el.style.left = `${Math.round(place.x) - shift}px`;
       el.toggleAttribute('data-shift', shift > 0);
       el.style.setProperty('--shift', `${shift}px`);
