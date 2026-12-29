@@ -70,7 +70,7 @@ describe('UX-513 compact big money', () => {
     document.body.append(body);
     renderTasksPanel(body, { dispatch: (cmd: Command) => simDispatch(s, cmd), getState: () => s, close: () => {} });
     const meta = body.querySelector('[data-achievement="revenue"] .item-meta')!;
-    expect(meta.textContent).toBe('Mốc 2/3 · 121 tr/150 tr');
+    expect(meta.textContent).toBe('Mốc 2/3 · 121 tr / 150 tr');
     expect(body.textContent).not.toMatch(BIG_FULL);
   });
 });
