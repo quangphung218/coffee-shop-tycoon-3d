@@ -83,6 +83,11 @@ describe('outside', () => {
     expect(faults(cell('display: grid; background-color: rgb(1, 2, 3)', 110))).toEqual([]);
   });
 
+  it('finds a sum past the left edge too', () => {
+    const sum = '<div class="rpt-fig" style="display: grid; background-color: rgb(1, 2, 3)" data-box="20,0,200,40"><span data-box="8,0,100,20">+1.596.250đ</span></div>';
+    expect(faults(sum)).toEqual(['outside: "+1.596.250đ" 12.0 px past .rpt-fig']);
+  });
+
   it('leaves out a line cut with an ellipsis and a box 1 px wide', () => {
     expect(faults(cell('display: grid; overflow-x: hidden; text-overflow: ellipsis', 90))).toEqual([]);
     expect(faults(cell('display: grid; overflow-x: hidden', 1))).toEqual([]);
@@ -130,7 +135,13 @@ describe('check-layout', () => {
     expect(body('checkScreen')).toMatch(/const fails = [^;]*\.\.\.text\.out\]/);
   });
 
-  it.each(['checkLandscapePanels', 'checkLandscapeReport'])('runs the probe in %s, which measures its screens itself', (name) => {
-    expect(body(name)).toMatch(/page\.evaluate\(textFaults, /);
+  it('runs the probe in the landscape checks, which measure their screens themselves, and keeps its faults', () => {
+    expect(body('checkLandscapePanels')).toMatch(/fails\.push\(\.\.\.\(await page\.evaluate\(textFaults, \{ root: PANEL_FRAME\.text, eps: TEXT_EPS \}\)\)\.out\)/);
+    expect(body('checkLandscapeReport')).toMatch(/const text = await page\.evaluate\(textFaults, [^;]*eps: TEXT_EPS \}\);\s*const fails = [^;]*\.\.\.text\.out\]/);
+  });
+
+  it('measures the head of a panel too, to one pixel', () => {
+    expect(SCRIPT).toMatch(/const PANEL_FRAME = \{[^}]*text: '#ui > \.panel:not\(\[hidden\]\)' \}/);
+    expect(SCRIPT).toMatch(/^const TEXT_EPS = 1;$/m);
   });
 });

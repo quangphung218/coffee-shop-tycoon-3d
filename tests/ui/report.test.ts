@@ -601,7 +601,8 @@ describe('report.css', () => {
     const src = await css();
     // Figures sit one step above the text around them: lg in the cells, 2xl for the profit.
     const P24_TYPE = ['caption', 'label', 'value', 'panel-title', 'screen-title', 'lg', '2xl'];
-    const sizes = [...src.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    // min(step, n cqi) is the step, held to the card's width; max(step, 32px) is not under Nhỏ's 2xl (#248 review).
+    const sizes = [...src.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]!.trim().replace(/^(?:min\((var\([^)]+\)), [\d.]+cqi\)|max\((var\([^)]+\)), 32px\))$/, '$1$2'));
     expect(sizes.length).toBeGreaterThan(0);
     for (const v of sizes) expect(P24_TYPE.map((t) => `var(--font-size-${t})`)).toContain(v);
     expect(src.match(/\.rpt-head h3\s*\{([^}]*)\}/)?.[1]).toMatch(/font-size:\s*var\(--font-size-screen-title\)/);

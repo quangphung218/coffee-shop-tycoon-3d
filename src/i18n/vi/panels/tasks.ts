@@ -42,6 +42,7 @@ export const viPanelsTasks = {
   'panels.tasks.restockTitle': 'Nhập nguyên liệu',
   'panels.tasks.restockDone': 'Xong · kho đủ cho lượng khách dự kiến.',
   'panels.tasks.restockDoneSolo': 'Xong · đã nhập đủ gợi ý cho một người phục vụ.',
+  'panels.tasks.restockDoneCrew': 'Xong · đã nhập đủ gợi ý cho đội hôm nay.',
   'panels.tasks.restockDoneSales': 'Xong · đã nhập đủ gợi ý theo lượng bán gần nhất.',
   'panels.tasks.restockNeed': 'Nên nhập thêm: {names}',
   'panels.tasks.staffTitle': 'Phân vai nhân viên',
@@ -140,7 +141,7 @@ export const viPanelsTasks = {
 
   // tasks.ts: achievements
   'panels.tasks.achAll': 'Mốc {tier}/{tiers} · Đã đạt mọi mốc',
-  'panels.tasks.achNext': 'Mốc {tier}/{tiers} · {value}/{next}',
+  'panels.tasks.achNext': 'Mốc {tier}/{tiers} · {value} / {next}',
 
   // tasks.ts: the week's "Hôm nay" lines
   'panels.tasks.weekStart': 'Khởi đầu với: {names}.',

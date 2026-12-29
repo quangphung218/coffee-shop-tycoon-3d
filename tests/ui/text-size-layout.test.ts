@@ -158,7 +158,7 @@ describe('#184 phone upright at Lớn', () => {
     expect(valueIn(css, 'html[data-text-size] .item.menu-row', 'padding-block')).toBe('2px');
   });
 
-  it('packs the Daily Report on a short phone; the title and the profit shrink at Vừa and Lớn only', () => {
+  it('packs the Daily Report on a short phone; the title shrinks at Vừa and Lớn only, and the profit stays at its size of Nhỏ', () => {
     const [block = ''] = mediaBlocks(REPORT_CSS, '(max-width: 640px) and (min-height: 501px) and (max-height: 740px)');
     const rpt = ".rpt-layer[data-screen='report']";
     // #213: the Ngày mai card grew by two lines, so Nhỏ packs its padding as well.
@@ -166,7 +166,8 @@ describe('#184 phone upright at Lớn', () => {
     expect(valueIn(block, `${rpt} .rpt-body.is-summary`, 'padding')).toBe('var(--space-1) var(--space-3)');
     expect(valueIn(block, `${rpt} .rpt-foot`, 'padding-block')).toBe('var(--space-2)');
     expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-head h3`, 'font-size')).toBe('var(--font-size-value)');
-    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-fig.is-result .rpt-fig-value`, 'font-size')).toBe('var(--font-size-lg)');
+    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-fig.is-result .rpt-fig-value`, 'font-size')).toBe('max(var(--font-size-lg), 32px)');
+    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-fig.is-result .rpt-fig-value`, 'line-height')).toBe('1.1');
     // Nhỏ keeps #164's type sizes: a font-size of the block needs html[data-text-size].
     for (const m of block.matchAll(/([^{}]+)\{([^}]*)\}/g)) if (m[2]!.includes('font-size')) expect(m[1]!.trim()).toMatch(/^html\[data-text-size\] /);
   });
@@ -325,6 +326,21 @@ describe('#243 text keeps its room in a narrow list, card or sheet', () => {
     const phone = mediaBlocks(REPORT_CSS, '(max-width: 640px)').join('\n');
     expect(valueIn(containerBlock(phone, 'rpt-body', 'minmax(min-content, 5fr)'), '.rpt-figs', 'grid-template-columns')).toBe('minmax(min-content, 5fr) minmax(min-content, 3fr) minmax(min-content, 2.6fr)');
     expect(valueIn(containerBlock(phone, 'rpt-body', "[data-fig='revenue']"), ".rpt-figs > .rpt-fig[data-fig='revenue']", 'grid-column')).toBe('1 / -1');
+  });
+
+  it('never makes the profit smaller at a larger "Cỡ chữ" (#248 review)', () => {
+    const phone = mediaBlocks(REPORT_CSS, '(max-width: 640px)').join('\n');
+    const block = containerBlock(phone, 'rpt-body', "[data-fig='revenue']");
+    const size = valueIn(block, '.rpt-figs > .rpt-fig.is-result .rpt-fig-value', 'font-size');
+    // The larger step, held to the card's width: not a smaller step (--font-size-lg was 26 px at Lớn, 32 px at Nhỏ).
+    expect(size).toMatch(/^min\(var\(--font-size-2xl\), [\d.]+cqi\)$/);
+  });
+
+  it('gives the cells of a regular two rows and the week figures their own line in a narrow sheet (#248 review)', () => {
+    const wide = mediaBlocks(PANELS_CSS, '(min-width: 481px)').join('\n');
+    const phone = mediaBlocks(PANELS_CSS, '(max-width: 480px)').join('\n');
+    for (const css of [wide, phone]) expect(valueIn(containerBlock(css, 'prep', '.book-cells'), '.book-cells', 'grid-template-columns')).toBe('repeat(2, minmax(0, 1fr))');
+    expect(valueIn(containerBlock(PANELS_CSS, 'prep', '.week-goal-num'), '.week-goal-num', 'grid-column')).toBe('1 / -1');
   });
 
   it('puts the status label under the name in a narrow list (#237)', () => {

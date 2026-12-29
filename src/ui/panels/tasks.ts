@@ -54,6 +54,7 @@ export { stockMakesNoDish } from '../openGuard';
 const RESTOCK_DONE = {
   guests: 'panels.tasks.restockDone',
   solo: 'panels.tasks.restockDoneSolo',
+  crew: 'panels.tasks.restockDoneCrew',
   sales: 'panels.tasks.restockDoneSales',
 } as const;
 

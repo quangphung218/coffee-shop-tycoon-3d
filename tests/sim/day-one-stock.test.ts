@@ -178,7 +178,7 @@ describe('restockedFor from day 2 (#195)', () => {
     expect(restockedFor(s)).toBe('guests');
     hire(s, 'marketer', 'barista');
     expect(servings(modelDemand(s))).toBeGreaterThan(servings(alone));
-    expect(restockedFor(s)).toBe('sales');
+    expect(restockedFor(s)).toBe('crew');
     for (const i of s.inventory) i.qty = 1_000_000;
     expect(restockedFor(s)).toBe('guests');
   });

@@ -968,11 +968,12 @@ html[data-text-size] .item.menu-row {
       'icon text'
       '. status';
   }
+  /* The open page takes the icon column too, as on a phone: its cells need the width at a larger "Cỡ chữ". */
   .tasks-prep .item.item-row.regular-row.is-open {
     grid-template-areas:
       'icon text'
       '. status'
-      '. more';
+      'more more';
   }
   .tasks-prep .item-row > .item-status {
     justify-self: start;
@@ -1136,6 +1137,42 @@ html[data-text-size] .item.menu-row {
   }
   .book-cell {
     padding-inline: var(--space-1);
+  }
+}
+/* A quarter of a narrower sheet is less than lock + "245 lần": two cells a
+   row. In em, so it follows the chosen "Cỡ chữ" too (#243). A phone's open
+   page takes the icon column, so its four cells fit from a narrower sheet. */
+@media (min-width: 481px) {
+  @container prep (max-width: 27em) {
+    .book-cells {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+/* Beside the dots a regular's name broke in two on a 320 px phone at a larger
+   "Cỡ chữ", and its second line lay on the visits line: the dots go under them. */
+@container prep (max-width: 17em) {
+  .tasks-prep .item.item-row.regular-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+      'icon text'
+      '. status';
+  }
+  .tasks-prep .item.item-row.regular-row.is-open {
+    grid-template-areas:
+      'icon text'
+      '. status'
+      'more more';
+  }
+  .tasks-prep .item-row.regular-row > .item-status {
+    justify-self: start;
+  }
+}
+@media (max-width: 480px) {
+  @container prep (max-width: 22em) {
+    .book-cells {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 }
 
@@ -1639,6 +1676,20 @@ html[data-text-size] .prep .buy-sum {
   }
   /* The challenge row is value | bar, its reward under them: the value keeps
      the first column so the bar gets the second, not a 0 px auto one. */
+  .week-challenge .week-goal-num[data-challenge='value'] {
+    grid-column: auto;
+  }
+}
+/* A side panel up to about 745 px wide is narrower than label + bar +
+   "36.000.000đ / 36.000.000đ" (#243): the figures take their own line there too. */
+@container prep (max-width: 20em) {
+  .week-goal {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .week-goal-num {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
   .week-challenge .week-goal-num[data-challenge='value'] {
     grid-column: auto;
   }

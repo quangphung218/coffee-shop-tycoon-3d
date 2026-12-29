@@ -530,7 +530,7 @@ Nhu cầu gồm phần của khách và số ly quầy lễ hội đã nhận c�
 3. Số khách dự kiến là số nhỏ hơn trong hai số trên.
 4. Số khách chia theo món bằng `orderWeight` và gu từng nhóm khách (`personaWeights`), cùng công thức với `pickOrder`. Món ăn gọi kèm (`addOnChance`) được cộng thêm.
 
-`openShop` ghi `today.crew`: số người theo vai có mặt trong quán lúc mở cửa. Người mới thuê, người mới được giao vai và người từ quầy lễ hội quay lại đều tính là thêm người. Vai `none` không tính. Save cũ thiếu trường này thì nhu cầu chỉ theo số bán. Sau giờ đóng cửa, nhu cầu cũng chỉ theo số bán.
+`openShop` ghi `today.crew`: số người theo vai có mặt trong quán lúc mở cửa. Người mới thuê, người mới được giao vai và người từ quầy lễ hội quay lại đều tính là thêm người. Vai `none` và `cleaner` không tính, vì không làm tăng số khách phục vụ được. Save cũ thiếu trường này thì nhu cầu chỉ theo số bán. Sau giờ đóng cửa, nhu cầu cũng chỉ theo số bán.
 
 Các ngày khác không đọc `modelDemand`. Nếu ngày nào cũng mua theo số lớn hơn, 88% ván Thường đạt 3 cốc ở tuần 1. Biên của `p22-strategies.test.ts` là 75%.
 
@@ -540,6 +540,7 @@ Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và b�
 | --- | --- | --- |
 | `guests` | Kho đủ cho `modelDemand` của hôm nay và số ly quầy lễ hội còn phải bán (`stallCupsLeft`), cộng `RESTOCK_BUFFER`. | "kho đủ cho lượng khách dự kiến" |
 | `solo` | Kho ít hơn mức trên, chưa có ngày bán nào và quán không có nhân viên. | "đã nhập đủ gợi ý cho một người phục vụ" |
+| `crew` | Kho ít hơn mức `guests`, và sáng nay có thêm người, trừ Dọn dẹp. | "đã nhập đủ gợi ý cho đội hôm nay" |
 | `sales` | Các trường hợp còn lại, gồm mọi lúc sau giờ đóng cửa. | "đã nhập đủ gợi ý theo lượng bán gần nhất" |
 
 `DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ. Cách tính khi `pickOrder` chỉ chọn trong các món còn làm được:

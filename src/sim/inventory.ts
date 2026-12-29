@@ -201,15 +201,15 @@ function doorsClosed(state: GameState): boolean {
 }
 
 /**
- * True when a role has more people in the shop than when the reference day
- * opened: hired since, given the role since, or back from the festival stall.
- * That day's sales then say too little (#232). False for a day saved before
- * DayStats.crew.
+ * True when a role that serves guests has more people in the shop than when
+ * the reference day opened: hired since, given the role since, or back from the festival stall.
+ * That day's sales then say too little (#232). A cleaner adds no guest to
+ * serviceCapacity. False for a day saved before DayStats.crew.
  */
 function crewGrew(state: GameState): boolean {
   const before = referenceDay(state)?.crew;
   if (!before) return false;
-  return (Object.entries(crewOnFloor(state)) as [StaffRole, number][]).some(([role, count]) => role !== 'none' && count > (before[role] ?? 0));
+  return (Object.entries(crewOnFloor(state)) as [StaffRole, number][]).some(([role, count]) => role !== 'none' && role !== 'cleaner' && count > (before[role] ?? 0));
 }
 
 /**
@@ -299,13 +299,15 @@ function withBuffer(used: number): number {
  *   hand (modelDemand) and the cups an accepted festival stall takes from the
  *   same stock (stallCupsLeft), so it may be called enough;
  * - 'solo': it covers one person's pace, before there are sales (day 1 alone);
+ * - 'crew': it covers the last day's mix, scaled to the larger crew;
  * - 'sales': it covers the last day's sales. More guests may come: day 1's
  *   calm is over, or today has an event or a campaign.
  * Once the doors close the next day counts, and its staff are not known yet.
  */
-export function restockedFor(state: GameState): 'guests' | 'solo' | 'sales' {
+export function restockedFor(state: GameState): 'guests' | 'solo' | 'crew' | 'sales' {
   if (!doorsClosed(state) && [...ingredientUse(expectedDemand(state, 1, 'model'))].every(([id, used]) => stockOf(state, id) >= withBuffer(used))) return 'guests';
-  return planSource(state) === 'solo' ? 'solo' : 'sales';
+  const source = planSource(state);
+  return source === 'solo' || source === 'crew' ? source : 'sales';
 }
 
 /**

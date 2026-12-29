@@ -3,7 +3,7 @@ import { SAVE_VERSION, migrate } from '../../src/save/save';
 import { crewOnFloor } from '../../src/sim/dayEvents';
 import { modelDemand } from '../../src/sim/demand';
 import { dispatch } from '../../src/sim/index';
-import { autoRestockSuggestion, expectedDemand, stockOutlook } from '../../src/sim/inventory';
+import { autoRestockSuggestion, expectedDemand, restockedFor, stockOutlook } from '../../src/sim/inventory';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState, MenuItemId, StaffRole } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
@@ -74,6 +74,44 @@ describe('restock after the crew changes (#232)', () => {
     expect(dispatch(s, { type: 'assign_role', staffId: id, role: 'barista' })).toBe(true);
     expect(total(expectedDemand(s))).toBeGreaterThan(sales);
     expectCoversGuests(s);
+  });
+
+  it('keeps following the sales when only a cleaner joins: no more guests are served', () => {
+    const s = dayTwo();
+    const sales = total(expectedDemand(s));
+    hire(s, 'cleaner');
+    expect(total(expectedDemand(s))).toBe(sales);
+    hire(s, 'barista');
+    expectCoversGuests(s);
+  });
+
+  it('never asks for less than the sales after a hire', () => {
+    const s = dayTwo('barista');
+    // Yesterday sold more than the model expects today.
+    const { sold } = s.history[0]!;
+    for (const id of Object.keys(sold) as MenuItemId[]) sold[id] = sold[id]! * 5;
+    const sales = total(expectedDemand(s));
+    expect(sales).toBeGreaterThan(total(modelDemand(s)));
+    hire(s, 'server');
+    expect(total(expectedDemand(s))).toBeCloseTo(sales, 6);
+  });
+
+  it('updates the stock levels on a second hire the same morning', () => {
+    const s = createNewGame('Quán 247', 'easy', 7);
+    playOn(s);
+    hire(s, 'server');
+    const before = stockOutlook(s).cup.need;
+    hire(s, 'barista');
+    expect(stockOutlook(s).cup.need).toBeGreaterThan(before);
+  });
+
+  it('says the suggested stock is for the team, not for the recent sales', () => {
+    const s = dayTwo();
+    s.money = 20_000_000;
+    dispatch(s, { type: 'apply_restock' });
+    expect(restockedFor(s)).toBe('sales');
+    hire(s, 'barista');
+    expect(restockedFor(s)).toBe('crew');
   });
 
   it('counts someone hired after the doors opened yesterday: those sales are of a smaller crew', () => {
