@@ -130,6 +130,7 @@ class FakeCaches {
         store.set(url, res);
       },
       match: async (url: string) => (store.has(url) ? fresh(store.get(url)!) : undefined),
+      delete: async (url: string) => store.delete(url),
       keys: async () => [...store.keys()],
     };
   };
@@ -144,22 +145,27 @@ interface Worker {
   fire(type: string, props?: Record<string, unknown>): Promise<unknown>;
   scope: { skipWaiting: ReturnType<typeof vi.fn>; claim: ReturnType<typeof vi.fn>; unregister: ReturnType<typeof vi.fn> };
   registration: { installing: object | null; waiting: object | null };
+  /** self.serviceWorker: what registration.waiting is while this worker waits. */
+  me: object;
   cache: string;
 }
 
 function run(source: string, caches: FakeCaches, fetch: (url: string | Request, init?: RequestInit) => Promise<Response>, windows: { id: string }[] = []): Worker {
   const listeners = new Map<string, Listener>();
   const scope = { skipWaiting: vi.fn(async () => undefined), claim: vi.fn(async () => undefined), unregister: vi.fn(async () => true) };
+  const me = {};
   const registration = { scope: SCOPE, unregister: scope.unregister, installing: null, waiting: null };
   const self = {
     addEventListener: (type: string, fn: Listener) => listeners.set(type, fn),
     skipWaiting: scope.skipWaiting,
     clients: { claim: scope.claim, matchAll: async () => windows },
     registration,
+    serviceWorker: me,
   };
   new Function('self', 'caches', 'fetch', source)(self, caches, fetch);
   return {
     scope,
+    me,
     registration,
     cache: /^const CACHE = '(.*)';$/m.exec(source)?.[1] ?? '',
     async fire(type, props = {}) {
@@ -265,6 +271,8 @@ describe('src/sw/sw.js', () => {
     const data = { type: 'CLEAN', entry: `${SCOPE}assets/index-1.js` };
     await w.fire('message', { data, source: { id: 'a' } });
     await w.fire('message', { data: { ...data, entry: `${SCOPE}assets/index-0.js` }, source: { id: 'b' } });
+    // Page b still runs another build, whatever page a says again.
+    await w.fire('message', { data, source: { id: 'a' } });
     expect(await caches.keys()).toEqual(['cst3d-old', w.cache]);
     await w.fire('message', { data, source: { id: 'b' } });
     expect(await caches.keys()).toEqual([w.cache]);
@@ -443,24 +451,74 @@ describe('src/sw/sw.js', () => {
       expect(await caches.keys()).toEqual([w.cache]);
     });
 
-    it.each<[string, { windows?: { id: string }[]; data?: object; down?: string; late?: boolean }]>([
-      ['another tab may still run the older build', { windows: [{ id: 'a' }, { id: 'b' }] }],
-      ['a tab opens during the download', { late: true }],
-      ['its 3D scene did not come up', { data: { ran: false } }],
-      ['the page is of another build', { data: { entry: `${SCOPE}assets/index-0.js` } }],
-      ['a file does not arrive', { down: 'icons3d/atlas@1x.webp' }],
-    ])('the older cache stays when %s', async (_why, { windows = [{ id: 'a' }], data = {}, down, late }) => {
-      const { caches, w, fetch } = await cramped(windows);
-      caches.room = () => true;
-      const net = fetch.getMockImplementation()!;
-      fetch.mockImplementation((url, init) => {
-        if (late && windows.length === 1) windows.push({ id: 'b' });
-        return down && url === SCOPE + down ? offline() : net(url, init);
+    it('the older build stays whole while the page has not shown that it runs', async () => {
+      for (const windows of [[{ id: 'a' }], [{ id: 'a' }, { id: 'b' }]]) {
+        const { caches, w, fetch } = await cramped(windows);
+        caches.room = () => true;
+        const msg = clean('a');
+        await w.fire('message', { ...msg, data: { ...msg.data, ran: false } });
+        // Of the older build itself: opened offline, or in a tab from before.
+        await w.fire('message', { ...msg, data: { ...msg.data, entry: `${SCOPE}assets/index-0.js` } });
+        expect(caches.all.get('cst3d-old')!.size).toBe(OLD.length);
+        fetch.mockImplementation(offline);
+        expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe('old page');
+      }
+    });
+
+    describe('once a newer page has run, the older build never opens on its saves', () => {
+      const opens = async (w: Worker): Promise<string> => {
+        const res = (await w.fire('fetch', get('', { mode: 'navigate' }))) as Response;
+        return res.type === 'error' ? 'nothing' : res.text();
+      };
+
+      it('when a file of the new build does not arrive', async () => {
+        const { caches, w, fetch } = await cramped([{ id: 'a' }]);
+        caches.room = () => true;
+        fetch.mockImplementation(offline);
+        await w.fire('message', clean('a'));
+        expect(await opens(w)).toBe('nothing');
       });
-      const msg = clean('a');
-      await w.fire('message', { ...msg, data: { ...msg.data, ...data } });
-      expect(await caches.keys()).toEqual(['cst3d-old']);
-      expect(caches.all.get('cst3d-old')!.size).toBe(OLD.length);
+
+      it('when the browser stops the worker during the download', async () => {
+        const { caches, w, fetch } = await cramped([{ id: 'a' }]);
+        caches.room = () => true;
+        fetch.mockImplementation(() => new Promise(() => undefined));
+        void w.fire('message', clean('a'));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+        fetch.mockImplementation(offline);
+        expect(await opens(run(source, caches, fetch))).toBe('nothing');
+      });
+
+      it('when a tab of the older build is open: that tab still finds its chunks', async () => {
+        const { caches, w, fetch } = await cramped([{ id: 'a' }, { id: 'b' }]);
+        caches.room = () => true;
+        await w.fire('message', clean('a'));
+        fetch.mockImplementation(offline);
+        expect(await opens(w)).toBe('nothing');
+        expect(await text(await w.fire('fetch', get('assets/index-0.js')))).toBe('old main');
+      });
+
+      it.each([1, 2])('when the page came from the network, a deploy ahead of this worker, with %i open', async (n) => {
+        const { caches, w, fetch } = await cramped([{ id: 'a' }, { id: 'b' }].slice(0, n));
+        const msg = { ...clean('a'), data: { type: 'CLEAN', entry: `${SCOPE}assets/index-2.js`, ran: true } };
+        await w.fire('message', { ...msg, data: { ...msg.data, ran: false } });
+        expect(caches.all.get('cst3d-old')!.size).toBe(OLD.length);
+        await w.fire('message', msg);
+        fetch.mockImplementation(offline);
+        expect(await opens(w)).toBe('nothing');
+        // Alone, it makes room for the build on its way; else the other tab keeps its chunks.
+        expect(await caches.keys()).toEqual(n === 1 ? [] : ['cst3d-old']);
+      });
+
+      it('and a build that waits keeps itself once its own page has run', async () => {
+        const { caches, w, fetch } = await cramped([{ id: 'a' }]);
+        caches.room = () => true;
+        w.registration.waiting = w.me;
+        await w.fire('message', clean('a'));
+        expect(await caches.keys()).toEqual([w.cache]);
+        fetch.mockImplementation(offline);
+        expect(await opens(w)).toBe(`net:${SCOPE}`);
+      });
     });
 
     it('two pages that start together download it once', async () => {
@@ -495,22 +553,49 @@ describe('src/sw/sw.js', () => {
     it('a cache cut short, as when the browser stops the worker, is not taken for the build', async () => {
       const { caches, w, fetch } = await cramped([{ id: 'a' }]);
       // As left by a worker stopped before the last file.
-      const cut = await caches.open(w.cache);
       caches.room = () => true;
-      await cut.put(ENTRY, new Response('main'));
+      await (await caches.open(w.cache)).put(ENTRY, new Response('main'));
       fetch.mockImplementation(offline);
-      await w.fire('message', clean('a'));
+      const msg = clean('a');
+      await w.fire('message', { ...msg, data: { ...msg.data, ran: false } });
       expect(await caches.keys()).toEqual(['cst3d-old', w.cache]);
       expect(await text(await w.fire('fetch', get('', { mode: 'navigate' })))).toBe('old page');
     });
 
-    it.each(['installing', 'waiting'] as const)('leaves the caches alone while a newer build is %s', async (state) => {
-      const { caches, w } = await cramped([{ id: 'a' }]);
+    it.each(['installing', 'waiting'] as const)('leaves the cache of a newer build alone while it is %s', async (state) => {
+      const { caches, w, fetch } = await cramped([{ id: 'a' }]);
       caches.room = () => true;
-      await caches.open('cst3d-newer');
+      const newer = await caches.open('cst3d-newer');
+      // One that installs has no page yet; one that waits is whole.
+      await newer.put(`${SCOPE}assets/index-9.js`, new Response('new main'));
+      if (state === 'waiting') await newer.put(SCOPE, new Response('new page'));
+      const files = caches.all.get('cst3d-newer')!.size;
       w.registration[state] = {};
       await w.fire('message', clean('a'));
       expect(await caches.keys()).toEqual(['cst3d-old', 'cst3d-newer']);
+      expect(caches.all.get('cst3d-newer')!.size).toBe(files);
+      // Nor a download of a build about to be replaced.
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('does not write its cache after that of a newer build found during the download', async () => {
+      const { caches, w, fetch } = await cramped([{ id: 'a' }]);
+      caches.room = () => true;
+      const net = fetch.getMockImplementation()!;
+      fetch.mockImplementation((url, init) => {
+        w.registration.installing = {};
+        return net(url, init);
+      });
+      await w.fire('message', clean('a'));
+      expect(await caches.keys()).toEqual([]);
+    });
+
+    it('a whole build keeps its cache when a page skips it for the network (a hard reload)', async () => {
+      const caches = new FakeCaches();
+      const w = run(source, caches, network(), [{ id: 'a' }]);
+      await w.fire('install');
+      await w.fire('message', { data: { type: 'CLEAN', entry: `${SCOPE}assets/index-2.js`, ran: true }, source: { id: 'a' } });
+      expect(caches.all.get(w.cache)!.size).toBe(FILES.length);
     });
   });
 });

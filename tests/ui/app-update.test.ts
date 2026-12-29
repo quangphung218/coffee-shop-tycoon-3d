@@ -29,8 +29,9 @@ class FakeWorker extends EventTarget {
   postMessage = vi.fn((data: { type: string }, ports?: { postMessage(d: unknown): void }[]) => {
     if (data.type === 'RUNS' && this.runs !== undefined) ports![0]!.postMessage(this.runs);
   });
-  /** What the page told it, questions aside. */
-  told = () => this.postMessage.mock.calls.map(([data]) => data).filter((d) => d.type !== 'RUNS');
+  /** What the page told it: what build it runs (CLEAN), and the rest; questions aside. */
+  heard = () => this.postMessage.mock.calls.map(([data]) => data).filter((d) => d.type === 'CLEAN');
+  told = () => this.postMessage.mock.calls.map(([data]) => data).filter((d) => d.type !== 'RUNS' && d.type !== 'CLEAN');
   become(state: string): void {
     this.state = state;
     this.dispatchEvent(new Event('statechange'));
@@ -68,15 +69,15 @@ class FakeContainer extends EventTarget {
   }
 }
 
-function page(container: FakeContainer | undefined, ran = true) {
+function page(container: FakeContainer | undefined, ran: () => boolean = () => true) {
   const doc = Object.assign(new EventTarget(), { hidden: false });
   const reload = vi.fn();
   const onReady = vi.fn();
-  const update: AppUpdate = createAppUpdate({ container: container as unknown as ServiceWorkerContainer | undefined, doc, entry: 'https://x/assets/index-1.js', ran: () => ran, reload, onReady });
+  const update: AppUpdate = createAppUpdate({ container: container as unknown as ServiceWorkerContainer | undefined, doc, entry: 'https://x/assets/index-1.js', ran, reload, onReady });
   return { doc, reload, onReady, update };
 }
 /** A page whose build a worker already serves. */
-function returning(ran = true) {
+function returning(ran?: () => boolean) {
   const reg = new FakeRegistration();
   reg.active = new FakeWorker();
   const container = new FakeContainer(reg);
@@ -178,10 +179,43 @@ describe('createAppUpdate', () => {
 
   it('tells the active worker which build it runs and whether its scene came up, so older caches can go', async () => {
     for (const ran of [true, false]) {
-      const { reg, update } = returning(ran);
+      const { reg, update } = returning(() => ran);
       await update.start();
-      expect(reg.active!.told()).toEqual([{ type: 'CLEAN', entry: 'https://x/assets/index-1.js', ran }]);
+      expect(reg.active!.heard()).toEqual([{ type: 'CLEAN', entry: 'https://x/assets/index-1.js', ran }]);
     }
+  });
+
+  it('tells every other worker too: any of them may open the next page (#235)', async () => {
+    const said = [{ type: 'CLEAN', entry: 'https://x/assets/index-1.js', ran: true }];
+    const p = returning();
+    const waits = (p.reg.waiting = new FakeWorker());
+    await p.update.start();
+    const comes = p.reg.found();
+    p.reg.installed(comes);
+    const taken = new FakeWorker();
+    p.container.take(taken);
+    await flush();
+    for (const w of [waits, comes, taken]) expect(w.heard()).toEqual(said);
+    // The first worker of this page: "Thử lại" may have left the cache of an older build.
+    const reg = new FakeRegistration();
+    const first = new FakeWorker();
+    const container = new FakeContainer(reg);
+    await page(container).update.start();
+    container.take(first);
+    expect(first.heard()).toEqual(said);
+  });
+
+  it('tells them again when the scene comes up after "Thử lại", and registers once', async () => {
+    let ran = false;
+    const p = returning(() => ran);
+    p.reg.waiting = new FakeWorker();
+    await p.update.start();
+    await flush();
+    ran = true;
+    await p.update.start();
+    for (const w of [p.reg.active!, p.reg.waiting]) expect(w.heard().map((d) => (d as { ran?: boolean }).ran)).toEqual([false, true]);
+    expect(p.container.register).toHaveBeenCalledOnce();
+    expect(p.onReady).toHaveBeenCalledOnce();
   });
 
   it('says nothing of a build this page already runs: waiting, just in, or let in by another tab (#235)', async () => {

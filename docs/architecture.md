@@ -962,9 +962,14 @@ Các luật khác:
 - Khi trình duyệt không còn chỗ cho cache thứ hai, bản mới vẫn cài xong nhưng không có cache (#235).
   - Trang hiện "Có bản mới" như thường. **Tải lại** mở bản mới từ mạng.
   - Trước khi trang bản mới chạy, cache cũ còn nguyên. Khi mất mạng hoặc server trả lỗi (kể cả 404), worker mở bản cũ từ cache đó.
-  - Trang gửi `CLEAN` kèm `ran` (đã tới `cst:world`). Khi mọi tab đều chạy bản mới, worker tải đủ file vào bộ nhớ, xoá cache cũ, rồi ghi cache mới.
-  - Không giữ cache cũ sau bước đó. Bản cũ mở save của bản mới sẽ bỏ phần nó không biết, rồi tự lưu đè.
-  - Nếu ghi vẫn hỏng, game chỉ mở được khi có mạng. Lần mở sau, worker thử ghi lại. Save không đổi.
+  - Mỗi trang gửi `CLEAN` cho mọi worker của game: tên chunk chính và `ran` (cảnh 3D đã hiện, tức là đã tới `cst:world`).
+  - **Khi một trang bản mới đã `ran`, không bản cũ nào được mở nữa.** Bản cũ mở save của bản mới sẽ bỏ phần nó không biết, rồi tự lưu đè.
+  - Khi mọi tab đều chạy bản mới, worker chép file dùng lại được vào bộ nhớ rồi xoá cache cũ. Sau đó, worker tải phần còn lại và ghi cache mới.
+  - Khi còn tab bản cũ, worker chỉ xoá `index.html` khỏi cache cũ. Tab đó vẫn tải được chunk của nó.
+  - Trang tải từ mạng có thể mới hơn worker đang giữ quyền. Worker nhận ra nhờ không cache nào có chunk chính của trang, rồi cũng loại bản cũ.
+  - Worker không đụng tới cache của bản mới hơn đang chờ. Trang tự báo cho bản đó.
+  - Nếu lượt tải hoặc lượt ghi hỏng, game chỉ mở được khi có mạng. Lần mở sau, worker thử lại. Save không đổi.
+  - Chrome trả chỗ của cache đã xoá khi worker dừng (worker rảnh thì trình duyệt tự dừng). Vì vậy, lượt ghi lại có thể phải chờ tới một lần mở sau đó.
   - Ghi từng file một. Khi ghi song song và một file hỏng, Chrome vẫn tính chỗ của các file đang ghi dở.
   - Khi chỉ hỏi cache có file hay không, dùng `holds()`. Nếu một response từ cache không được đọc, Chrome giữ chỗ của cache đó sau khi xoá.
   - `index.html` được ghi cuối cùng, nên cache có `index.html` là cache đủ file. Khi sửa `keep()`, giữ thứ tự này.

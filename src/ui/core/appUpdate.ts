@@ -76,7 +76,15 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
    */
   async function tell(worker: ServiceWorker | null): Promise<void> {
     if (!(await runs(worker))) host.onReady();
+    clean(worker);
   }
+
+  /**
+   * Tells a worker which build this page runs and whether its scene came up. Every
+   * worker of the game hears it: any of them may be the one that opens the next
+   * page, and none may then open an older build on the saves of this one (#235).
+   */
+  const clean = (worker: ServiceWorker | null | undefined): void => worker?.postMessage({ type: 'CLEAN', entry: host.entry, ran: host.ran() });
 
   function runs(worker: ServiceWorker | null): Promise<boolean> {
     return new Promise((resolve) => {
@@ -115,12 +123,20 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
 
   return {
     async start() {
-      if (!container || registration) return;
+      if (!container) return;
+      if (registration) {
+        // Started again: the scene came up after "Thử lại".
+        clean(registration.active);
+        clean(registration.waiting);
+        return;
+      }
       hadWorker = container.controller !== null;
       container.addEventListener('controllerchange', () => {
         if (applying) reloadOnce();
         // Another tab moved to the new build: this one goes on as it is and says so.
         else if (hadWorker) void tell(container.controller);
+        // The first worker, which may find the cache of an older build left by "Thử lại".
+        else clean(container.controller);
         hadWorker = true;
       });
       try {
@@ -138,7 +154,7 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
       }
       follow(registration.installing);
       registration.addEventListener('updatefound', () => follow(registration!.installing));
-      registration.active?.postMessage({ type: 'CLEAN', entry: host.entry, ran: host.ran() });
+      clean(registration.active);
       lastCheck = Date.now();
       setInterval(check, CHECK_EVERY_MS);
       host.doc.addEventListener('visibilitychange', () => {

@@ -22,7 +22,7 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 
 ## Kiểm trên Chrome thật
 
-`npm run sw` build các bản thật và chạy 19 ca:
+`npm run sw` build các bản thật và chạy 23 ca:
 
 | Ca | Kết quả cần có |
 | --- | --- |
@@ -42,6 +42,10 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 | `fullaway` | Như trên, nhưng người chơi đóng game rồi mở lại khi mất mạng: bản cũ mở, **Tiếp tục** mở save. |
 | `gone` | Thiếu chỗ và server trả 404: bản cũ vẫn mở. |
 | `third` | Thiếu chỗ, rồi server có bản thứ ba: trang mở ra bản thứ ba, không có thông báo. Lần mở sau còn một cache. |
+| `ahead` | Như `third`, chơi bản thứ ba, tắt server, mở lại: bản cũ không mở, save giữ món đồ chỉ bản mới biết. |
+| `cutoff` | Thiếu chỗ, mất kết nối ngay sau **Tải lại**: khi tắt server, bản cũ không mở, save giữ nguyên. |
+| `oldtab` | Thiếu chỗ, còn tab bản cũ: tab đó vẫn tải được chunk cũ. Khi tắt server, bản cũ không mở, save giữ nguyên. |
+| `retry` | Thiếu chỗ, sang bản mới bằng **Thử lại**: khi tắt server, bản cũ không mở, save giữ nguyên. Khi worker đã dừng, lần mở sau có mạng ghi đủ cache mới. |
 | `dropped` | Mất kết nối khi đang tải bản mới, lúc đủ chỗ và lúc thiếu chỗ: không có thông báo, bản cũ chạy tiếp. Lần hỏi sau báo có bản mới. |
 | `sandbox` | Game mở trong iframe `sandbox`, nơi không dùng được worker. |
 | `kill` | Bản gỡ: 0 registration, 0 cache. Lần mở sau tải từ server và không đăng ký lại. |
@@ -56,8 +60,7 @@ CI không chạy `npm run sw`. Máy CI không có GPU, nên lệnh kiểm bản 
 ## Giới hạn còn lại
 
 - Lần mở đầu tiên sau mỗi lần deploy vẫn là bản cũ, kèm thông báo.
-- Khi thiếu chỗ (#235), cache cũ còn đó tới khi mọi tab chạy bản mới và tải đủ file. Trong lúc đó, nếu mất mạng thì bản cũ mở, và có thể lưu đè save của bản mới.
-- Khi ghi cache mới vẫn hỏng sau khi xoá cache cũ, game chỉ mở được khi có mạng, tới lần ghi được kế tiếp.
+- Khi thiếu chỗ (#235) và bản mới đã chạy, bản cũ không mở nữa. Nếu cache mới chưa ghi được, game chỉ mở được khi có mạng, tới lần ghi được kế tiếp. Các ca thường gặp: còn tab bản cũ, mất mạng ngay sau **Tải lại**, vẫn không đủ chỗ.
 - Khi bản đang chạy không có cache mà server lên bản mới hơn, tab đang mở không tải được chunk chưa dùng tới.
 - Khi bản đang chạy không có cache và mạng rất chậm, trang chờ mạng, không có giới hạn thời gian.
 - Các ca thiếu chỗ giới hạn bộ nhớ bằng `Storage.overrideQuotaForOrigin`. Chưa thử trên ổ đĩa đầy thật, Safari và Firefox.
