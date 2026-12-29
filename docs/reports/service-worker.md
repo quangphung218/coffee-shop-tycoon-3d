@@ -22,7 +22,7 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 
 ## Kiểm trên Chrome thật
 
-`npm run sw` build các bản thật và chạy 14 ca:
+`npm run sw` build các bản thật và chạy 23 ca:
 
 | Ca | Kết quả cần có |
 | --- | --- |
@@ -38,6 +38,15 @@ Lệnh: `npm run perf:repeat -- --base origin/main --runs 5` (`24fbfaf` so với
 | `noscene` | Bản trong cache lỗi cảnh 3D: vẫn báo có bản mới, **Thử lại** ra bản trên server. |
 | `both` | Hai tab cùng sang bản mới: còn một cache khi cả hai còn mở. |
 | `damaged` | File hỏng trong cache: **Thử lại** mở được, lần mở sau cũng mở được từ cache. |
+| `full` | Thiếu chỗ cho cache thứ hai (#235): thông báo hiện, **Tải lại** lưu ván và mở bản mới từ mạng, tải lại đúng một lần. Cache mới thay cache cũ. Tắt server: bản mới mở, **Tiếp tục** mở save. |
+| `fullaway` | Như trên, nhưng người chơi đóng game rồi mở lại khi mất mạng: bản cũ mở, **Tiếp tục** mở save. |
+| `gone` | Thiếu chỗ và server trả 404: bản cũ vẫn mở. |
+| `third` | Thiếu chỗ, rồi server có bản thứ ba: trang mở ra bản thứ ba, không có thông báo. Lần mở sau còn một cache. |
+| `ahead` | Như `third`, chơi bản thứ ba, tắt server, mở lại: bản cũ không mở, save giữ món đồ chỉ bản mới biết. |
+| `cutoff` | Thiếu chỗ, mất kết nối ngay sau **Tải lại**: khi tắt server, bản cũ không mở, save giữ nguyên. |
+| `oldtab` | Thiếu chỗ, còn tab bản cũ: tab đó vẫn tải được chunk cũ. Khi tắt server, bản cũ không mở, save giữ nguyên. |
+| `retry` | Thiếu chỗ, sang bản mới bằng **Thử lại**: khi tắt server, bản cũ không mở, save giữ nguyên. Khi worker đã dừng, lần mở sau có mạng ghi đủ cache mới. |
+| `dropped` | Mất kết nối khi đang tải bản mới, lúc đủ chỗ và lúc thiếu chỗ: không có thông báo, bản cũ chạy tiếp. Lần hỏi sau báo có bản mới. |
 | `sandbox` | Game mở trong iframe `sandbox`, nơi không dùng được worker. |
 | `kill` | Bản gỡ: 0 registration, 0 cache. Lần mở sau tải từ server và không đăng ký lại. |
 
@@ -51,5 +60,10 @@ CI không chạy `npm run sw`. Máy CI không có GPU, nên lệnh kiểm bản 
 ## Giới hạn còn lại
 
 - Lần mở đầu tiên sau mỗi lần deploy vẫn là bản cũ, kèm thông báo.
+- Khi thiếu chỗ (#235) và bản mới đã chạy, bản cũ không mở nữa. Nếu cache mới chưa ghi được, game chỉ mở được khi có mạng, tới lần ghi được kế tiếp. Các ca thường gặp: còn tab bản cũ, mất mạng ngay sau **Tải lại**, vẫn không đủ chỗ.
+- Khi bản đang chạy không có cache mà server lên bản mới hơn, tab đang mở không tải được chunk chưa dùng tới.
+- Khi bản đang chạy không có cache và mạng rất chậm, trang chờ mạng, không có giới hạn thời gian.
+- Các ca thiếu chỗ giới hạn bộ nhớ bằng `Storage.overrideQuotaForOrigin`. Reviewer đã thử bốn ca trên Firefox 162 với bộ nhớ bị giới hạn. Chưa thử trên ổ đĩa đầy thật và Safari.
+- Khi thiếu chỗ, bản v2 đang chờ mà server quay về đúng bản v1 thì cache của v1 mất. Game cần mạng ở lần mở sau. Save không bị đụng tới.
 - Icon trong `icons3d/` không có hash trong tên. Tab bản cũ có thể nhận icon của bản mới sau khi tab khác tải lại.
 - Sau khi deploy bản gỡ, tab bản cũ đang mở không tải được chunk chưa dùng tới. Trước khi có worker, mỗi lần deploy cũng như vậy.

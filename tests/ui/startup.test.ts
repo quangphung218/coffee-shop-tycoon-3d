@@ -73,6 +73,7 @@ describe('openInLanguage (#191)', () => {
     expect(src).toMatch(/^ *applyUpdate: \(\) => appUpdate\.apply\(\),$/m);
     expect(src).toMatch(/^ *onNewerSave: \(\) => appUpdate\.takeLatest\(\),$/m);
     expect(src).toMatch(/^ *onReady: \(\) => shell\.updateReady\(\),$/m);
+    expect(src).toMatch(/^ *ran: \(\) => performance\.getEntriesByName\('cst:world'\)\.length > 0,$/m);
     expect(src).toMatch(/^ *container: import\.meta\.env\.PROD && __SERVICE_WORKER__ \? workerContainer\(\) : undefined,$/m);
     expect(src).toMatch(/^ *whenIdle\(\(\) => void appUpdate\.start\(\)\);$/m);
     expect(src).toMatch(/^ *if \(workerContainer\(\)\?\.controller\) void appUpdate\.start\(\);$/m);

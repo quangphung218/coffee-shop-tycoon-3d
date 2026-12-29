@@ -145,6 +145,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     container: import.meta.env.PROD && __SERVICE_WORKER__ ? workerContainer() : undefined,
     doc: document,
     entry: import.meta.url,
+    ran: () => performance.getEntriesByName('cst:world').length > 0,
     reload,
     onReady: () => shell.updateReady(),
   });
