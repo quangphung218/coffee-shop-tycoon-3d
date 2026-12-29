@@ -336,6 +336,12 @@ describe('#243 text keeps its room in a narrow list, card or sheet', () => {
     expect(size).toMatch(/^min\(var\(--font-size-2xl\), [\d.]+cqi\)$/);
   });
 
+  it('named guests in the report never make the profit smaller at a larger "Cỡ chữ" (#246 review)', () => {
+    const rules = [...REPORT_CSS.matchAll(/([^{}]*:has\(> \.rpt-guests\)[^{}]*\.is-result \.rpt-fig-value[^{}]*)\{([^}]*font-size[^}]*)\}/g)];
+    for (const [, selector] of rules) expect(selector).toContain('html:not([data-text-size])');
+    expect(rules).toHaveLength(1);
+  });
+
   it('gives the cells of a regular two rows and the week figures their own line in a narrow sheet (#248 review)', () => {
     const wide = mediaBlocks(PANELS_CSS, '(min-width: 481px)').join('\n');
     const phone = mediaBlocks(PANELS_CSS, '(max-width: 480px)').join('\n');

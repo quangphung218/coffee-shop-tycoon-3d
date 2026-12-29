@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { arrivalRate, maybeAddOn, pickOrder, sellPrice, spawnCustomer } from '../../src/sim/customers';
 import { finishTask } from '../../src/sim/orders';
 import { getMenuItem, MENU } from '../../src/sim/data/menu';
+import { NAMED_GUESTS } from '../../src/sim/data/namedGuests';
 import { dispatch } from '../../src/sim/index';
 import { buildInsights } from '../../src/sim/insights';
 import {
@@ -161,6 +162,8 @@ describe('#131 demand follows the item price', () => {
     const walkouts = (price: number) => {
       const s = game();
       s.rating = 3;
+      // Named guests (#246) never walk out over the price, and with the shop emptied each time every guest would be the first of the day.
+      s.namedGuests = Object.fromEntries(NAMED_GUESTS.map((g) => [g.id, { visits: 1, good: 0, item: 'latte', last: 'wait', lastDay: 0, nextDay: 999 }]));
       for (const m of s.menu) m.enabled = m.id === 'latte';
       entry(s, 'latte').price = price;
       expect(dispatch(s, { type: 'start_day' })).toBe(true);

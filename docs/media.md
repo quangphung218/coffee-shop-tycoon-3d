@@ -966,6 +966,8 @@ Phần `landscape` (#106 #107 #109) đo màn ngang và mọi bề ngang:
 
 Phần `report` (#164, #166) đo màn đầu Daily Report ở 390×844 và 360×640. Phần này cũng đo dòng lưu ("Đã tự lưu ngày 1 · giờ") ở 641–1023 px. Dòng lưu được xuống dòng, nhưng không dòng nào bắt đầu bằng "·". Lỗi này chỉ hiện ở cỡ chữ Lớn, nên chạy thêm `LAYOUT_TEXT_SIZE=large LAYOUT_ONLY=report` khi sửa dòng lưu.
 
+Phần `guests` (#246) đo khách có tên ở 360×640, 568×320 và 1280×720. Hai khách đứng sát nhau, ở quán đầu và quán mở rộng, khi xoay và zoom camera. Nhãn không đè nhau, không đè bong bóng order, và không nhận chạm. Câu nhắc ở cửa không nằm dưới HUD hay dock. Báo cáo ngày 1 cũng được đo ở 390×844 và 1440×900, với lời hẹn và với dòng chờ lâu. Dòng đó phải hiện đủ mà không cuộn. Từ 1280 px, cỡ chữ Nhỏ, cả báo cáo phải vừa một màn.
+
 Phần `hire` (#239) đo gợi ý thuê Pha chế ngày 1 ở 9 khổ, từ 320×568 đến 1440×900. Phần này đi hết luồng: gợi ý, ứng viên, thông báo sau khi tuyển, bước nhập hàng.
 
 - Chữ trên thông báo hiện đủ. Thông báo không đè HUD, dock, nhãn bài học và nút **Tuyển**.
@@ -1040,6 +1042,7 @@ LAYOUT_ONLY=p25 node scripts/check-layout.mjs
 LAYOUT_ONLY=p27 node scripts/check-layout.mjs
 LAYOUT_ONLY=styles,small,landscape node scripts/check-layout.mjs
 LAYOUT_ONLY=rail node scripts/check-layout.mjs
+LAYOUT_ONLY=guests node scripts/check-layout.mjs
 LAYOUT_ONLY=lost node scripts/check-layout.mjs
 ```
 

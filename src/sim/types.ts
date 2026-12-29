@@ -296,6 +296,30 @@ export type UniformId = 'classic' | 'mint' | 'latte' | 'coral';
 /** Customer personality, chosen by a hash of the seed and the customer id. */
 export type PersonaId = 'office' | 'student' | 'regular' | 'connoisseur' | 'family';
 
+/** Guest with a name who comes back (#246), see `src/sim/data/namedGuests.ts`. */
+export type NamedGuestId = 'suong' | 'thinh' | 'khue' | 'luan' | 'nguyet' | 'triet';
+
+/** How a named guest's visit ended: served in good time, a long wait (served late or gone), or the drink sold out. */
+export type NamedGuestResult = 'good' | 'wait' | 'sold_out';
+
+/** What a returning named guest says at the door: about the last visit, or that a friend came along. */
+export type NamedGuestLine = NamedGuestResult | 'friend';
+
+/** What a named guest remembers of the shop. */
+export interface NamedGuestVisits {
+  visits: number;
+  /** Good visits in total; from FRIEND_VISITS on the guest is a friend of the shop. */
+  good: number;
+  /** Drink asked for on the last visit: the guest's favourite, or another one while that is off the menu. */
+  item: MenuItemId;
+  last: NamedGuestResult;
+  /** Game day of the last visit, and the day the guest comes again. */
+  lastDay: number;
+  nextDay: number;
+  /** The friend this guest brings once has come along. */
+  broughtFriend?: true;
+}
+
 export interface Customer {
   id: number;
   state: CustomerState;
@@ -322,6 +346,10 @@ export interface Customer {
   vip?: boolean;
   /** Named regular (`REGULARS` id) this customer is; absent for anonymous customers and old saves. */
   regularId?: string;
+  /** Named guest (#246) this customer is; never together with regularId, vip, influencer or group. */
+  guestId?: NamedGuestId;
+  /** Came along with this named guest (#246), on top of the usual guests; anonymous. */
+  friendOf?: NamedGuestId;
   /** #133: today's KOL (influencer day); served within INFLUENCER_SERVE_MINUTES lifts the day score, else lowers it. */
   influencer?: true;
   /** #133: one of the booked group (group_booking accepted): orders from the stock held for the group, pays GROUP_PAY_AT_SERVE of the price. */
@@ -995,6 +1023,8 @@ export interface GameState {
   specialOrder?: SpecialOrder | null;
   /** Visits per named regular id; absent in older saves and before the first regular comes in. */
   regulars?: Record<string, RegularVisits>;
+  /** Named guests met so far (#246); absent in older saves and before the first visit ends. */
+  namedGuests?: Partial<Record<NamedGuestId, NamedGuestVisits>>;
   /** Team uniform (`UNIFORMS` id); absent in older saves = 'classic'. Looks only. */
   uniform?: UniformId;
   /** Shop styles (wall, floor, sign, awning); absent in older saves = every slot on its default. Looks only. */
@@ -1104,6 +1134,8 @@ export type GameEvent =
   | { type: 'vip_arrived'; customerId: number }
   /** A named regular came through the door; `visits` counts this one. Comes after 'doorbell'. */
   | { type: 'regular_arrived'; customerId: number; regularId: string; visits: number }
+  /** A named guest (#246) came back; `line` is what they say, about `itemId`, the drink of the last visit. Comes after 'doorbell'; a first visit has none. */
+  | { type: 'named_guest_arrived'; customerId: number; guestId: NamedGuestId; line: NamedGuestLine; itemId: MenuItemId }
   /** That visit reached milestone 1–3 of the regular's book (E-18); its `tickets` Tem come in the 'tickets_earned' after it. */
   | { type: 'regular_milestone'; regularId: string; milestone: number; visits: number; tickets: number }
   /** `set_uniform` switched the team to another uniform. */

@@ -158,4 +158,10 @@ export const viHud = {
   'hud.carryHint': 'Ly đã pha xong, chạm để mang ra hoặc thuê người phục vụ',
   'hud.hireTip.title': 'Tuyển một Pha chế phụ bạn?',
   'hud.hireTip.action': 'Xem ứng viên',
+
+  // guestTags.ts: what a named guest says at the door (#246)
+  'hud.guest.good': '{item} hôm trước ngon lắm!',
+  'hud.guest.wait': 'Lần trước chờ hơi lâu đấy.',
+  'hud.guest.soldOut': 'Lần trước quán hết {item} rồi.',
+  'hud.guest.friend': 'Hôm nay dẫn thêm bạn tới đây!',
 } as const;

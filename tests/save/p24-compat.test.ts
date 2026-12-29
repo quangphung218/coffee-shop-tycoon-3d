@@ -6,6 +6,7 @@ import { getMenuItem } from '../../src/sim/data/menu';
 import { WEEK_LENGTH } from '../../src/sim/data/week';
 import { dispatch } from '../../src/sim/index';
 import { autoRestockSuggestion, expectedDemand } from '../../src/sim/inventory';
+import { friendDrinks } from '../../src/sim/namedGuests';
 import { isUnlocked } from '../../src/sim/progression';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState, IngredientId, MenuItemId, UpgradeId } from '../../src/sim/types';
@@ -87,9 +88,11 @@ describe('P23 save with several weeks and no missedDemand', { timeout: 120_000 }
     const zeroed = structuredClone(s);
     zeroed.history.at(-1)!.missedDemand = {};
     expect(expectedDemand(s)).toEqual(expectedDemand(zeroed));
+    // Friends that named guests bring (#246) come on top of what the last day asked for.
+    const friends = friendDrinks(s, s.day);
     for (const m of s.menu.filter((x) => x.enabled)) {
       const seen = (last.sold[m.id] ?? 0) + (last.outOfStock[m.id] ?? 0);
-      if (seen > 0) expect(expectedDemand(s)[m.id], m.id).toBe(seen);
+      if (seen > 0) expect(expectedDemand(s)[m.id], m.id).toBe(seen + friends.filter((id) => id === m.id).length);
     }
   });
 

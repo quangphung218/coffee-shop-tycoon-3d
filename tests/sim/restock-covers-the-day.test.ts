@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dispatch } from '../../src/sim/index';
+import { friendDrinks } from '../../src/sim/namedGuests';
 import { createNewGame } from '../../src/sim/state';
 import type { DayStats, Difficulty, GameState, StaffRole } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
@@ -84,6 +85,13 @@ const CASES: Readonly<Record<string, (s: GameState) => void>> = {
     playOn(s, 4);
     acceptStall(s);
     playOn(s);
+  },
+  'day 3, two named guests each bring a friend (#246)': (s) => {
+    hire(s, 'barista');
+    playOn(s, 2);
+    const friend = { visits: 3, good: 3, last: 'good', lastDay: 1, nextDay: 3 } as const;
+    s.namedGuests = { suong: { ...friend, item: 'latte' }, luan: { ...friend, item: 'americano' } };
+    expect(friendDrinks(s, 3)).toEqual(['latte', 'americano']);
   },
 };
 

@@ -14,7 +14,8 @@ export const MAX_REVIEWS = 30;
 export const REVIEW_CHANCE = { served: 0.3, angry: 0.6 } as const;
 /** Patience share spent waiting under which service counts as fast. */
 const FAST_WAIT = 0.35;
-const SLOW_WAIT = 0.65;
+/** From this share on the wait is what the visit is remembered by (reviews, and named guests #246). */
+export const SLOW_WAIT = 0.65;
 
 export type Experience =
   | { kind: 'served'; waitShare: number; dirtyTable: boolean; persona?: PersonaId; regularId?: string }
@@ -103,12 +104,12 @@ export function writeReview(state: GameState, exp: Experience): Review {
 }
 
 /** Records how the visit went in today's stats, and sometimes leaves a review. */
-export function recordExperience(state: GameState, exp: Experience): void {
+export function recordExperience(state: GameState, exp: Experience, mayReview = true): void {
   if (exp.kind === 'served') {
     state.today.waitShareSum = (state.today.waitShareSum ?? 0) + exp.waitShare;
     if (exp.dirtyTable) state.today.dirtyTableHits = (state.today.dirtyTableHits ?? 0) + 1;
   }
-  if (chance(state, REVIEW_CHANCE[exp.kind])) writeReview(state, exp);
+  if (mayReview && chance(state, REVIEW_CHANCE[exp.kind])) writeReview(state, exp);
 }
 
 /** What a customer went through, read right after the served or angry event. */
@@ -142,6 +143,8 @@ export function recordExperiencesSince(state: GameState, fromIndex: number): voi
     const e = state.events[i]!;
     if (e.type !== 'served' && e.type !== 'angry') continue;
     const customer = state.customers.find((c) => c.id === e.customerId);
-    if (customer) recordExperience(state, experienceOf(state, customer, e.type));
+    if (!customer) continue;
+    // The friend a named guest brings (#246) counts in the day's service but writes no review: that would draw from the RNG.
+    recordExperience(state, experienceOf(state, customer, e.type), customer.friendOf === undefined);
   }
 }
