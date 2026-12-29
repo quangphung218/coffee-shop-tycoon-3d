@@ -88,6 +88,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.inventory.buy': 'Buy stock',
   'panels.inventory.leftOut': 'Not enough money, and {names} cannot go on credit. Drop {names} to buy the rest.',
   'panels.inventory.short': '{short:money} short. Buy less {name} to fit your money.',
+  'panels.inventory.shortAll': 'You are {short:money} short of the suggested order.',
   'panels.inventory.credit': 'One pack of each low item goes on credit; {left:money} left.',
   'panels.inventory.check': 'Check the packs, then tap Buy stock.',
   'panels.inventory.total': 'Order total',

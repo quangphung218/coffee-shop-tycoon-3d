@@ -236,10 +236,10 @@ describe('Nhập gợi ý', () => {
     expect(q(btn(), '.step-act-sum').textContent).toBe(formatMoney(restockAction(state).cost));
     state.money = 1_000;
     handle.update!(state);
-    const { cost, short } = restockAction(state);
+    const { cost, locked } = restockAction(state);
     expect(q(btn(), '.step-act-sum').textContent).toBe(formatMoney(cost));
     // Short money either locks the button or says the pack goes on credit, as Kho does.
-    if (short > 0) expect(btn().getAttribute('aria-disabled')).toBe('true');
+    if (locked) expect(btn().getAttribute('aria-disabled')).toBe('true');
     else expect(body.querySelector('.step-credit')?.textContent).toContain(formatMoney(Math.abs(state.money - cost)).replace(/^-/, ''));
   });
 

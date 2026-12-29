@@ -1811,16 +1811,24 @@ function prepDay2Save(mods) {
 
 /**
  * The morning of day 2 with a campaign started and a barista hired after it, so
- * Kho shows its longest line; `bought` stocks the shop up to the suggestion.
+ * Kho shows its longest line; 'bought' stocks the shop up to the suggestion,
+ * 'short' leaves money for a cut list only, so Kho and Việc say how much is missing.
  */
-function prepCampaignSave(mods, bought) {
+function prepCampaignSave(mods, stage) {
   const { state } = JSON.parse(prepDay2Save(mods).text);
   state.events = [];
   state.money = 50_000_000;
   const [candidate] = state.candidates;
   if (!mods.sim.dispatch(state, { type: 'start_campaign', campaignId: 'influencer' })) throw new Error('the campaign did not start');
-  if (!mods.sim.dispatch(state, { type: 'hire_staff', candidateId: candidate.id, role: 'barista' })) throw new Error('the hire was refused');
-  if (bought) mods.sim.dispatch(state, { type: 'apply_restock' });
+  // Only the part of the list a campaign adds is cut. Day 1 was as busy as the crew can serve, so 'short' halves its sales and hires nobody.
+  if (stage === 'short') for (const id of Object.keys(state.history.at(-1).sold)) state.history.at(-1).sold[id] = Math.ceil(state.history.at(-1).sold[id] / 2);
+  if (stage !== 'short' && !mods.sim.dispatch(state, { type: 'hire_staff', candidateId: candidate.id, role: 'barista' })) throw new Error('the hire was refused');
+  if (stage === 'bought') mods.sim.dispatch(state, { type: 'apply_restock' });
+  if (stage === 'short') {
+    state.money = mods.sim.autoRestockSuggestion(state).totalCost - 1000;
+    const { skipped, short } = mods.sim.restockPlan(state);
+    if (skipped.length > 0 || short !== 1000) throw new Error(`expected a cut list 1000đ short, got ${short}đ and ${skipped.length} lines left out`);
+  }
   state.events = [];
   return saveText(mods.save, state, FIXED_NOW);
 }
@@ -1838,8 +1846,8 @@ function prepDay3Save(mods) {
   return saveText(mods.save, state, FIXED_NOW);
 }
 
-/** Kho the morning a campaign and a hire make the suggestion longer: its longest line and foot hint show whole on every screen. */
-async function checkKhoCampaign(browser, name, save, results) {
+/** Kho the morning a campaign and a hire make the suggestion longer: its longest line and foot hint show whole on every screen; with money short, Việc too. */
+async function checkKhoCampaign(browser, name, stage, save, results) {
   const panel = '#ui > .panel:not([hidden])';
   const { context, page } = await resumeSave(browser, { width: 390, height: 844 }, save, 'nav.dock');
   try {
@@ -1848,8 +1856,18 @@ async function checkKhoCampaign(browser, name, save, results) {
     for (const [width, height] of [[320, 568], [360, 640], [390, 844], [568, 320], [768, 1024], [1280, 720]]) {
       await page.setViewportSize({ width, height });
       await settle(page);
-      await checkScreen(page, results, `${width}×${height}`, `Kho: đội và chiến dịch, ${name}`, PANEL_FRAME);
-      if (width === 390) await shot(page, `kho-campaign-${name === 'đã nhập' ? 'bought' : 'open'}-${width}`);
+      await checkScreen(page, results, `${width}×${height}`, `Kho: chiến dịch, ${name}`, PANEL_FRAME);
+      if (width === 390) await shot(page, `kho-campaign-${stage}-${width}`);
+    }
+    if (stage !== 'short') return;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPanel(page, 'tasks');
+    await page.locator(`${panel} [data-task="restock"] .step-short`).waitFor();
+    for (const [width, height] of [[320, 568], [360, 640], [390, 844], [568, 320], [768, 1024], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      await checkScreen(page, results, `${width}×${height}`, `Việc: chiến dịch, ${name}`, PANEL_FRAME);
+      if (width === 390) await shot(page, `tasks-campaign-${stage}-${width}`);
     }
   } finally {
     await context.close();
@@ -4087,12 +4105,12 @@ const JOBS = [
         overflow.push({ viewport: '768×1024', screen: `Việc: ${name}`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const [state, save] of [['chưa nhập', prepCampaignSave(mods, false)], ['đã nhập', prepCampaignSave(mods, true)]]) {
+    for (const [state, stage] of [['chưa nhập', 'open'], ['đã nhập', 'bought'], ['thiếu tiền', 'short']]) {
       try {
-        await checkKhoCampaign(browser, state, save, overflow);
+        await checkKhoCampaign(browser, state, stage, prepCampaignSave(mods, stage), overflow);
       } catch (err) {
         out.error(`Kho, chiến dịch, ${state}: ${err.stack ?? err}`);
-        overflow.push({ viewport: '390×844', screen: `Kho: đội và chiến dịch, ${state}`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+        overflow.push({ viewport: '390×844', screen: `Kho: chiến dịch, ${state}`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     for (const [day, save] of [[2, prepDay2Save(mods)], [3, prepDay3Save(mods)]]) {

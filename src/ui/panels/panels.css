@@ -731,6 +731,10 @@ html[data-text-size] .item.menu-row {
   margin-top: var(--space-1);
   flex-wrap: wrap;
 }
+/* No link to wrap here: the text stays beside its icon. */
+.step-short {
+  flex-wrap: nowrap;
+}
 .step-why .link-btn {
   margin-left: 0;
 }

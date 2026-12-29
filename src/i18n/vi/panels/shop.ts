@@ -91,6 +91,7 @@ export const viPanelsShop = {
   'panels.inventory.buy': 'Nhập hàng',
   'panels.inventory.leftOut': 'Không đủ tiền, cũng không nhập chịu được {names}. Bớt {names} để nhập phần còn lại.',
   'panels.inventory.short': 'Thiếu {short:money}. Bớt {name} để vừa tiền.',
+  'panels.inventory.shortAll': 'Thiếu {short:money} để nhập đủ gợi ý.',
   'panels.inventory.credit': 'Nhập chịu 1 gói mỗi món sắp hết; tiền còn {left:money}.',
   'panels.inventory.check': 'Kiểm tra số gói rồi bấm Nhập hàng.',
   'panels.inventory.total': 'Tổng nhập',
