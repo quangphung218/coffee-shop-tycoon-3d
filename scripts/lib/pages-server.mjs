@@ -32,10 +32,11 @@ const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.webmanifest']);
 /**
  * Starts the server on `port` (0 = any free one). `maxAge` in seconds, `rtt`
  * in ms per response, `mbps` shared by every response. `requests` lists the
- * paths asked for (from BASE).
+ * paths asked for (from BASE). While `state.drop` is a RegExp, a request for a
+ * path it matches loses its connection.
  */
 export async function startPages({ dir, port = 0, maxAge = 600, rtt = 0, mbps = Infinity }) {
-  const state = { dir, maxAge, rtt, mbps, requests: [] };
+  const state = { dir, maxAge, rtt, mbps, requests: [], drop: null };
   /** When the shared link is free again, ms. */
   let free = 0;
   const packed = new Map();
@@ -55,6 +56,10 @@ export async function startPages({ dir, port = 0, maxAge = 600, rtt = 0, mbps = 
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const rel = path.startsWith(BASE) ? path.slice(BASE.length) || 'index.html' : null;
     state.requests.push({ method: req.method, path: rel ?? path });
+    if (rel !== null && state.drop?.test(rel)) {
+      req.socket.destroy();
+      return;
+    }
     if (state.rtt) await sleep(state.rtt);
     const full = rel === null ? '' : join(state.dir, normalize(rel));
     if (rel === null || !full.startsWith(state.dir) || !existsSync(full) || !statSync(full).isFile()) {

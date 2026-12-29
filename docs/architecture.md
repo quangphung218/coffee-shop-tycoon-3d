@@ -955,13 +955,29 @@ Service Worker là script trình duyệt chạy riêng với trang. Script này 
 Khi có bản mới:
 
 1. Trình duyệt tải `sw.js` mỗi lần mở trang. Tab đang mở hỏi lại mỗi giờ.
-2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại.
+2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại. Lượt cài đó không hiện thông báo.
 3. Worker mới chờ. Trang hiện "Có bản mới" kèm nút **Tải lại**: một dòng ở Main Menu và một toast trong quán.
 4. Người chơi bấm **Tải lại**. Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang giữ nguyên và hỏi trước.
 5. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
 
 Các luật khác:
 
+- Khi trình duyệt không còn chỗ cho cache thứ hai, bản mới vẫn cài xong nhưng không có cache (#235).
+  - Trang hiện "Có bản mới" như thường. **Tải lại** mở bản mới từ mạng.
+  - Trước khi trang bản mới chạy, cache cũ còn nguyên. Khi mất mạng hoặc server trả lỗi (kể cả 404), worker mở bản cũ từ cache đó.
+  - Mỗi trang gửi `CLEAN` cho mọi worker của game: tên chunk chính và `ran` (cảnh 3D đã hiện, tức là đã tới `cst:world`).
+  - **Khi một trang bản mới đã `ran`, không bản cũ nào được mở nữa.** Bản cũ mở save của bản mới sẽ bỏ phần nó không biết, rồi tự lưu đè.
+  - Khi mọi tab đều chạy bản mới, worker chép file dùng lại được vào bộ nhớ rồi xoá cache cũ. Sau đó, worker tải phần còn lại và ghi cache mới.
+  - Khi còn tab bản cũ, worker chỉ xoá `index.html` khỏi cache cũ. Tab đó vẫn tải được chunk của nó.
+  - Trang tải từ mạng có thể mới hơn worker đang giữ quyền. Worker nhận ra nhờ không cache nào có chunk chính của trang, rồi cũng loại bản cũ.
+  - Worker không đụng tới cache của bản mới hơn đang chờ. Trang tự báo cho bản đó.
+  - Nếu lượt tải hoặc lượt ghi hỏng, game chỉ mở được khi có mạng. Lần mở sau, worker thử lại. Save không đổi.
+  - Chrome trả chỗ của cache đã xoá khi worker dừng (worker rảnh thì trình duyệt tự dừng). Vì vậy, lượt ghi lại có thể phải chờ tới một lần mở sau đó.
+  - Ghi từng file một. Khi ghi song song và một file hỏng, Chrome vẫn tính chỗ của các file đang ghi dở.
+  - Khi chỉ hỏi cache có file hay không, dùng `holds()`. Nếu một response từ cache không được đọc, Chrome giữ chỗ của cache đó sau khi xoá.
+  - `index.html` được ghi cuối cùng, nên cache có `index.html` là cache đủ file. Khi sửa `keep()`, giữ thứ tự này.
+  - Chỉ đọc cache của bản này qua `own()`. `caches.open()` tạo một cache rỗng.
+- Trước khi báo "Có bản mới", trang gửi `RUNS` để hỏi worker mới: trang có đang chạy đúng bản đó không. Nếu đúng, trang không báo. Worker không trả lời trong 1 giây (bản cũ, bản gỡ) thì trang báo như thường.
 - Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và hiện thông báo.
 - Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi mọi tab đang mở đều đã gửi.
 - Worker không trả lời `HEAD`. `main.ts` dùng `HEAD` để biết server có trả lời không.

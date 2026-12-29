@@ -21,6 +21,24 @@
 //             and "Thử lại" on the loading list gets the new build
 //   both      two tabs both move to the new build: the old cache goes
 //   damaged   a damaged file in the cache: "Thử lại" and the visit after it work
+//   full      no room for a second cache (#235): the notice shows, "Tải lại"
+//             saves the game and opens the new build from the network, once;
+//             its cache then takes the place of the old one, and with the server
+//             down the new build opens, never the old one on the newer save
+//   fullaway  the same, but the player closes the game and comes back offline:
+//             the old build opens with the save
+//   gone      no room, and the site answers 404: the old build still opens
+//   third     no room, and a third build is deployed: the page opens on it from
+//             the network and shows no notice
+//             The next four play the new build with no room, then come back with the
+//             server down: the old build must not open, and an item only the new
+//             build knows must still be in the save
+//   ahead     the third build, opened from the network under the second's worker
+//   cutoff    the network drops right after "Tải lại"
+//   oldtab    a tab of the old build is open meanwhile, and still finds its chunks
+//   retry     the new build came by "Thử lại", which removes the worker first
+//   dropped   the network drops while the new build downloads, with room and
+//             without: no notice, the old build goes on; the next check gets it
 //   sandbox   the game in an iframe with `sandbox`, which may not use a worker
 //   kill      a build with the kill switch: no registration and no cache left,
 //             the next visit comes from the network and registers nothing
@@ -42,14 +60,17 @@ const WAIT_MS = 20_000;
 const AT_ONCE = 3;
 const SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd', language: 'vi' };
 
+const NEW_ITEM = 'wall_check_sw';
+
 /**
  * Builds the tree into `outDir` as version `tag`: the main, English and
  * confetti chunks each get a line of their own, so their hashed names differ
  * between tags. `main` and `scene` are extra code at the top of main.ts and of
  * the 3D chunk, `oldSaves` makes the build refuse today's saves as newer ones,
- * `off` turns the kill switch on.
+ * `off` turns the kill switch on, `item` adds a wall style (NEW_ITEM) older builds
+ * do not know and drop from a save.
  */
-async function buildAs(outDir, tag, { main = '', scene = '', oldSaves = false, off = false } = {}) {
+async function buildAs(outDir, tag, { main = '', scene = '', oldSaves = false, off = false, item = false } = {}) {
   // Always set: SERVICE_WORKER in vite.config.ts may be 'off' in the repo.
   process.env.CST_SW = off ? 'off' : 'on';
   try {
@@ -70,6 +91,11 @@ async function buildAs(outDir, tag, { main = '', scene = '', oldSaves = false, o
               const old = code.replace(/SAVE_VERSION = (\d+)/, (_, n) => `SAVE_VERSION = ${n - 1}`);
               if (old === code) throw new Error('check-sw: SAVE_VERSION is not in slots.ts');
               return old;
+            }
+            if (at === '/src/sim/data/styles.ts' && item) {
+              const more = code.replace(/(\{ id: )'wall_mint'(.*\n)/, (line, a, b) => `${a}'${NEW_ITEM}'${b}  ${line}`);
+              if (more === code) throw new Error('check-sw: wall_mint is not in styles.ts');
+              return more;
             }
             if (at === '/src/ui/fx/confetti.ts' || at === '/src/i18n/en.ts') return `${code}\nglobalThis.__cstLazy = ${JSON.stringify(tag)};\n`;
             return null;
@@ -109,17 +135,56 @@ const installed = (page) => until(page, 'the worker to be active', async () => (
 /** What the hourly check of an open tab does (appUpdate.ts check()). */
 const askForUpdate = (page) => page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update().then(() => 'ok', (e) => String(e)));
 const oneCache = (page) => until(page, 'one cache', async () => (await caches.keys()).length === 1, 10_000).then(() => true, () => false);
+/** Bytes the browser counts for the game. */
+const usage = (page) => page.evaluate(async () => (await navigator.storage.estimate()).usage);
+/**
+ * Leaves the game `spare` bytes more storage than it uses now, or lifts the limit
+ * without `spare`. The limit lasts as long as the DevTools session, so it is held
+ * by a blank page: a page of the game would count as an open window.
+ */
+async function limiter(context, origin) {
+  const cdp = await context.newCDPSession(await context.newPage());
+  return async (spare) => {
+    if (spare === undefined) return void (await cdp.send('Storage.overrideQuotaForOrigin', { origin }));
+    const { usage } = await cdp.send('Storage.getUsageAndQuota', { origin });
+    await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: Math.round(usage) + spare });
+    const now = await cdp.send('Storage.getUsageAndQuota', { origin });
+    if (!now.overrideActive) throw new Error('check-sw: the storage limit is not on');
+  };
+}
+/** As in the issue: less than a build takes (about 2.3 MB). */
+const SPARE = 600_000;
+/** Whether every save of the game in this browser owns NEW_ITEM; false without a save. */
+const hasItem = (page) =>
+  page.evaluate((id) => {
+    const saves = Object.keys(localStorage).filter((k) => k.startsWith('cst3d:save:')).map((k) => JSON.parse(localStorage.getItem(k))).filter((f) => f?.state);
+    return saves.length > 0 && saves.every((f) => f.state.styles?.owned?.includes(id));
+  }, NEW_ITEM);
+/** Gives the saves NEW_ITEM, as bought in the new build. */
+const giveItem = (page) =>
+  page.evaluate((id) => {
+    for (const k of Object.keys(localStorage).filter((k) => k.startsWith('cst3d:save:'))) {
+      const file = JSON.parse(localStorage.getItem(k));
+      if (!file?.state) continue;
+      const { chosen = {}, owned = [], unlocked = [] } = file.state.styles ?? {};
+      file.state.styles = { chosen, owned: [...owned, id], unlocked };
+      localStorage.setItem(k, JSON.stringify(file));
+    }
+  }, NEW_ITEM);
+/** The update check of this page has ended: nothing is being installed. */
+const settled = (page) => until(page, 'the install to end', async () => !(await navigator.serviceWorker.getRegistration())?.installing);
 const clock = (page) => page.locator('.hud [data-stat="clock"]').textContent();
 
 async function main() {
   const lock = await acquirePerfLock(ROOT, { label: 'check-sw' });
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'cst-sw-')));
-  const dirs = Object.fromEntries(['v1', 'v2', 'off', 'broken', 'noscene', 'old', 'mixed'].map((d) => [d, join(tmp, d)]));
+  const dirs = Object.fromEntries(['v1', 'v2', 'v3', 'off', 'broken', 'noscene', 'old', 'mixed'].map((d) => [d, join(tmp, d)]));
   let browser;
   const rows = [];
   try {
     await buildAs(dirs.v1, 'v1');
-    await buildAs(dirs.v2, 'v2');
+    await buildAs(dirs.v2, 'v2', { item: true });
+    await buildAs(dirs.v3, 'v3', { item: true });
     await buildAs(dirs.off, 'off', { off: true });
     await buildAs(dirs.broken, 'broken', { main: "if (!globalThis.__never) throw new Error('check-sw: broken build');" });
     await buildAs(dirs.noscene, 'noscene', { scene: "if (!globalThis.__never) throw new Error('check-sw: broken scene');" });
@@ -140,9 +205,9 @@ async function main() {
     const only = process.env.SW_ONLY?.split(',');
     const queue = [];
     const runCase = (name, run) => {
-      if (!only || only.includes(name)) queue.push(() => play(name, run));
+      if (!only || only.includes(name)) queue.push(() => runOne(name, run));
     };
-    const play = async (name, run) => {
+    const runOne = async (name, run) => {
       const server = await startPages({ dir: dirs.v1, maxAge: 600 });
       const context = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 1280, height: 800 } });
       await context.addInitScript(
@@ -176,11 +241,73 @@ async function main() {
         await page.locator('nav.w-menu .btn-primary').click();
         await page.locator('.hud [data-action="pause"]').waitFor();
       };
+      /** Plays the saved day for a moment and lets the game save it, as when the tab closes. */
+      const play = async (page) => {
+        await resume(page);
+        const at = await clock(page);
+        await page.waitForFunction((t) => document.querySelector('.hud [data-stat="clock"]').textContent !== t, at, { timeout: WAIT_MS });
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      };
+      /** v1 in the cache, v2 deployed and installed without room; its notice shows in the page returned. */
+      const cramped = async () => {
+        const limit = await limiter(context, new URL(server.url).origin);
+        const page = await firstVisit();
+        // Offline must mean the worker's caches, not the browser's HTTP cache.
+        server.state.maxAge = 0;
+        await limit(SPARE);
+        server.state.dir = dirs.v2;
+        await askForUpdate(page);
+        await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+        return page;
+      };
+      const takeUpdate = async (page) => {
+        await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), page.locator('[data-menu-line="update"] [data-action="update"]').click()]);
+        await world(page);
+      };
+      /**
+       * Plays the newer build of `page` with an item of its own, closes every tab, comes
+       * back with the server down and plays whatever opens, then reads the save online.
+       */
+      const keepsSave = async (page, build, offline) => {
+        check((await buildOf(page)) === build, `${build} opens`);
+        await giveItem(page);
+        await play(page);
+        check(await hasItem(page), `${build} plays and saves its new item`);
+        // Only what the worker does at the start counts: give it time, as a real visit does.
+        await sleep(2000);
+        for (const p of context.pages()) if (p.url().startsWith(server.url)) await p.close();
+        await server.stop();
+        const off = await context.newPage();
+        const opened = await off.goto(server.url).then(() => true, () => false);
+        let got = 'nothing';
+        if (opened) {
+          await world(off);
+          got = await buildOf(off);
+          await play(off);
+        }
+        await off.close();
+        const back = await startPages({ dir: server.state.dir, maxAge: 0, port: server.port });
+        try {
+          const last = await open();
+          check(await hasItem(last), `the item is still in the save after a visit offline, which opened ${got}`);
+          check(offline.includes(got), `offline opens ${offline.join(' or ')} (${got})`);
+          // Chrome gives back the space of deleted caches once it stops the worker, as it does when idle.
+          const cdp = await context.newCDPSession(last);
+          await cdp.send('ServiceWorker.enable');
+          await cdp.send('ServiceWorker.stopAllWorkers');
+          await last.reload();
+          await world(last);
+          const kept = await until(last, 'the build to be kept', async () => (await caches.keys()).length === 1 && Boolean(await caches.match('./', { ignoreVary: true }))).then(() => true, () => false);
+          check(kept && (await buildOf(last)) === build, `the next visit online keeps ${build}, and only it (${JSON.stringify((await held(last)).caches)})`);
+        } finally {
+          await back.stop();
+        }
+      };
       const fails = [];
       const notes = [];
       const check = (ok, what) => (ok ? notes : fails).push(what);
       try {
-        await run({ server, context, open, firstVisit, resume, check, errors, notes });
+        await run({ server, context, open, firstVisit, resume, check, errors, notes, cramped, takeUpdate, keepsSave });
         check(errors.length === 0, `page errors: ${errors.join(' | ') || 'none'}`);
       } catch (err) {
         fails.push(String(err?.message ?? err).split('\n')[0]);
@@ -433,6 +560,163 @@ async function main() {
       const next = await open();
       check(!server.state.requests.slice(at).some((r) => r.path === 'index.html' && r.method === 'GET'), 'the visit after Thử lại opens from the cache');
       errors.length = 0;
+    });
+
+    runCase('full', async ({ server, context, firstVisit, open, resume, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      // Offline must mean the worker's caches, not the browser's HTTP cache.
+      server.state.maxAge = 0;
+      const old = (await held(page)).caches[0];
+      await limit(SPARE);
+      const before = await usage(page);
+      await resume(page);
+      let loads = 0;
+      page.on('load', () => loads++);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      const toast = page.locator('.toast', { hasText: 'Có bản mới' });
+      await toast.waitFor({ timeout: WAIT_MS });
+      const kept = (await held(page)).caches;
+      check(kept.length === 1 && kept[0].name === old.name && kept[0].files === old.files, `the notice shows, the old cache is whole (${JSON.stringify(kept)})`);
+      const leak = (await usage(page)) - before;
+      check(leak < SPARE, `the failed write leaves ${Math.round(leak / 1000)} kB counted`);
+      const at = await clock(page);
+      await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), toast.locator('[data-action="update"]').click()]);
+      await world(page);
+      check((await buildOf(page)) === 'v2', 'Tải lại opens the new build');
+      await page.evaluate((n) => (globalThis.__old = n), old.name);
+      await until(page, 'the new cache in place of the old one', async () => {
+        const names = await caches.keys();
+        return names.length === 1 && names[0] !== globalThis.__old && Boolean(await caches.match('./', { ignoreVary: true }));
+      });
+      check((await held(page)).caches[0].files === old.files, 'still no room for two: the new cache took the place of the old one, whole');
+      await sleep(3000);
+      check(loads === 1, `one reload (${loads})`);
+      check(await page.locator('[data-menu-line="update"]').isHidden(), 'no notice on the new build');
+      await resume(page);
+      const after = await clock(page);
+      check(after >= at, `the game was saved: ${at} at the click, ${after} after Tiếp tục`);
+      await page.close();
+      await server.stop();
+      const off = await open();
+      check((await buildOf(off)) === 'v2', 'with the server down the new build opens, not the old one on its save');
+      await resume(off);
+      check(true, 'and Tiếp tục opens the save');
+    });
+
+    runCase('gone', async ({ server, context, firstVisit, open, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      server.state.maxAge = 0;
+      await limit(SPARE);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.close();
+      server.state.dir = join(tmp, 'nothing');
+      check((await fetch(server.url)).status === 404, 'the site answers 404');
+      const got = await buildOf(await open());
+      check(got === 'v1', `the old build opens (${got})`);
+    });
+
+    runCase('third', async ({ server, context, firstVisit, open, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      server.state.maxAge = 0;
+      await limit(SPARE);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.close();
+      server.state.dir = dirs.v3;
+      const next = await open();
+      check((await buildOf(next)) === 'v3', 'the second build has no cache: the page opens on the third');
+      await until(next, 'the third build to wait', async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+      await sleep(2500);
+      check(await next.locator('[data-menu-line="update"]').isHidden(), 'no notice of the build it already runs');
+      await next.close();
+      const last = await open();
+      check((await buildOf(last)) === 'v3' && (await oneCache(last)), 'the visit after keeps it: one cache');
+    });
+
+    runCase('ahead', async ({ server, open, cramped, keepsSave }) => {
+      await (await cramped()).close();
+      server.state.dir = dirs.v3;
+      await keepsSave(await open(), 'v3', ['v3']);
+    });
+
+    runCase('cutoff', async ({ server, cramped, takeUpdate, keepsSave }) => {
+      const page = await cramped();
+      // Only the worker asks for this chunk now.
+      server.state.drop = /^assets\/confetti-/;
+      await takeUpdate(page);
+      await keepsSave(page, 'v2', ['nothing']);
+    });
+
+    runCase('oldtab', async ({ server, open, cramped, takeUpdate, keepsSave, check }) => {
+      const page = await cramped();
+      const tab = await open();
+      check((await buildOf(tab)) === 'v1', 'a second tab runs the old build');
+      await page.bringToFront();
+      await takeUpdate(page);
+      await sleep(2000);
+      const got = await tab.evaluate((u) => import(u).then(() => globalThis.__cstLazy, (e) => String(e)), new URL(`assets/${chunk(dirs.v1, 'confetti')}`, server.url).href);
+      check(got === 'v1', `it still finds its old lazy chunk (${got})`);
+      await keepsSave(page, 'v2', ['nothing']);
+    });
+
+    runCase('retry', async ({ cramped, keepsSave }) => {
+      const page = await cramped();
+      // What recover() and the boot screen do; the waiting worker goes with the registration.
+      await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).unregister());
+      await page.reload();
+      await world(page);
+      await installed(page);
+      // Two failed writes so far, whose space Chrome counts until the worker stops: the cache may have to wait for a later visit.
+      await keepsSave(page, 'v2', ['v2', 'nothing']);
+    });
+
+    runCase('fullaway', async ({ server, context, firstVisit, open, resume, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      server.state.maxAge = 0;
+      await limit(SPARE);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.close();
+      await server.stop();
+      const off = await open();
+      const got = await buildOf(off);
+      check(got === 'v1', `closed without Tải lại, then offline: the old build opens (${got})`);
+      await resume(off);
+      check(true, 'and Tiếp tục opens the save');
+    });
+
+    runCase('dropped', async ({ server, context, firstVisit, open, check }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      const line = page.locator('[data-menu-line="update"]');
+      server.state.dir = dirs.v2;
+      server.state.drop = /^(?!sw\.js$)/;
+      for (const spare of [undefined, SPARE]) {
+        await limit(spare);
+        const from = server.state.requests.length;
+        await askForUpdate(page);
+        await settled(page);
+        await sleep(2000);
+        const tried = server.state.requests.slice(from).filter((r) => r.path !== 'sw.js').length;
+        check(tried > 0 && (await line.isHidden()) && (await held(page)).caches.length === 1, `${spare ? 'no room' : 'room'}: the download broke (${tried} files asked for), no notice, one cache`);
+      }
+      await page.close();
+      const next = await open();
+      check((await buildOf(next)) === 'v1', 'the old build still opens');
+      await settled(next);
+      server.state.drop = null;
+      await askForUpdate(next);
+      await next.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      check(true, 'the notice shows at the next check');
     });
 
     runCase('sandbox', async ({ server, context, check, errors }) => {
