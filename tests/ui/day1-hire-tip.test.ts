@@ -285,6 +285,37 @@ describe('#239 from the tip to the stock step', () => {
     expect(s.dispatch({ type: 'clean_table', tableId: table.id })).toBe(true);
   });
 
+  it.each<[string, (s: Shell) => void]>([
+    ['the stock comes from the Việc panel of the dock', (s) => {
+      s.hud.openPanel('tasks');
+      s.hud.panelEl.querySelector<HTMLButtonElement>('[data-task="restock"] [data-action="apply-restock"]')!.click();
+    }],
+    ['guests stop coming', (s) => void (s.state!.phase = 'closing')],
+  ])('the toast after the hire goes for good once %s', (_, act) => {
+    phone();
+    const s = boot('');
+    s.hud.openPanel('staff');
+    hireFirst(s);
+    expect(button(s, 'hire-stock')).not.toBeNull();
+    act(s);
+    // "Đã nhập…" takes the one place of a phone; the hire toast must not come back after it.
+    events(s);
+    for (let i = 0; i < 20; i++) {
+      s.update();
+      expect(button(s, 'hire-stock')).toBeNull();
+      vi.advanceTimersByTime(1_000);
+    }
+  });
+
+  it('the toast stays while other things are paid and the stock is still short', () => {
+    const s = boot('');
+    s.hud.openPanel('staff');
+    hireFirst(s);
+    s.state!.money -= 1_000;
+    s.update();
+    expect(button(s, 'hire-stock')).not.toBeNull();
+  });
+
   it.each<[string, (s: GameState) => void]>([
     ['before the shop opens', (s) => void (s.phase = 'preparation')],
     ['on day 2', (s) => void (s.day = 2)],
