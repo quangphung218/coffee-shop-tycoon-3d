@@ -966,6 +966,11 @@ Phần `landscape` (#106 #107 #109) đo màn ngang và mọi bề ngang:
 
 Phần `report` (#164, #166) đo màn đầu Daily Report ở 390×844 và 360×640. Phần này cũng đo dòng lưu ("Đã tự lưu ngày 1 · giờ") ở 641–1023 px. Dòng lưu được xuống dòng, nhưng không dòng nào bắt đầu bằng "·". Lỗi này chỉ hiện ở cỡ chữ Lớn, nên chạy thêm `LAYOUT_TEXT_SIZE=large LAYOUT_ONLY=report` khi sửa dòng lưu.
 
+Phần `hire` (#239) đo gợi ý thuê Pha chế ngày 1 ở 9 khổ, từ 320×568 đến 1440×900. Phần này đi hết luồng: gợi ý, ứng viên, thông báo sau khi tuyển, bước nhập hàng.
+
+- Chữ trên thông báo hiện đủ. Thông báo không đè HUD, dock, nhãn bài học và nút **Tuyển**.
+- Dòng lương cả ngày, nút **Tuyển** đầu tiên và nút **Nhập gợi ý** nằm trong khung nhìn, không cần cuộn.
+
 Phần `rail` (#162, #160) đo điện thoại cầm dọc ở 320×640, 360×640, 390×844 và 412×915:
 
 - Thanh trạng thái là 1 hàng, cao ≤ 52 px. Thanh và rail chiếm ≤ 25 % chiều cao lúc mở cửa.
