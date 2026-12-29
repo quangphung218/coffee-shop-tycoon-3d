@@ -41,11 +41,11 @@
     "@types/three": "^0.187.0",
     "esbuild": "^0.28.2",
     "jsdom": "^31.3.0",
-    "playwright": "^1.66.0",
+    "playwright": "^1.66.1",
     "rollup": "^4.71.1",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "typescript-5": "npm:typescript@~5.9.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
 }
