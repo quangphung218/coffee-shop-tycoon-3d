@@ -24,7 +24,7 @@ import {
 } from './nav';
 import { priceArrivalMult, ratingBonusAppeal, sellPriceMult } from './policies';
 import { itemDemandMult, itemPrice, menuPriceArrivalMult } from './menuPrice';
-import { friendRng, nextNamedGuest, onNamedGuestIn, recordNamedVisit } from './namedGuests';
+import { friendId, friendRng, namedGuestOrder, nextNamedGuest, onNamedGuestIn, recordNamedVisit } from './namedGuests';
 import { randInt, randRange, weightedIndex, type RngHolder } from './rng';
 import { VIP_PATIENCE_MULT, isNextArrivalVip, onServed } from './specialOrders';
 import { msg, notify } from './notify';
@@ -378,8 +378,9 @@ export function spawnCustomer(state: GameState, groupItem?: MenuItemId): Custome
   const vip = !groupItem && isNextArrivalVip(state);
   const influencer = !groupItem && !vip && isNextArrivalInfluencer(state);
   const guest = !groupItem && !vip && !influencer && persona.id !== 'regular' ? nextNamedGuest(state, persona.id, order) : null;
-  if (guest && order !== guest.favorite && state.menu.some((m) => m.id === guest.favorite && m.enabled)) {
-    order = guest.favorite;
+  const usual = guest && namedGuestOrder(state, guest, order);
+  if (usual && usual !== order) {
+    order = usual;
     // The pick above did not happen: neither did the demand it moved between items.
     if (missed) state.today.missedDemand = missed;
     else delete state.today.missedDemand;
@@ -462,7 +463,7 @@ function spawnFriend(state: GameState, guestId: NamedGuestId, order: MenuItemId)
     (assisted ? ASSIST_PATIENCE_MULT : 1);
   onWalkInArrived(state);
   enter(state, {
-    id: state.nextId++,
+    id: friendId(state, guestId),
     state: 'entering',
     pos: { ...DOOR_POS },
     target: queueSlot(getShopLayout(state), state.customers.filter(isInLine).length),

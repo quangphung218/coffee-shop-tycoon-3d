@@ -9,6 +9,7 @@ import { finishTask } from '../../src/sim/orders';
 import { recordExperiencesSince } from '../../src/sim/reviews';
 import { createNewGame } from '../../src/sim/state';
 import type { Customer, GameEvent, GameState, NamedGuestId, NamedGuestVisits } from '../../src/sim/types';
+import { reportGuests } from '../../src/ui/report/report';
 import { playDay, runOpenDay } from '../integration/helpers';
 
 const SEEDS = [1, 7, 42, 777, 2024, 9001];
@@ -55,11 +56,27 @@ describe('named guests (#246): who comes', () => {
     const first = play(s);
     expect([...first.ids]).toEqual(['suong']);
     expect(first.events.some((e) => e.type === 'named_guest_arrived')).toBe(false);
-    expect(s.namedGuests).toEqual({ suong: { visits: 1, good: 1, item: 'latte', last: 'good', lastDay: 1, nextDay: 2 } });
+    const item = s.namedGuests!.suong!.item;
+    expect(s.namedGuests).toEqual({ suong: { visits: 1, good: 1, item, last: 'good', lastDay: 1, nextDay: 2 } });
     dispatch(s, { type: 'next_day' });
     const second = play(s);
     const back = second.events.find((e): e is Arrived => e.type === 'named_guest_arrived' && e.guestId === 'suong');
-    expect(back).toMatchObject({ line: 'good', itemId: 'latte' });
+    expect(back).toMatchObject({ line: 'good', itemId: item });
+    expect(s.namedGuests!.suong!.item).toBe(item);
+  });
+
+  it('a slow player reads about Sương on day 1 too: a promise when she was served in time, a gentle line otherwise', () => {
+    // One job every ten minutes, as in restock-covers-the-day. Measured on 20 seeds: 17 good visits on Easy.
+    let good = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = createNewGame('Quán 246', 'easy', seed);
+      dispatch(s, { type: 'apply_restock' });
+      playDay(s, { playEvery: 10 });
+      const lines = reportGuests(s, 1);
+      expect(lines.map((g) => g.id)).toEqual(['suong']);
+      if (lines[0]!.next === 'tomorrow') good++;
+    }
+    expect(good).toBeGreaterThanOrEqual(14);
   });
 
   it('gives the same guests on the same days for the same seed, at most two a day', () => {
@@ -131,8 +148,8 @@ describe('named guests (#246): who comes', () => {
 
 describe('named guests: the day stays as it was', () => {
   it('names a walk-in who orders the favourite anyway, first one of the same persona', () => {
-    const s = open(1, undefined);
-    s.minute = arriveMinute(s.seed, 'suong', 1) - 1;
+    const s = open(2, { suong: memory() });
+    s.minute = arriveMinute(s.seed, 'suong', 2) - 1;
     expect(nextNamedGuest(s, 'office', 'latte')).toBeNull();
     s.minute += 1;
     expect(nextNamedGuest(s, 'office', 'espresso')).toBeNull();
@@ -141,6 +158,12 @@ describe('named guests: the day stays as it was', () => {
     s.minute += 60;
     expect(nextNamedGuest(s, 'student', 'latte')?.id).toBe('suong');
     s.minute = 16 * 60;
+    expect(nextNamedGuest(s, 'student', 'espresso')?.id).toBe('suong');
+  });
+
+  it('is the first walk-in of day 1, whoever that is', () => {
+    const s = open(1, undefined);
+    s.minute = 7 * 60;
     expect(nextNamedGuest(s, 'student', 'espresso')?.id).toBe('suong');
   });
 
@@ -176,14 +199,14 @@ describe('named guests: what they remember', () => {
     for (const seed of SEEDS) {
       const s = open(1, undefined, seed);
       recordNamedVisit(s, bringIn(s, 'suong'), outcome);
-      const { nextDay } = s.namedGuests!.suong!;
+      const { nextDay, item } = s.namedGuests!.suong!;
       expect(nextDay).toBeGreaterThanOrEqual(1 + gap);
       expect(nextDay).toBeLessThanOrEqual(1 + gap + (outcome === 'served' ? 0 : 1));
       s.day = nextDay;
       s.customers = [];
       s.events = [];
       bringIn(s, 'suong');
-      expect(s.events.find((e) => e.type === 'named_guest_arrived')).toMatchObject({ guestId: 'suong', line, itemId: 'latte' });
+      expect(s.events.find((e) => e.type === 'named_guest_arrived')).toMatchObject({ guestId: 'suong', line, itemId: item });
     }
   });
 
@@ -191,10 +214,11 @@ describe('named guests: what they remember', () => {
     const s = createNewGame('Quán 246', 'normal', 42);
     s.money = 20_000_000;
     dispatch(s, { type: 'apply_restock' });
-    s.inventory.find((i) => i.id === 'milk')!.qty = 0;
+    // Every drink wants something that is gone, so whatever the first one in asks for is sold out.
+    for (const i of s.inventory) i.qty = 0;
     dispatch(s, { type: 'start_day' });
-    runOpenDay(s);
-    expect(s.namedGuests!.suong).toMatchObject({ last: 'sold_out', good: 0, item: 'latte' });
+    runOpenDay(s, { untilMinute: 9 * 60 });
+    expect(s.namedGuests!.suong).toMatchObject({ last: 'sold_out', good: 0 });
   });
 
   it('waits in vain when nobody serves', () => {
@@ -243,11 +267,35 @@ describe('named guests: a friend of the shop', () => {
     expect(s.events.find((e) => e.type === 'named_guest_arrived')).toMatchObject({ line: 'good' });
   });
 
+  it('comes too while the favourite is off the menu, and orders what the guest orders', () => {
+    const s = open(5, { suong: { ...friend } });
+    s.menu.find((m) => m.id === 'latte')!.enabled = false;
+    expect(friendDrinks(s, 5)).toEqual([]);
+    const c = bringIn(s, 'suong');
+    expect(c.order).not.toBe('latte');
+    expect(s.customers.filter((x) => x.friendOf === 'suong').map((x) => x.order)).toEqual([c.order]);
+    expect(s.events.find((e) => e.type === 'named_guest_arrived')).toMatchObject({ line: 'friend' });
+  });
+
   it('keeps the friend for a later visit when the shop has no room', () => {
     const s = open(5, { suong: { ...friend } });
     const c = { ...bringIn(open(5, { suong: memory({ nextDay: 5 }) }), 'suong') };
     expect(onNamedGuestIn(s, NAMED_GUESTS[0]!, c, false)).toBeNull();
     expect(s.namedGuests!.suong!.broughtFriend).toBeUndefined();
+  });
+
+  it('leaves the ids alone, so the guests after the friend keep their persona and order', () => {
+    const run = (broughtFriend: boolean) => {
+      const s = open(5, { suong: { ...friend, ...(broughtFriend ? { broughtFriend: true as const } : {}) } });
+      bringIn(s, 'suong');
+      for (const c of [...s.customers]) finishTask(s, { kind: 'take_order', targetId: c.id, remaining: 0 });
+      const ids = [...s.customers, ...s.orders, ...s.tables].map((x) => x.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      return { friends: s.customers.filter((c) => c.friendOf).length, nextId: s.nextId, rng: s.rngState };
+    };
+    const [along, alone] = [run(false), run(true)];
+    expect([along.friends, alone.friends]).toEqual([1, 0]);
+    expect({ ...along, friends: 0 }).toEqual(alone);
   });
 
   it('takes no number from the shared random stream', () => {
@@ -326,9 +374,10 @@ describe('named guests: a friend of the shop', () => {
     expect(friendDrinks(evening, 5)).toEqual(['latte']);
   });
 
-  it('spreads the arrivals over the morning, early on day 1', () => {
+  it('spreads the arrivals over the morning, from the first minute on day 1', () => {
     for (const seed of SEEDS) {
-      expect(arriveMinute(seed, 'suong', 1)).toBeLessThan(7 * 60 + 45);
+      expect(arriveMinute(seed, 'suong', 1)).toBeLessThanOrEqual(7 * 60);
+      expect(arriveMinute(seed, 'suong', 2)).toBeGreaterThan(7 * 60);
       expect(arriveMinute(seed, 'suong', 2)).toBeLessThan(10 * 60);
     }
   });

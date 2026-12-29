@@ -111,8 +111,10 @@ export const enReport: Record<keyof typeof viReport, string> = {
   'report.out.label': 'Out of stock: ',
   'report.out.none': 'none',
   // report.ts: named guests served well today (#246); the name comes first, it is set in bold
-  'report.guests.tomorrow': '{name} liked the {item}, back tomorrow.',
-  'report.guests.soon': '{name} liked the {item}, back soon.',
+  'report.guests.tomorrow': '{name} liked {item}, back tomorrow.',
+  'report.guests.soon': '{name} liked {item}, back soon.',
+  'report.guests.wait': '{name} had a long wait, back in a few days.',
+  'report.guests.sold_out': '{name} found no {item} left, back in a few days.',
   'report.guests.friend': '{name} is now a friend of the shop. Next time, {name} brings someone.',
   'report.milestones.label': 'Regulars book: ',
   'report.milestones.item': '{name} milestone {n} ',

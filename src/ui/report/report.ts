@@ -134,7 +134,7 @@ export interface SummaryStats {
   challenge?: ChallengeView | null;
   /** Regulars who reached a milestone of the Sổ khách quen on the report's day (reportMilestones). */
   milestones?: readonly ReportMilestone[];
-  /** Named guests served well on the report's day (reportGuests). */
+  /** Named guests of the report's day (reportGuests). */
   guests?: readonly ReportGuest[];
   /** What the next day brings (reportTomorrow); absent or null leaves the "Ngày mai" card with its tip alone. */
   tomorrow?: ReportTomorrow | null;
@@ -170,18 +170,19 @@ export function reportMilestones(state: Pick<GameState, 'regulars'>, day: number
   return out;
 }
 
-/** A named guest (#246) served well on the report's day, and what comes of it. */
+/** A named guest (#246) of the report's day, and what comes of the visit. */
 export interface ReportGuest {
   id: NamedGuestId;
   item: MenuItemId;
-  next: 'tomorrow' | 'soon' | 'friend';
+  next: 'tomorrow' | 'soon' | 'friend' | 'wait' | 'sold_out';
 }
 
-/** Named guests served well on `day`; a visit that went badly gets no line. The visit that makes a friend of the shop says so. */
+/** Named guests who came on `day`. A visit that went badly says so gently: they come back too. The visit that makes a friend of the shop says that. */
 export function reportGuests(state: Pick<GameState, 'namedGuests'>, day: number): ReportGuest[] {
-  return NAMED_GUESTS.flatMap(({ id }) => {
+  return NAMED_GUESTS.flatMap(({ id }): ReportGuest[] => {
     const seen = state.namedGuests?.[id];
-    if (!seen || seen.lastDay !== day || seen.last !== 'good') return [];
+    if (!seen || seen.lastDay !== day) return [];
+    if (seen.last !== 'good') return [{ id, item: seen.item, next: seen.last }];
     return [{ id, item: seen.item, next: seen.good === FRIEND_VISITS ? 'friend' : seen.nextDay === day + 1 ? 'tomorrow' : 'soon' }];
   });
 }
@@ -683,6 +684,10 @@ function outOfStock(r: DailyReport): HTMLElement {
 }
 
 /** "Chị Sương thích Latte, mai quay lại." (#246), one line per guest, right under the figures. */
+/** The icon of a line that is not about the drink. */
+const GUEST_ICONS: Partial<Record<ReportGuest['next'], IconId>> = { friend: 'i-thumb-up', wait: 'i-clock' };
+
+/** One line per named guest; every text starts with the name, which stands bold. */
 function guestsBand(list: readonly ReportGuest[]): HTMLElement {
   return h(
     'div',
@@ -690,7 +695,7 @@ function guestsBand(list: readonly ReportGuest[]): HTMLElement {
     ...list.map((g) => {
       const name = namedGuestName(g.id);
       const text = t(`report.guests.${g.next}`, { name, item: itemName(g.item) });
-      return h('p', { attrs: { 'data-guest': g.id } }, icon(g.next === 'friend' ? 'i-thumb-up' : MENU_ICONS[g.item], { size: 16 }), h('span', {}, h('b', { text: name }), text.slice(name.length)));
+      return h('p', { attrs: { 'data-guest': g.id } }, icon(GUEST_ICONS[g.next] ?? MENU_ICONS[g.item], { size: 16 }), h('span', {}, h('b', { text: name }), text.slice(name.length)));
     }),
   );
 }

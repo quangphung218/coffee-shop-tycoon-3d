@@ -201,7 +201,8 @@ export function finishTask(state: GameState, task: StaffTask): void {
         maybeAddOn(state, customer);
       }
       state.orders.push({
-        id: state.nextId++,
+        // The friend a named guest brings (#246) has ids of their own (friendId).
+        id: customer.friendOf ? customer.id + 1 : state.nextId++,
         customerId: customer.id,
         itemId: customer.order,
         status: 'pending',

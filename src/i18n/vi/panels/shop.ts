@@ -111,6 +111,7 @@ export const viPanelsShop = {
   'panels.staff.meta': 'Lương {wage:money}/ngày\u00a0· tốc độ ×{speed}',
   'panels.staff.crewShare': 'chung máy nên còn {pct}%',
   'panels.staff.crewRule': 'Pha chế dùng chung máy: người thứ hai làm ở {second}% tốc độ, từ người thứ ba còn {more}%.',
+  'panels.staff.fullWage': 'Tuyển giờ vẫn trả lương cả ngày.',
   'panels.staff.train': 'Đào tạo',
   'panels.staff.trainPrice': '{money:money}',
   'panels.staff.trainPriceTem': '{money:money} · {tickets} Tem',

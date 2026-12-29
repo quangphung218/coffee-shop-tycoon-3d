@@ -20,10 +20,9 @@ export const FRIEND_VISITS = 3;
 export const FIRST_RETURN_DAYS = 1;
 export const GOOD_RETURN_DAYS = 2;
 export const BAD_RETURN_DAYS = 4;
-/** They come in from this minute on; a hash spreads them over the next ARRIVE_SPREAD minutes. On day 1 the spread is short. */
+/** They come in from this minute on; a hash spreads them over the next ARRIVE_SPREAD minutes. */
 const ARRIVE_FROM = 7 * 60 + 15;
 const ARRIVE_SPREAD = 165;
-const ARRIVE_SPREAD_DAY_1 = 30;
 /** Minutes a guest is looked for among walk-ins of their own persona only, and the minute from which anybody will do. */
 const OWN_PERSONA_MINUTES = 60;
 const LAST_CALL = 16 * 60;
@@ -49,13 +48,28 @@ function firstDay(seed: number, guest: NamedGuest): number {
   return guest.fromDay === 1 ? 1 : guest.fromDay + (guestHash(seed, guest.id, 0, DAY_SALT) % 2);
 }
 
-/** Minute from which the guest comes in on `day`. */
+/** Minute from which the guest comes in on `day`; on day 1 as the doors open, before a slow player has a line. */
 export function arriveMinute(seed: number, id: NamedGuestId, day: number): number {
-  return ARRIVE_FROM + (guestHash(seed, id, day, MINUTE_SALT) % (day === 1 ? ARRIVE_SPREAD_DAY_1 : ARRIVE_SPREAD));
+  return day === 1 ? 0 : ARRIVE_FROM + (guestHash(seed, id, day, MINUTE_SALT) % ARRIVE_SPREAD);
 }
 
 function onMenu(state: GameState, item: MenuItemId): boolean {
   return state.menu.some((m) => m.id === item && m.enabled);
+}
+
+/** The drink the guest asks for: last visit's, on the first one the favourite. */
+function usualDrink(state: GameState, guest: NamedGuest): MenuItemId {
+  return state.namedGuests?.[guest.id]?.item ?? guest.favorite;
+}
+
+/**
+ * What the walk-in who asked for `order` drinks as `guest`: the usual, while
+ * it is on the menu. On day 1 the walk-in keeps the order, which becomes the
+ * usual, so naming the first one in leaves the day as it was.
+ */
+export function namedGuestOrder(state: GameState, guest: NamedGuest, order: MenuItemId): MenuItemId {
+  const usual = usualDrink(state, guest);
+  return state.day > 1 && onMenu(state, usual) ? usual : order;
 }
 
 /** The guest came in today: still in the shop, or the visit is over. */
@@ -82,19 +96,23 @@ export function namedGuestsDue(state: GameState, day: number = state.day): Named
 
 /**
  * The named guest an ordinary walk-in with this persona and order is, or null.
- * The name goes to somebody who asks for the favourite anyway, for the first
+ * The name goes to somebody who asks for the guest's usual drink anyway, for the first
  * hour only with the guest's own persona too, so a name changes neither the
  * sales nor the run of the day (p22-strategies plays the same). Any walk-in
- * will do, and then wants the favourite, when it is sold out (nobody picks
+ * will do, and then wants the usual, when it is sold out (nobody picks
  * it, and the guest finds it gone) or from LAST_CALL on, so a promise holds.
- * A known guest whose favourite is off the menu takes what the walk-in orders.
+ * A known guest whose usual is off the menu takes what the walk-in orders.
+ * On day 1 the first walk-in is the guest: the promise in the first report is
+ * the reason to play day 2, and later guests wait too long at a slow player's.
  */
 export function nextNamedGuest(state: GameState, persona: PersonaId, order: MenuItemId): NamedGuest | null {
   const fits = (g: NamedGuest): boolean => {
     const waited = state.minute - arriveMinute(state.seed, g.id, state.day);
     if (waited < 0) return false;
-    if (!onMenu(state, g.favorite) || !canMake(state, g.favorite) || state.minute >= LAST_CALL) return true;
-    return order === g.favorite && (persona === g.persona || waited >= OWN_PERSONA_MINUTES);
+    if (state.day === 1) return true;
+    const usual = usualDrink(state, g);
+    if (!onMenu(state, usual) || !canMake(state, usual) || state.minute >= LAST_CALL) return true;
+    return order === usual && (persona === g.persona || waited >= OWN_PERSONA_MINUTES);
   };
   return namedGuestsDue(state).find(fits) ?? null;
 }
@@ -109,9 +127,10 @@ function bringsFriend(seen: NamedGuestVisits | undefined): boolean {
   return isShopFriend(seen) && !seen!.broughtFriend;
 }
 
-/** What the friend a guest brings orders: the same drink; null when it is off the menu (then nobody comes along). */
+/** What the friend a guest brings will order: the same drink; null while it is off the menu, when nobody knows what the two will take instead. */
 function friendItem(state: GameState, guest: NamedGuest): MenuItemId | null {
-  return onMenu(state, guest.favorite) ? guest.favorite : null;
+  const usual = usualDrink(state, guest);
+  return onMenu(state, usual) ? usual : null;
 }
 
 /**
@@ -128,17 +147,29 @@ export function friendDrinks(state: GameState, day: number): MenuItemId[] {
 /**
  * A named guest came through the door as `customer`: says what the guest
  * tells about the last visit (nothing on the first one), and returns the
- * drink of the friend who comes along, or null. Without `room` for one more
+ * drink of the friend who comes along (the guest's own order), or null. Without `room` for one more
  * the friend waits for a later visit.
  */
 export function onNamedGuestIn(state: GameState, guest: NamedGuest, customer: Customer, room: boolean): MenuItemId | null {
   const seen = state.namedGuests?.[guest.id];
   if (!seen) return null;
-  const friend = room && bringsFriend(seen) ? friendItem(state, guest) : null;
+  const friend = room && bringsFriend(seen) ? customer.order : null;
   if (friend) seen.broughtFriend = true;
   const line: NamedGuestLine = friend ? 'friend' : seen.last;
   state.events.push({ type: 'named_guest_arrived', customerId: customer.id, guestId: guest.id, line, itemId: seen.item });
   return friend;
+}
+
+/** Ids of friends and their orders lie from here on, far above any nextId. */
+const FRIEND_IDS = 1_000_000_000;
+
+/**
+ * The friend's customer id; the order takes the next number. Not from nextId:
+ * the persona of a walk-in is a hash of the id, so two more numbers would
+ * change every guest after the friend.
+ */
+export function friendId(state: GameState, id: NamedGuestId): number {
+  return FRIEND_IDS + 2 * (state.day * NAMED_GUESTS.length + NAMED_GUESTS.findIndex((g) => g.id === id));
 }
 
 /** A random stream of the friend's own, so one more guest takes no number from rngState. */

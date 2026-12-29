@@ -111,6 +111,8 @@ export const enHud: Record<keyof typeof viHud, string> = {
   'hud.toast.regularVisit': '{name} dropped by (visit {visits})',
   'hud.toast.angry': 'A customer walked out',
   'hud.toast.angryText': 'They waited too long or the item ran out. Your rating drops.',
+  'hud.toast.hiredStock': 'Hired {person}\u00a0· more guests will come',
+  'hud.toast.hiredStockAction': 'Order more stock',
   'hud.toast.levelUp': 'Level {level} · {name}',
   'hud.toast.levelUnlocks': 'Unlocked {unlocks}.',
   'hud.toast.levelGrow': 'Your shop keeps growing!',
@@ -158,6 +160,8 @@ export const enHud: Record<keyof typeof viHud, string> = {
   'hud.serveHint.walkouts': 'Walkouts: {n} · tap a customer with a bubble to take the order',
   'hud.serveHint.walkedOut': '{n} walked out',
   'hud.carryHint': 'A drink is ready: tap to carry it out, or hire a server',
+  'hud.hireTip.title': 'Hire a Barista to help you?',
+  'hud.hireTip.action': 'See candidates',
 
   // guestTags.ts: what a named guest says at the door (#246)
   'hud.guest.good': 'The {item} last time was great!',

@@ -18,14 +18,16 @@ import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
 import { MAX_TOASTS, Toasts, type ToastInput } from '../core/toast';
 import { createHighExpiryWatch, highExpiryToast, isExpiryNotify } from '../highExpiry';
-import { resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToast } from '../hud/events';
+import { hiredStockToast, resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToast } from '../hud/events';
 import { createHud, HUD_SPEEDS, type Hud } from '../hud/hud';
 import { phaseLabelAt } from '../core/phase';
 import { createCarryHint } from '../hud/carryHint';
 import { createGuestTags } from '../hud/guestTags';
+import { createHireTip, HIRE_TOAST_MS } from '../hud/hireTip';
 import { createServeHints } from '../hud/serveHints';
 import { createServeNext, SERVE_NEXT_CODE } from '../hud/serveNext';
-import { focusRegular, revealRegular } from '../panels/tasks';
+import { focusCandidates, revealHired } from '../panels/staff';
+import { focusRegular, focusRestock, revealRegular } from '../panels/tasks';
 import { openOtherPanel } from '../panels/widgets';
 import { registerPrepPanels } from '../panels';
 import { createDailyReport, registerReviewsPanel, REVIEWS_PANEL_ID, type DailyReportView, type SaveStatus } from '../report';
@@ -119,6 +121,17 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   const serveHints = createServeHints(storage, options.locateHint);
   // #246: name tags and the line of guests who come back.
   const guestTags = createGuestTags(options.locateGuest);
+  // Up to this width an open panel covers the shop from side to side (ui.css, `#ui > .panel`).
+  const phone = typeof matchMedia === 'function' ? matchMedia('(max-width: 640px)') : null;
+  // #239: after the first four lessons, one toast that a Barista can be hired today.
+  const hireTip = createHireTip(storage, toasts, () => {
+    hud.openPanel('staff');
+    if (hud.openPanelId === 'staff') focusCandidates(hud.panelEl);
+  });
+  function showRestock(): void {
+    hud.openPanel('tasks');
+    if (hud.openPanelId === 'tasks') focusRestock(hud.panelEl);
+  }
   // E-30: one pill a day for a brewed drink nobody carries (tap carries it).
   const carryHint = createCarryHint((cmd) => dispatch(cmd));
   // #87: the next serving job by keyboard (F, or a button that shows on focus).
@@ -367,6 +380,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     logPlay('run_start');
     serveHints.start(state);
     guestTags.reset();
+    hireTip.start(state, serveHints.mainStepsDone);
     carryHint.reset();
     angryHinted = false;
     highExpiry.reset(state);
@@ -726,8 +740,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       if (state) hud.update(state);
       syncReport();
       serveHints.update(state, screens.current !== null || report.visible);
-      guestTags.update(state, skipping || screens.current !== null || report.visible);
-      carryHint.update(state, screens.current !== null || report.visible);
+      // On a phone an open panel covers the shop: the line at the door waits for it to close.
+      guestTags.update(state, skipping || screens.current !== null || report.visible || (hud.openPanelId !== null && phone?.matches === true));
+      hireTip.update(state, serveHints.mainStepsDone, screens.current !== null || report.visible || hud.openPanelId !== null);
+      // The pill also says "hire a server": not on day 1 before the four main lessons, whose own label points at the drink (UX-501, #239).
+      carryHint.update(state, screens.current !== null || report.visible || (state?.day === 1 && !serveHints.mainStepsDone));
       serveNext.update(state, screens.current !== null || report.visible);
     },
     handleEvents(events) {
@@ -757,6 +774,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           angryHinted = true;
           toast = { ...toast, text: `${toast.text ?? ''} ${t('screens.game.angryHint')}`.trim() };
         }
+        // #239: more guests come after a day-1 hire, so its toast says so and leads to the stock step.
+        const hired = hiredStockToast(event, state);
+        if (hired) {
+          toast = { ...hired, action: { label: t('hud.toast.hiredStockAction'), name: 'hire-stock', run: showRestock }, visibleMs: HIRE_TOAST_MS };
+        }
         // UX-310: the milestone toast opens the Việc panel at that regular's row.
         if (toast && event.type === 'regular_milestone') {
           const { regularId, milestone: reached } = event;
@@ -767,6 +789,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         if (event.type === 'phase' && event.phase === 'preparation') prepSeen = true;
         if (toast && expired.length > 0 && isExpiryNotify(event, prepSeen)) toast = highExpiryToast(expired.shift()!, dispatch);
         if (toast) toasts.show(toast);
+        // Its place is known only once it shows.
+        if (hired && hud.openPanelId === 'staff') revealHired(hud.panelEl, toasts.el);
         const uniform = uniformUnlockToast(event);
         if (uniform) {
           toasts.show(uniform);

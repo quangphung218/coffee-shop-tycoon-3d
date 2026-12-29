@@ -7,6 +7,9 @@ import { namedGuestName } from '../../src/ui/core/guestNames';
 import { setLocale } from '../../src/ui/core/i18n';
 import { GUEST_LINE_MS, TAG_LIFT, createGuestTags, guestLineText, tagLifts, tagShift, taggedGuests, type LocateGuest, type PlacedTag } from '../../src/ui/hud/guestTags';
 import { renderSummary, reportGuests } from '../../src/ui/report/report';
+import { createMemoryStorage } from '../../src/save/storage';
+import { registerPrepPanels } from '../../src/ui/panels';
+import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { playDay } from '../integration/helpers';
 import { dispatch } from '../../src/sim/index';
 
@@ -172,6 +175,48 @@ describe('the line at the door', () => {
   });
 });
 
+describe('in the game', () => {
+  let shell: Shell | null = null;
+  afterEach(() => {
+    shell?.dispose();
+    shell = null;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['a phone', true, false],
+    ['a desktop', false, true],
+  ])('%s: with a panel open the line is shown: %s → %s', (_name, isPhone, shownBehind) => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: isPhone && q === '(max-width: 640px)', addEventListener() {}, removeEventListener() {} }));
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    registerPrepPanels();
+    const root = document.createElement('div');
+    document.body.append(root);
+    shell = createShell({ root, storage: createMemoryStorage(), seed: () => 7, locateGuest: () => ({ x: 200, y: 200 }) });
+    const game = shell;
+    const s = shop({ suong: memory() }, []);
+    dispatch(s, { type: 'start_day' });
+    s.customers = [customer(900, 'suong')];
+    game.startGame(s);
+    const line = root.querySelector<HTMLElement>('.guest-line')!;
+    game.handleEvents([arrived(900, 'suong')]);
+    game.update();
+    expect(line.hidden).toBe(false);
+    game.hud.openPanel('inventory');
+    expect(game.hud.openPanelId).toBe('inventory');
+    game.update();
+    expect(!line.hidden).toBe(shownBehind);
+    now += GUEST_LINE_MS + 1;
+    game.update();
+    game.hud.closePanel();
+    game.update();
+    // Behind a phone's panel the 4 seconds had not begun to run out; beside a desktop panel they are over.
+    expect(!line.hidden).toBe(isPhone);
+  });
+});
+
 describe('the Daily Report', () => {
   const lines = (guests: GameState['namedGuests'], day = 4): string[] => {
     const s = createNewGame('Quán 246', 'normal', 42);
@@ -186,7 +231,7 @@ describe('the Daily Report', () => {
     const guests = { suong: memory({ lastDay: 4, nextDay: 5 }), luan: memory({ lastDay: 4, nextDay: 7, item: 'americano' }) };
     expect(lines(guests)).toEqual(['Chị Sương thích Latte, mai quay lại.', 'Anh Luân thích Americano, sẽ quay lại.']);
     setLocale('en');
-    expect(lines(guests)).toEqual(['Suong liked the Latte, back tomorrow.', 'Luan liked the Americano, back soon.']);
+    expect(lines(guests)).toEqual(['Suong liked Latte, back tomorrow.', 'Luan liked Americano, back soon.']);
   });
 
   it('says once that a guest became a friend of the shop', () => {
@@ -196,8 +241,15 @@ describe('the Daily Report', () => {
     expect(lines({ thinh: memory({ visits: 3, good: 3, lastDay: 4, nextDay: 6 }) })).toEqual(['Thinh is now a friend of the shop. Next time, Thinh brings someone.']);
   });
 
-  it('adds no line for a bad visit or a guest of another day', () => {
-    expect(lines({ suong: memory({ lastDay: 4, last: 'wait', nextDay: 8 }), thinh: memory({ lastDay: 3, nextDay: 5 }) })).toEqual([]);
+  it('says gently that a bad visit is not the last one', () => {
+    const guests = { suong: memory({ lastDay: 4, last: 'wait', nextDay: 8 }), thinh: memory({ lastDay: 4, last: 'sold_out', item: 'espresso', nextDay: 9 }) };
+    expect(lines(guests)).toEqual(['Chị Sương chờ hơi lâu, vài hôm nữa sẽ ghé lại.', 'Bác Thịnh tới lúc quán hết Espresso, vài hôm nữa sẽ ghé lại.']);
+    setLocale('en');
+    expect(lines(guests)).toEqual(['Suong had a long wait, back in a few days.', 'Thinh found no Espresso left, back in a few days.']);
+  });
+
+  it('adds no line for a guest of another day', () => {
+    expect(lines({ thinh: memory({ lastDay: 3, nextDay: 5 }) })).toEqual([]);
     expect(lines(undefined)).toEqual([]);
   });
 
@@ -205,6 +257,6 @@ describe('the Daily Report', () => {
     const s = createNewGame('Quán 246', 'normal', 42);
     dispatch(s, { type: 'apply_restock' });
     playDay(s);
-    expect(reportGuests(s, s.lastReport!.day)).toEqual([{ id: 'suong', item: 'latte', next: 'tomorrow' }]);
+    expect(reportGuests(s, s.lastReport!.day)).toEqual([{ id: 'suong', item: s.namedGuests!.suong!.item, next: 'tomorrow' }]);
   });
 });

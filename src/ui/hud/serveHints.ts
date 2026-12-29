@@ -1,4 +1,7 @@
-import type { Command, GameState } from '../../sim/types';
+import { staffOnFloor } from '../../sim/dayEvents';
+import { isClaimed } from '../../sim/orders';
+import { ROLE_JOBS } from '../../sim/staff';
+import type { Command, GameState, Staff, StaffTaskKind } from '../../sim/types';
 import type { StorageLike } from '../../save/storage';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
@@ -12,6 +15,8 @@ import { SERVE_NEXT_KEY_LABEL } from './serveNext';
  * with money on it and a dirty table. Each step is done after its first
  * accepted tap and remembered per browser (not in the save), so a reload on
  * day 1 picks up at the next step, and day 2 and the next run show none.
+ * With staff who serve, the label shows a step that is left for the player,
+ * not the next one in the list (#238, nextServeLesson).
  * Plain HTML over the canvas: no draw call, no modal, taps go through.
  *
  * When the player's last input was a key, the label adds the F key that
@@ -25,6 +30,7 @@ import { SERVE_NEXT_KEY_LABEL } from './serveNext';
 
 export type ServeHintStep = 'order' | 'brew' | 'serve' | 'collect' | 'clean';
 export const SERVE_HINT_STEPS: readonly ServeHintStep[] = ['order', 'brew', 'serve', 'collect', 'clean'];
+const MAIN_STEPS: readonly ServeHintStep[] = ['order', 'brew', 'serve', 'collect'];
 /** Each step's label, read from the catalogue in the current locale (#134). */
 export const SERVE_HINT_TEXT: Readonly<Record<ServeHintStep, string>> = {
   get order() {
@@ -63,20 +69,55 @@ const STEP_FOR_COMMAND: Partial<Record<Command['type'], ServeHintStep>> = {
   clean_table: 'clean',
 };
 
-/** Where the hint of `step` points now, or null when there is nothing to tap for it yet. */
+/** The sim's job behind each step. */
+const JOB_OF_STEP: Readonly<Record<ServeHintStep, StaffTaskKind>> = { order: 'take_order', brew: 'brew', serve: 'serve', collect: 'collect', clean: 'clean' };
+
+/** Where the hint of `step` points now, or null when there is nothing to tap for it yet. Jobs a staff member is on are not the player's. */
 export function serveHintTarget(state: GameState, step: ServeHintStep): ServeHintTarget | null {
+  const free = (id: number): boolean => !isClaimed(state, JOB_OF_STEP[step], id, null);
   if (step === 'order') {
-    const first = state.customers.find((c) => c.state === 'queueing');
+    const first = state.customers.find((c) => c.state === 'queueing' && free(c.id));
     return first ? { kind: 'customer', id: first.id } : null;
   }
-  if (step === 'brew') return state.orders.some((o) => o.status === 'pending') ? { kind: 'machine' } : null;
+  if (step === 'brew') return state.orders.some((o) => o.status === 'pending' && free(o.id)) ? { kind: 'machine' } : null;
   if (step === 'collect' || step === 'clean') {
     // A tap on a table with money collects first (picking.ts), so "dọn" waits for a table without any.
-    const table = state.tables.find((t) => (step === 'collect' ? t.cash > 0 : t.trash > 0 && t.cash <= 0));
+    const table = state.tables.find((t) => (step === 'collect' ? t.cash > 0 : t.trash > 0 && t.cash <= 0) && free(t.id));
     return table ? { kind: 'table', id: table.id } : null;
   }
-  const ready = state.orders.find((o) => o.status === 'ready' && state.customers.some((c) => c.id === o.customerId && c.state === 'waiting'));
+  const ready = state.orders.find((o) => o.status === 'ready' && free(o.id) && state.customers.some((c) => c.id === o.customerId && c.state === 'waiting'));
   return ready ? { kind: 'customer', id: ready.customerId } : null;
+}
+
+/**
+ * Staff who do `step` as soon as they are free. A barista carries a drink only
+ * after BARISTA_CARRY_WAIT, so "Chạm để mang ra" stays the player's (staff.ts).
+ */
+function staffDoing(floor: readonly Staff[], step: ServeHintStep): Staff[] {
+  return floor.filter((m) => ROLE_JOBS[m.role].includes(JOB_OF_STEP[step]) && !(step === 'serve' && m.role === 'barista'));
+}
+
+/**
+ * The lesson to show now and what it points at, or null while there is none.
+ *
+ * Nobody on the floor serves: the first step not done, and it waits for its
+ * target, so the 5 lessons keep their order. With staff who serve, waiting for
+ * one step could take hours (#238): the first step not done with a job left for
+ * the player shows. Steps the staff do come after the others, and only while
+ * all who do them are busy: a free one takes the job within the minute.
+ */
+export function nextServeLesson(state: GameState, done: ReadonlySet<ServeHintStep>): { step: ServeHintStep; target: ServeHintTarget } | null {
+  const left = SERVE_HINT_STEPS.filter((s) => !done.has(s));
+  const floor = staffOnFloor(state);
+  const helped = (step: ServeHintStep): boolean => staffDoing(floor, step).length > 0;
+  const open = SERVE_HINT_STEPS.some(helped)
+    ? [...left.filter((s) => !helped(s)), ...left.filter((s) => helped(s) && staffDoing(floor, s).every((m) => m.task !== null))]
+    : left.slice(0, 1);
+  for (const step of open) {
+    const target = serveHintTarget(state, step);
+    if (target) return { step, target };
+  }
+  return null;
 }
 
 /** The hints apply to this state: day 1, doors open. Hiring someone does not end them (UX-501). */
@@ -88,6 +129,8 @@ export interface ServeHints {
   readonly el: HTMLElement;
   /** Shown step, or null. */
   readonly step: ServeHintStep | null;
+  /** The four main jobs (order, brew, serve, collect) are learned; "clean" may still be open (#239). */
+  readonly mainStepsDone: boolean;
   /** Day-1 walkout counter, shown after the first walkout's toast. */
   readonly walkoutEl: HTMLElement;
   /** A run starts, new or loaded: day 1 gets the steps not done yet. */
@@ -172,6 +215,9 @@ export function createServeHints(
     get step() {
       return shown;
     },
+    get mainStepsDone() {
+      return MAIN_STEPS.every((s) => done.has(s));
+    },
     walkoutEl,
     start(state) {
       readDone();
@@ -225,8 +271,9 @@ export function createServeHints(
       const counted = walkouts >= 2 && !!state && !covered && state.day === 1;
       walkoutEl.hidden = !counted;
       if (!state || covered || !serveHintsApply(state)) return hide();
-      let step = active ? SERVE_HINT_STEPS.find((s) => !done.has(s)) : undefined;
-      let target = step ? serveHintTarget(state, step) : null;
+      const lesson = active ? nextServeLesson(state, done) : null;
+      let step = lesson?.step;
+      let target = lesson?.target ?? null;
       if (!target && done.has('order') && reminder !== 'spent') {
         // UX-510: the lessons are over (or wait for a target) and someone has been in line too long.
         const waiting = state.customers.find((c) => c.state === 'queueing' && c.maxPatience - c.patience >= LONG_QUEUE_MINUTES);

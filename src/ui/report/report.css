@@ -604,11 +604,12 @@
   gap: var(--space-1);
   min-width: 0;
 }
-/* #246: named guests served well today, on a band right under the figures (under "Ngày mai" on a phone). */
+/* #246: named guests served well today, on a band right under the figures (under "Ngày mai" on a phone, except at a larger
+   "Cỡ chữ", below). Two of them share a row where both fit. */
 .rpt-guests {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--surface-info);
@@ -624,11 +625,11 @@
 .rpt-guests .ic {
   flex: none;
 }
-/* #246: on a short desktop screen (1280×720) the band's height comes out of the
+/* #246: on a short desktop screen (1280×720, 1440×900) the band's height comes out of the
    padding around it, so the day-1 summary still fits without scrolling. */
-@media (min-width: 1024px) and (max-height: 760px) {
+@media (min-width: 1024px) and (max-height: 920px) {
   .rpt-body.is-summary > .rpt-guests {
-    padding-block: 0;
+    padding-block: calc(var(--space-1) / 2);
   }
   .rpt-body.is-summary:has(> .rpt-guests) .rpt-fig {
     padding-block: calc(var(--space-1) / 2);
@@ -638,6 +639,54 @@
   }
   .rpt-body.is-summary:has(> .rpt-guests) > .rpt-consent {
     padding-block: var(--space-1);
+  }
+  .rpt-body.is-summary:has(> .rpt-guests) > .rpt-levelup {
+    padding-block: calc(var(--space-1) / 2);
+  }
+  .rpt-body.is-summary:has(> .rpt-guests) {
+    padding-block: var(--space-2);
+    gap: var(--space-1);
+  }
+}
+/* At a larger "Cỡ chữ" the band would start below a phone's first view, and on a
+   phone held landscape the figures alone fill it: there it stands above "Ngày
+   mai" and above the figures. Nothing in it takes focus, so the focus order holds. */
+@media (max-width: 640px) {
+  .rpt-body.is-summary > .rpt-guests {
+    padding-inline: var(--space-2);
+    font-size: var(--font-size-caption);
+  }
+  html[data-text-size] .rpt-body.is-summary > .rpt-guests {
+    padding-block: 0;
+  }
+  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) {
+    padding-block: var(--space-1);
+    gap: var(--space-1);
+  }
+  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) .rpt-figs {
+    padding-block: var(--space-1);
+  }
+  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) .rpt-figs > .rpt-fig.is-result {
+    margin-bottom: var(--space-1);
+    padding-bottom: var(--space-1);
+  }
+  html[data-text-size] .rpt-body.is-summary > .rpt-guests ~ *,
+  html[data-text-size] .rpt-body.is-summary > [data-block='tomorrow']:has(+ .rpt-guests) {
+    order: 1;
+  }
+  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) .rpt-fig.is-result .rpt-fig-value {
+    font-size: var(--font-size-lg);
+  }
+}
+@media (max-width: 640px) and (max-height: 740px) {
+  .rpt-body.is-summary > .rpt-guests {
+    padding-block: 0;
+  }
+}
+@media (max-width: 640px) and (max-height: 500px) {
+  .rpt-body.is-summary > .rpt-guests,
+  html[data-text-size] .rpt-body.is-summary > .rpt-guests {
+    order: -1;
   }
 }
 /* #213: what opens tomorrow, as the level-up card's chips after a label. The
