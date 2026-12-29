@@ -1149,6 +1149,25 @@ html[data-text-size] .item.menu-row {
     }
   }
 }
+/* Beside the dots a regular's name broke in two on a 320 px phone at a larger
+   "Cỡ chữ", and its second line lay on the visits line: the dots go under them. */
+@container prep (max-width: 17em) {
+  .tasks-prep .item.item-row.regular-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+      'icon text'
+      '. status';
+  }
+  .tasks-prep .item.item-row.regular-row.is-open {
+    grid-template-areas:
+      'icon text'
+      '. status'
+      'more more';
+  }
+  .tasks-prep .item-row.regular-row > .item-status {
+    justify-self: start;
+  }
+}
 @media (max-width: 480px) {
   @container prep (max-width: 22em) {
     .book-cells {
