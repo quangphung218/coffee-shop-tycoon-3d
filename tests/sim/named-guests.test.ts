@@ -4,7 +4,7 @@ import { NAMED_GUESTS } from '../../src/sim/data/namedGuests';
 import { REGULARS } from '../../src/sim/data/regulars';
 import { dispatch } from '../../src/sim/index';
 import { expectedDemand, stockOutlook } from '../../src/sim/inventory';
-import { FRIEND_VISITS, NAMED_GUESTS_PER_DAY, arriveMinute, friendDrinks, namedGuestsDue, nextNamedGuest, onNamedGuestIn, recordNamedVisit } from '../../src/sim/namedGuests';
+import { FRIEND_VISITS, NAMED_GUESTS_PER_DAY, arriveMinute, friendDrinks, namedGuestsDue, namedGuestOrder, nextNamedGuest, onNamedGuestIn, recordNamedVisit } from '../../src/sim/namedGuests';
 import { finishTask } from '../../src/sim/orders';
 import { recordExperiencesSince } from '../../src/sim/reviews';
 import { createNewGame } from '../../src/sim/state';
@@ -148,7 +148,7 @@ describe('named guests (#246): who comes', () => {
 
 describe('named guests: the day stays as it was', () => {
   it('names a walk-in who orders the favourite anyway, first one of the same persona', () => {
-    const s = open(2, { suong: memory() });
+    const s = open(2, { suong: memory(), thinh: memory({ nextDay: 999 }) });
     s.minute = arriveMinute(s.seed, 'suong', 2) - 1;
     expect(nextNamedGuest(s, 'office', 'latte')).toBeNull();
     s.minute += 1;
@@ -159,6 +159,14 @@ describe('named guests: the day stays as it was', () => {
     expect(nextNamedGuest(s, 'student', 'latte')?.id).toBe('suong');
     s.minute = 16 * 60;
     expect(nextNamedGuest(s, 'student', 'espresso')?.id).toBe('suong');
+  });
+
+  it('from 16:00 on takes what the walk-in asked for, before that the usual drink', () => {
+    const s = open(2, { suong: memory() });
+    const suong = NAMED_GUESTS.find((g) => g.id === 'suong')!;
+    expect(namedGuestOrder(s, suong, 'espresso')).toBe('espresso');
+    s.minute -= 1;
+    expect(namedGuestOrder(s, suong, 'espresso')).toBe('latte');
   });
 
   it('is the first walk-in of day 1, whoever that is', () => {

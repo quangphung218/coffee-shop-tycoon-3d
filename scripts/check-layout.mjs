@@ -1402,24 +1402,32 @@ async function checkGuestLine(browser, viewport, save, results) {
   }
 }
 
+/** The day-1 save with Sương gone after a long wait: the gentle line, longer than the promise. */
+function guestWaitSave(report) {
+  const file = JSON.parse(report.text);
+  file.state.customers = file.state.customers.map(({ guestId, ...c }) => c);
+  file.state.namedGuests = { suong: guestMemory({ good: 0, last: 'wait', nextDay: 5 }) };
+  return { ...report, text: JSON.stringify(file) };
+}
+
 /** #246: the band of the day-1 report shows whole in the first view; from 1280 px at Cỡ chữ Nhỏ the summary still fits without scrolling. */
-async function checkGuestReport(browser, viewport, save, results) {
+async function checkGuestReport(browser, viewport, name, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-block="guests"]');
   try {
     await page.locator('.rpt-layer:not([hidden]) .rpt-save[role]').waitFor();
     await settle(page);
-    await shot(page, `guest-report-${size}`);
-    await checkScreen(page, results, size, 'Báo cáo ngày 1: khách có tên', REPORT_FRAME);
+    await shot(page, `guest-report-${name}-${size}`);
+    await checkScreen(page, results, size, `Báo cáo ngày 1: khách có tên, ${name}`, REPORT_FRAME);
     const m = await page.evaluate(() => {
       const body = document.querySelector('.rpt-layer:not([hidden]) .rpt-body.is-summary');
       const band = body.querySelector('[data-block="guests"]').getBoundingClientRect();
       const view = body.getBoundingClientRect();
       return { band: `${Math.round(band.top)}..${Math.round(band.bottom)}`, view: `${Math.round(view.top)}..${Math.round(view.bottom)}`, seen: body.scrollTop === 0 && band.top >= view.top - 0.5 && band.bottom <= view.bottom + 0.5, text: body.querySelector('[data-block="guests"]').textContent, over: body.scrollHeight - body.clientHeight, client: body.clientHeight };
     });
-    results.push({ viewport: size, screen: 'Báo cáo ngày 1: thấy lời hứa không cuộn', pass: m.seen, detail: `dải ${m.band}, khung ${m.view}`, fails: [`the band ${m.band} is not inside ${m.view} without scrolling`] });
+    results.push({ viewport: size, screen: `Báo cáo ngày 1: thấy dòng "${name}" không cuộn`, pass: m.seen, detail: `dải ${m.band}, khung ${m.view}`, fails: [`the band ${m.band} is not inside ${m.view} without scrolling`] });
     const mustFit = viewport.width >= 1280 && TEXT_SIZE === 'small';
-    results.push({ viewport: size, screen: 'Báo cáo ngày 1: vừa một màn', pass: !mustFit || m.over <= 0, detail: `"${m.text}"; thân ${m.client} px, thừa ${m.over} px${mustFit ? '' : ' (được cuộn)'}`, fails: [`the summary scrolls ${m.over} px`] });
+    results.push({ viewport: size, screen: `Báo cáo ngày 1: vừa một màn, ${name}`, pass: !mustFit || m.over <= 0, detail: `"${m.text}"; thân ${m.client} px, thừa ${m.over} px${mustFit ? '' : ' (được cuộn)'}`, fails: [`the summary scrolls ${m.over} px`] });
   } finally {
     await context.close();
   }
@@ -4232,6 +4240,7 @@ const JOBS = [
   job('guests', async ({ browser, mods, report, overflow, out }) => {
     const saves = [['quán đầu', guestQueueSave(mods, false)], ['quán mở rộng', guestQueueSave(mods, true)]];
     const line = guestLineSave(mods);
+    const longWait = guestWaitSave(report);
     for (const viewport of GUEST_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
@@ -4245,7 +4254,8 @@ const JOBS = [
     for (const viewport of GUEST_REPORT_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
-        await checkGuestReport(browser, viewport, report, overflow);
+        await checkGuestReport(browser, viewport, 'mai quay lại', report, overflow);
+        await checkGuestReport(browser, viewport, 'chờ lâu', longWait, overflow);
       } catch (err) {
         out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Báo cáo ngày 1: khách có tên', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });

@@ -647,10 +647,14 @@ stateDiagram-v2
 - Khách quen có tên (`src/sim/data/regulars.ts`, `admitRegular` trong `src/sim/customers.ts`): từ ngày 2 (`REGULARS_FROM_DAY`), khách cá tính Khách quen được gán một trong 8 tên `REGULARS`. Tên chọn bằng hash của seed và id khách, không rút RNG. Mỗi tên ghé tối đa 1 lần mỗi ngày; lần trùng giữ vô danh. Lượt ghé đếm trong `state.regulars`, khách mang `regularId`, sim phát `regular_arrived`. Review của khách quen lấy tên đó làm tác giả. Code vẫn rút `pick(state, STAFF_NAMES)` để chuỗi RNG không đổi. Không đổi món, kiên nhẫn hay sao ([spec/p30-characters.md](spec/p30-characters.md#khách-quen)).
 - Khách có tên, "bạn của quán" (#246, `src/sim/namedGuests.ts`, danh sách `src/sim/data/namedGuests.ts`): 6 khách, tách khỏi Sổ khách quen, không có Tem. Mỗi ngày tối đa 2 khách (`NAMED_GUESTS_PER_DAY`).
   - Chọn khách: `namedGuestsDue` xếp khách hẹn đúng hôm nay, rồi khách lỡ hẹn, rồi khách mới. Khách mới cần món thích đang bán. Giờ tới lấy từ hash của seed, khách và ngày, không rút từ RNG chung.
-  - Gắn tên: `nextNamedGuest` chọn một khách vãng lai vốn đã gọi món thích. Trong 60 phút đầu, khách đó còn phải cùng cá tính. Khi món hết hàng, hoặc từ 16:00, khách vãng lai nào cũng được. Nhờ vậy doanh thu và sao gần như không đổi.
+  - Món quen: món của lượt ghé trước. Khách chưa ghé lần nào thì dùng món thích.
+  - Gắn tên ngày 1: khách vãng lai đầu tiên là chị Sương. Khách giữ món đã gọi, và món đó thành món quen. Nhờ vậy người chơi chậm vẫn kịp phục vụ.
+  - Gắn tên từ ngày 2: `nextNamedGuest` chọn một khách vãng lai vốn đã gọi món quen. Trong 60 phút đầu, khách đó còn phải cùng cá tính. Khi món hết hàng, hoặc từ 16:00, khách vãng lai nào cũng được.
+  - Món của khách được gắn tên: `namedGuestOrder`. Chỉ khi món quen hết hàng trước 16:00, khách mới đổi món đã gọi. Nhờ vậy doanh thu và sao gần như không đổi.
   - Hẹn lại: lượt đầu tốt thì mai quay lại. Lượt tốt sau đó hẹn 2–3 ngày, lượt tệ hẹn 4–5 ngày. Lượt tệ là chờ lâu (`SLOW_WAIT`), bỏ về hoặc món hết hàng.
-  - Bạn của quán: đủ 3 lượt tốt (`FRIEND_VISITS`). Lần tới sau đó khách dẫn theo một người bạn gọi cùng món, chỉ một lần. `expectedDemand` cộng ly đó vào gợi ý nhập (`friendDrinks`).
-  - Nhãn tên: `guestTags.ts` vẽ bằng HTML trên canvas, không nhận chạm. Hai nhãn chạm nhau thì nhãn trên được nâng (`tagLifts`). Nhãn đè bong bóng của khách khác thì dời sang trái (`tagShift`).
+  - Bạn của quán: đủ 3 lượt tốt (`FRIEND_VISITS`). Lần tới sau đó khách dẫn theo một người bạn gọi cùng món, chỉ một lần. `expectedDemand` cộng ly đó vào gợi ý nhập (`friendDrinks`). Người bạn có id riêng (`friendId`), không lấy từ `nextId`, vì cá tính của khách sau là hash của id.
+  - Báo cáo ngày: mỗi khách có tên ghé hôm đó có một dòng. Lượt tốt ghi lời hẹn. Lượt chờ lâu hoặc hết món ghi vài hôm nữa khách ghé lại.
+  - Nhãn tên: `guestTags.ts` vẽ bằng HTML trên canvas, không nhận chạm. Trên điện thoại, câu nói ở cửa dừng đồng hồ khi có bảng mở. Hai nhãn chạm nhau thì nhãn trên được nâng (`tagLifts`). Nhãn đè bong bóng của khách khác thì dời sang trái (`tagShift`).
 - Kiên nhẫn (`patience`) chỉ giảm khi xếp hàng và chờ đồ.
 - `served` và `angry` sinh trải nghiệm: khách để lại review (1–5 sao, lý do `ReviewReason`). Xác suất là 30% khi được phục vụ, 60% khi bỏ đi.
 - Game giữ tối đa 30 review (`MAX_REVIEWS`).

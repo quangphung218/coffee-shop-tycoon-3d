@@ -648,47 +648,6 @@
     gap: var(--space-1);
   }
 }
-/* At a larger "Cỡ chữ" the band would start below a phone's first view, and on a
-   phone held landscape the figures alone fill it: there it stands above "Ngày
-   mai" and above the figures. Nothing in it takes focus, so the focus order holds. */
-@media (max-width: 640px) {
-  .rpt-body.is-summary > .rpt-guests {
-    padding-inline: var(--space-2);
-    font-size: var(--font-size-caption);
-  }
-  html[data-text-size] .rpt-body.is-summary > .rpt-guests {
-    padding-block: 0;
-  }
-  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) {
-    padding-block: var(--space-1);
-    gap: var(--space-1);
-  }
-  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) .rpt-figs {
-    padding-block: var(--space-1);
-  }
-  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) .rpt-figs > .rpt-fig.is-result {
-    margin-bottom: var(--space-1);
-    padding-bottom: var(--space-1);
-  }
-  html[data-text-size] .rpt-body.is-summary > .rpt-guests ~ *,
-  html[data-text-size] .rpt-body.is-summary > [data-block='tomorrow']:has(+ .rpt-guests) {
-    order: 1;
-  }
-  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) .rpt-fig.is-result .rpt-fig-value {
-    font-size: var(--font-size-lg);
-  }
-}
-@media (max-width: 640px) and (max-height: 740px) {
-  .rpt-body.is-summary > .rpt-guests {
-    padding-block: 0;
-  }
-}
-@media (max-width: 640px) and (max-height: 500px) {
-  .rpt-body.is-summary > .rpt-guests,
-  html[data-text-size] .rpt-body.is-summary > .rpt-guests {
-    order: -1;
-  }
-}
 /* #213: what opens tomorrow, as the level-up card's chips after a label. The
    list takes no box, so the chips wrap under the label too and none is cut. */
 .rpt-opens {
@@ -1863,6 +1822,48 @@
   }
   html[data-text-size] .rpt-layer[data-screen='report'] .rpt-assist {
     flex: none;
+  }
+}
+
+/* At a larger "Cỡ chữ" the band would start below a phone's first view, and on a
+   phone held landscape the figures alone fill it: there it stands above "Ngày
+   mai" and above the figures. Nothing in it takes focus, so the focus order holds. */
+@media (max-width: 640px) {
+  .rpt-body.is-summary > .rpt-guests {
+    padding-inline: var(--space-2);
+    font-size: var(--font-size-caption);
+  }
+  html[data-text-size] .rpt-body.is-summary > .rpt-guests {
+    padding-block: 0;
+  }
+  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) {
+    padding-block: var(--space-1);
+    gap: var(--space-1);
+  }
+  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) > [data-block='figures'] {
+    padding-block: var(--space-1);
+  }
+  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) > [data-block='figures'] > .is-result {
+    margin-bottom: var(--space-1);
+    padding-bottom: var(--space-1);
+  }
+  html[data-text-size] .rpt-body.is-summary > .rpt-guests ~ *,
+  html[data-text-size] .rpt-body.is-summary > [data-block='tomorrow']:has(+ .rpt-guests) {
+    order: 1;
+  }
+  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) .rpt-fig.is-result .rpt-fig-value {
+    font-size: var(--font-size-lg);
+  }
+}
+@media (max-width: 640px) and (max-height: 740px) {
+  .rpt-body.is-summary > .rpt-guests {
+    padding-block: 0;
+  }
+}
+@media (max-width: 640px) and (max-height: 500px) {
+  .rpt-body.is-summary > .rpt-guests,
+  html[data-text-size] .rpt-body.is-summary > .rpt-guests {
+    order: -1;
   }
 }
 

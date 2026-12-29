@@ -22,7 +22,7 @@ export const GOOD_RETURN_DAYS = 2;
 export const BAD_RETURN_DAYS = 4;
 /** They come in from this minute on; a hash spreads them over the next ARRIVE_SPREAD minutes. */
 const ARRIVE_FROM = 7 * 60 + 15;
-const ARRIVE_SPREAD = 165;
+const ARRIVE_SPREAD = 135;
 /** Minutes a guest is looked for among walk-ins of their own persona only, and the minute from which anybody will do. */
 const OWN_PERSONA_MINUTES = 60;
 const LAST_CALL = 16 * 60;
@@ -64,12 +64,12 @@ function usualDrink(state: GameState, guest: NamedGuest): MenuItemId {
 
 /**
  * What the walk-in who asked for `order` drinks as `guest`: the usual, while
- * it is on the menu. On day 1 the walk-in keeps the order, which becomes the
- * usual, so naming the first one in leaves the day as it was.
+ * it is on the menu. On day 1 and from LAST_CALL on the walk-in keeps the
+ * order, which becomes the usual, so the name leaves the day as it was.
  */
 export function namedGuestOrder(state: GameState, guest: NamedGuest, order: MenuItemId): MenuItemId {
   const usual = usualDrink(state, guest);
-  return state.day > 1 && onMenu(state, usual) ? usual : order;
+  return state.day > 1 && state.minute < LAST_CALL && onMenu(state, usual) ? usual : order;
 }
 
 /** The guest came in today: still in the shop, or the visit is over. */
@@ -99,8 +99,8 @@ export function namedGuestsDue(state: GameState, day: number = state.day): Named
  * The name goes to somebody who asks for the guest's usual drink anyway, for the first
  * hour only with the guest's own persona too, so a name changes neither the
  * sales nor the run of the day (p22-strategies plays the same). Any walk-in
- * will do, and then wants the usual, when it is sold out (nobody picks
- * it, and the guest finds it gone) or from LAST_CALL on, so a promise holds.
+ * will do when the usual is sold out (nobody picks it; the guest asks for it
+ * and finds it gone) or from LAST_CALL on, so a promise holds.
  * A known guest whose usual is off the menu takes what the walk-in orders.
  * On day 1 the first walk-in is the guest: the promise in the first report is
  * the reason to play day 2, and later guests wait too long at a slow player's.
