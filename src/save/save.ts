@@ -7,6 +7,7 @@ import { INGREDIENTS } from '../sim/data/ingredients';
 import { MENU } from '../sim/data/menu';
 import { clampItemPrice, isValidItemPrice } from '../sim/menuPrice';
 import { e18MilestonesReached } from '../sim/data/regularMilestones';
+import { namedGuestById } from '../sim/data/namedGuests';
 import { REGULARS, isFirstRegular, regularById } from '../sim/data/regulars';
 import { STYLE_SLOTS, styleById } from '../sim/data/styles';
 import { DAY_EVENTS, WEEK_LENGTH } from '../sim/data/week';
@@ -249,6 +250,7 @@ function migrateSteps(raw: unknown): Result<SaveFile> {
   cleanNewItems(file.state);
   keepE18Milestones(file.state);
   cleanRegularChain(file.state);
+  cleanNamedGuests(file.state);
   cleanReviewTexts(file.state);
   // Saves from before E-16 get a challenge on a week's first morning; mid-week they wait for the next week.
   ensureWeekChallenge(file.state);
@@ -563,6 +565,44 @@ function cleanRegularChain(state: GameState): void {
   }
   for (const seen of Object.values(regulars)) {
     if (isObject(seen) && seen.succeededBy !== undefined && !kept.has(seen)) delete seen.succeededBy;
+  }
+}
+
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+/** A visit record of a named guest the sim can go on from. */
+function isNamedVisits(v: unknown): boolean {
+  return (
+    isObject(v) &&
+    isCount(v.visits) &&
+    v.visits >= 1 &&
+    isCount(v.good) &&
+    v.good <= v.visits &&
+    (['good', 'wait', 'sold_out'] as unknown[]).includes(v.last) &&
+    MENU.some((m) => m.id === v.item) &&
+    isCount(v.lastDay) &&
+    isCount(v.nextDay) &&
+    v.nextDay > v.lastDay &&
+    (v.broughtFriend === undefined || v.broughtFriend === true)
+  );
+}
+
+/**
+ * Keeps the named guests (#246) readable: saves from before them have none
+ * and start with nobody known (no version bump: the field is optional). A
+ * guest this build does not know, or whose record is broken, is dropped alone,
+ * and so is such a name on a customer in the shop.
+ */
+function cleanNamedGuests(state: GameState): void {
+  const raw = state as unknown as Raw;
+  if (raw.namedGuests !== undefined) {
+    if (isObject(raw.namedGuests)) raw.namedGuests = Object.fromEntries(Object.entries(raw.namedGuests).filter(([id, v]) => namedGuestById(id) && isNamedVisits(v)));
+    else delete raw.namedGuests;
+  }
+  if (!Array.isArray(raw.customers)) return;
+  for (const c of raw.customers as unknown[]) {
+    if (!isObject(c)) continue;
+    for (const key of ['guestId', 'friendOf']) if (c[key] !== undefined && !(typeof c[key] === 'string' && namedGuestById(c[key]))) delete c[key];
   }
 }
 

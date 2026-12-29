@@ -77,6 +77,16 @@ export const NAMED_REGULARS: Readonly<Record<string, { readonly form: RegularFor
   chi_linh: { form: 'chi', given: 'Linh' },
 };
 
+/** Form and given name of the guests with a name (#246), by NamedGuestId; no name here is a regular's or in the staff pool. */
+export const NAMED_GUEST_NAMES = {
+  suong: { form: 'chi', given: 'Sương' },
+  thinh: { form: 'bac', given: 'Thịnh' },
+  khue: { form: 'em', given: 'Khuê' },
+  luan: { form: 'anh', given: 'Luân' },
+  nguyet: { form: 'co', given: 'Nguyệt' },
+  triet: { form: 'anh', given: 'Triết' },
+} as const satisfies Record<string, { readonly form: RegularForm; readonly given: string }>;
+
 /** Given names of generated regulars (E-32). Given names of seasons 1–2 (Lan, Minh, ... Linh) are left out; the two pools share none. */
 export const FEMALE_NAMES = [
   'Hằng', 'Trang', 'Nhung', 'Yến', 'Hạnh', 'Thu', 'Hương', 'Quyên', 'Diệp', 'Ngân',

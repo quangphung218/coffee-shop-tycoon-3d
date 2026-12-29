@@ -60,9 +60,11 @@ export interface World {
   reducedMotion(): boolean;
   /**
    * Canvas point (CSS px) just over a customer's tag, the first coffee
-   * machine or a table, for the day-1 serving hints; null when not drawn or behind the camera.
+   * machine or a table, for the day-1 serving hints and the guests' name
+   * tags, or on the ground at the door; null when not drawn or behind the camera.
+   * `perMetre`: CSS px a metre takes there at the current zoom, for the size of the sprites.
    */
-  screenPoint(target: { kind: 'customer'; id: number } | { kind: 'machine' } | { kind: 'table'; id: number }): { x: number; y: number } | null;
+  screenPoint(target: { kind: 'customer'; id: number } | { kind: 'machine' } | { kind: 'table'; id: number } | { kind: 'door' }): { x: number; y: number; perMetre: number } | null;
   /** Registers a handler for Commands from clicks in the scene; returns an unsubscribe function. */
   onCommand(handler: (cmd: Command) => void): () => void;
   dispose(): void;
@@ -72,6 +74,8 @@ export interface World {
 const HINT_OVER_HEAD_Y = HEAD_TOP_Y + 0.75;
 const HINT_OVER_MACHINE_Y = BACK_COUNTER_HEIGHT + 0.8;
 const HINT_OVER_TABLE_Y = 1.6;
+/** A named guest's line points at the ground this far out of the door, below the guest who comes in. */
+const DOOR_LINE_OUT = 1;
 
 /** Longest frame step fed to camera damping, so a background tab does not jump. */
 const MAX_FRAME_DT = 0.1;
@@ -208,6 +212,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
         const t = shop.current?.tables.find((x) => x.id === target.id);
         if (!t) return null;
         projected.set(t.pos.x, HINT_OVER_TABLE_Y, t.pos.z);
+      } else if (target.kind === 'door') {
+        const door = shop.current?.door;
+        if (!door) return null;
+        projected.set(door.x, 0, door.z + DOOR_LINE_OUT);
       } else {
         const a = actors.inspect(`c${target.id}`);
         if (!a?.visible) return null;
@@ -215,7 +223,11 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       }
       projected.project(camera.camera);
       if (projected.z > 1) return null;
-      return { x: ((projected.x + 1) / 2) * canvas.clientWidth, y: ((1 - projected.y) / 2) * canvas.clientHeight };
+      return {
+        x: ((projected.x + 1) / 2) * canvas.clientWidth,
+        y: ((1 - projected.y) / 2) * canvas.clientHeight,
+        perMetre: (camera.camera.projectionMatrix.elements[0]! * canvas.clientWidth) / 2,
+      };
     },
     setStylePreview: (slot, id) => {
       gate.invalidate();

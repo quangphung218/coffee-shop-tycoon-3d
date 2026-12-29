@@ -191,8 +191,9 @@ export function finishTask(state: GameState, task: StaffTask): void {
           return;
         }
         // The price policy and the item's own price (#131); a base-priced item rolls exactly as before.
-        const walkout = combinedWalkout(priceWalkoutChance(state), itemWalkoutChance(state, customer.order));
-        if (walkout > 0 && chance(state, walkout)) {
+        // A named guest (#246) stays, with the roll still taken; the friend they bring takes none.
+        const walkout = customer.friendOf ? 0 : combinedWalkout(priceWalkoutChance(state), itemWalkoutChance(state, customer.order));
+        if (walkout > 0 && chance(state, walkout) && !customer.guestId) {
           angryLeave(state, customer, 'price');
           return;
         }

@@ -22,6 +22,7 @@ import { resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToa
 import { createHud, HUD_SPEEDS, type Hud } from '../hud/hud';
 import { phaseLabelAt } from '../core/phase';
 import { createCarryHint } from '../hud/carryHint';
+import { createGuestTags } from '../hud/guestTags';
 import { createServeHints } from '../hud/serveHints';
 import { createServeNext, SERVE_NEXT_CODE } from '../hud/serveNext';
 import { focusRegular, revealRegular } from '../panels/tasks';
@@ -116,6 +117,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     toasts.show({ key: 'update', replace: true, level: 'info', icon: 'i-sparkle', title: t('screens.update.ready'), text: t('screens.update.text'), action: { label: t('screens.update.reload'), name: 'update', run: updateReload }, visibleMs: UPDATE_TOAST_MS });
   }
   const serveHints = createServeHints(storage, options.locateHint);
+  // #246: name tags and the line of guests who come back.
+  const guestTags = createGuestTags(options.locateGuest);
   // E-30: one pill a day for a brewed drink nobody carries (tap carries it).
   const carryHint = createCarryHint((cmd) => dispatch(cmd));
   // #87: the next serving job by keyboard (F, or a button that shows on focus).
@@ -319,7 +322,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // landscape view (UX-502) keeps its label over the clusters; the side panel,
   // report and toasts still cover it.
   const firstScreen = screens.get('menu')?.el ?? null;
-  for (const el of [carryHint.el, serveNext.el, hud.el, serveHints.el, serveHints.walkoutEl, hud.panelEl, report.el, toasts.el, skipOverlay]) root.insertBefore(el, firstScreen);
+  for (const el of [...guestTags.els, carryHint.el, serveNext.el, hud.el, serveHints.el, serveHints.walkoutEl, hud.panelEl, report.el, toasts.el, skipOverlay]) root.insertBefore(el, firstScreen);
 
   // UX-406: under an open screen (Settings, Tạm dừng, ...) or the report the
   // dock is inert: no focus, no clicks, out of the accessibility tree. CSS
@@ -363,6 +366,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     runId = newRunId();
     logPlay('run_start');
     serveHints.start(state);
+    guestTags.reset();
     carryHint.reset();
     angryHinted = false;
     highExpiry.reset(state);
@@ -386,6 +390,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     state = null;
     runId = null;
     serveHints.stop();
+    guestTags.reset();
     carryHint.reset();
     hud.closePanel();
     toasts.clear();
@@ -570,6 +575,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     carryHint.relabel();
     serveNext.relabel();
     serveHints.relabel();
+    guestTags.relabel();
     // The form keeps what the player typed between visits (name, seed, Tuỳ chỉnh): carry it into the rebuilt one.
     const typed = newGame.carry();
     newGame = buildNewGame();
@@ -720,6 +726,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       if (state) hud.update(state);
       syncReport();
       serveHints.update(state, screens.current !== null || report.visible);
+      guestTags.update(state, skipping || screens.current !== null || report.visible);
       carryHint.update(state, screens.current !== null || report.visible);
       serveNext.update(state, screens.current !== null || report.visible);
     },
@@ -775,7 +782,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
           reportUp = true;
         }
         else if (event.type === 'event_answered') logPlay('event_answer', undefined, event.answer);
+        if (event.type === 'named_guest_arrived') guestTags.onArrive(event);
         if (event.type === 'dayEnded') {
+          guestTags.reset();
           logPlay('day_end');
           // The bankrupt day is not autosaved: the slot keeps the last day the run could still be saved.
           if (state.bankrupt) {

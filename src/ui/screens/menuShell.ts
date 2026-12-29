@@ -9,6 +9,7 @@ import { setAnalyticsConsent } from '../analyticsEvents';
 import { localeReady } from '../../i18n/format';
 import { currentLocale, setLocale } from '../core/i18n';
 import { SceneGate } from '../core/sceneGate';
+import type { LocateGuest } from '../hud/guestTags';
 import type { LocateHint } from '../hud/serveHints';
 import { ScreenManager } from '../core/screens';
 import { trackScrollActivity } from '../core/scrollActivity';
@@ -37,6 +38,8 @@ export interface ShellOptions {
   onReplay?(finished: GameState): void;
   /** Screen point over a serving hint's target (day-1 labels); without it the label waits mid-screen. */
   locateHint?: LocateHint;
+  /** Screen point over a named guest's head, or at the door (#246); without it no name tag or line shows. */
+  locateGuest?: LocateGuest;
   /** Draws a style on the 3D shop without buying it (World.setStylePreview); null goes back to the chosen one. */
   previewStyle?(slot: StyleSlot, id: string | null): void;
   /** Loading state of the 3D scene; the buttons that enter the shop wait for it. Always ready when omitted. */

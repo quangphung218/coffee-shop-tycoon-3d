@@ -112,7 +112,14 @@
 // --size-target; the toasts do not cover the dock or a HUD cluster.
 // Second Pha chế tip (part "report"): the report that opens with the longest
 // hire tip, at HIRE_TIP_VIEWPORTS; the whole text shows inside its card.
-// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, menu, reset, small, landscape, rail, lost, update, comma-separated) runs those parts
+// #246 guests with a name (part "guests") at the GUEST_VIEWPORTS sizes: two
+// of them side by side in line, in the first shop and in the expanded one, as
+// the camera turns and zooms: their name tags overlap neither each other nor
+// an order bubble, face, bar or star, stay inside the screen and let taps
+// through. The line at the door stays whole between the HUD and the dock. The
+// day-1 report with the promise does not overflow, and at 1280×720 it fits
+// without scrolling at Cỡ chữ Nhỏ.
+// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, guests, menu, reset, small, landscape, rail, lost, update, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything. A part name that does not exist
 // stops the run.
@@ -140,6 +147,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { BROWSER_ARGS, launchBrowser } from './lib/browser.mjs';
 import { jobLimit, pickJobs, runJobs } from './lib/jobs.mjs';
+import { observeThree } from './lib/capture.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { foreignBuildError, isOwnBuild } from './lib/preview.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
@@ -1256,6 +1264,162 @@ async function checkDockVsModal(browser, viewport, save, results) {
   }
 }
 
+/** #246: the phone the issue names (360 px), the narrowest landscape and desktop. */
+const GUEST_VIEWPORTS = [{ width: 360, height: 640 }, { width: 568, height: 320 }, { width: 1280, height: 720 }];
+
+/** What a guest remembers in the saves below: a visit on day 1, back today. */
+const guestMemory = (over) => ({ visits: 1, good: 1, item: 'latte', last: 'good', lastDay: 1, nextDay: 2, ...over });
+
+/** Day 2 with two named guests next to each other in line, the first a friend of the shop; `expanded` adds the side room and the sidewalk. */
+function guestQueueSave(mods, expanded) {
+  const { state } = JSON.parse(prepDay2Save(mods).text);
+  state.events = [];
+  mods.sim.dispatch(state, { type: 'apply_restock' });
+  mods.sim.dispatch(state, { type: 'start_day' });
+  // Nobody serves, so the line stands still while it is measured.
+  state.staff = [];
+  if (expanded) Object.assign(state.upgrades, { expand_area: 2, outdoor_seating: 1 });
+  const line = () => state.customers.filter((c) => c.state === 'queueing' && !c.vip && !c.regularId);
+  for (let i = 0; i < 780 && line().length < 4; i++) mods.sim.step(state, 1);
+  if (line().length < 4) throw new Error('day 2 never has four customers in line');
+  for (const c of state.customers) {
+    delete c.guestId;
+    c.patience = c.maxPatience;
+  }
+  line()[0].guestId = 'nguyet';
+  line()[1].guestId = 'suong';
+  state.namedGuests = { nguyet: guestMemory({ visits: 3, good: 3 }), suong: guestMemory() };
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
+/** Day 2, one minute before Sương comes back; the drink sold out last time, the longest line in both languages. */
+function guestLineSave(mods) {
+  const { state } = JSON.parse(prepDay2Save(mods).text);
+  state.namedGuests = { suong: guestMemory({ good: 0, last: 'sold_out', item: 'cappuccino' }) };
+  state.events = [];
+  mods.sim.dispatch(state, { type: 'apply_restock' });
+  mods.sim.dispatch(state, { type: 'start_day' });
+  for (let i = 0; i < 780; i++) {
+    const before = structuredClone(state);
+    state.events = [];
+    mods.sim.step(state, 1);
+    if (state.events.some((e) => e.type === 'named_guest_arrived')) return saveText(mods.save, { ...before, events: [] }, FIXED_NOW);
+  }
+  throw new Error('Sương does not come back on day 2');
+}
+
+/** In the page: the shown name tags, against each other, the screen edges, the taps and the order bubbles, faces and bars over the guests. */
+function guestTagFaults(eps) {
+  const fails = [];
+  const tags = [...document.querySelectorAll('#ui > .guest-tag:not([hidden])')].map((el) => ({ el, name: el.textContent, r: el.getBoundingClientRect() }));
+  const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > eps && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > eps;
+  if (tags.length === 2 && hit(tags[0].r, tags[1].r)) fails.push('the two tags overlap');
+  for (const { el, name, r } of tags) {
+    if (r.left < -eps || r.right > innerWidth + eps) fails.push(`${name} ${r.left.toFixed(1)}..${r.right.toFixed(1)} outside 0..${innerWidth}`);
+    // The text itself: scrollWidth also counts the strokes that join the tag to its guest.
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect();
+    if (text.left < r.left - eps || text.right > r.right + eps) fails.push(`${name} is cut`);
+    if (document.elementsFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2).includes(el)) fails.push(`${name} takes taps`);
+  }
+  // The sprites over the customers, as the camera last drew them.
+  const camera = window.__mediaCamera;
+  const canvas = document.getElementById('scene').getBoundingClientRect();
+  let sprites = 0;
+  window.__mediaScene.traverseVisible((o) => {
+    if (!o.isSprite || o.renderOrder < 10 || o.renderOrder > 13) return;
+    const at = o.position.clone().setFromMatrixPosition(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    const corner = (x, y) => {
+      const v = at.clone();
+      v.x += (x - o.center.x) * o.scale.x;
+      v.y += (y - o.center.y) * o.scale.y;
+      v.applyMatrix4(camera.projectionMatrix);
+      return { x: ((v.x + 1) / 2) * canvas.width, y: ((1 - v.y) / 2) * canvas.height };
+    };
+    const a = corner(0, 1);
+    const b = corner(1, 0);
+    sprites++;
+    for (const { name, r } of tags) if (hit(r, { left: a.x, top: a.y, right: b.x, bottom: b.y })) fails.push(`${name} covers a ${['bar', 'bar', 'bubble or face', 'star'][o.renderOrder - 10]} at ${a.x.toFixed(0)},${a.y.toFixed(0)}`);
+  });
+  if (sprites === 0) fails.push('no order bubble measured');
+  return { fails, tags: tags.map((t) => `${t.name} ${Math.round(t.r.right)},${Math.round(t.r.bottom)}`), sprites };
+}
+
+/** #246: the name tags of two guests side by side, as the camera zooms and turns. */
+async function checkGuestTags(browser, viewport, name, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '#ui > .guest-tag:not([hidden])', observeThree);
+  try {
+    // Space would open Tạm dừng over the tags; nobody serves, so the line stands still by itself.
+    const middle = { x: viewport.width / 2, y: viewport.height / 2 };
+    const views = [
+      ['mặc định', async () => {}, true],
+      ['xoay', async () => page.keyboard.press('KeyQ', { delay: 600 }), true],
+      ['zoom gần', async () => { await page.mouse.move(middle.x, middle.y); await page.mouse.wheel(0, -500); }, false],
+      ['zoom xa', async () => page.mouse.wheel(0, 3000), true],
+    ];
+    for (const [view, move, both] of views) {
+      await move();
+      // The camera eases to its place.
+      await sleep(900);
+      await shot(page, `guests-${name}-${view}-${size}`);
+      const m = await page.evaluate(guestTagFaults, EPS);
+      const fails = [...m.fails];
+      if (both && m.tags.length !== 2) fails.push(`${m.tags.length} tags shown, expected 2`);
+      results.push({ viewport: size, screen: `Nhãn khách có tên: ${name}, ${view}`, pass: fails.length === 0, detail: `${m.tags.join('; ') || 'khách ngoài màn'}; ${m.sprites} hình trên đầu khách`, fails });
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/** #246: the line at the door stays on the screen, whole, off the HUD and the dock, and lets taps through. */
+async function checkGuestLine(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '#ui > .guest-line:not([hidden])');
+  try {
+    await shot(page, `guest-line-${size}`);
+    const m = await page.evaluate((eps) => {
+      const el = document.querySelector('#ui > .guest-line');
+      const r = el.getBoundingClientRect();
+      const fails = [];
+      if (r.width <= 1) fails.push('the line has no box');
+      if (r.left < -eps || r.right > innerWidth + eps || r.top < -eps || r.bottom > innerHeight + eps) fails.push(`line ${r.left.toFixed(1)}..${r.right.toFixed(1)} × ${r.top.toFixed(1)}..${r.bottom.toFixed(1)} outside the screen`);
+      if (el.scrollWidth > el.clientWidth + 1) fails.push('the line is cut');
+      if (document.elementsFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2).includes(el)) fails.push('the line takes taps');
+      for (const o of document.querySelectorAll('.hud > .hud-cluster, .dock')) {
+        const b = o.getBoundingClientRect();
+        if (b.width > 1 && Math.min(r.right, b.right) - Math.max(r.left, b.left) > eps && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > eps) fails.push(`the line lies under ${o.dataset.cluster ?? o.className}`);
+      }
+      return { fails, detail: `"${el.textContent}" ${Math.round(r.width)}×${Math.round(r.height)} px tại ${Math.round(r.left)},${Math.round(r.top)}` };
+    }, EPS);
+    results.push({ viewport: size, screen: 'Câu nhắc của khách có tên', pass: m.fails.length === 0, detail: m.detail, fails: m.fails });
+  } finally {
+    await context.close();
+  }
+}
+
+/** #246: the band of the day-1 report shows whole; at 1280×720 and Cỡ chữ Nhỏ the summary still fits without scrolling. */
+async function checkGuestReport(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-block="guests"]');
+  try {
+    await page.locator('.rpt-layer:not([hidden]) .rpt-save[role]').waitFor();
+    await settle(page);
+    await shot(page, `guest-report-${size}`);
+    await checkScreen(page, results, size, 'Báo cáo ngày 1: khách có tên', REPORT_FRAME);
+    const m = await page.evaluate(() => {
+      const body = document.querySelector('.rpt-layer:not([hidden]) .rpt-body.is-summary');
+      return { text: body.querySelector('[data-block="guests"]').textContent, over: body.scrollHeight - body.clientHeight, client: body.clientHeight };
+    });
+    const mustFit = viewport.width === 1280 && viewport.height === 720 && TEXT_SIZE === 'small';
+    results.push({ viewport: size, screen: 'Báo cáo ngày 1: vừa một màn', pass: !mustFit || m.over <= 0, detail: `"${m.text}"; thân ${m.client} px, thừa ${m.over} px${mustFit ? '' : ' (được cuộn)'}`, fails: [`the summary scrolls ${m.over} px`] });
+  } finally {
+    await context.close();
+  }
+}
+
 /** Viewports of the P25 checks: the four widths, 1280 at 720 px high for the level-up report. */
 const P25_VIEWPORTS = [
   { width: 390, height: 844 },
@@ -1366,8 +1530,9 @@ async function p25Saves() {
 }
 
 /** A page at `viewport` with `save` in the autosave slot, resumed from the Main Menu until `ready`. */
-async function resumeSave(browser, viewport, save, ready) {
+async function resumeSave(browser, viewport, save, ready, init) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  if (init) await context.addInitScript(init);
   await context.addInitScript(
     ({ now, settings, save }) => {
       Date.now = () => now;
@@ -3929,6 +4094,21 @@ const JOBS = [
       }
     }
   }),
+  job('guests', async ({ browser, mods, report, overflow, out }) => {
+    const saves = [['quán đầu', guestQueueSave(mods, false)], ['quán mở rộng', guestQueueSave(mods, true)]];
+    const line = guestLineSave(mods);
+    for (const viewport of GUEST_VIEWPORTS) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        for (const [name, save] of saves) await checkGuestTags(browser, viewport, name, save, overflow);
+        await checkGuestLine(browser, viewport, line, overflow);
+        await checkGuestReport(browser, viewport, report, overflow);
+      } catch (err) {
+        out.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Khách có tên', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+  }),
   job('consent:dock', async ({ browser, report, overflow, out }) => {
     for (const viewport of DOCK_MODAL_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
@@ -4048,8 +4228,8 @@ async function main() {
   const part = (name) => !ONLY || ONLY.includes(name);
   let rows;
   try {
-    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') || part('update') ? await loadTree() : null;
-    const report = part('day') || part('consent') || part('report') ? firstDaySave(mods) : null;
+    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') || part('update') || part('guests') ? await loadTree() : null;
+    const report = part('day') || part('consent') || part('report') || part('guests') ? firstDaySave(mods) : null;
     rows = await runJobs(jobs, { limit: LIMIT, ctx: { browser, mods, report } });
   } finally {
     await browser.close();

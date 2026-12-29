@@ -110,6 +110,10 @@ export const enReport: Record<keyof typeof viReport, string> = {
   'report.top.pieces': '{n, plural, one {# piece} other {# pieces}}',
   'report.out.label': 'Out of stock: ',
   'report.out.none': 'none',
+  // report.ts: named guests served well today (#246); the name comes first, it is set in bold
+  'report.guests.tomorrow': '{name} liked the {item}, back tomorrow.',
+  'report.guests.soon': '{name} liked the {item}, back soon.',
+  'report.guests.friend': '{name} is now a friend of the shop. Next time, {name} brings someone.',
   'report.milestones.label': 'Regulars book: ',
   'report.milestones.item': '{name} milestone {n} ',
   'report.tickets': '+{n, plural, one {# Stamp} other {# Stamps}}',

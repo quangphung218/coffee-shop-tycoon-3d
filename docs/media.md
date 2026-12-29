@@ -966,6 +966,8 @@ Phần `landscape` (#106 #107 #109) đo màn ngang và mọi bề ngang:
 
 Phần `report` (#164, #166) đo màn đầu Daily Report ở 390×844 và 360×640. Phần này cũng đo dòng lưu ("Đã tự lưu ngày 1 · giờ") ở 641–1023 px. Dòng lưu được xuống dòng, nhưng không dòng nào bắt đầu bằng "·". Lỗi này chỉ hiện ở cỡ chữ Lớn, nên chạy thêm `LAYOUT_TEXT_SIZE=large LAYOUT_ONLY=report` khi sửa dòng lưu.
 
+Phần `guests` (#246) đo khách có tên ở 360×640, 568×320 và 1280×720. Hai khách đứng sát nhau, ở quán đầu và quán mở rộng, khi xoay và zoom camera. Nhãn không đè nhau, không đè bong bóng order, và không nhận chạm. Câu nhắc ở cửa không nằm dưới HUD hay dock. Báo cáo ngày 1 ở 1280×720 cỡ chữ Nhỏ không phải cuộn.
+
 Phần `rail` (#162, #160) đo điện thoại cầm dọc ở 320×640, 360×640, 390×844 và 412×915:
 
 - Thanh trạng thái là 1 hàng, cao ≤ 52 px. Thanh và rail chiếm ≤ 25 % chiều cao lúc mở cửa.
@@ -1035,6 +1037,7 @@ LAYOUT_ONLY=p25 node scripts/check-layout.mjs
 LAYOUT_ONLY=p27 node scripts/check-layout.mjs
 LAYOUT_ONLY=styles,small,landscape node scripts/check-layout.mjs
 LAYOUT_ONLY=rail node scripts/check-layout.mjs
+LAYOUT_ONLY=guests node scripts/check-layout.mjs
 LAYOUT_ONLY=lost node scripts/check-layout.mjs
 ```
 

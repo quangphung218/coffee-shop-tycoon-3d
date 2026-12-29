@@ -24,10 +24,11 @@ import {
 } from './nav';
 import { priceArrivalMult, ratingBonusAppeal, sellPriceMult } from './policies';
 import { itemDemandMult, itemPrice, menuPriceArrivalMult } from './menuPrice';
+import { friendRng, nextNamedGuest, onNamedGuestIn, recordNamedVisit } from './namedGuests';
 import { randInt, randRange, weightedIndex, type RngHolder } from './rng';
 import { VIP_PATIENCE_MULT, isNextArrivalVip, onServed } from './specialOrders';
 import { msg, notify } from './notify';
-import type { Customer, GameState, MenuItemId, Table, Vec2, Weather } from './types';
+import type { Customer, GameState, MenuItemId, NamedGuestId, Table, Vec2, Weather } from './types';
 import { getShopLayout, type ShopLayout } from './upgrades';
 import { dayArrivalMult } from './week';
 import { eventArrivalMult, eventPatienceMult, groupMemberDue, isNextArrivalInfluencer, onEventLost, onEventServed, onGroupMemberIn, onWalkInArrived, onWalkInsTurnedAway } from './dayEvents';
@@ -365,14 +366,24 @@ export function canAdmit(state: GameState): boolean {
 /**
  * Brings one customer through the door. Returns null when the menu is empty.
  * `groupItem` brings in a member of today's booked group (#133), who orders
- * that item and is never the VIP or the KOL.
+ * that item and is never the VIP or the KOL. A walk-in who is neither, nor of
+ * the persona the Sổ khách quen names, may be the named guest due now (#246):
+ * nextNamedGuest says when, and the RNG draws stay the same.
  */
 export function spawnCustomer(state: GameState, groupItem?: MenuItemId): Customer | null {
   const persona = PERSONAS[pickPersona(state.seed, state.nextId, state.minute, state.weather)];
-  const order = groupItem ?? pickOrder(state, persona);
+  const missed = state.today.missedDemand && { ...state.today.missedDemand };
+  let order = groupItem ?? pickOrder(state, persona);
   if (!order) return null;
   const vip = !groupItem && isNextArrivalVip(state);
   const influencer = !groupItem && !vip && isNextArrivalInfluencer(state);
+  const guest = !groupItem && !vip && !influencer && persona.id !== 'regular' ? nextNamedGuest(state, persona.id, order) : null;
+  if (guest && order !== guest.favorite && state.menu.some((m) => m.id === guest.favorite && m.enabled)) {
+    order = guest.favorite;
+    // The pick above did not happen: neither did the demand it moved between items.
+    if (missed) state.today.missedDemand = missed;
+    else delete state.today.missedDemand;
+  }
   // The assist multiplies after the rounding, so maxPatience is exactly 1.5× what the same seed gives without it.
   const assisted = state.assist?.patience === true;
   const patience =
@@ -415,18 +426,56 @@ export function spawnCustomer(state: GameState, groupItem?: MenuItemId): Custome
     // After the look roll above, so the RNG stream is unchanged; a regular looks the same on every visit.
     customer.look = regularById(regular.id)!.look;
   }
+  if (guest) {
+    customer.guestId = guest.id;
+    customer.look = guest.look;
+  }
+  enter(state, customer);
+  if (vip) state.events.push({ type: 'vip_arrived', customerId: customer.id });
+  if (regular) {
+    state.events.push({ type: 'regular_arrived', customerId: customer.id, regularId: regular.id, visits: regular.visits });
+    reachMilestone(state, regular.id, regular.visits);
+  }
+  if (guest) {
+    const friendItem = onNamedGuestIn(state, guest, customer, canAdmit(state));
+    if (friendItem) spawnFriend(state, guest.id, friendItem);
+  }
+  return customer;
+}
+
+/** Puts a new customer in the shop and counts the arrival. */
+function enter(state: GameState, customer: Customer): void {
   state.customers.push(customer);
   state.today.customersArrived += 1;
   const hour = hourOf(state.minute);
   const byHour = state.today.arrivalsByHour;
   if (byHour && hour >= 0 && hour < 24) byHour[hour] = (byHour[hour] ?? 0) + 1;
   state.events.push({ type: 'doorbell', customerId: customer.id });
-  if (vip) state.events.push({ type: 'vip_arrived', customerId: customer.id });
-  if (regular) {
-    state.events.push({ type: 'regular_arrived', customerId: customer.id, regularId: regular.id, visits: regular.visits });
-    reachMilestone(state, regular.id, regular.visits);
-  }
-  return customer;
+}
+
+/** The friend a named guest brings (#246): one guest more than usual, with no persona and a random stream of their own. */
+function spawnFriend(state: GameState, guestId: NamedGuestId, order: MenuItemId): void {
+  const rng = friendRng(state, guestId);
+  const assisted = state.assist?.patience === true;
+  const patience =
+    Math.round(BASE_PATIENCE * DIFFICULTIES[state.difficulty].patienceMult * customMult(state, 'patienceMult') * randRange(rng, 0.8, 1.2) * eventPatienceMult(state)) *
+    (assisted ? ASSIST_PATIENCE_MULT : 1);
+  onWalkInArrived(state);
+  enter(state, {
+    id: state.nextId++,
+    state: 'entering',
+    pos: { ...DOOR_POS },
+    target: queueSlot(getShopLayout(state), state.customers.filter(isInLine).length),
+    patience,
+    maxPatience: patience,
+    order,
+    tableId: null,
+    timer: ENTER_MINUTES,
+    look: randInt(rng, 0, 7),
+    arrivedMinute: state.minute,
+    friendOf: guestId,
+    ...(assisted ? { assisted: true as const } : {}),
+  });
 }
 
 /**
@@ -560,6 +609,7 @@ export function angryLeave(state: GameState, customer: Customer, reason: 'patien
   startLeaving(state, customer, 'angry_leave');
   state.today.customersLost += 1;
   state.events.push({ type: 'angry', customerId: customer.id });
+  if (reason !== 'price') recordNamedVisit(state, customer, reason);
   if (reason === 'out_of_stock' && customer.order) {
     state.today.outOfStock[customer.order] = (state.today.outOfStock[customer.order] ?? 0) + 1;
     notify(state, 'warning', msg('stock.outWalkout', { item: customer.order }));
@@ -605,11 +655,13 @@ export function serveCustomer(state: GameState, customer: Customer, itemId: Menu
   recordWait(state, customer);
   state.events.push({ type: 'served', customerId: customer.id, itemId });
   onServed(state, itemId, customer.id);
+  recordNamedVisit(state, customer, 'served');
   onEventServed(state, customer);
   if (seatCustomer(state, customer)) {
     customer.state = 'drinking';
     const sitMult = customer.persona ? PERSONAS[customer.persona].sitMult : 1;
-    customer.timer = Math.max(1, Math.round(randInt(state, DRINK_MINUTES[0], DRINK_MINUTES[1]) * sitMult));
+    const rng = customer.friendOf ? friendRng(state, customer.friendOf) : state;
+    customer.timer = Math.max(1, Math.round(randInt(rng, DRINK_MINUTES[0], DRINK_MINUTES[1]) * sitMult));
     return;
   }
   const drinkPrice = drinkPay(state, customer, itemId);
