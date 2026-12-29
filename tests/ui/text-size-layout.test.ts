@@ -167,6 +167,7 @@ describe('#184 phone upright at Lớn', () => {
     expect(valueIn(block, `${rpt} .rpt-foot`, 'padding-block')).toBe('var(--space-2)');
     expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-head h3`, 'font-size')).toBe('var(--font-size-value)');
     expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-fig.is-result .rpt-fig-value`, 'font-size')).toBe('max(var(--font-size-lg), 32px)');
+    expect(valueIn(block, `html[data-text-size] ${rpt} .rpt-fig.is-result .rpt-fig-value`, 'line-height')).toBe('1.1');
     // Nhỏ keeps #164's type sizes: a font-size of the block needs html[data-text-size].
     for (const m of block.matchAll(/([^{}]+)\{([^}]*)\}/g)) if (m[2]!.includes('font-size')) expect(m[1]!.trim()).toMatch(/^html\[data-text-size\] /);
   });

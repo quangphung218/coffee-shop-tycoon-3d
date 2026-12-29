@@ -1635,6 +1635,8 @@
   }
   html[data-text-size] .rpt-layer[data-screen='report'] .rpt-fig.is-result .rpt-fig-value {
     font-size: max(var(--font-size-lg), 32px);
+    /* About as tall as the smaller step was, so the three blocks still fit in English. */
+    line-height: 1.1;
   }
   .rpt-layer[data-screen='report'] .rpt-foot {
     padding-block: var(--space-2);
