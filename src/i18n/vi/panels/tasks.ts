@@ -43,6 +43,8 @@ export const viPanelsTasks = {
   'panels.tasks.restockDone': 'Xong · kho đủ cho lượng khách dự kiến.',
   'panels.tasks.restockDoneSolo': 'Xong · đã nhập đủ gợi ý cho một người phục vụ.',
   'panels.tasks.restockDoneCrew': 'Xong · đã nhập đủ gợi ý cho đội hôm nay.',
+  'panels.tasks.restockDoneCampaign': 'Xong · đã nhập đủ gợi ý cho chiến dịch hôm nay.',
+  'panels.tasks.restockDoneCrewCampaign': 'Xong · đã nhập đủ gợi ý cho đội và chiến dịch hôm nay.',
   'panels.tasks.restockDoneSales': 'Xong · đã nhập đủ gợi ý theo lượng bán gần nhất.',
   'panels.tasks.restockNeed': 'Nên nhập thêm: {names}',
   'panels.tasks.staffTitle': 'Phân vai nhân viên',

@@ -38,6 +38,8 @@ export const BROWSER_ARGS = [
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
   '--disable-background-timer-throttling',
+  // The game's Web Audio would open and close the machine's speaker or headset on every page; --mute-audio does not stop that.
+  '--disable-audio-output',
 ];
 
 /** The locale every page opens in unless a context asks for another (#134: the game's first-run language follows it). */

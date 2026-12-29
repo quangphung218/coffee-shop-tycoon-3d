@@ -520,6 +520,7 @@ Nhu cầu gồm phần của khách và số ly quầy lễ hội đã nhận c�
 | Món có nhu cầu quan sát > 0 | `sold` + `outOfStock` + `missedDemand` của món, không âm. |
 | Món đang bật mà nhu cầu quan sát = 0 (mới bật, hay bị ẩn vì hết hàng) | Mức nền: tổng nhu cầu quan sát của ngày tham chiếu × `popularity` món / tổng `popularity` các món đang bật. |
 | Quán có thêm người ở một vai so với lúc mở cửa ngày tham chiếu (`today.crew`, #232) | Hai dòng trên, nhân lên cho tổng bằng tổng của `modelDemand` khi `modelDemand` lớn hơn. |
+| Chiến dịch hôm nay kéo nhiều khách hơn ngày tham chiếu (`today.campaignMult`) | Như dòng trên. Vừa thêm người vừa có chiến dịch mạnh hơn thì chỉ nhân một lần. |
 | Hôm nay đã nhận quầy lễ hội | Số lớn hơn ở từng món, giữa hai dòng đầu và `modelDemand`. |
 | Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán không có nhân viên | Như mức nền, với tổng là `DAY_ONE_SERVINGS` theo độ khó (nhịp một người tự phục vụ). |
 | Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán có nhân viên | `modelDemand` (`src/sim/demand.ts`, #195). |
@@ -533,6 +534,8 @@ Nhu cầu gồm phần của khách và số ly quầy lễ hội đã nhận c�
 
 `openShop` ghi `today.crew`: số người theo vai có mặt trong quán lúc mở cửa. Người mới thuê, người mới được giao vai và người từ quầy lễ hội quay lại đều tính là thêm người. Vai `none` và `cleaner` không tính, vì không làm tăng số khách phục vụ được. Save cũ thiếu trường này thì nhu cầu chỉ theo số bán. Sau giờ đóng cửa, nhu cầu cũng chỉ theo số bán.
 
+`openShop` cũng ghi `today.campaignMult`: hệ số khách của chiến dịch mạnh nhất lúc mở cửa (`campaignMultiplier`, 1 khi không có). Sáng hôm sau, chiến dịch chỉ được tính thêm khi hệ số hôm nay lớn hơn. Chiến dịch đã chạy hôm qua thì số bán hôm qua đã gồm nó. Save cũ thiếu trường này thì nhu cầu chỉ theo số bán.
+
 Các ngày khác không đọc `modelDemand`. Nếu ngày nào cũng mua theo số lớn hơn, 88% ván Thường đạt 3 cốc ở tuần 1. Biên của `p22-strategies.test.ts` là 75%.
 
 Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và bảng Kho, ở mọi ngày:
@@ -542,7 +545,11 @@ Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và b�
 | `guests` | Kho đủ cho `modelDemand` của hôm nay và số ly quầy lễ hội còn phải bán (`stallCupsLeft`), cộng `RESTOCK_BUFFER`. | "kho đủ cho lượng khách dự kiến" |
 | `solo` | Kho ít hơn mức trên, chưa có ngày bán nào và quán không có nhân viên. | "đã nhập đủ gợi ý cho một người phục vụ" |
 | `crew` | Kho ít hơn mức `guests`, và sáng nay có thêm người, trừ Dọn dẹp. | "đã nhập đủ gợi ý cho đội hôm nay" |
+| `campaign` | Kho ít hơn mức `guests`, và chiến dịch hôm nay mạnh hơn ngày tham chiếu. | "đã nhập đủ gợi ý cho chiến dịch hôm nay" |
+| `crew_campaign` | Như trên, và sáng nay có thêm người. | "đã nhập đủ gợi ý cho đội và chiến dịch hôm nay" |
 | `sales` | Các trường hợp còn lại, gồm mọi lúc sau giờ đóng cửa. | "đã nhập đủ gợi ý theo lượng bán gần nhất" |
+
+Câu dưới nút Gợi ý ở bảng Kho cũng đổi theo cách tính, đọc từ `planSource(state)`.
 
 `DayStats.missedDemand` ghi nhu cầu bị bỏ lỡ. Cách tính khi `pickOrder` chỉ chọn trong các món còn làm được:
 
@@ -553,6 +560,13 @@ Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và b�
 Không rút thêm số ngẫu nhiên. Save cũ thiếu trường này coi như `{}`.
 
 `autoRestockSuggestion` lấy nhu cầu này nhân lượng nguyên liệu mỗi ly, cộng `RESTOCK_BUFFER` (20%), trừ tồn kho, làm tròn lên theo gói.
+
+`restockPlan` là phần thật sự mua. Khi tiền không đủ cho danh sách dài thêm vì chiến dịch bật sáng nay, `restockPlan` làm theo thứ tự:
+
+1. Bớt phần thêm vì chiến dịch, đều ở mọi dòng, tới khi đủ tiền.
+2. Nếu vẫn không đủ, mua theo danh sách của ngày không có chiến dịch đó.
+
+Phần chưa mua vẫn nằm trong gợi ý. Mua lần lượt từng dòng sẽ bỏ hẳn dòng cuối, ví dụ Ly, và quán không bán được món nào.
 
 `stockOutlook(state)` (`src/sim/inventory.ts`) trả cho mỗi nguyên liệu `{ qty, need, level, cups }`:
 
@@ -770,6 +784,7 @@ Mỗi slot là JSON:
   | `WeekState.challenge` (E-16) | Tuần đang chơi không có thử thách; nạp đúng sáng ngày 1 của tuần ≥ 5 (pha chuẩn bị) thì `migrate` gọi `ensureWeekChallenge` rút luôn, còn lại tuần kế tiếp tự rút. Thử thách đọc không được (mẫu hay món lạ) bị bỏ. |
   | `DayStats.regularsServed` | 0 khách quen được phục vụ hôm đó. |
   | `DayStats.crew` (#232) | Sáng hôm sau, gợi ý nhập chỉ theo số bán, kể cả khi vừa tuyển người. Giá trị không phải số người theo vai bị bỏ khi nạp. |
+  | `DayStats.campaignMult` | Sáng hôm sau, gợi ý nhập chỉ theo số bán, kể cả khi vừa bật chiến dịch. Giá trị không phải số bị bỏ khi nạp. |
   | `GameState.assist` (#137) | Tắt. Giá trị hỏng (không phải `{ patience: boolean }`) cũng thành tắt (`cleanAssist`). |
   | `Customer.assisted`, `DayStats.assisted`, `DailyReport.assisted`, `WeekResult.assisted` (#137) | Không có hỗ trợ; giá trị khác `true` bị bỏ khi nạp. |
   | `GameState.newItemsAnswered` (#214) | Chưa trả lời lời mời Bán thử nào. Giá trị không phải mảng và id món lạ bị bỏ khi nạp (`cleanNewItems`). |

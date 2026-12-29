@@ -4,6 +4,7 @@ import { rollWeather } from './customers';
 import { weekUnlockDay } from './data/week';
 import { crewOnFloor } from './dayEvents';
 import { recordRevenue } from './economy';
+import { campaignMultiplier } from './marketing';
 import { expireHighPrice, expireHighWage } from './policies';
 import { rollMissions, weekDay, weekIndex } from './progression';
 import { closeDay } from './report';
@@ -50,6 +51,7 @@ export function openShop(state: GameState): boolean {
   state.minute = DAY_START_MINUTE;
   state.tickAccumulator = 0;
   state.today.crew = crewOnFloor(state);
+  state.today.campaignMult = campaignMultiplier(state);
   setPhase(state, openPhaseAt(state.minute));
   notify(state, 'info', msg('shop.opened'));
   return true;

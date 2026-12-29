@@ -63,4 +63,8 @@ describe('BROWSER_ARGS', () => {
     expect(BROWSER_ARGS).toContain('--disable-renderer-backgrounding');
     expect(BROWSER_ARGS).toContain('--disable-background-timer-throttling');
   });
+
+  it('never opens the audio output of the machine', () => {
+    expect(BROWSER_ARGS).toContain('--disable-audio-output');
+  });
 });

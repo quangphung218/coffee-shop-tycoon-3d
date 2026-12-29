@@ -517,6 +517,12 @@ export interface DayStats {
    * next morning's restock sees who is new (#232). Absent in old saves.
    */
   crew?: Partial<Record<StaffRole, number>>;
+  /**
+   * Arrival multiplier of the campaigns running when the doors opened
+   * (campaignMultiplier; 1 with none), so the next morning's restock sees a
+   * campaign that brings more. Absent in old saves.
+   */
+  campaignMult?: number;
   /** #133: what today's day event did so far (src/sim/dayEvents.ts); absent on days without one and in old saves. */
   dayEvent?: DayEventRun;
   /** Base-price ingredient cost of servings made for customers who then left; a subset of ingredientsUsed. Absent in old saves. */
