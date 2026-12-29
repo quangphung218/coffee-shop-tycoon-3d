@@ -1809,6 +1809,22 @@ function prepDay2Save(mods) {
   return saveText(mods.save, state, FIXED_NOW);
 }
 
+/**
+ * The morning of day 2 with a campaign started and a barista hired after it, so
+ * Kho shows its longest line; `bought` stocks the shop up to the suggestion.
+ */
+function prepCampaignSave(mods, bought) {
+  const { state } = JSON.parse(prepDay2Save(mods).text);
+  state.events = [];
+  state.money = 50_000_000;
+  const [candidate] = state.candidates;
+  if (!mods.sim.dispatch(state, { type: 'start_campaign', campaignId: 'influencer' })) throw new Error('the campaign did not start');
+  if (!mods.sim.dispatch(state, { type: 'hire_staff', candidateId: candidate.id, role: 'barista' })) throw new Error('the hire was refused');
+  if (bought) mods.sim.dispatch(state, { type: 'apply_restock' });
+  state.events = [];
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
 /** The morning of day 3 after day 2 played without its new item (#214): Nước cam opens. */
 function prepDay3Save(mods) {
   const { state } = JSON.parse(prepDay2Save(mods).text);
@@ -1820,6 +1836,24 @@ function prepDay3Save(mods) {
   if (state.phase !== 'preparation' || state.day !== 3) throw new Error(`expected the morning of day 3, got ${state.phase} day ${state.day}`);
   state.events = [];
   return saveText(mods.save, state, FIXED_NOW);
+}
+
+/** Kho the morning a campaign and a hire make the suggestion longer: its longest line and foot hint show whole on every screen. */
+async function checkKhoCampaign(browser, name, save, results) {
+  const panel = '#ui > .panel:not([hidden])';
+  const { context, page } = await resumeSave(browser, { width: 390, height: 844 }, save, 'nav.dock');
+  try {
+    await openPanel(page, 'inventory');
+    await page.locator(`${panel} [data-action="suggest"]`).click();
+    for (const [width, height] of [[320, 568], [360, 640], [390, 844], [568, 320], [768, 1024], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      await checkScreen(page, results, `${width}×${height}`, `Kho: đội và chiến dịch, ${name}`, PANEL_FRAME);
+      if (width === 390) await shot(page, `kho-campaign-${name === 'đã nhập' ? 'bought' : 'open'}-${width}`);
+    }
+  } finally {
+    await context.close();
+  }
 }
 
 /** Screens of the "Bán thử" check (#214): the phones, the narrowest side panel and desktop. */
@@ -4051,6 +4085,14 @@ const JOBS = [
       } catch (err) {
         out.error(`${name}: ${err.stack ?? err}`);
         overflow.push({ viewport: '768×1024', screen: `Việc: ${name}`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+    for (const [state, save] of [['chưa nhập', prepCampaignSave(mods, false)], ['đã nhập', prepCampaignSave(mods, true)]]) {
+      try {
+        await checkKhoCampaign(browser, state, save, overflow);
+      } catch (err) {
+        out.error(`Kho, chiến dịch, ${state}: ${err.stack ?? err}`);
+        overflow.push({ viewport: '390×844', screen: `Kho: đội và chiến dịch, ${state}`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
     for (const [day, save] of [[2, prepDay2Save(mods)], [3, prepDay3Save(mods)]]) {

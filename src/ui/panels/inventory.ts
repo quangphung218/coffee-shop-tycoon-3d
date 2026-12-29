@@ -1,6 +1,6 @@
 import { INGREDIENTS, getIngredient } from '../../sim/data/ingredients';
 import { getMenuItem } from '../../sim/data/menu';
-import { canBuyOnCredit, ingredientPrice, restockPlan, restockedFor, stockOutlook, type StockLevel } from '../../sim/inventory';
+import { canBuyOnCredit, ingredientPrice, planSource, restockPlan, restockedFor, stockOutlook, type NeedSource, type StockLevel } from '../../sim/inventory';
 import type { GameState, IngredientDef, IngredientId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
@@ -23,8 +23,21 @@ const NOTHING_TO_BUY_KEY = {
   guests: 'panels.inventory.nothingToBuy',
   solo: 'panels.inventory.nothingToBuySolo',
   crew: 'panels.inventory.nothingToBuyCrew',
+  campaign: 'panels.inventory.nothingToBuyCampaign',
+  crew_campaign: 'panels.inventory.nothingToBuyCrewCampaign',
   sales: 'panels.inventory.nothingToBuySales',
 } as const;
+
+/** The line under "Gợi ý nhập tự động": what the amounts are based on. */
+const INTRO_KEY = {
+  sales: 'panels.inventory.intro',
+  crew: 'panels.inventory.introCrew',
+  campaign: 'panels.inventory.introCampaign',
+  crew_campaign: 'panels.inventory.introCrewCampaign',
+  stall: 'panels.inventory.introStall',
+  model: 'panels.inventory.introModel',
+  solo: 'panels.inventory.introSolo',
+} as const satisfies Record<NeedSource, string>;
 
 /** Shown in the foot hint when "Gợi ý" finds nothing to buy (Vietnamese, for tests). */
 export const NOTHING_TO_BUY = formatMessage('vi', 'panels.inventory.nothingToBuy');
@@ -66,8 +79,10 @@ interface Row {
 export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): PanelHandle {
   const w = new Watcher<GameState>();
 
-  // The one line under "Gợi ý nhập tự động"; it never changes.
-  const intro = h('p', { class: 'intro kho-note', text: t('panels.inventory.intro') });
+  const intro = h('p', { class: 'intro kho-note' });
+  w.watch(planSource, (source) => {
+    intro.textContent = t(INTRO_KEY[source]);
+  });
   // Set when Gợi ý found nothing to buy, until the player picks packs or buys.
   let nothingToBuy = false;
   // When Gợi ý bought on credit: the lines neither money nor credit covers,

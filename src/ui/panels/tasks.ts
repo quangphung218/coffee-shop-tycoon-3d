@@ -55,6 +55,8 @@ const RESTOCK_DONE = {
   guests: 'panels.tasks.restockDone',
   solo: 'panels.tasks.restockDoneSolo',
   crew: 'panels.tasks.restockDoneCrew',
+  campaign: 'panels.tasks.restockDoneCampaign',
+  crew_campaign: 'panels.tasks.restockDoneCrewCampaign',
   sales: 'panels.tasks.restockDoneSales',
 } as const;
 

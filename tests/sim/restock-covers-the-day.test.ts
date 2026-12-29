@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { MARKETING } from '../../src/sim/data/marketing';
 import { dispatch } from '../../src/sim/index';
 import { friendDrinks } from '../../src/sim/namedGuests';
 import { createNewGame } from '../../src/sim/state';
-import type { DayStats, Difficulty, GameState, StaffRole } from '../../src/sim/types';
+import type { DayStats, Difficulty, GameState, MarketingId, StaffRole } from '../../src/sim/types';
 import { todayPlan } from '../../src/sim/week';
 import { cupsSold, playDay } from '../integration/helpers';
 
@@ -37,6 +38,11 @@ function acceptStall(s: GameState): void {
   todayPlan(s)!.event = 'street_festival_stall';
   s.money = Math.max(s.money, RICH);
   expect(dispatch(s, { type: 'answer_event', accept: true })).toBe(true);
+}
+
+function campaign(s: GameState, id: MarketingId): void {
+  s.money = Math.max(s.money, RICH);
+  expect(dispatch(s, { type: 'start_campaign', campaignId: id })).toBe(true);
 }
 
 /** Plays up to the morning judged, and makes that morning's change. */
@@ -92,6 +98,63 @@ const CASES: Readonly<Record<string, (s: GameState) => void>> = {
     const friend = { visits: 3, good: 3, last: 'good', lastDay: 1, nextDay: 3 } as const;
     s.namedGuests = { suong: { ...friend, item: 'latte' }, luan: { ...friend, item: 'americano' } };
     expect(friendDrinks(s, 3)).toEqual(['latte', 'americano']);
+  },
+  // A campaign started this morning brings guests the last day's sales did not have.
+  ...Object.fromEntries(
+    MARKETING.map(({ id }) => [
+      `day 4, ${id} started this morning, team of 3`,
+      (s: GameState) => {
+        hire(s, ...TEAM);
+        playOn(s, 3);
+        campaign(s, id);
+      },
+    ]),
+  ),
+  'day 1, influencer, alone': (s) => campaign(s, 'influencer'),
+  'day 1, influencer, team of 3': (s) => {
+    hire(s, ...TEAM);
+    campaign(s, 'influencer');
+  },
+  'day 2, influencer started this morning, alone': (s) => {
+    playOn(s);
+    campaign(s, 'influencer');
+  },
+  'day 4, influencer started this morning, one barista': (s) => {
+    hire(s, 'barista');
+    playOn(s, 3);
+    campaign(s, 'influencer');
+  },
+  'day 4, influencer after a day of flyers, team of 3': (s) => {
+    hire(s, ...TEAM);
+    playOn(s, 2);
+    campaign(s, 'flyers');
+    playOn(s);
+    campaign(s, 'influencer');
+  },
+  'day 5, second day of the influencer, team of 3': (s) => {
+    hire(s, ...TEAM);
+    playOn(s, 3);
+    campaign(s, 'influencer');
+    playOn(s);
+  },
+  'day 3, influencer and a server hired the same morning': (s) => {
+    hire(s, 'barista');
+    playOn(s, 2);
+    campaign(s, 'influencer');
+    hire(s, 'server');
+  },
+  'day 5, influencer and the stall the same morning, team of 3': (s) => {
+    hire(s, ...TEAM);
+    playOn(s, 4);
+    campaign(s, 'influencer');
+    acceptStall(s);
+  },
+  'day 5, influencer, the stall and a second barista the same morning': (s) => {
+    hire(s, ...TEAM);
+    playOn(s, 4);
+    campaign(s, 'influencer');
+    acceptStall(s);
+    hire(s, 'barista');
   },
 };
 

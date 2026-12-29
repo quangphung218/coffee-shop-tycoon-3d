@@ -286,6 +286,36 @@ describe('inventory panel', () => {
     expect(hint.textContent).toBe('Đã nhập đủ gợi ý cho một người phục vụ.');
   });
 
+  it('says what the suggestion is based on: the sales, this morning\'s hires and campaign', () => {
+    const line = (state: GameState): string => q(mount(renderInventoryPanel, state).body, '.kho-note').textContent!;
+    expect(line(game())).toBe('Gợi ý cho một người phục vụ, cộng 20% dự phòng.');
+    const hire = (s: GameState) => expect(simDispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role: 'barista' })).toBe(true);
+    const start = (s: GameState) => expect(simDispatch(s, { type: 'start_campaign', campaignId: 'influencer' })).toBe(true);
+    const dayOne = game();
+    hire(dayOne);
+    expect(line(dayOne)).toBe('Gợi ý theo lượng khách dự kiến hôm nay, cộng 20% dự phòng.');
+    const morning = (): GameState => {
+      const s = game();
+      s.money = 50_000_000;
+      s.day = 2;
+      s.history.push({ ...createDayStats(1, 3), sold: { espresso: 10, latte: 10 }, crew: {}, campaignMult: 1 });
+      return s;
+    };
+    expect(line(morning())).toBe('Gợi ý theo lượng bán gần nhất, cộng 20% dự phòng.');
+    const hired = morning();
+    hire(hired);
+    expect(line(hired)).toBe('Gợi ý theo lượng bán gần nhất và đội hôm nay, cộng 20% dự phòng.');
+    // An open panel follows the change.
+    const s = morning();
+    const { body, handle } = mount(renderInventoryPanel, s);
+    start(s);
+    handle!.update!(s);
+    expect(q(body, '.kho-note').textContent).toBe('Gợi ý theo lượng bán gần nhất và chiến dịch hôm nay, cộng 20% dự phòng.');
+    hire(s);
+    handle!.update!(s);
+    expect(q(body, '.kho-note').textContent).toBe('Gợi ý theo lượng bán gần nhất, đội và chiến dịch hôm nay, cộng 20% dự phòng.');
+  });
+
   it('dims the buy button and names the money short in đ when money is short', () => {
     const state = game();
     state.money = 1000;

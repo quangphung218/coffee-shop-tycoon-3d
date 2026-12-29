@@ -41,6 +41,8 @@ export const enPanelsTasks: Record<keyof typeof viPanelsTasks, string> = {
   'panels.tasks.restockDone': 'Done · stock covers the guests expected.',
   'panels.tasks.restockDoneSolo': 'Done · suggested stock is in for one person serving.',
   'panels.tasks.restockDoneCrew': 'Done · suggested stock is in for today’s team.',
+  'panels.tasks.restockDoneCampaign': 'Done · suggested stock is in for today’s campaign.',
+  'panels.tasks.restockDoneCrewCampaign': 'Done · suggested stock is in for today’s team and campaign.',
   'panels.tasks.restockDoneSales': 'Done · suggested stock is in, based on recent sales.',
   'panels.tasks.restockNeed': 'Buy more: {names}',
   'panels.tasks.staffTitle': 'Give staff their roles',
