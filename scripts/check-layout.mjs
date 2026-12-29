@@ -1689,12 +1689,11 @@ async function checkPrepWords(browser, name, save, results) {
       if (open) {
         // Always the first one still closed: a list from .all() skips rows, as each click takes one out of it.
         const closed = page.locator(`${panel} .fold-head[aria-expanded="false"]:visible`);
-        for (let left = await closed.count(); left > 0; left--) await closed.first().click();
+        for (let i = 0; i < 20 && (await closed.count()) > 0; i++) await closed.first().click();
         if (await closed.count()) throw new Error('a folded row stayed closed');
-        await page.locator(`${panel} .week-goal`).first().waitFor();
         await page.locator(`${panel} .mission-tile`).first().click();
         // A regular's page: its milestone cells ("245 lần") show only while it is open.
-        const book = page.locator(`${panel} [data-book] [aria-expanded="false"]`).first();
+        const book = page.locator(`${panel} [data-book] [aria-expanded="false"]:visible`).first();
         if (await book.count()) {
           await book.click();
           await page.locator(`${panel} .book-cells`).first().waitFor();

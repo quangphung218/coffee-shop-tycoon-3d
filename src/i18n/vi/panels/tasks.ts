@@ -141,7 +141,7 @@ export const viPanelsTasks = {
 
   // tasks.ts: achievements
   'panels.tasks.achAll': 'Mốc {tier}/{tiers} · Đã đạt mọi mốc',
-  'panels.tasks.achNext': 'Mốc {tier}/{tiers} · {value}/{next}',
+  'panels.tasks.achNext': 'Mốc {tier}/{tiers} · {value} / {next}',
 
   // tasks.ts: the week's "Hôm nay" lines
   'panels.tasks.weekStart': 'Khởi đầu với: {names}.',

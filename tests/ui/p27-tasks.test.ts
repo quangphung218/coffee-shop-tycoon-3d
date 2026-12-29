@@ -286,9 +286,9 @@ describe('achievements', () => {
     expect(q(body, '[data-fold-row="achievements"]').hidden).toBe(false);
     const served = q(body, '[data-achievement="served"]');
     expect(q(served, '.item-title').textContent).toBe(viText('data.achievement.served.name'));
-    expect(q(served, '.item-meta').textContent).toBe('Mốc 1/3 · 120/500');
+    expect(q(served, '.item-meta').textContent).toBe('Mốc 1/3 · 120 / 500');
     expect(q(served, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe('24');
-    expect(q(body, '[data-achievement="revenue"] .item-meta').textContent).toBe('Mốc 0/3 · 0đ/5.000.000đ');
+    expect(q(body, '[data-achievement="revenue"] .item-meta').textContent).toBe('Mốc 0/3 · 0đ / 5.000.000đ');
     const cups = q(body, '[data-achievement="three_cups"]');
     expect(q(cups, '.item-meta').textContent).toBe('Mốc 3/3 · Đã đạt mọi mốc');
     expect(q(cups, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe('100');

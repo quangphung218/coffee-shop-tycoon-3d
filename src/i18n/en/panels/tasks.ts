@@ -135,7 +135,7 @@ export const enPanelsTasks: Record<keyof typeof viPanelsTasks, string> = {
   'panels.tasks.regularCells': "{name}'s milestones",
 
   'panels.tasks.achAll': 'Tier {tier}/{tiers} · Every tier reached',
-  'panels.tasks.achNext': 'Tier {tier}/{tiers} · {value}/{next}',
+  'panels.tasks.achNext': 'Tier {tier}/{tiers} · {value} / {next}',
 
   'panels.tasks.weekStart': 'You start with: {names}.',
   'panels.tasks.weekUnlocked': 'New today: {names}.',
