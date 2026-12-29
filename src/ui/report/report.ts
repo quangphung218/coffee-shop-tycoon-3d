@@ -1,19 +1,22 @@
 import { isSandbox } from '../../sim/custom';
 import { levelDef } from '../../sim/data/levels';
 import { getMenuItem } from '../../sim/data/menu';
+import { NAMED_GUESTS } from '../../sim/data/namedGuests';
 import { milestoneAt, regularBookEntry } from '../../sim/data/regularMilestones';
 import { regularById } from '../../sim/data/regulars';
 import { DAY_EVENTS, WEEK_LENGTH } from '../../sim/data/week';
 import { debtLimit } from '../../sim/economy';
+import { FRIEND_VISITS } from '../../sim/namedGuests';
 import { tomorrowUnlocks } from '../../sim/progression';
 import { dayCompare, weekToDate, type StatDelta, type WeekToDate } from '../../sim/stats';
-import type { Command, DailyReport, DayEventId, DayPlan, GameState, InsightPanel, MenuItemId, Mission, SuggestionKind, Unlocks, UpgradeId, Weather } from '../../sim/types';
+import type { Command, DailyReport, DayEventId, DayPlan, GameState, InsightPanel, MenuItemId, Mission, NamedGuestId, SuggestionKind, Unlocks, UpgradeId, Weather } from '../../sim/types';
 import { tomorrowPlan } from '../../sim/week';
 import { formatMessage, formatNumber } from '../../i18n/format';
 import type { MessageKey } from '../../i18n/vi';
 import { assistMark } from '../core/assist';
 import { h, setChildren, trapFocus, Watcher, type Child } from '../core/dom';
 import { formatSavedAt } from '../core/format';
+import { namedGuestName } from '../core/guestNames';
 import { currentLocale, t } from '../core/i18n';
 import { money as moneyText, rating } from '../core/l10n';
 import { itemName, levelName, runName, upgradeName } from '../core/names';
@@ -131,6 +134,8 @@ export interface SummaryStats {
   challenge?: ChallengeView | null;
   /** Regulars who reached a milestone of the Sổ khách quen on the report's day (reportMilestones). */
   milestones?: readonly ReportMilestone[];
+  /** Named guests of the report's day (reportGuests). */
+  guests?: readonly ReportGuest[];
   /** What the next day brings (reportTomorrow); absent or null leaves the "Ngày mai" card with its tip alone. */
   tomorrow?: ReportTomorrow | null;
 }
@@ -163,6 +168,23 @@ export function reportMilestones(state: Pick<GameState, 'regulars'>, day: number
     if (def && name) out.push({ name, milestone, tickets: def.tickets });
   }
   return out;
+}
+
+/** A named guest (#246) of the report's day, and what comes of the visit. */
+export interface ReportGuest {
+  id: NamedGuestId;
+  item: MenuItemId;
+  next: 'tomorrow' | 'soon' | 'friend' | 'wait' | 'sold_out';
+}
+
+/** Named guests who came on `day`. A visit that went badly says so gently: they come back too. The visit that makes a friend of the shop says that. */
+export function reportGuests(state: Pick<GameState, 'namedGuests'>, day: number): ReportGuest[] {
+  return NAMED_GUESTS.flatMap(({ id }): ReportGuest[] => {
+    const seen = state.namedGuests?.[id];
+    if (!seen || seen.lastDay !== day) return [];
+    if (seen.last !== 'good') return [{ id, item: seen.item, next: seen.last }];
+    return [{ id, item: seen.item, next: seen.good === FRIEND_VISITS ? 'friend' : seen.nextDay === day + 1 ? 'tomorrow' : 'soon' }];
+  });
 }
 
 /** What the debt block at the top of Tổng kết states. */
@@ -661,6 +683,23 @@ function outOfStock(r: DailyReport): HTMLElement {
   );
 }
 
+/** "Chị Sương thích Latte, mai quay lại." (#246), one line per guest, right under the figures. */
+/** The icon of a line that is not about the drink. */
+const GUEST_ICONS: Partial<Record<ReportGuest['next'], IconId>> = { friend: 'i-thumb-up', wait: 'i-clock' };
+
+/** One line per named guest; every text starts with the name, which stands bold. */
+function guestsBand(list: readonly ReportGuest[]): HTMLElement {
+  return h(
+    'div',
+    { class: 'rpt-guests', attrs: { 'data-block': 'guests' } },
+    ...list.map((g) => {
+      const name = namedGuestName(g.id);
+      const text = t(`report.guests.${g.next}`, { name, item: itemName(g.item) });
+      return h('p', { attrs: { 'data-guest': g.id } }, icon(GUEST_ICONS[g.next] ?? MENU_ICONS[g.item], { size: 16 }), h('span', {}, h('b', { text: name }), text.slice(name.length)));
+    }),
+  );
+}
+
 /** "Sổ khách quen: Cô Lan mốc 1 +1 Tem, …": the day's milestones as one line of text. */
 function milestonesLine(list: readonly ReportMilestone[]): HTMLElement {
   return h(
@@ -913,6 +952,8 @@ export function renderSummary(r: DailyReport, weekEnded = false, stats: SummaryS
     ...(band ? [band] : []),
     figures(r, stats),
     suggestions(r, weekEnded, stats.tomorrow ?? null, onOpenPanel),
+    // After "Ngày mai", which a phone must show without scrolling (#164); right under the figures from 641 px.
+    ...(stats.guests?.length ? [guestsBand(stats.guests)] : []),
     ...(stats.week ? [weekStrip(stats.week, stats.weekGoal, stats.sandbox)] : []),
     ...(stats.challenge ? [challengeLine(stats.challenge)] : []),
     h(
@@ -1123,6 +1164,7 @@ export function createDailyReport(options: DailyReportOptions): DailyReportView 
             debt: reportDebt(s),
             challenge: challengeView(s),
             milestones: reportMilestones(s, r.day),
+            guests: reportGuests(s, r.day),
             tomorrow: reportTomorrow(s),
           }, ended ? null : openPanel) : [renderBusy(day)]), consentStrip, consentStatus);
     setChildren(insights, ...(r ? renderInsights(r, ended ? null : openPanel) : [renderBusy(day)]));

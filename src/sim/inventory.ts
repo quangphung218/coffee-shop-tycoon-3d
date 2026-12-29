@@ -7,6 +7,7 @@ import { crewOnFloor, staffOnFloor, stallCupsLeft } from './dayEvents';
 import { modelDemand } from './demand';
 import { itemDemandMult } from './menuPrice';
 import { totalUpgradeEffect } from './data/upgrades';
+import { friendDrinks } from './namedGuests';
 import { DAY_START_MINUTE } from './state';
 import { viName } from './messageNames';
 import { messageText, msg, notify, type Message } from './notify';
@@ -266,7 +267,8 @@ function guestDemand(state: GameState, source: NeedSource): Partial<Record<MenuI
  * here, with a line in tests/sim/restock-covers-the-day.test.ts.
  *
  * It is the guests' demand over the share `left` of the open day, plus the
- * cups an accepted festival stall still sells from the same stock. An enabled
+ * cups an accepted festival stall still sells from the same stock and the
+ * drink of a friend a named guest brings (#246). An enabled
  * item the reference day did not ask for at all (just switched on, or never
  * offered) gets its popularity share of that day's servings.
  */
@@ -276,6 +278,8 @@ export function expectedDemand(state: GameState, left = 1, source: NeedSource = 
   // None left once the doors close: the stall sells its last cup by then.
   const stall = stallCupsLeft(state);
   if (stall) demand[stall.item] = (demand[stall.item] ?? 0) + stall.cups;
+  // Friends that named guests bring (#246) come on top of the guests above; once the doors close, tomorrow's.
+  if (left > 0) for (const item of friendDrinks(state, doorsClosed(state) ? state.day + 1 : state.day)) demand[item] = (demand[item] ?? 0) + 1;
   return demand;
 }
 
@@ -370,6 +374,7 @@ export function stockOutlook(state: GameState): Readonly<Record<IngredientId, St
     Math.floor(state.minute / OUTLOOK_BUCKET),
     source,
     source === 'model' || source === 'crew' || source === 'stall' ? Object.values(modelDemand(state)).join(',') : '',
+    friendDrinks(state, doorsClosed(state) ? state.day + 1 : state.day).join(','),
   ].join('|');
   const hit = outlookCache.get(state);
   if (hit?.key === key) return hit.value;

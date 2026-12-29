@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NAMED_GUESTS } from '../../src/sim/data/namedGuests';
 import { dispatch } from '../../src/sim/index';
 import { isUnlocked } from '../../src/sim/progression';
 import { createNewGame } from '../../src/sim/state';
@@ -24,6 +25,8 @@ function dayLine(state: GameState): string {
  */
 function run(seed: number, highPrice: boolean): string[] {
   const state = createNewGame('Quán Giá Gốc', 'normal', seed);
+  // Recorded before the named guests (#246): with every one of them away, the days must still match.
+  state.namedGuests = Object.fromEntries(NAMED_GUESTS.map((g) => [g.id, { visits: 1, good: 0, item: 'latte', last: 'wait', lastDay: 0, nextDay: 999 }]));
   const lines: string[] = [];
   for (let day = 1; day <= DAYS; day++) {
     for (const m of state.menu) {

@@ -2364,6 +2364,80 @@ legend {
   white-space: nowrap;
   box-shadow: var(--frame-shadow);
 }
+/* #246: name of a guest who came back (guestTags.ts). Its bottom right corner
+   points at the guest; next to another tag it is lifted and a stroke joins it. */
+#ui > .guest-tag {
+  position: absolute;
+  transform: translate(-100%, -100%);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: var(--size-outline-sm) solid var(--border-outline);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 var(--radius-sm);
+  background: var(--surface-panel-solid);
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+}
+#ui > .guest-tag.is-friend {
+  background: var(--surface-ok);
+}
+#ui > .guest-tag[data-lift]::after {
+  content: '';
+  position: absolute;
+  right: calc(-1 * var(--size-outline-sm) - var(--shift, 0px));
+  top: 100%;
+  width: var(--size-outline-sm);
+  height: var(--lift);
+  background: var(--border-outline);
+}
+/* Moved off the bubble of the next in line: a stroke runs back to the guest. */
+#ui > .guest-tag[data-shift]::before {
+  content: '';
+  position: absolute;
+  right: calc(-1 * var(--size-outline-sm) - var(--shift));
+  bottom: calc(-1 * var(--size-outline-sm));
+  width: var(--shift);
+  height: var(--size-outline-sm);
+  background: var(--border-outline);
+}
+/* What that guest says at the door, for 4 s; it stays between the HUD and the dock. */
+#ui > .guest-line {
+  --line-ceil: var(--size-target);
+  --line-floor: var(--hint-floor, calc(var(--dock-h, var(--dock-space)) + var(--space-2)));
+  position: absolute;
+  pointer-events: none;
+  max-width: min(80vw, 18rem);
+  padding: var(--space-1) var(--space-3);
+  border: var(--size-outline-sm) solid var(--border-outline);
+  border-radius: var(--radius-md);
+  background: var(--surface-panel-solid);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-tight);
+  box-shadow: var(--frame-shadow);
+}
+#ui > .guest-line b {
+  display: block;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+#ui > .guest-line::before {
+  content: '';
+  position: absolute;
+  left: var(--tail);
+  top: -7px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border: solid var(--border-outline);
+  border-width: var(--size-outline-sm) 0 0 var(--size-outline-sm);
+  transform: rotate(45deg);
+}
 /* UX-510: the count plus what to do; wraps to two lines on a narrow phone. */
 #ui > .walkout-count {
   position: absolute;

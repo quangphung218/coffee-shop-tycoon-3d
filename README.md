@@ -65,6 +65,7 @@ Mục cho người đóng góp:
 | Thống kê ngày và tuần | Daily Report so lãi, doanh thu, khách và sao với hôm qua và với trung bình tuần, kèm doanh thu tuần so mục tiêu. Tab Chỉ số: food cost, lương, prime cost, lấp ghế, thời gian chờ… kèm nhãn Tốt / Cần chú ý và gợi ý sửa. |
 | Tự phục vụ | Bấm khách, quầy hay bàn trong cảnh để nhận order, pha, mang đồ, thu tiền, dọn bàn. |
 | Khách và đánh giá | Khách có cá tính (văn phòng, sinh viên, khách quen, sành cà phê, gia đình) đổi gu món và độ kiên nhẫn; xếp hàng, bỏ về khi chờ lâu, để lại review 1–5 sao. |
+| Khách có tên | 6 khách nhớ lần ghé trước. Phục vụ tốt thì họ hẹn ngày quay lại, và nhắc món cũ khi tới. Sau 3 lượt tốt, khách thành bạn của quán và dẫn theo một người bạn. |
 | Cảnh 3D | Quán, nhân vật và phố sinh bằng code; đèn ấm buổi tối; 3 mức đồ họa. |
 | Âm thanh | Tổng hợp bằng Web Audio, không dùng file âm thanh. |
 | Lưu game | Slot tự động cuối ngày và 3 slot lưu tay trong trình duyệt; xuất ra file và nhập lại từ file. |

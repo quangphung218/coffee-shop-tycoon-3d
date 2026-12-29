@@ -162,4 +162,10 @@ export const enHud: Record<keyof typeof viHud, string> = {
   'hud.carryHint': 'A drink is ready: tap to carry it out, or hire a server',
   'hud.hireTip.title': 'Hire a Barista to help you?',
   'hud.hireTip.action': 'See candidates',
+
+  // guestTags.ts: what a named guest says at the door (#246)
+  'hud.guest.good': 'The {item} last time was great!',
+  'hud.guest.wait': 'I waited quite a while last time.',
+  'hud.guest.soldOut': 'You were out of {item} last time.',
+  'hud.guest.friend': 'I brought a friend today!',
 };
