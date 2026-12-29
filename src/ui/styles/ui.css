@@ -2256,8 +2256,52 @@ legend {
   margin-top: var(--space-2);
 }
 /* UX-410: "Đặt lại giá Cao" / "Đặt lại lương Cao" stay on one line (scripts/check-layout.mjs reset). */
-.toast-action:where([data-action="toast-price-high-again"], [data-action="toast-wage-high-again"], [data-action="update"], [data-action="update-anyway"]) {
+.toast-action:where([data-action="toast-price-high-again"], [data-action="toast-wage-high-again"], [data-action="update"], [data-action="update-anyway"], [data-action="hire-tip"], [data-action="hire-stock"]) {
   white-space: nowrap;
+}
+/* #239 the day-1 hire tip and the toast after the hire: on a screen up to
+   500 px tall the button sits beside the text, so the card is one row and
+   leaves the shop's entrance free. */
+@media (max-height: 500px) {
+  #ui > .toasts:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) {
+    width: min(544px, calc(100% - var(--space-6)));
+  }
+  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) {
+    align-items: center;
+  }
+  /* On a phone the panel takes the whole width: a low card stays off its head. */
+  @media (max-width: 640px) {
+    .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) {
+      padding-block: 0;
+    }
+  }
+  /* The hire toast comes up beside the open staff panel, not over it. */
+  @media (min-width: 641px) {
+    #ui:has(> .panel:not([hidden])) > .toasts:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) {
+      width: min(544px, calc(100% - min(380px, 42vw) - 3 * var(--space-3)));
+    }
+  }
+  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) .toast-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    padding: 0;
+  }
+  /* Less room than this for the text (larger text beside a panel): the button goes under it. */
+  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) .toast-title {
+    flex: 1 1 9em;
+  }
+  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) .toast-action {
+    flex: none;
+    margin-top: 0;
+  }
+}
+/* While one of them shows, a serving hint near the bottom stays above the
+   stack at its real height (--toasts-h, toast.ts): the next lesson goes on
+   under the tip. */
+#ui:has(> .toasts .toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) {
+  --hint-floor: calc(var(--dock-h, var(--dock-space)) + var(--toasts-h, 0px) + 2 * var(--space-2));
 }
 /* #193 "Có bản mới" and the question of a failed save, where toasts are cards:
    beside the icon and Đóng the text had 135 px and the card was 390 px tall.
@@ -3397,6 +3441,21 @@ legend {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+    white-space: normal;
+  }
+}
+/* #239: a candidate's name makes the hire toast longer than one line, and
+   neither of the two toasts has a detail line to open: the text wraps. */
+@media (max-width: 640px) and (min-height: 501px) {
+  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) {
+    height: auto;
+    min-height: var(--size-notice);
+    padding-block: var(--space-1);
+    border-radius: var(--radius-lg);
+  }
+  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) .toast-title {
+    display: block;
+    overflow: visible;
     white-space: normal;
   }
 }

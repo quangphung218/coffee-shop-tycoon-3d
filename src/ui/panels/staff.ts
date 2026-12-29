@@ -1,3 +1,4 @@
+import { isOpen } from '../../sim/clock';
 import { baristaCrewSpeed, crewSpeedMult } from '../../sim/crew';
 import { totalWages } from '../../sim/economy';
 import { canChangePolicy, HIGH_WAGE_DAYS, highWageDaysLeft, highWageJustEnded, policyLevel, WAGE_POLICY, wageMult } from '../../sim/policies';
@@ -130,6 +131,41 @@ function uniformSwatch(u: Uniform): HTMLElement {
   return el;
 }
 
+/**
+ * Shows the candidates at the top of an open Nhân viên panel, focus on the
+ * first Tuyển (#239, the tip's "Xem ứng viên"). On a phone held landscape with
+ * large text that button can still lie under the sticky foot: the list then
+ * moves up by what is missing, past the title.
+ */
+export function focusCandidates(container: ParentNode): void {
+  container.querySelector('[data-section="candidates"]')?.scrollIntoView?.({ block: 'start' });
+  const hire = container.querySelector<HTMLElement>('[data-candidate] [data-action="hire"]');
+  const body = container.querySelector('.panel-body');
+  const foot = body?.querySelector('.panel-foot');
+  if (hire && body && foot) body.scrollTop += Math.max(0, Math.ceil(hire.getBoundingClientRect().bottom - foot.getBoundingClientRect().top));
+  hire?.focus({ preventScroll: true });
+}
+
+/**
+ * Brings the newest member's row to the top of an open Nhân viên panel (#239).
+ * Where `toast` would then lie over a Tuyển button, the list moves down until
+ * that button is clear of it (a phone held upright: the toast is over the panel).
+ */
+export function revealHired(container: ParentNode, toast: Element | null): void {
+  [...container.querySelectorAll('li[data-staff]')].at(-1)?.scrollIntoView?.({ block: 'start' });
+  const body = container.querySelector('.panel-body');
+  if (!body || !toast) return;
+  const t = toast.getBoundingClientRect();
+  // Moving one button clear can bring the one above it under the toast: a few rounds at most.
+  for (let i = 0; i < 4; i++) {
+    const under = [...container.querySelectorAll('[data-action="hire"]')]
+      .map((b) => b.getBoundingClientRect())
+      .find((b) => b.bottom > t.top && b.top < t.bottom && b.right > t.left && b.left < t.right);
+    if (!under) return;
+    body.scrollTop -= Math.ceil(t.bottom - under.top);
+  }
+}
+
 /** Role a new hire starts in: the one last night's tip asks for (tipHireRole), else the next free slot of the default plan. */
 export function roleForHire(state: GameState): StaffRole {
   return tipHireRole(state) ?? rolePlan(null, state.staff.length + 1)[state.staff.length] ?? 'none';
@@ -217,6 +253,13 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   w.watch(
     (s) => s.staff.some((m) => m.role === 'barista'),
     (brewing) => (crewRule.hidden = !brewing),
+  );
+
+  // #239: a hire while the shop is open still costs the whole day (settleDay); said before Tuyển, not after.
+  const fullWage = h('p', { class: 'intro', hidden: true, attrs: { 'data-hint': 'full-wage' }, text: t('panels.staff.fullWage') });
+  w.watch(
+    (s) => isOpen(s),
+    (open) => (fullWage.hidden = !open),
   );
 
   function staffRow(member: Staff, state: GameState): HTMLElement {
@@ -443,7 +486,8 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       ),
       h('p', { class: 'intro intro-icon' }, icon('i-people', { size: 16 }), teamCount),
       staffList,
-      h('h3', { class: 'section-title', text: t('panels.staff.candidates') }),
+      h('h3', { class: 'section-title', attrs: { 'data-section': 'candidates' }, text: t('panels.staff.candidates') }),
+      fullWage,
       crewRule,
       candList,
       h('h3', { class: 'section-title', id: uniformTitleId, text: t('panels.staff.uniforms') }),

@@ -4,7 +4,7 @@ import { milestoneVisits, milestonesReached } from '../../sim/data/regularMilest
 import { regularById } from '../../sim/data/regulars';
 import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { UNIFORMS } from '../../sim/data/uniforms';
-import { stockOutlook } from '../../sim/inventory';
+import { autoRestockSuggestion, stockOutlook } from '../../sim/inventory';
 import { weekDay, weekIndex } from '../../sim/progression';
 import { VIP_TICKETS } from '../../sim/specialOrders';
 import type { GameEvent, GameState, SpendKind, Unlocks } from '../../sim/types';
@@ -50,6 +50,18 @@ export function uniformUnlockToast(event: GameEvent): ToastInput | null {
     text: t('hud.toast.uniformText'),
     key: 'uniform_unlocked',
   };
+}
+
+/**
+ * #239: "Đã tuyển Minh · khách sẽ đông hơn" for the first hire of day 1 while
+ * guests still come and the stock does not cover the larger crew; null for any other event.
+ * The shell adds the button that opens the stock step.
+ */
+export function hiredStockToast(event: GameEvent, state: GameState): ToastInput | null {
+  if (event.type !== 'notify' || event.key !== 'staff.hired' || typeof event.params?.person !== 'string') return null;
+  if (state.day !== 1 || state.staff.length !== 1 || (state.phase !== 'opening' && state.phase !== 'peak')) return null;
+  if (autoRestockSuggestion(state).items.length === 0) return null;
+  return { level: event.level, title: t('hud.toast.hiredStock', { person: personName(event.params.person) }), key: 'hired-stock', replace: true };
 }
 
 /** Real-time gap between two regular toasts; arrivals inside it get none (the Việc card lists them). */

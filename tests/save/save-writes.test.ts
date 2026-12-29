@@ -60,6 +60,7 @@ const ALLOWED: Record<string, [count: number, why: string]> = {
   'src/save/playlog.ts#appendPlayLog#setItem': [1, 'cst3d:playlog only'],
   'src/save/playlog.ts#clearPlayLog#removeItem': [1, 'cst3d:playlog only'],
   'src/ui/screens/game.ts#hintSpeed#setItem': [1, 'cst3d:hint:speed only'],
+  'src/ui/hud/hireTip.ts#remember#setItem': [1, 'cst3d:hint:hire only'],
   'src/ui/hud/serveHints.ts#hide#setItem': [1, 'cst3d:hint:serve only'],
 };
 

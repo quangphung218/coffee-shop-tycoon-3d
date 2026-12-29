@@ -109,6 +109,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.staff.meta': 'Wage {wage:money}/day\u00a0· speed ×{speed}',
   'panels.staff.crewShare': 'shared machines, {pct}% of it',
   'panels.staff.crewRule': 'Baristas share the machines: the second works at {second}% speed, any more at {more}%.',
+  'panels.staff.fullWage': 'Hire now, and you still pay for the full day.',
   'panels.staff.train': 'Train',
   'panels.staff.trainPrice': '{money:money}',
   'panels.staff.trainPriceTem': '{money:money} · {tickets, plural, one {# Stamp} other {# Stamps}}',

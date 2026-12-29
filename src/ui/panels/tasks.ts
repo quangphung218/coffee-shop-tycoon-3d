@@ -451,6 +451,14 @@ export function focusRegular(container: ParentNode, regularId: string): boolean 
   return head !== null;
 }
 
+/** Shows the stock step of a rendered Việc panel, focus on Nhập gợi ý (#239, the hire toast's "Nhập thêm hàng"). */
+export function focusRestock(container: ParentNode): void {
+  const apply = container.querySelector<HTMLElement>('[data-task="restock"] [data-action="apply-restock"]');
+  // Not "nearest": that would leave it under the sticky foot on a phone held landscape.
+  apply?.scrollIntoView?.({ block: 'center' });
+  apply?.focus({ preventScroll: true });
+}
+
 /**
  * One row of the merged Khách quen list (UX-207/213): favourite drink | name +
  * "Ghé 3 lần · Hay gọi Latte" | four milestone dots. The row is a disclosure;
