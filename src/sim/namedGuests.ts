@@ -81,7 +81,8 @@ function cameToday(state: GameState, id: NamedGuestId): boolean {
  * Guests still to come on `day` (today or the next one), at most
  * NAMED_GUESTS_PER_DAY with those who came already: first who is booked for
  * that very day (the report promised it), then who missed their day, then a
- * guest never seen, once their favourite is on the menu.
+ * guest never seen, once their favourite is on the menu (on day 1 the guest takes
+ * what the walk-in orders, so the menu does not matter).
  */
 export function namedGuestsDue(state: GameState, day: number = state.day): NamedGuest[] {
   const came = day === state.day ? NAMED_GUESTS.filter((g) => cameToday(state, g.id)).length : 0;
@@ -89,7 +90,7 @@ export function namedGuestsDue(state: GameState, day: number = state.day): Named
   const rank = (g: NamedGuest): number => {
     const seen = state.namedGuests?.[g.id];
     if (seen) return seen.nextDay === day ? 0 : seen.nextDay < day ? 1 : -1;
-    return firstDay(state.seed, g) <= day && onMenu(state, g.favorite) ? 2 : -1;
+    return firstDay(state.seed, g) <= day && (day === 1 || onMenu(state, g.favorite)) ? 2 : -1;
   };
   return [0, 1, 2].flatMap((r) => waiting.filter((g) => rank(g) === r)).slice(0, Math.max(0, NAMED_GUESTS_PER_DAY - came));
 }

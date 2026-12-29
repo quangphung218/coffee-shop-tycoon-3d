@@ -604,8 +604,8 @@
   gap: var(--space-1);
   min-width: 0;
 }
-/* #246: named guests served well today, on a band right under the figures (under "Ngày mai" on a phone, except at a larger
-   "Cỡ chữ", below). Two of them share a row where both fit. */
+/* #246: named guests served well today, on a band right under the figures (a phone moves it, below).
+   Two of them share a row where both fit. */
 .rpt-guests {
   display: flex;
   flex-wrap: wrap;
@@ -634,7 +634,8 @@
   .rpt-body.is-summary:has(> .rpt-guests) .rpt-fig {
     padding-block: calc(var(--space-1) / 2);
   }
-  .rpt-body.is-summary:has(> .rpt-guests) .rpt-fig.is-result .rpt-fig-value {
+  /* Only at "Nhỏ": a larger size scrolls here anyway, and must not make the profit smaller. */
+  html:not([data-text-size]) .rpt-body.is-summary:has(> .rpt-guests) .rpt-fig.is-result .rpt-fig-value {
     font-size: var(--font-size-screen-title);
   }
   .rpt-body.is-summary:has(> .rpt-guests) > .rpt-consent {
@@ -1691,34 +1692,39 @@
   }
 }
 
-/* At a larger "Cỡ chữ" the band would start below a phone's first view, and on a
-   phone held landscape the figures alone fill it: there it stands above "Ngày
-   mai" and above the figures. Nothing in it takes focus, so the focus order holds. */
+/* Under "Ngày mai" the band would start at or below the end of a phone's first
+   view, so there it stands above that card; held landscape the figures alone fill
+   the view and it stands above them. The profit keeps its size (#249). Nothing in
+   the band takes focus, so the focus order holds. */
 @media (max-width: 640px) {
   .rpt-body.is-summary > .rpt-guests {
     padding-inline: var(--space-2);
     font-size: var(--font-size-caption);
   }
-  html[data-text-size] .rpt-body.is-summary > .rpt-guests {
+  html .rpt-body.is-summary > .rpt-guests {
     padding-block: 0;
   }
-  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) {
+  html .rpt-body.is-summary:has(> .rpt-guests) {
     padding-block: var(--space-1);
     gap: var(--space-1);
   }
-  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) > [data-block='figures'] {
+  html .rpt-body.is-summary:has(> .rpt-guests) > [data-block='figures'] {
     padding-block: var(--space-1);
   }
-  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) > [data-block='figures'] > .is-result {
+  html .rpt-body.is-summary:has(> .rpt-guests) > [data-block='figures'] > .is-result {
     margin-bottom: var(--space-1);
     padding-bottom: var(--space-1);
   }
-  html[data-text-size] .rpt-body.is-summary > .rpt-guests ~ *,
-  html[data-text-size] .rpt-body.is-summary > [data-block='tomorrow']:has(+ .rpt-guests) {
-    order: 1;
+  /* The amount stays on one line with its đ: a second line pushed the weather off the first view (#246). */
+  html[data-text-size] .rpt-body.is-summary .rpt-figs {
+    column-gap: var(--space-1);
   }
-  html[data-text-size] .rpt-body.is-summary:has(> .rpt-guests) .rpt-fig.is-result .rpt-fig-value {
-    font-size: var(--font-size-lg);
+  html[data-text-size] .rpt-body.is-summary .rpt-fig[data-fig='revenue'] .rpt-fig-value {
+    white-space: nowrap;
+  }
+  html .rpt-body.is-summary > .rpt-guests ~ *,
+  html .rpt-body.is-summary > [data-block='tomorrow']:has(+ .rpt-guests) {
+    order: 1;
   }
 }
 @media (max-width: 640px) and (max-height: 740px) {
@@ -1728,7 +1734,7 @@
 }
 @media (max-width: 640px) and (max-height: 500px) {
   .rpt-body.is-summary > .rpt-guests,
-  html[data-text-size] .rpt-body.is-summary > .rpt-guests {
+  html .rpt-body.is-summary > .rpt-guests {
     order: -1;
   }
 }

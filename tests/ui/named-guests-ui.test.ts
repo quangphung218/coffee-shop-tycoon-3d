@@ -257,10 +257,10 @@ describe('the Daily Report', () => {
   });
 
   it('says once that a guest became a friend of the shop', () => {
-    expect(lines({ thinh: memory({ visits: 3, good: 3, lastDay: 4, nextDay: 6 }) })).toEqual(['Bác Thịnh đã thành bạn của quán. Lần tới sẽ dẫn thêm một người.']);
+    expect(lines({ thinh: memory({ visits: 3, good: 3, lastDay: 4, nextDay: 6 }) })).toEqual(['Bác Thịnh đã thành bạn của quán. Sắp tới sẽ dẫn thêm một người.']);
     expect(lines({ thinh: memory({ visits: 4, good: 4, lastDay: 4, nextDay: 6, item: 'espresso' }) })).toEqual(['Bác Thịnh thích Espresso, sẽ quay lại.']);
     setLocale('en');
-    expect(lines({ thinh: memory({ visits: 3, good: 3, lastDay: 4, nextDay: 6 }) })).toEqual(['Thinh is now a friend of the shop. Next time, Thinh brings someone.']);
+    expect(lines({ thinh: memory({ visits: 3, good: 3, lastDay: 4, nextDay: 6 }) })).toEqual(['Thinh is now a friend of the shop. Thinh will bring someone soon.']);
   });
 
   it('says gently that a bad visit is not the last one', () => {

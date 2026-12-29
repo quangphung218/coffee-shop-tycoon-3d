@@ -114,10 +114,9 @@ describe('named guests (#246): who comes', () => {
   });
 
   it('meets a new guest only while the favourite is on the menu; a known one comes and orders something else', () => {
-    const s = open(1, undefined);
+    const s = open(2, undefined);
     s.menu.find((m) => m.id === 'latte')!.enabled = false;
-    expect(nextNamedGuest(s, 'office', 'espresso')).toBeNull();
-    s.day = 2;
+    expect(nextNamedGuest(s, 'office', 'espresso')?.id).not.toBe('suong');
     s.namedGuests = { suong: memory() };
     const c = bringIn(s, 'suong');
     expect(c.order).not.toBe('latte');
@@ -173,6 +172,36 @@ describe('named guests: the day stays as it was', () => {
     const s = open(1, undefined);
     s.minute = 7 * 60;
     expect(nextNamedGuest(s, 'student', 'espresso')?.id).toBe('suong');
+  });
+
+  it('comes on day 1 with the favourite off the menu too, and takes what the walk-in orders', () => {
+    const s = open(1, undefined);
+    s.menu.find((m) => m.id === 'latte')!.enabled = false;
+    expect(namedGuestsDue(s).map((g) => g.id)).toEqual(['suong']);
+    const c = bringIn(s, 'suong');
+    expect(c.order).not.toBe('latte');
+    // Later a guest never seen waits until the favourite is sold.
+    expect(namedGuestsDue({ ...s, day: 9, customers: [], namedGuests: undefined }).map((g) => g.id)).not.toContain('suong');
+  });
+
+  it('looks the same on every visit, and leaves no missed demand of the pick that did not happen', () => {
+    const suong = NAMED_GUESTS.find((g) => g.id === 'suong')!;
+    for (const seed of SEEDS) {
+      const s = open(2, { suong: memory() }, seed);
+      s.minute = 15 * 60;
+      // Latte cannot be made: a walk-in picks another drink, which moves demand; Sương asks for her Latte instead.
+      s.inventory.find((i) => i.id === 'milk')!.qty = 0;
+      let before: unknown;
+      let c: Customer;
+      do {
+        s.customers = [];
+        before = structuredClone(s.today.missedDemand);
+        c = spawnCustomer(s)!;
+        if (!c.guestId) expect(s.today.missedDemand).not.toEqual(before);
+      } while (c.guestId !== 'suong' && s.nextId < 100);
+      expect([c.guestId, c.order, c.look]).toEqual(['suong', 'latte', suong.look]);
+      expect(s.today.missedDemand).toEqual(before);
+    }
   });
 
   it('comes in and finds the favourite gone, whoever the walk-in was', () => {
