@@ -292,8 +292,6 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   });
   /** Plugs the game chunk into the menu, once; returns the game part. */
   const useGame = once((m: GameModule): ReturnType<GameModule['mountGame']> => {
-    // Pressed Ván mới early: this chunk may be the first in. It holds the shop chunk.
-    useShop(m);
     m.registerPrepPanels();
     m.registerReviewsPanel();
     const s = shell.settings;

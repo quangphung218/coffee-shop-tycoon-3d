@@ -364,6 +364,66 @@ const cases = [
       check(covered.length === 0, `the menu covers no bulb at ${sizes.length} phone sizes, three text sizes, vi and en${covered.length ? ` (${covered.join('; ')})` : ''}`);
     }),
   () =>
+    runCase('bulbs-late', {}, async ({ server, check }) => {
+      // The scene shows but the page never gets ready: the bulbs stay after the picture, over the canvas and under every screen.
+      const sizes = [[390, 844], [568, 320]];
+      /** Bulbs that lie on top; `ui` false looks through #ui, whose clear layers cover the page. */
+      const over = (ui = true) => {
+        // The street takes no taps, so elementFromPoint would not see the bulbs.
+        const style = document.createElement('style');
+        style.textContent = `#bulbs circle { pointer-events: auto !important } ${ui ? '' : '#ui, #ui * { pointer-events: none !important }'}`;
+        document.head.append(style);
+        const cards = [...document.querySelectorAll('.ui-screen:not([hidden]) > *, .ui-screen:not([hidden]) .menu-update')].map((e) => e.getBoundingClientRect());
+        const seen = [...document.querySelectorAll('#bulbs circle')].filter((b) => {
+          const r = b.getBoundingClientRect();
+          return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b;
+        });
+        const onCard = seen.filter((b) => {
+          const r = b.getBoundingClientRect();
+          return cards.some((c) => r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom);
+        });
+        style.remove();
+        return { seen: seen.length, onCard: onCard.length };
+      };
+      for (const [what, file, screens] of [
+        ['the game chunk', /assets\/game-.*\.js/, ['settings']],
+        ['the font', /assets\/nunito-/, ['settings', 'new-game', 'load']],
+      ]) {
+        const context = await browser.newContext({ ...PHONE, serviceWorkers: 'block' });
+        await context.addInitScript((s) => localStorage.setItem(s.key, s.text), save);
+        const page = await context.newPage();
+        await page.route(file, (r) => r.abort());
+        await page.goto(server.url);
+        await world(page);
+        await page.waitForFunction(() => document.querySelector('#street.is-gone') !== null, null, WAIT);
+        const { seen } = await page.evaluate(over, false);
+        const menu = await page.evaluate(over, true);
+        check(seen === 18 && menu.onCard === 0, `${what} fails: ${seen} bulbs over the 3D scene, ${menu.onCard} over the menu`);
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height });
+          for (const action of screens) {
+            await page.locator(`.w-menu [data-action="${action}"]:visible`).first().tap();
+            await page.locator('.ui-screen:not([hidden]):not(.is-menu)').waitFor(WAIT);
+            await sleep(300);
+            const { onCard } = await page.evaluate(over, true);
+            check(onCard === 0, `${what} fails, ${action} at ${width}x${height}: ${onCard} bulbs over the card`);
+            if (shots) await page.screenshot({ path: join(shots, `bulbs-late-${file.source.includes('game') ? 'game' : 'font'}-${action}-${width}x${height}.png`) });
+            await page.keyboard.press('Escape');
+            await page.locator(CONTINUE).waitFor(WAIT);
+          }
+        }
+        // As with a newer build waiting (#265): the line lies over the card here.
+        const line = await page.evaluate(() => {
+          const el = document.querySelector('.w-menu [data-menu-line="update"]');
+          el.hidden = false;
+          return el.getBoundingClientRect().height;
+        });
+        const { onCard } = await page.evaluate(over, true);
+        check(line > 0 && onCard === 0, `${what} fails, "Có hàng mới về" at 568x320: ${onCard} bulbs over the line and the card`);
+        await context.close();
+      }
+    }),
+  () =>
     runCase('bulbs-notes', {}, async ({ server, check }) => {
       // The scene failed ("Thử lại"), in the safe area of a phone with a notch.
       const covered = [];

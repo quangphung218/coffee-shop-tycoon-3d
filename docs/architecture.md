@@ -996,7 +996,7 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
    - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Lần đầu mở trang, ảnh chỉ được tải sau khi menu hiện. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
    - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì ở 18:30, ảnh ngày thì ở 11:00 (`createStreetScene` trong `src/shopScene.ts`). Có save thì cảnh là quán trong save mới nhất. Sim không chạy trên cảnh này.
    - `#street-door` trong `index.html` ghi chỗ của cửa quán và số px mỗi mét. `main.ts` đọc phần tử này để đặt camera, nên cảnh 3D trùng với ảnh.
-   - `main.ts` xoá ảnh, tên quán và bóng đèn một giây sau khi canvas có `is-ready`. `#street-door` ở lại.
+   - `main.ts` xoá ảnh và tên quán một giây sau khi canvas có `is-ready`. Bóng đèn ở lại tới khi quán sẵn sàng. `#street-door` ở lại.
    - `#boot` chỉ dành cho trình đọc màn hình cho tới khi mạng chậm hoặc file lỗi. Khi đó thẻ của nó hiện, với một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng.
 2. Bóng đèn là chỗ duy nhất hiện tiến độ. Số bóng sáng bằng `floor(% × 18 / 100)`, nên đủ 18 bóng chỉ khi quán đã sẵn sàng. Trình đọc màn hình đọc % qua `role="progressbar"`.
    - Trước khi có menu, script inline tính theo dung lượng file `boot` đã tải xong (Resource Timing). Tổng là file `boot` cộng `scene`, nhân 0,55 (trọng số của mục `code`).
@@ -1018,7 +1018,7 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
    - Khi hai chunk đầu đã tới, `loadGame` gọi `import('./game')`, rồi việc dựng cảnh bắt đầu ngay. `useGame` chạy sau `cst:world`, nên cảnh không chờ phần này.
    - Nếu Service Worker đang giữ file (lần mở lại), việc dựng cảnh chờ chunk game tới trước. Chờ như vậy tốn vài ms. Nếu không chờ, một khung hình 3D chạy trước `useGame` và quán mở chậm hơn khoảng 25 ms.
    - Người chơi bấm **Ván mới**, **Tải game** hoặc mở link `#save=` trước lúc đó: menu gọi `onGameWanted`, và chunk game được tải ngay. Màn ấy mở khi chunk tới, nếu người chơi vẫn ở Main Menu.
-   - Dây bóng đèn ở lại trên canvas tới khi quán sẵn sàng, kể cả khi ảnh phố đã bị xoá (`#street.is-gone`).
+   - Dây bóng đèn ở lại trên canvas tới khi quán sẵn sàng, kể cả khi ảnh phố đã bị xoá (`#street.is-gone`). `#ui` nằm trên dây đèn, nên dây đèn không che màn nào.
    - `appUpdate` chỉ báo `ran` khi cảnh đã hiện và phần game đã gắn. Service Worker xoá cache của bản cũ theo tín hiệu này. Vì vậy một bản có chunk game lỗi không làm mất bản cũ còn chạy được.
    - Chunk game lỗi: cảnh vẫn hiện, mục `code` báo lỗi. Nút **Thử lại** tải lại chunk và không dựng lại cảnh.
 
