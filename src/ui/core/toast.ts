@@ -241,7 +241,7 @@ export class Toasts {
     el.addEventListener('focusout', hold(false));
     this.live.push(toast);
     this.el.append(el);
-    // An error says how to fix it ("Xoá bớt bản trong Tải game"): its detail shows at once.
+    // An error says how to fix it ("Về màn hình chính, xoá bớt bản trong Quán khác"): its detail shows at once.
     if (this.oneLine?.matches && input.level === 'error' && text) this.setOpen(toast, true);
     this.arm(toast);
   }

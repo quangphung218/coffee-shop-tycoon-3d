@@ -508,6 +508,13 @@ kbd {
   grid-area: 1 / 1;
   min-width: 0;
 }
+/* It lies over "Nhận hàng" even while its own line is hidden: only that line takes a tap. */
+.menu-status > .scene-status {
+  pointer-events: none;
+}
+.menu-status .scene-load {
+  pointer-events: auto;
+}
 .menu-status > .menu-update {
   display: flex !important;
   visibility: hidden;
@@ -3915,6 +3922,18 @@ html.reduce-motion #ui > .ui-screen.is-leaving {
 @media (max-width: 640px) and (orientation: landscape) {
   .menu-line-shop {
     display: inline;
+  }
+  /* Under the buttons "Có hàng mới về" would be below the fold: over the card, where the bulbs were. */
+  .is-menu .menu-status > .menu-update {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 3px);
+    margin: 0;
+    padding: 3px var(--space-3);
+    background: var(--surface-panel-solid);
+    border: 3px solid var(--border-outline);
+    border-radius: 16px;
   }
 }
 .menu-name {

@@ -72,7 +72,7 @@
          rest, so the door and its box stay in view. The live scene follows #street-door. */
       @media (orientation: portrait) {
         .street-art {
-          translate: 0 calc(-1 * max(0px, var(--night-card, 0px) + 18px + var(--box-in) * var(--art-w) * 0.03 - var(--card-h)));
+          translate: 0 calc(-1 * max(0px, var(--night-card, 0px) + 18px + var(--box-in, 0) * var(--art-w) * 0.03 - var(--card-h)));
           transition: translate 0.4s ease-out;
         }
       }
@@ -228,11 +228,11 @@
         }
         .street-art {
           --to: min(var(--art-w), 142vw);
-          --w: calc(var(--art-w) + var(--box-in) * (var(--to) - var(--art-w)));
+          --w: calc(var(--art-w) + var(--box-in, 0) * (var(--to) - var(--art-w)));
           --y: calc(var(--w) * -0.4533);
-          top: calc(var(--y) + var(--box-in) * min(0px, 100vh - 12px - env(safe-area-inset-bottom, 0px) - var(--w) * 0.4573));
+          top: calc(var(--y) + var(--box-in, 0) * min(0px, 100vh - 12px - env(safe-area-inset-bottom, 0px) - var(--w) * 0.4573));
           bottom: auto;
-          left: calc(var(--door-x) + var(--box-in) * min(0px, 71vw - var(--door-x)));
+          left: calc(var(--door-x) + var(--box-in, 0) * min(0px, 71vw - var(--door-x)));
           width: var(--w);
         }
         .bulbs {
@@ -494,7 +494,7 @@
       // languages come from the catalogue (bootTexts in src/ui/core/tips.ts).
       // A failed script or stylesheet shows "Thử lại".
       (function () {
-        var assets = (window.__cstAssets = /*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] });
+        var assets = (window.__cstAssets = /*CST_ASSETS*/ { boot: [], scene: [], game: [], en: [], fonts: [] });
         var texts = /*CST_BOOT*/ {};
         // The language (#134): the one saved in Settings, else the browser's
         // first (detectLanguage in src/save/settings.ts); set before the first paint.

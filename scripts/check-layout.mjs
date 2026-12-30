@@ -2649,6 +2649,49 @@ function menuSave(mods) {
 }
 
 /**
+ * Runs in the page: every button of the Main Menu that shows takes a tap on
+ * all of it, on 5 × 5 points from edge to edge. An empty box of the same grid
+ * cell once lay over "Nhận hàng": nothing to see, and no tap came through.
+ */
+function menuTaps() {
+  const fails = [];
+  let count = 0;
+  for (const b of document.querySelectorAll('nav.w-menu button')) {
+    if (!b.checkVisibility({ visibilityProperty: true })) continue;
+    b.scrollIntoView({ block: 'nearest' });
+    count++;
+    const r = b.getBoundingClientRect();
+    const over = new Map();
+    for (let i = 0; i < 25; i++) {
+      const el = document.elementFromPoint(r.left + (0.1 + 0.2 * (i % 5)) * r.width, r.top + (0.1 + 0.2 * Math.floor(i / 5)) * r.height);
+      if (b.contains(el)) continue;
+      const name = el ? `${el.tagName.toLowerCase()}.${el.className}` : 'the edge of the screen';
+      over.set(name, (over.get(name) ?? 0) + 1);
+    }
+    for (const [name, n] of over) fails.push(`"${b.textContent.trim() || b.getAttribute('aria-label')}": ${n} of 25 points are under ${name}`);
+  }
+  return { count, fails };
+}
+/** Checks menuTaps on the menu of `page` now, then with the line of a failed scene under it too. */
+async function checkMenuTaps(page, results, size, screen) {
+  const check = async (what, least) => {
+    const { count, fails } = await page.evaluate(menuTaps);
+    if (count < least) fails.push(`${count} buttons, expected at least ${least}`);
+    results.push({ viewport: size, screen: `${screen}: chạm được cả nút${what}`, pass: fails.length === 0, detail: `${count} nút, 25 điểm mỗi nút`, fails });
+    return count;
+  };
+  const before = await check('', 3);
+  const failed = (on) =>
+    page.evaluate((on) => {
+      for (const el of document.querySelectorAll('nav.w-menu :is(.scene-load, .scene-load-list, [data-component="code"], [data-component="code"] button)')) el.hidden = !on;
+    }, on);
+  await failed(true);
+  await check(', cảnh lỗi', before + 1);
+  await failed(false);
+  await page.locator('.ui-screen.is-menu:has(> .w-menu)').evaluate((el) => (el.scrollTop = 0));
+}
+
+/**
  * UX-309, the Main Menu with a save: every button label ("Tiếp tục" beside
  * its detail, Ván mới, Tải game, Cài đặt) on one line, the card must not
  * overflow and every button must be at least --size-target.
@@ -2681,6 +2724,7 @@ async function checkMainMenu(browser, viewport, save, results) {
     if (!line.startsWith(L('screens.menu.guestsWait'))) fails.push(`the line of the card is "${line}", not that of an open shop`);
     results.push({ viewport: size, screen: 'Màn hình chính: nhãn nút một dòng', pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
     await checkScreen(page, results, size, 'Màn hình chính', { frame: root, scrollers: [root] });
+    await checkMenuTaps(page, results, size, 'Màn hình chính');
   } finally {
     await context.close();
   }
@@ -3990,10 +4034,14 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
     };
     if (lines === 3) {
       const before = await page.locator('nav.w-menu .menu-list').boundingBox();
+      const button = await page.locator('nav.w-menu [data-action="update"]').boundingBox();
+      const low = button.y < 0 || button.y + button.height > viewport.height;
+      results.push({ viewport: size, screen: 'Hàng mới: menu, thấy ngay không cần cuộn', pass: !low, detail: `nút y=${Math.round(button.y)}–${Math.round(button.y + button.height)}`, fails: low ? [`"Nhận hàng" at y=${Math.round(button.y)}–${Math.round(button.y + button.height)} on a ${viewport.height} px screen`] : [] });
       await quiet('menu', 'nav.w-menu', '.w-menu .menu-list .btn, .w-menu .menu-foot');
       await page.locator('.ui-screen.is-menu:has(> .w-menu)').evaluate((el) => (el.scrollTop = 0));
       await boxSeen('Hàng mới: menu');
       await boxByNotch('Hàng mới: menu');
+      await checkMenuTaps(page, results, size, 'Hàng mới: menu');
       const after = await page.locator('nav.w-menu .menu-list').boundingBox();
       const moved = Math.max(...['x', 'y'].map((k) => Math.abs(after[k] - before[k])));
       results.push({ viewport: size, screen: 'Hàng mới: menu, thẻ đứng yên', pass: moved < EPS, detail: `lệch ${moved.toFixed(1)} px`, fails: moved < EPS ? [] : [`the buttons moved ${moved.toFixed(1)} px`] });
