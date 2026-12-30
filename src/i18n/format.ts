@@ -97,8 +97,13 @@ function pluralRule(locale: Locale): Intl.PluralRules {
   return r;
 }
 
-/** A plain number: no grouping, the locale's decimal mark ("0,3" in vi, "0.3" in en). */
+/**
+ * A plain number: no grouping, the locale's decimal mark ("0,3" in vi, "0.3" in en).
+ * A whole one needs no Intl: the first NumberFormat takes about 8 ms on a
+ * phone, and the Main Menu has whole numbers only (#277).
+ */
 export function formatNumber(locale: Locale, n: number): string {
+  if (Number.isSafeInteger(n)) return String(n);
   return numberFormat(locale).format(n);
 }
 

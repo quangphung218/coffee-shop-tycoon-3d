@@ -12,8 +12,14 @@ export function validateShopName(name: string): string | null {
   return length < SHOP_NAME_MIN || length > SHOP_NAME_MAX ? nameError() : null;
 }
 
+/** Letters that fit the sign of the picture at its full text size. */
+const SIGN_CHARS = 15;
+
 /** Writes `name` on the sign of the street picture (#street-name in index.html), while there is no 3D sign yet. */
 export function showOnSign(name: string, doc: Document = document): void {
   const sign = doc.getElementById('street-name');
-  if (sign && sign.textContent !== name) sign.textContent = name;
+  if (!sign || sign.textContent === name) return;
+  sign.textContent = name;
+  // By length, not measured: a measured one would lay the page out before the menu shows.
+  sign.style.setProperty('--fit', String(Math.min(1, SIGN_CHARS / [...name].length)));
 }

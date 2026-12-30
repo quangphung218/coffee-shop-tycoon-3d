@@ -1,14 +1,8 @@
 /**
  * The way from the street into the shop (#263): the door swings, the camera
- * goes in, then the HUD slides in. Runs in the main chunk, so it knows the 3D
- * world only through `show`. The sim waits while `moving` (main.ts).
+ * goes in, then the HUD slides in. Part of the game chunk, so the menu does not
+ * wait for it. It knows the 3D world only through `show`. The sim waits while `moving` (main.ts).
  */
-
-/**
- * The one switch for the street view, the camera move and the card of a
- * return visit. False: the menu and the cut into the shop as before.
- */
-export const OPENING: boolean = true;
 
 /** Seconds of each step, for a new game and for a saved one. The move starts `wait` after the tap. */
 export interface OpeningTimes {
@@ -133,6 +127,20 @@ export function createOpening(p: OpeningParts): Opening {
       }
     },
   };
+}
+
+/**
+ * One frame of the page (main.ts): on the way in the world is drawn and the
+ * sim waits (`wait`), then the game goes on (`play`); without a game there is
+ * no `wait` and the menu has the frame. Another screen over the shop ends the way in: a hidden tab
+ * pauses the game.
+ */
+export function openingFrame(p: { opening: Opening | null; covered: boolean; wait: (() => void) | undefined; play(): void; menu(): void }): void {
+  if (p.covered) p.opening?.finish();
+  p.opening?.frame();
+  if (!p.wait) p.menu();
+  else if (p.opening?.moving) p.wait();
+  else p.play();
 }
 
 /**

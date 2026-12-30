@@ -15,6 +15,7 @@ import { latestSave } from './ui/screens/mainMenu';
 export { createAudio } from './audio';
 export { dispatch, step } from './sim';
 export { createNewGame } from './sim/state';
+export { createOpening, openingFrame, watchSkip } from './ui/core/opening';
 export { registerPrepPanels } from './ui/panels';
 export { registerReviewsPanel } from './ui/report';
 export { mountGame } from './ui/screens/game';

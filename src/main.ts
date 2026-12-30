@@ -14,7 +14,8 @@ import { showOnBulbs } from './ui/core/bulbs';
 import { codeAssets, downloadedFraction, initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
-import { OPENING, createOpening, watchSkip, type Opening } from './ui/core/opening';
+import type { Opening } from './ui/core/opening';
+import { OPENING } from './ui/core/openingSwitch';
 import { showOnSign } from './ui/core/shopName';
 import { gameFrame, guardFrame, once, openInLanguage, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss, whenIdle } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
@@ -135,23 +136,23 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     const r = document.getElementById('street-door')!.getBoundingClientRect();
     return { x: r.left, y: r.top, perMetre: r.width };
   };
-  const opening: Opening | null = OPENING
-    ? createOpening({
-        html: document.documentElement,
-        show: (pose) => world?.setOpening(pose && { ...pose, frame: streetFrame() }),
-        still: () => world?.reducedMotion() ?? false,
-        // Not CSS: ui.css cuts its animations to 1 ms with less motion.
-        fade: (ms) => void canvas.animate([{ opacity: 0 }, { opacity: 1 }], ms),
-        ring: () => {
-          if (!audio?.running()) return false;
-          audio.play('doorbell');
-          return true;
-        },
-        // The HUD could not take the focus while it was hidden.
-        arrived: () => ui.querySelector<HTMLElement>('.hud:not([hidden]) .hud-btn-cta:not([hidden])')?.focus(),
-      })
-    : null;
-  opening?.street();
+  /** Comes with the game chunk (useGame); null for good with the switch off. */
+  let opening: Opening | null = null;
+  const createWayIn = (m: GameModule): Opening =>
+    m.createOpening({
+      html: document.documentElement,
+      show: (pose) => world?.setOpening(pose && { ...pose, frame: streetFrame() }),
+      still: () => world?.reducedMotion() ?? false,
+      // Not CSS: ui.css cuts its animations to 1 ms with less motion.
+      fade: (ms) => void canvas.animate([{ opacity: 0 }, { opacity: 1 }], ms),
+      ring: () => {
+        if (!audio?.running()) return false;
+        audio.play('doorbell');
+        return true;
+      },
+      // The HUD could not take the focus while it was hidden.
+      arrived: () => game?.focusShop(),
+    });
 
   // The canvas fills the screen; #ui stays inside the safe area (index.html).
   const inUi = <P extends { x: number; y: number }>(p: P | null | undefined): P | null => (p ? { ...p, x: p.x - ui.offsetLeft, y: p.y - ui.offsetTop } : null);
@@ -171,10 +172,12 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     locateHint: (target) => inUi(world?.screenPoint(target)),
     locateGuest: (target) => inUi(world?.screenPoint(target)),
     previewStyle: (slot, id) => world?.setStylePreview(slot, id),
-    onGameStart: (_state, loaded) => {
+    onGameStart: (state, loaded) => {
       // "Mới" marks belong to the game that opened them.
       fresh.clear();
       if (!opening?.enter(loaded)) world?.resetCamera();
+      // The day report covers the shop: nothing to see on the way in.
+      else if (state.phase === 'report') opening.finish();
     },
     onMenu: () => {
       if (!opening) return;
@@ -209,7 +212,6 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
 
   // Any gesture while the audio is not running (first tap, or after iOS suspended it) unlocks it.
   watchAudioUnlock(window, () => audio);
-  if (opening) watchSkip(window, opening);
   // A hidden page is silent, on the menu and in game; it comes back when shown, paused or not.
   watchAudioVisibility(document, () => audio);
 
@@ -223,6 +225,11 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     audio.setHidden(document.hidden);
     audio.setMusic(true);
     menuScene = createMenuState(m);
+    if (OPENING) {
+      opening = createWayIn(m);
+      opening.street();
+      m.watchSkip(window, opening);
+    }
     game = m.mountGame(shell, options);
     shell.attachGame(game);
     return game;
@@ -243,36 +250,39 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const frame = guardFrame((now) => {
     const dt = Math.min(MAX_FRAME_S, Math.max(0, (now - last) / 1000));
     last = now;
+    const s = sim;
+    if (!s) return;
     const state = game?.state;
-    // Another screen opened on the way in (a hidden tab pauses the game): it covers the shop, not the move.
-    if (opening?.moving && shell.screens.current !== null) opening.finish();
-    opening?.frame();
-    if (state && opening?.moving) {
-      // The sim waits for the camera.
-      world?.update(state, state.tickAccumulator);
-    } else if (sim && game && state) {
-      const s = sim;
-      // The step too: if it throws mid-day, the events it already queued still go out once. A skip (#132): gameFrame.
-      gameFrame({
-        state,
-        game,
-        step: () => s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed),
-        drawWorld: () => world?.update(state, state.tickAccumulator),
-        handlers: [(events) => audio?.handleEvents(events), (events) => fresh.handleEvents(events)],
-      });
-    } else if (sim && menuScene) {
-      if (menuScene.shopName !== signName && now - signAt >= SIGN_MS) {
-        menuScene.shopName = signName;
-        signAt = now;
-      }
-      if (!opening) {
-        sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);
-        if (menuScene.phase === 'report') menuScene = sim.createMenuScene(evening);
-        spinMenuCamera(world, dt);
-      }
-      const scene = menuScene;
-      runEvents(scene.events, [() => world?.update(scene, scene.tickAccumulator)]);
-    }
+    s.openingFrame({
+      opening,
+      covered: shell.screens.current !== null,
+      wait: state ? () => world?.update(state, state.tickAccumulator) : undefined,
+      play: () => {
+        if (!game || !state) return;
+        // The step too: if it throws mid-day, the events it already queued still go out once. A skip (#132): gameFrame.
+        gameFrame({
+          state,
+          game,
+          step: () => s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed),
+          drawWorld: () => world?.update(state, state.tickAccumulator),
+          handlers: [(events) => audio?.handleEvents(events), (events) => fresh.handleEvents(events)],
+        });
+      },
+      menu: () => {
+        if (!menuScene) return;
+        if (menuScene.shopName !== signName && now - signAt >= SIGN_MS) {
+          menuScene.shopName = signName;
+          signAt = now;
+        }
+        if (!opening) {
+          s.step(menuScene, dt * GAME_MINUTES_PER_SECOND);
+          if (menuScene.phase === 'report') menuScene = s.createMenuScene(evening);
+          spinMenuCamera(world, dt);
+        }
+        const scene = menuScene;
+        runEvents(scene.events, [() => world?.update(scene, scene.tickAccumulator)]);
+      },
+    });
   }, requestAnimationFrame);
   requestAnimationFrame(frame);
 

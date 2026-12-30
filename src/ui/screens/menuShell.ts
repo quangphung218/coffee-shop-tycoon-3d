@@ -72,7 +72,9 @@ export interface GameMount {
   /** Ván mới goes on with the name typed on the Main Menu. */
   nameNewGame(shopName: string): void;
   /** The name on Ván mới now, to take back to the Main Menu. */
-  newGameName(): string | null;
+  newGameName(): string;
+  /** Focus on the HUD's main button, if nothing lies over the shop: once the camera is in (#263). */
+  focusShop(): void;
   /** Opens Tải game on the save of a `#save=` link (#176); nothing is written before the player picks a slot. */
   openTransfer(payload: string): void;
   /** A `#save=` link came in during a running game and waits for the Main Menu (#198): says so on the shop. */
@@ -363,12 +365,21 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   function syncLanguage(): void {
     if (!localeReady(settings.language) || settings.language === currentLocale()) return;
     const typing = document.activeElement;
+    // A tap on "Mở cửa" waits for the scene: a new menu would forget it. The game starts in the language of the menu.
+    if (screens.current === 'menu' && scene.held) return;
     if (screens.current === 'menu' && typing instanceof HTMLInputElement) {
       // Building the menu again would take the caret and the phone's keyboard away.
-      typing.addEventListener('blur', () => queueMicrotask(syncLanguage), { once: true });
+      typing.addEventListener('blur', () => afterTap(syncLanguage), { once: true });
       return;
     }
     if (screens.current === 'menu' || screens.current === 'settings' || screens.current === 'pause') relocalize(settings.language);
+  }
+
+  /** Runs `fn` once the tap or click going on, if any, has done its work: a button taken away under it gets no click. */
+  let pressed = false;
+  function afterTap(fn: () => void): void {
+    if (pressed) window.addEventListener('pointerup', () => setTimeout(fn), { once: true });
+    else setTimeout(fn);
   }
 
   function onKeyDown(e: KeyboardEvent): void {
@@ -394,9 +405,17 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   // The focus ring of the menu shows once a key is in use, and goes with the next tap (ui.css).
   const html = root.ownerDocument.documentElement;
   const onAnyKey = (): void => html.classList.add('has-keys');
-  const onPointer = (): void => html.classList.remove('has-keys');
+  const onPointer = (): void => {
+    html.classList.remove('has-keys');
+    pressed = true;
+  };
+  const onPointerEnd = (): void => {
+    pressed = false;
+  };
   window.addEventListener('keydown', onAnyKey, true);
   window.addEventListener('pointerdown', onPointer, true);
+  window.addEventListener('pointerup', onPointerEnd, true);
+  window.addEventListener('pointercancel', onPointerEnd, true);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('hashchange', onHashChange);
@@ -464,6 +483,8 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     dispose() {
       window.removeEventListener('keydown', onAnyKey, true);
       window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('hashchange', onHashChange);

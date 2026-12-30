@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, Scene } from 'three';
+import { Color, DirectionalLight, HemisphereLight, InstancedMesh, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import { createStreet } from '../../src/render/street';
@@ -355,6 +355,29 @@ describe('createStreet', () => {
     expect(street.stats().charactersCreated).toBe(high.pedestrians);
     street.dispose();
     expect(scene.getObjectByName('street')).toBeUndefined();
+  });
+
+  it('keeps traffic off the door on the way in, and has it back on the street and in the shop (#263)', () => {
+    const { scene } = newScene();
+    const street = createStreet(scene, { quality: 'high' });
+    const shown = (): number => {
+      let n = 0;
+      scene.getObjectByName('street')!.traverseVisible((o) => {
+        // The people walk in groups of their own, the traffic is instanced.
+        if (o instanceof InstancedMesh && o.count > 0) n++;
+      });
+      return n;
+    };
+    const all = shown();
+    expect(all).toBeGreaterThan(0);
+    // Behind the menu without the houses across the street (2 meshes); from the tap on without the 6 of the traffic.
+    street.setOpening(0);
+    expect(all - shown()).toBe(2);
+    street.setOpening(1e-4);
+    expect(all - shown()).toBe(8);
+    street.setOpening(null);
+    expect(shown()).toBe(all);
+    street.dispose();
   });
 
   it('builds no new walkers while frames run', () => {

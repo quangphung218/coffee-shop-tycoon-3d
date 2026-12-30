@@ -1,3 +1,4 @@
+import '../../i18n/viRegulars';
 import { FORM_WORDS } from '../../i18n/personNames';
 import { vi, type MessageKey } from '../../i18n/vi';
 import { BEAT_VARIANTS, generatedIndex, generatedProfile } from '../../sim/data/regularChain';

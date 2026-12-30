@@ -44,7 +44,8 @@ describe('UX-215 Tiếp tục names the moment of a mid-day save', () => {
     const btn = menu.el.querySelector<HTMLButtonElement>('[data-action="continue"]')!;
     expect(btn.hidden).toBe(false);
     expect(menu.el.querySelector('.menu-title')!.textContent).toBe('Ngày 3, 12:30');
-    expect(menu.el.querySelector('.menu-line')!.textContent).toBe('Quán đang mở, khách đang chờ.');
+    // The name shows only where the card covers the sign (.menu-line-shop in ui.css).
+    expect(menu.el.querySelector('.menu-line')!.textContent).toBe('Quán đang mở, khách đang chờ. · Quán Trưa');
     expect(menu.el.textContent).not.toMatch(EMOJI);
   });
 

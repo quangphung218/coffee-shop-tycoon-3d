@@ -67,6 +67,8 @@ export interface NewGameScreen extends Screen {
   restore(carry: NewGameCarry): void;
   /** Goes on with a name typed on the Main Menu (#263). */
   setName(name: string): void;
+  /** The name in the field, the default one too (carry() leaves that out). */
+  getName(): string;
 }
 
 /**
@@ -343,6 +345,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     setName: (name) => {
       input.value = name;
     },
+    getName: () => input.value,
     carry: () => ({
       name: input.value === defaultName ? null : input.value,
       seed: seedEdited ? seedInput.value : null,

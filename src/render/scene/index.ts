@@ -108,6 +108,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   let lastTime = -1;
   let firstLayout = true;
   let relaid = false;
+  /** The street view just ended: the shop that comes next may have another middle than the one shown behind the menu. */
+  let recentre = false;
   /** Built when the street is first asked for. */
   let openingView: OpeningView | null = null;
   let opening: (OpeningPose & { frame: StreetFrame }) | null = null;
@@ -160,9 +162,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       const e = shop.extent;
       camera.setBounds(e.minX, e.maxX, e.minZ, e.maxZ);
       camera.setHome(shop.center.x, shop.center.z);
-      if (firstLayout) camera.reset(true);
+      if (firstLayout || recentre) camera.reset(true);
       firstLayout = false;
     }
+    recentre = false;
     let lit = state;
     if (opening) {
       if (opening.k === 0) streetMinute = state.minute;
@@ -282,6 +285,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       if (pose) return;
       openingView?.hide();
       camera.setOpening(null);
+      recentre = true;
     },
     rotateCamera: (dYaw) => camera.rotate(dYaw),
     reducedMotion,

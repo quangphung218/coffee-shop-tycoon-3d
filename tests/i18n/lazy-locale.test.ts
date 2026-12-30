@@ -236,6 +236,26 @@ describe('the chunk arrives with another screen open (#191)', () => {
     }
   });
 
+  it('a name being typed keeps its field, and the click that ends it still opens the shop (#277)', async () => {
+    const { root, saved } = pickEnglishThenLeave();
+    click(root, vt('screens.settings.done'));
+    const input = visible(root).querySelector<HTMLInputElement>('input[type="text"]')!;
+    input.focus();
+    input.value = 'Quán Mây';
+    await arrive(saved);
+    expect(document.activeElement).toBe(input);
+    const btn = visible(root).querySelector<HTMLButtonElement>('[data-action="open-shop"]')!;
+    btn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    btn.focus();
+    await settle();
+    expect(btn.isConnected).toBe(true);
+    btn.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    btn.click();
+    await settle();
+    expect(shell!.screen).toBeNull();
+    expect(shell!.state!.shopName).toBe('Quán Mây');
+  });
+
   function inPause() {
     const t = open('vi');
     click(t.root, vt('screens.menu.difficulty'));

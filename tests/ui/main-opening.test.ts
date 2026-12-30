@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import INDEX_HTML from '../../index.html?raw';
+import type { StreetPose } from '../../src/ui/core/opening';
+import type { World } from '../../src/render/scene';
+import { saveGame } from '../../src/save/save';
+import { createNewGame } from '../../src/sim/state';
+import type { GameState } from '../../src/sim/types';
+
+// src/main.ts with a stand-in for the 3D world: what it does with the way in (#263).
+// The move itself is tested in way-in.test.ts, on a real page in scripts/check-opening.mjs.
+
+const world = { poses: [] as (StreetPose | null)[], states: [] as GameState[], resets: 0 };
+const fake = {
+  update: (s: GameState) => void world.states.push(s),
+  prepare: async () => undefined,
+  setOpening: (p: StreetPose | null) => void world.poses.push(p),
+  resetCamera: () => void world.resets++,
+  reducedMotion: () => false,
+  onCommand: () => () => undefined,
+  screenPoint: () => null,
+};
+// Any other method of World does nothing.
+const createWorld = (): World => new Proxy(fake, { get: (o, k) => (k === 'then' ? undefined : (Reflect.get(o, k) ?? (() => undefined))) }) as unknown as World;
+
+let frames: FrameRequestCallback[] = [];
+let clock = 0;
+/** Runs `n` frames of 1/60 s, with the promises between them. */
+async function run(n: number): Promise<void> {
+  for (let i = 0; i < n; i++) {
+    clock += 1000 / 60;
+    for (const f of frames.splice(0)) f(clock);
+    await new Promise((r) => setTimeout(r));
+  }
+}
+const button = (action: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.w-menu [data-action="${action}"]`)!;
+const html = document.documentElement;
+const moving = (): boolean => html.classList.contains('is-opening');
+const focused = (): Element | null => document.activeElement;
+
+/** Loads the page as a browser does and waits for the scene; `save` is in the first slot. */
+async function openPage(save?: GameState): Promise<void> {
+  document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(INDEX_HTML)![1]!.replace(/<script[\s\S]*?<\/script>/g, '');
+  if (save) saveGame(save, '1', localStorage);
+  await import('../../src/main');
+  await vi.waitFor(
+    async () => {
+      await run(1);
+      expect(document.getElementById('scene')!.classList.contains('is-ready')).toBe(true);
+    },
+    { timeout: 30_000, interval: 5 },
+  );
+  await run(2);
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.doMock('../../src/render/scene', () => ({ createWorld }));
+  Object.assign(world, { poses: [], states: [], resets: 0 });
+  frames = [];
+  clock = performance.now();
+  vi.spyOn(performance, 'now').mockImplementation(() => clock);
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+  // The icon atlas.
+  vi.stubGlobal('fetch', async () => ({ ok: true, blob: async () => new Blob([]) }));
+  URL.createObjectURL = () => 'blob:atlas';
+  localStorage.setItem('cst3d:settings', JSON.stringify({ musicVolume: 0, sfxVolume: 0, language: 'vi' }));
+});
+afterEach(() => {
+  vi.doUnmock('../../src/render/scene');
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+  html.className = '';
+  document.body.replaceChildren();
+});
+
+/** A day with the doors open. */
+function openDay(): GameState {
+  const s = createNewGame('Quán Mây', 'normal', 7);
+  return Object.assign(s, { phase: 'opening', minute: 450 });
+}
+
+describe('main.ts on the way in', () => {
+  it('a saved day waits for the camera, which takes 1.2 s; then it runs and the HUD has the focus', async () => {
+    await openPage(openDay());
+    button('continue').click();
+    expect(moving()).toBe(true);
+    await run(66); // 1.1 s
+    expect(moving()).toBe(true);
+    const now = world.states.at(-1)!;
+    expect([now.shopName, now.minute, now.tickAccumulator]).toEqual(['Quán Mây', 450, 0]);
+    await run(12); // 1.3 s
+    expect(moving()).toBe(false);
+    expect(world.poses.at(-1)).toBeNull();
+    await run(60);
+    expect(world.states.at(-1)!.minute + world.states.at(-1)!.tickAccumulator).toBeGreaterThan(450);
+  });
+
+  it('a new shop takes 2.35 s, and the HUD has the focus at the end', async () => {
+    await openPage();
+    button('open-shop').click();
+    await run(120);
+    expect(moving()).toBe(true);
+    await run(30);
+    expect(moving()).toBe(false);
+    expect(focused()?.closest('.hud')).not.toBeNull();
+  });
+
+  it.each([
+    [
+      'a tap',
+      () => {
+        for (const type of ['pointerdown', 'click']) document.body.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+      },
+    ],
+    ['a lost WebGL context', () => document.getElementById('scene')!.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))],
+  ])('%s ends the move at once', async (_, end) => {
+    await openPage();
+    button('open-shop').click();
+    await run(10);
+    expect(moving()).toBe(true);
+    end();
+    expect(moving()).toBe(false);
+  });
+
+  it('a tab hidden on the way ends the move, and the focus stays in Tạm dừng', async () => {
+    await openPage();
+    button('open-shop').click();
+    await run(10);
+    expect(moving()).toBe(true);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await run(5);
+    expect(moving()).toBe(false);
+    expect(focused()?.closest('.ui-screen')).not.toBeNull();
+  });
+
+  it('a save in the day report opens on the report at once, with the focus in it', async () => {
+    const s = openDay();
+    s.phase = 'report';
+    await openPage(s);
+    button('continue').click();
+    expect(moving()).toBe(false);
+    await run(5);
+    expect(focused()?.closest('.hud') ?? null).toBeNull();
+    expect(focused()?.textContent).toContain('Sang ngày mới');
+  });
+});

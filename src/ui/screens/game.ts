@@ -434,6 +434,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     weekEnd.setSaveStatus(null);
     syncReport();
     options.onGameStart?.(state, from !== undefined);
+    focusShop();
+  }
+
+  /** Focus on the HUD's main button, unless the day report or a screen lies over it. */
+  function focusShop(): void {
     if (!report.visible && screens.current === null) hud.el.querySelector<HTMLElement>('.hud-btn-cta:not([hidden])')?.focus();
   }
 
@@ -898,7 +903,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     // The player's own shop on Normal, on a fresh seed, as Ván mới gives with nothing else changed.
     openShop: (name) => startGame(createGameState(name, 'normal', randomSeed())),
     nameNewGame: (name) => newGame.setName(name),
-    newGameName: () => newGame.carry().name,
+    newGameName: () => newGame.getName(),
+    focusShop,
     beforeSettings() {
       if (!state) return 'menu';
       simDispatch(state, { type: 'set_paused', paused: true });

@@ -289,6 +289,22 @@ describe('CameraController motion', () => {
     const p = cam.camera.position;
     return Math.atan2(p.y, Math.hypot(p.x, p.z));
   }
+  it('gives the shop over at its first view with no key held, whatever was pressed on the way in (#263)', () => {
+    const { cam } = make();
+    const home = cam.camera.position.clone();
+    const street = { k: 0.5, doorX: 0, frame: { x: 100, y: 100, perMetre: 40 } };
+    cam.setOpening(street);
+    key('keydown', 'KeyQ');
+    key('keydown', 'KeyD');
+    run(cam, 0.5, 60);
+    cam.setOpening(null);
+    expect(cam.camera.position.distanceTo(home)).toBeLessThan(1e-6);
+    run(cam, 1, 60);
+    expect(cam.camera.position.distanceTo(home)).toBeLessThan(1e-6);
+    key('keyup', 'KeyQ');
+    key('keyup', 'KeyD');
+  });
+
   /** Drags at a steady pointer speed with frames at `fps`, then lets go. */
   function flick(cam: CameraController, canvas: HTMLCanvasElement, fps: number, vx = 600, vy = 0, seconds = 1 / 3): void {
     let x = 100;

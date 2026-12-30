@@ -10,6 +10,7 @@ import { createNewGame } from '../../src/sim/state';
 import { BULB_COUNT, litBulbs, showOnBulbs } from '../../src/ui/core/bulbs';
 import { LOAD_COMPONENTS, codeAssets, downloadedFraction, nunitoInShop } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
+import { showOnSign } from '../../src/ui/core/shopName';
 import { mountGame } from '../../src/ui/screens/game';
 import { createMenuShell, LEAVE_MS, type MenuShell, type ShellOptions } from '../../src/ui/screens/menuShell';
 import { menuButton } from './menuButton';
@@ -422,6 +423,23 @@ describe('guards of the page start (#263)', () => {
 });
 
 describe('the paper card (#263, slice 4)', () => {
+  it('its small buttons take a second row where they do not fit one', () => {
+    const ui = css('src/ui/styles/ui.css');
+    expect(ui).toMatch(/\.menu-small \{[^}]*flex-wrap: wrap/);
+    expect(/\.menu-small \.btn \{[^}]*\}/.exec(ui)![0]).not.toContain('min-width: 0');
+  });
+
+  it('a long name is smaller on the sign of the picture', () => {
+    const sign = document.createElement('div');
+    sign.id = 'street-name';
+    document.body.append(sign);
+    showOnSign('Quán Mây');
+    expect(sign.style.getPropertyValue('--fit')).toBe('1');
+    showOnSign('Quán Cà Phê Nguyễn Hương');
+    expect(Number(sign.style.getPropertyValue('--fit'))).toBeLessThan(0.7);
+    expect(INDEX_HTML).toContain('* var(--fit, 1)');
+  });
+
   function newPlayer(gate = new SceneGate()) {
     const root = document.createElement('div');
     document.body.append(root);
@@ -489,7 +507,10 @@ describe('the paper card (#263, slice 4)', () => {
     expect(input.value).toBe('Quán Về');
     act('difficulty').click();
     expect(form.value).toBe('Quán Về');
+    // Back to the default name too (#277).
+    form.value = 'Cà Phê Gió Mùa';
     menu.screens.show('menu');
+    expect(input.value).toBe('Cà Phê Gió Mùa');
     act('load').click();
     expect(menu.screens.current).toBe('load');
     menu.screens.show('menu');

@@ -8,7 +8,7 @@ import { icon } from '../core/icons';
 import { keyHint } from '../core/keyHint';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
-import { OPENING } from '../core/opening';
+import { OPENING } from '../core/openingSwitch';
 import { SHOP_NAME_MAX, nameError, validateShopName } from '../core/shopName';
 import { localDateKey } from '../core/today';
 
@@ -268,6 +268,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     else title.textContent = [t('screens.common.day', { day: latest.day ?? 1 }), ...(open ? [formatClock(moment.minute)] : [])].join(', ');
     // Outside opening hours nobody waits: the name of the shop.
     line.textContent = !latest ? '' : !returnCard ? t('screens.menu.tagline') : open ? t('screens.menu.guestsWait') : (latest.shopName ?? '');
+    if (returnCard && open) line.append(h('span', { class: 'menu-line-shop', text: ` · ${latest!.shopName ?? ''}` }));
     line.hidden = isNew;
     continueBtn.hidden = continueRow.hidden = isNew;
     nameRow.hidden = openBtn.hidden = settingsIcon.hidden = difficultyBtn.hidden = !isNew;

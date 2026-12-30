@@ -92,7 +92,7 @@
         width: 22%;
         transform: translate(-50%, -50%) matrix(0.955, 0.038, 0, 0.99, 0, 0);
         color: #6b3f24;
-        font-size: calc(var(--art-w) * 0.0245);
+        font-size: calc(var(--art-w) * 0.0245 * var(--fit, 1));
         font-weight: 700;
         line-height: 1.1;
         text-align: center;
@@ -103,10 +103,11 @@
       .street-pic.is-in + .street-name {
         opacity: 1;
       }
-      /* Strung over the sign: far enough over the card for a line that comes in there. */
+      /* Strung over the sign: far enough over the card for a line that comes in there,
+         and never off the top of a short screen with a larger text (320 × 568). */
       .bulbs {
         position: absolute;
-        bottom: calc(var(--card-h) + env(safe-area-inset-bottom, 0px) + var(--art-w) * 0.343);
+        bottom: min(var(--card-h) + env(safe-area-inset-bottom, 0px) + var(--art-w) * 0.343, 100vh - env(safe-area-inset-top, 0px) - 60px);
         left: 50%;
         width: min(92vw, 400px);
         transform: translateX(-50%);

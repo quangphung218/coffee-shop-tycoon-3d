@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VI_AREAS } from '../../src/i18n/vi';
+import { VI_AREAS } from '../../src/i18n/vi/areas';
 
 // #134: each area owns its keys; a key in two area files would let one
 // silently replace the other when the catalogue is spread together.

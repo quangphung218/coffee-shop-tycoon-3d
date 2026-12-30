@@ -99,7 +99,7 @@ Font chữ:
 
 ## Lượt vào quán
 
-Khi người chơi mở một ván từ menu, camera đi từ phố vào quán (#263). Công tắc `OPENING` ở `src/ui/core/opening.ts` bật cả phần này.
+Khi người chơi mở một ván từ menu, camera đi từ phố vào quán (#263). Công tắc `OPENING` ở `src/ui/core/openingSwitch.ts` bật cả phần này. Phần còn lại (`opening.ts`) nằm trong chunk game, menu không chờ nó.
 
 1. Người chơi chạm nút chính. `startGame` tạo ván, `main.ts` gọi `opening.enter()`. Chuông cửa kêu nếu audio đang chạy.
 2. Cửa mở, rồi camera đi. Ván mới mất 2 giây, ván đã lưu mất 1 giây. Mái bay lên, tường trước hạ xuống (`src/render/scene/opening.ts`).
@@ -242,7 +242,7 @@ Nếu UI cần biết chuyện gì vừa xảy ra, thêm biến thể `GameEvent
 
 | File | Vai trò |
 | --- | --- |
-| `src/i18n/vi.ts` | Danh mục tiếng Việt, nguồn của mọi khoá (`MessageKey`). |
+| `src/i18n/vi.ts` | Danh mục tiếng Việt, nguồn của mọi khoá (`MessageKey`). Các khoá `regulars.*` đi cùng chunk game: file nào đọc chúng thì import `src/i18n/viRegulars.ts` (#277). |
 | `src/i18n/en.ts` | Danh mục tiếng Anh, chunk riêng `en-*.js` (#191). Thiếu hay thừa một khoá so với `vi` là lỗi `tsc`. Không import tĩnh file này từ `src/`. |
 | `src/i18n/format.ts` | `formatMessage(locale, key, params)`, thuần, không DOM. Chỗ trống: `{x}` (chuỗi giữ nguyên, số theo ngôn ngữ, không nhóm nghìn), `{x:money}` (vi: `25.000đ`, en: `25,000 ₫`), `{x:clock}` (`11:42`), `{x, plural, one {…} other {…}}` (`Intl.PluralRules`). `loadLocale('en')` tải danh mục tiếng Anh. Trước khi tải xong, `formatMessage('en', …)` trả câu tiếng Việt. |
 | `src/sim/notify.ts` | Chỗ duy nhất trong sim phát `notify`: `notify(state, level, msg(key, params))`. `messageText` cho câu tiếng Việt của các hàm lý do cũ (`canTrain`, `styleBlockedReason`…). |
@@ -748,7 +748,7 @@ stateDiagram-v2
   - Câu lúc tới cửa: sau lượt tốt, khoảng một nửa số ngày khách nói về món đồ đang bày (`talksOfObject`, chọn bằng hash).
   - Câu nói và toast tặng quà không hiện cùng lúc. Toast chờ câu nói hết 4 giây, câu tiếp theo chờ toast đóng (`GiftHooks`).
   - Báo cáo ngày: mỗi khách có tên ghé hôm đó có một dòng. Lượt tốt ghi lời hẹn. Lượt chờ lâu hoặc hết món ghi vài hôm nữa khách ghé lại.
-  - Nhãn tên: `guestTags.ts` vẽ bằng HTML trên canvas, không nhận chạm. Trên điện thoại, câu nói ở cửa dừng đồng hồ khi có bảng mở. Hai nhãn chạm nhau thì nhãn trên được nâng (`tagLifts`). Nhãn đè bong bóng của khách khác thì dời sang trái (`tagShift`).
+  - Nhãn tên: `guestTags.ts` vẽ bằng HTML trên canvas, không nhận chạm. Trên điện thoại, câu nói ở cửa dừng đồng hồ khi có bảng mở. `placeOffsets` tìm chỗ trống gần nhất cho từng nhãn: sang trái, sang phải hoặc lên trên. Chỗ đó không đè bong bóng khách hay nhãn kia.
 - Kiên nhẫn (`patience`) chỉ giảm khi xếp hàng và chờ đồ.
 - `served` và `angry` sinh trải nghiệm: khách để lại review (1–5 sao, lý do `ReviewReason`). Xác suất là 30% khi được phục vụ, 60% khi bỏ đi.
 - Game giữ tối đa 30 review (`MAX_REVIEWS`).

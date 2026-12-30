@@ -5,7 +5,7 @@ import { viPanels } from './vi/panels';
 import { viReport } from './vi/report';
 import { viData } from './vi/data';
 import { viSimNames } from './vi/simNames';
-import { viRegulars } from './vi/regulars';
+import type { viRegulars } from './vi/regulars';
 import { viLoadGame } from './vi/loadGame';
 
 /**
@@ -14,7 +14,7 @@ import { viLoadGame } from './vi/loadGame';
  * tests/i18n/catalogue-areas.test.ts checks no key is in two areas.
  * Placeholder syntax: see ./vi/sim.ts and ./format.ts.
  */
-export const vi = {
+const strings = {
   ...viSim,
   ...viScreens,
   ...viHud,
@@ -22,11 +22,10 @@ export const vi = {
   ...viReport,
   ...viData,
   ...viSimNames,
-  ...viRegulars,
   ...viLoadGame,
 } as const;
 
-export type MessageKey = keyof typeof vi;
+/** With the `regulars.*` keys, which are in it once viRegulars.ts has run: they are not the menu's to load. */
+export const vi = strings as typeof strings & typeof viRegulars;
 
-/** Each area's keys, for the duplicate check. */
-export const VI_AREAS = { sim: viSim, screens: viScreens, hud: viHud, panels: viPanels, report: viReport, data: viData, simNames: viSimNames, regulars: viRegulars, loadGame: viLoadGame } as const;
+export type MessageKey = keyof typeof vi;

@@ -134,6 +134,11 @@ export class SceneGate {
     this.render();
   }
 
+  /** A tap waits for the scene. */
+  get held(): boolean {
+    return this.waiting !== null;
+  }
+
   /** Forgets the tap that waits: the player went to another screen. */
   cancel(): void {
     if (!this.waiting) return;

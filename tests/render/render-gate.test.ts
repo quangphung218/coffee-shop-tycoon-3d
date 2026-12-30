@@ -1,7 +1,7 @@
 import { DirectionalLight, Scene } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { POSE_EPSILON, RenderGate, type GateFrame } from '../../src/render/scene/renderGate';
-import { dispatch } from '../../src/sim';
+import { dispatch, step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade } from '../../src/sim/upgrades';
 import { DEFAULT_ZOOM, homeZoom } from '../../src/render/scene/camera';
@@ -154,6 +154,54 @@ describe('World.update with the game paused (#111)', () => {
       expect(frames(w, render, state, 600)).toBe(0);
       dispatch(state, { type: 'set_paused', paused: false });
       expect(frames(w, render, state, 3)).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws no bubble or tag through the roof on the way in, and all of them in the shop (#263)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render } = await world();
+      const state = game();
+      let sprites = 0;
+      render.mockImplementation((scene: Scene) => {
+        sprites = 0;
+        scene.traverseVisible((o) => void ('isSprite' in o && sprites++));
+      });
+      for (let i = 0; i < 780 && !state.customers.some((c) => c.state === 'queueing'); i++) step(state, 1);
+      frames(w, render, state, 2);
+      expect(sprites).toBeGreaterThan(0);
+      const frame = { x: 400, y: 300, perMetre: 60 };
+      w.setOpening({ k: 0, door: 0, grow: 1, frame });
+      frames(w, render, state, 2);
+      expect(sprites).toBe(0);
+      w.setOpening({ k: 1, door: 1, grow: 1, frame });
+      frames(w, render, state, 2);
+      expect(sprites).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the first view is over the middle of the shop that opens, not of the one behind the menu (#263)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render } = await world();
+      const eyes: number[] = [];
+      render.mockImplementation((_: Scene, camera: { position: { x: number } }) => void eyes.push(camera.position.x));
+      const small = game();
+      frames(w, render, small, 2);
+      const right = eyes.at(-1)!;
+      const { w: other, render: draw } = await world();
+      draw.mockImplementation((_: Scene, camera: { position: { x: number } }) => void eyes.push(camera.position.x));
+      const big = game();
+      Object.assign(big.upgrades, { expand_area: 2, outdoor_seating: 1 });
+      other.setOpening({ k: 0, door: 0, grow: 1, frame: { x: 400, y: 300, perMetre: 60 } });
+      frames(other, draw, big, 2);
+      other.setOpening(null);
+      frames(other, draw, small, 1);
+      expect(eyes.at(-1)).toBeCloseTo(right, 5);
     } finally {
       vi.useRealTimers();
     }
