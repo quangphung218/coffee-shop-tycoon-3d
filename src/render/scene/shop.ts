@@ -1,10 +1,12 @@
 import {
   type BufferGeometry,
+  CircleGeometry,
   ConeGeometry,
   CylinderGeometry,
   Group,
   IcosahedronGeometry,
   InstancedMesh,
+  LatheGeometry,
   type Material,
   Mesh,
   Object3D,
@@ -12,6 +14,7 @@ import {
   PlaneGeometry,
   RingGeometry,
   type Scene,
+  Vector2,
 } from 'three';
 import type { Quality } from '../../save/settings';
 import { UPGRADES } from '../../sim/data/upgrades';
@@ -173,11 +176,15 @@ function coinGeometry(): BufferGeometry {
   ]);
 }
 
-function cupGeometry(): BufferGeometry {
+/** Outer wall, rim and inner wall of a table cup, bottom up; open at the top, so the coffee can stand below the rim. */
+const CUP_PROFILE = [new Vector2(0.05, 0.015), new Vector2(0.065, 0.135), new Vector2(0.056, 0.135), new Vector2(0.056, 0.115)];
+
+/** Cup on a saucer. The coffee is 0.01 below the rim: level with it, the two would z-fight (#261). */
+export function cupGeometry(): BufferGeometry {
   return merge([
     part(cyl(0.11, 0.11, 0.015, 10), PALETTE.cup, 0, 0.008, 0),
-    part(cyl(0.065, 0.05, 0.12, 8), PALETTE.cup, 0, 0.075, 0),
-    part(cyl(0.058, 0.058, 0.01, 8), PALETTE.coffee, 0, 0.13, 0),
+    part(new LatheGeometry(CUP_PROFILE, 8), PALETTE.cup),
+    part(new CircleGeometry(0.056, 8), PALETTE.coffee, 0, 0.125, 0, 0, -Math.PI / 2),
   ]);
 }
 
