@@ -165,6 +165,13 @@ describe('main chunk static import graph (src/main.ts)', () => {
     expect(hits, `banned files on the main chunk:\n${hits.join('\n')}`).toEqual([]);
   });
 
+  it("leaves the way in and the regulars' texts to the game chunk, where their readers bring them (#277)", () => {
+    for (const f of ['src/ui/core/opening.ts', 'src/i18n/vi/regulars.ts', 'src/i18n/viRegulars.ts', 'src/i18n/vi/street.ts', 'src/i18n/viStreet.ts']) expect(graph.parent.has(f), f).toBe(false);
+    const game = walk('src/game.ts');
+    expect(game.parent.has('src/ui/core/opening.ts')).toBe(true);
+    expect(walk('src/ui/core/regularNames.ts').parent.has('src/i18n/viRegulars.ts')).toBe(true);
+  });
+
   it('leaves the English catalogue to import(), on the main and the game chunk (#191)', () => {
     for (const entry of [ENTRY, 'src/game.ts']) {
       const g = walk(entry);

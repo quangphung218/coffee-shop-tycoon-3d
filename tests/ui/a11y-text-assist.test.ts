@@ -30,7 +30,7 @@ function pick(input: HTMLInputElement): void {
 const html = (): HTMLElement => document.documentElement;
 
 function menuButton(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll<HTMLButtonElement>('[data-screen="menu"] button, .ui-screen button')].find((x) => !x.closest('[hidden]') && x.textContent?.includes(text));
+  const b = [...root.querySelectorAll<HTMLButtonElement>('[data-screen="menu"] button, .ui-screen button')].find((x) => !x.closest('[hidden]') && (x.textContent?.includes(text) || x.getAttribute('aria-label') === text));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }

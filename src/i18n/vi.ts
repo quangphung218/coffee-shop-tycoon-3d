@@ -5,19 +5,17 @@ import { viPanels } from './vi/panels';
 import { viReport } from './vi/report';
 import { viData } from './vi/data';
 import { viSimNames } from './vi/simNames';
-import { viRegulars } from './vi/regulars';
+import type { viRegulars } from './vi/regulars';
 import { viLoadGame } from './vi/loadGame';
-import { viStreet } from './vi/street';
+import type { viStreet } from './vi/street';
 
 /**
  * The Vietnamese string catalogue (#134), the source of truth for the keys.
  * One file per area under ./vi/ so screens can move their strings in parallel;
  * tests/i18n/catalogue-areas.test.ts checks no key is in two areas.
- * ./vi/street.ts is not spread in here: the game chunk adds it
- * (src/ui/core/streetText.ts), so the menu does not download it.
  * Placeholder syntax: see ./vi/sim.ts and ./format.ts.
  */
-export const vi = {
+const strings = {
   ...viSim,
   ...viScreens,
   ...viHud,
@@ -25,14 +23,10 @@ export const vi = {
   ...viReport,
   ...viData,
   ...viSimNames,
-  ...viRegulars,
   ...viLoadGame,
 } as const;
 
-/** Every Vietnamese string: the menu's and the ones the game chunk adds. */
-export type ViStrings = typeof vi & typeof viStreet;
+/** With the `regulars.*` and `street.*` keys, which are in it once viRegulars.ts and viStreet.ts have run: they are not the menu's to load. */
+export const vi = strings as typeof strings & typeof viRegulars & typeof viStreet;
 
-export type MessageKey = keyof ViStrings;
-
-/** Each area's keys, for the duplicate check. */
-export const VI_AREAS = { sim: viSim, screens: viScreens, hud: viHud, panels: viPanels, report: viReport, data: viData, simNames: viSimNames, regulars: viRegulars, loadGame: viLoadGame, street: viStreet } as const;
+export type MessageKey = keyof typeof vi;

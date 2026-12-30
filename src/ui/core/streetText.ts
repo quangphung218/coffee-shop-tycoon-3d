@@ -1,7 +1,6 @@
+import '../../i18n/viStreet';
 import { SELL_WAY_DEFS, wayPriceMult, type WayOrUsual } from '../../sim/data/street';
 import type { StreetReasonCode, StreetResult, StreetStoryId, WeekResult } from '../../sim/types';
-import { vi } from '../../i18n/vi';
-import { viStreet } from '../../i18n/vi/street';
 import type { IconId } from './icons';
 import { h } from './dom';
 import { icon } from './icons';
@@ -9,10 +8,9 @@ import { currentLocale, t } from './i18n';
 
 /**
  * Words and icons of the street stories (#268), for the Monday box, the
- * panels and the week summary. Loading this file adds its Vietnamese strings,
- * so only the game chunk may import it.
+ * panels and the week summary. Its Vietnamese strings come with this file, so
+ * only the game chunk may import it.
  */
-Object.assign(vi, viStreet);
 
 export const STORY_ICONS: Readonly<Record<StreetStoryId, IconId>> = { rival: 'i-trend-down', rush: 'i-people', feast: 'i-coin' };
 export const WAY_ICONS: Readonly<Record<WayOrUsual, IconId>> = { soft: 'i-face-happy', high: 'i-coin', hands: 'i-role-server', usual: 'i-equal' };

@@ -52,12 +52,12 @@ function pick(root: HTMLElement, lang: Locale): void {
 }
 
 function clickText(root: ParentNode, text: string): void {
-  const b = [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text));
+  const b = [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text) || x.getAttribute('aria-label') === text);
   if (!b) throw new Error(`no button "${text}"`);
   b.click();
 }
 
-function newRun(root: HTMLElement, name: string, label = vt('screens.menu.newGame')): void {
+function newRun(root: HTMLElement, name: string, label = vt('screens.menu.difficulty')): void {
   clickText(visible(root), label);
   const input = visible(root).querySelector<HTMLInputElement>('input[type="text"]')!;
   input.value = name;
@@ -95,8 +95,8 @@ describe('#134 language setting: storage and first run', () => {
     const { root } = open(createMemoryStorage(), { language: 'en' });
     expect(currentLocale()).toBe('en');
     expect(document.documentElement.lang).toBe('en');
-    expect(visible(root).textContent).toContain(en('screens.menu.newGame'));
-    expect(visible(root).textContent).not.toContain(vt('screens.menu.newGame'));
+    expect(visible(root).textContent).toContain(en('screens.menu.difficulty'));
+    expect(visible(root).textContent).not.toContain(vt('screens.menu.difficulty'));
   });
 });
 
@@ -130,14 +130,14 @@ describe('#134 language setting: Settings screen', () => {
     expect(langRadio(root, 'en').checked).toBe(true);
     // Back on the main menu, in English, with one copy of each screen.
     clickText(now, en('screens.settings.done'));
-    expect(visible(root).textContent).toContain(en('screens.menu.newGame'));
+    expect(visible(root).textContent).toContain(en('screens.menu.difficulty'));
     expect(root.querySelectorAll('.settings-sheet')).toHaveLength(1);
     expect(root.querySelectorAll('.w-menu')).toHaveLength(1);
   });
 
   /** Menu → Chơi mới, types into the form (#134 review 🔴1: a language change rebuilt it empty), then back to the menu. */
   function typeNewGame(root: HTMLElement, typed: { name?: string; seed?: string }): HTMLElement {
-    clickText(visible(root), vt('screens.menu.newGame'));
+    clickText(visible(root), vt('screens.menu.difficulty'));
     const form = visible(root);
     const set = (sel: string, value: string): void => {
       const el = form.querySelector<HTMLInputElement | HTMLSelectElement>(sel)!;
@@ -164,7 +164,7 @@ describe('#134 language setting: Settings screen', () => {
     clickText(visible(root), vt('screens.menu.settings'));
     pick(root, 'en');
     clickText(visible(root), en('screens.settings.done'));
-    clickText(visible(root), en('screens.menu.newGame'));
+    clickText(visible(root), en('screens.menu.difficulty'));
     const form = visible(root);
     expect(form).not.toBe(old);
     expect(form.querySelector('h2')!.textContent).toContain(en('screens.menu.newGame'));
@@ -180,13 +180,13 @@ describe('#134 language setting: Settings screen', () => {
 
   it('an untouched Chơi mới follows the language: the default name and a fresh random seed', () => {
     const { root } = open();
-    clickText(visible(root), vt('screens.menu.newGame'));
+    clickText(visible(root), vt('screens.menu.difficulty'));
     expect(visible(root).querySelector<HTMLInputElement>('input[name="shop-name"]')!.value).toBe(vt('screens.newGame.defaultName'));
     visible(root).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     clickText(visible(root), vt('screens.menu.settings'));
     pick(root, 'en');
     clickText(visible(root), en('screens.settings.done'));
-    clickText(visible(root), en('screens.menu.newGame'));
+    clickText(visible(root), en('screens.menu.difficulty'));
     expect(visible(root).querySelector<HTMLInputElement>('input[name="shop-name"]')!.value).toBe(en('screens.newGame.defaultName'));
     expect(visible(root).querySelector<HTMLInputElement>('input[name="seed"]')!.value).toBe('7');
   });
@@ -212,7 +212,7 @@ describe('#134 language setting: Settings screen', () => {
     document.body.replaceChildren();
     setLocale('vi');
     const second = open(storage, loadSettings(storage));
-    expect(visible(second.root).textContent).toContain(en('screens.menu.newGame'));
+    expect(visible(second.root).textContent).toContain(en('screens.menu.difficulty'));
     expect(document.documentElement.lang).toBe('en');
   });
 

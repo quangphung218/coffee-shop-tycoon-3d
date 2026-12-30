@@ -45,6 +45,8 @@ function shownKeyHints(screen: string, root: Element): string[] {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const text = n.textContent!.trim();
     if (!text || !(n.parentElement!.closest('kbd') || KEY_TEXT.test(text))) continue;
+    // "Enter", the English main button of a return visit (#263), is no key.
+    if (n.parentElement!.closest('[data-action="continue"]')) continue;
     if (!n.parentElement!.closest(hidden)) found.push(`${screen}: ${text}`);
   }
   return found;

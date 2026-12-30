@@ -8,6 +8,7 @@ import { registerPrepPanels } from '../../src/ui/panels';
 import { registerReviewsPanel } from '../../src/ui/report';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { playDay } from './helpers';
+import { menuButton } from '../ui/menuButton';
 
 function q<T extends Element = HTMLElement>(root: ParentNode, selector: string): T {
   const el = root.querySelector<T>(selector);
@@ -16,7 +17,7 @@ function q<T extends Element = HTMLElement>(root: ParentNode, selector: string):
 }
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
+  const b = menuButton(root, text) ?? [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }
@@ -41,7 +42,7 @@ function boot(storage: StorageLike = createMemoryStorage()) {
 /** Main Menu → Ván mới → name → start. */
 function newGame(root: HTMLElement, s: Shell, name: string) {
   button(root, 'Ván mới').click();
-  q<HTMLInputElement>(root, 'input[type="text"]').value = name;
+  q<HTMLInputElement>(root, '.ui-screen:not([hidden]) input[type="text"]').value = name;
   q<HTMLFormElement>(root, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   expect(s.state?.shopName).toBe(name);
   return s.state!;
@@ -53,8 +54,8 @@ describe('Main Menu "Tiếp tục"', () => {
     expect(shell.screen).toBe('menu');
     const menu = q(root, '.ui-screen:not([hidden])');
     expect(button(menu, 'Tiếp tục').hidden).toBe(true);
-    expect(document.activeElement).toBe(button(menu, 'Ván mới'));
-    const reason = q(menu, '.reason');
+    expect(document.activeElement).toBe(q(menu, '[data-action="open-shop"]'));
+    const reason = document.getElementById(button(menu, 'Tải game').getAttribute('aria-describedby')!)!;
     expect(reason.hidden).toBe(false);
     expect(reason.textContent).toContain('Chưa có bản lưu nào');
   });
@@ -74,9 +75,9 @@ describe('Main Menu "Tiếp tục"', () => {
     const menu = q(root, '.ui-screen:not([hidden])');
     const cont = button(menu, 'Tiếp tục');
     expect(cont.hidden).toBe(false);
-    expect(cont.textContent).toContain(`Quán Luồng\u00a0· Ngày ${savedDay}`);
-    // textContent still counts hidden nodes; the reason line itself must be hidden.
-    expect(q(menu, '.reason').hidden).toBe(true);
+    expect(q(menu, '.menu-title').textContent).toBe(`Ngày ${savedDay}`);
+    expect(q(menu, '.menu-line').textContent).toBe('Quán Luồng');
+    expect(button(menu, 'Tải game').hasAttribute('aria-describedby')).toBe(false);
     expect(document.activeElement).toBe(cont);
 
     cont.click();

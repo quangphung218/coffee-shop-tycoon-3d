@@ -4,13 +4,19 @@
  * painted, alongside the 3D scene chunk.
  */
 import type { ShopNow } from './audio';
+import { listSlotSummaries } from './save/slots';
+import { openSave } from './save/save';
+import type { StorageLike } from './save/storage';
 import { dispatch } from './sim';
+import { isOpen } from './sim/clock';
 import { createNewGame } from './sim/state';
 import type { CustomerState, GameState } from './sim/types';
+import { latestSave } from './ui/screens/mainMenu';
 
 export { createAudio } from './audio';
 export { dispatch, step } from './sim';
 export { createNewGame } from './sim/state';
+export { createOpening, openingFrame, watchSkip } from './ui/core/opening';
 export { registerPrepPanels } from './ui/panels';
 export { registerReviewsPanel } from './ui/report';
 export { mountGame } from './ui/screens/game';
@@ -25,6 +31,24 @@ export function createMenuScene(evening: boolean): GameState {
   dispatch(state, { type: 'start_day' });
   state.minute = evening ? 18 * 60 + 30 : 11 * 60;
   state.events.length = 0;
+  return state;
+}
+
+/**
+ * The shop seen from the street behind the menu (#263): the one "Vào quán"
+ * opens, as it was saved, or a new one. It stands still, so nothing jumps
+ * when the player goes in. The hour is that of a day in progress, else of the
+ * device: `evening`, as the street picture.
+ */
+export function createStreetScene(evening: boolean, storage: StorageLike): GameState {
+  const latest = latestSave(listSlotSummaries(storage));
+  const saved = latest ? openSave(latest.slot, storage) : null;
+  const state = saved?.ok ? saved.value.state : createNewGame('', 'normal', 1);
+  // Not the name an empty one gets: main.ts writes what the player types.
+  if (!saved?.ok) state.shopName = '';
+  if (!isOpen(state)) state.minute = evening ? 18 * 60 + 30 : 11 * 60;
+  state.paused = false;
+  state.events = [];
   return state;
 }
 

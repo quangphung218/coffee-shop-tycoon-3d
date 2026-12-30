@@ -422,7 +422,7 @@ async function weekSession(browser, url, save, viewport, who) {
 const LOADING_SELS = {
   load: '.ui-screen.is-menu .scene-load:not([hidden])',
   list: '.ui-screen.is-menu .scene-load-list:not([hidden])',
-  bar: '.ui-screen.is-menu .scene-load-bar',
+  bar: '#bulbs',
 };
 
 /** A cold Main Menu at `viewport` over Slow 4G with CPU 4x, three.js held back: shot while the scene loads. */

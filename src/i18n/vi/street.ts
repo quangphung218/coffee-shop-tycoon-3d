@@ -1,7 +1,7 @@
 /**
  * Vietnamese strings of the street stories (#268): the Monday box, the weekly
  * report and the panels in a week with stories. Only the game needs them, so
- * src/ui/core/streetText.ts adds them from the game chunk and they
+ * ../viStreet.ts adds them from the game chunk and they
  * stay out of the menu's first download.
  */
 export const viStreet = {

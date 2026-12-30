@@ -86,7 +86,7 @@ describe('#134 screens area in English', () => {
     saveGame(game(), '1', storage, 1000);
     const screen = createMainMenu(storage, { onContinue: vi.fn(), onNewGame: vi.fn(), onLoad: vi.fn(), onSettings: vi.fn() });
     screen.onShow?.();
-    expect(screen.el.textContent).toContain('Continue');
+    expect(screen.el.textContent).toContain('Enter');
     expectEnglish(allText(screen.el));
   });
 

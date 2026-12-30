@@ -6,6 +6,7 @@ import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { createNewGame as createGameState } from '../../src/sim/state';
 import { mountGame } from '../../src/ui/screens/game';
 import { createMenuShell, type MenuShell, type ShellOptions } from '../../src/ui/screens/menuShell';
+import { menuButton } from './menuButton';
 
 // The project has no Node types; under jsdom read files by a path from the repo root.
 const FS_MODULE = 'node:fs';
@@ -30,7 +31,7 @@ function setup(storage: StorageLike = createMemoryStorage()): { menu: MenuShell;
 }
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
+  const b = menuButton(root, text) ?? [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }
@@ -97,7 +98,8 @@ describe('createMenuShell', () => {
     const { menu } = setup(storage);
     const cont = button(menu.root, 'Tiếp tục');
     expect(cont.hidden).toBe(false);
-    expect(cont.textContent).toContain('Quán Mây\u00a0· Ngày 4');
+    expect(menu.root.querySelector('.menu-title')!.textContent).toBe('Ngày 4');
+    expect(menu.root.querySelector('.menu-line')!.textContent).toBe('Quán Mây');
   });
 
   it('hides Tiếp tục when the only slot is broken', () => {
