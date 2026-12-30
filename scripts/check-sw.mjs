@@ -437,7 +437,7 @@ async function main() {
         await page.evaluate((m) => m && sessionStorage.setItem('cst3d:return', m), mark);
         await page.reload();
         await world(page);
-        await page.locator('nav.w-menu .btn-primary').waitFor({ timeout: WAIT_MS });
+        await page.locator('nav.w-menu .btn-primary:visible').waitFor({ timeout: WAIT_MS });
         await sleep(500);
         check(await page.locator('nav.w-menu').isVisible(), `${mark ?? 'no mark'}: the menu opens`);
       }
