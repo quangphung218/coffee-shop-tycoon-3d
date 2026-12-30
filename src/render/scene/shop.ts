@@ -838,6 +838,11 @@ export class ShopView {
     return this.layout;
   }
 
+  /** Keeps the objects of the guests on the counter while it bounces; call after UpgradeFx moved it. */
+  syncCounterGifts(): void {
+    if (this.counter) this.gifts.followCounter(this.counter);
+  }
+
   /**
    * Where the piece an upgrade changed stands, for the purchase sparkle: the
    * machine of that kind, the counter, the newest table or decor slot, or the

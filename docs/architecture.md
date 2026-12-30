@@ -1101,6 +1101,7 @@ Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 - `giftSpot(id, layout)` cho chỗ của từng món theo bề ngang quầy (3, 4,5 và 6 m). Món đồ nằm trên quầy, trước mặt quầy hoặc trên tường sau.
 - Không món nào có footprint, nên đường đi của khách không đổi. `ShopView.pickables` không có đồ khách tặng, nên cú bấm đi xuyên qua tới vật phía sau.
 - Dây cờ, đồng hồ và thiệp co và ẩn theo tường sau (`syncWall`).
+- Khi mua nâng cấp quầy, đồ trên quầy co giãn cùng quầy (`followCounter`). `UpgradeFx` gọi hàm này sau khi đặt tư thế nảy.
 - Mỗi khung chỉ so các số mà `shopObjects()` đọc, không cấp phát. Mesh chỉ dựng lại khi danh sách món, tên trên dây cờ, bề ngang quầy hay phòng đổi. Lần dựng lại bật `giftsChanged`, nên `RenderGate` vẽ một khung cả khi game tạm dừng.
 - `garlandLetters(name)` tách tên quán thành từng chữ viết hoa, giữ đủ dấu. Mọi chữ vẽ trên một canvas. Tên dài thì cờ nhỏ lại để vừa tường.
 - `UpgradeFx` so `gifts.stages` như so cấp nâng cấp. Cất đi hay bày lại không đổi `stages`, nên không lấp lánh.

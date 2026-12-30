@@ -362,6 +362,40 @@ describe('sparkle when a guest gives an object', () => {
   });
 });
 
+describe('a counter that bounces', () => {
+  it('keeps every object on the counter top in every frame after buying a counter with all nine', () => {
+    const s = game();
+    giveGifts(s, 2);
+    const { shop, fx, frame } = setup(s);
+    frame(3);
+    expect(buyUpgrade(s, 'big_counter').ok).toBe(true);
+    const counter = shop.upgradeAnchor('big_counter')!.object!;
+    /** Highest point of the counter top at rest is where the lowest object on it stands. */
+    const topAndFeet = (): [number, number] => {
+      shop.root.updateMatrixWorld(true);
+      const v = new Vector3();
+      const spot = giftSpot('triet', getShopLayout(s), 1);
+      const top = v.set(0, spot.y, 0).applyMatrix4(counter.matrixWorld).y;
+      const mesh = giftMeshes(shop).find((m) => m.castShadow)!;
+      const feet = v.set(spot.x, spot.y, spot.z).applyMatrix4(mesh.matrixWorld);
+      // The same point of the counter, sideways too.
+      const under = new Vector3(spot.x - counter.position.x, spot.y, spot.z - counter.position.z).applyMatrix4(counter.matrixWorld);
+      expect(feet.distanceTo(under)).toBeLessThan(1e-6);
+      return [top, feet.y];
+    };
+    let tallest = 1;
+    for (let i = 0; i < 70; i++) {
+      frame();
+      tallest = Math.max(tallest, counter.scale.y);
+      const [top, feet] = topAndFeet();
+      expect(feet).toBeCloseTo(top, 6);
+    }
+    expect(tallest).toBeGreaterThan(1.1);
+    expect(fx.stats().live).toBe(0);
+    expect(counter.scale.y).toBe(1);
+  });
+});
+
 describe('building and freeing', () => {
   it('builds only when the objects, the name or the counter change, and reads the objects only then', () => {
     const s = game();

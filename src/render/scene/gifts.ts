@@ -11,6 +11,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  type Object3D,
   PlaneGeometry,
   SRGBColorSpace,
   type Texture,
@@ -487,6 +488,8 @@ const POOL_OPACITY = 0.55;
 
 export class GiftsView {
   readonly root = new Group();
+  /** What stands on the counter or hangs on its front; bounces with it. */
+  private readonly counter = new Group();
   /** What hangs on the back wall; goes down and hides with it. */
   private readonly wall = new Group();
   /** Meshes of the current build (geometry owned here, shared materials). */
@@ -526,7 +529,8 @@ export class GiftsView {
     this.pool.name = 'gift-lamp-light';
     this.root.name = 'gifts';
     this.wall.name = 'gifts-wall';
-    this.root.add(this.wall);
+    this.counter.name = 'gifts-counter';
+    this.root.add(this.counter, this.wall);
   }
 
   /** Shows the objects of `state` in `layout`; true when it built them again. Allocates only when something changed. */
@@ -584,7 +588,7 @@ export class GiftsView {
   private attach(): void {
     if (this.warming || this.hasLetters) this.wall.add(this.letters);
     else this.letters.removeFromParent();
-    if (this.warming || this.hasPool) this.root.add(this.pool);
+    if (this.warming || this.hasPool) this.counter.add(this.pool);
     else this.pool.removeFromParent();
   }
 
@@ -606,6 +610,13 @@ export class GiftsView {
   syncWall(height: number): void {
     this.wall.scale.y = height / WALL_HEIGHT;
     this.wall.visible = height > WALL_HIDE;
+  }
+
+  /** Scales what stands on the counter with it, about the counter's own origin, while a purchase makes it bounce. */
+  followCounter(counter: Object3D): void {
+    const k = counter.scale.x;
+    this.counter.scale.setScalar(k);
+    this.counter.position.set(counter.position.x * (1 - k), counter.position.y, counter.position.z * (1 - k));
   }
 
   /** Light of the desk lamp: `glow` 0 (day) .. 1 (night). The lens and the fairy lights follow the shared materials. */
@@ -665,7 +676,7 @@ export class GiftsView {
           break;
         case 'luan':
           counter.push(...placed(lampParts(), s.x, s.y, s.z));
-          this.add(this.root, merge(placed([lampLens()], s.x, s.y, s.z)), GLASS_MATERIAL);
+          this.add(this.counter, merge(placed([lampLens()], s.x, s.y, s.z)), GLASS_MATERIAL);
           pool = poolGeometry(s.x, s.y + 0.006, s.z);
           if (stage === 2) counter.push(...placed(photoParts(), cx + at.photo, s.y, s.z + 0.08, TO_CAMERA));
           break;
@@ -698,7 +709,7 @@ export class GiftsView {
         }
       }
     }
-    if (counter.length > 0) this.add(this.root, merge(counter), SHARED_MATERIAL, true);
+    if (counter.length > 0) this.add(this.counter, merge(counter), SHARED_MATERIAL, true);
     if (wall.length > 0) this.add(this.wall, merge(wall), SHARED_MATERIAL);
     this.setGeometry(this.letters, letters);
     this.setGeometry(this.pool, pool);

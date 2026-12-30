@@ -190,6 +190,7 @@ export class UpgradeFx {
       if (!fresh && stage > prev && !calm) this.fire(this.giftAnchor(SHOP_OBJECT_IDS[i]!), time);
     }
     this.step(time);
+    this.shop.syncCounterGifts();
   }
 
   /** True while a burst is on screen (it moves every frame, paused or not). */

@@ -159,6 +159,25 @@ describe('World.update with the game paused (#111)', () => {
     }
   });
 
+  it('draws one frame when an object of a guest is put away or out while paused (#257)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render } = await world();
+      const state = game();
+      state.namedGuests = { suong: { visits: 3, good: 3, last: 'good', item: 'latte', lastDay: 1, nextDay: 5, gift: 1 } };
+      frames(w, render, state, 120);
+      dispatch(state, { type: 'set_paused', paused: true });
+      frames(w, render, state, 600);
+      expect(frames(w, render, state, 60)).toBe(0);
+      state.namedGuests.suong!.away = true;
+      expect(frames(w, render, state, 60)).toBe(1);
+      delete state.namedGuests.suong!.away;
+      expect(frames(w, render, state, 60)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps drawing a purchase sparkle that is still flying when the game pauses, then stops', async () => {
     vi.useFakeTimers({ toFake: ['performance'] });
     try {
