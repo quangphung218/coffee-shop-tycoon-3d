@@ -1,7 +1,9 @@
 import { Group, OrthographicCamera, Scene, type Mesh } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { faceMarks, faceOf, matchMood, scanActors } from '../../scripts/lib/probes.mjs';
+import { loadSave } from '../../scripts/lib/saves.mjs';
 import { buildSaves, cloudCheck } from '../../scripts/scenarios/p30.mjs';
+import { customerMood } from '../../src/render/actors/sync';
 import * as rig from '../../src/render/actors/rig';
 import * as save from '../../src/save/save';
 import * as menu from '../../src/sim/data/menu';
@@ -20,6 +22,16 @@ describe('P30 cloud save', () => {
     expect(r.at).not.toBeNull();
     expect(r.at! - start).toBeLessThanOrEqual(5);
     expect(info).toMatch(/sim: walk-out at \d\d:\d\d/);
+  });
+
+  it('has a guest who sweats from the first frame on and for some seconds, in the sweat save', () => {
+    const s = loadSave(save, saves.sweat);
+    const sweats = (): boolean => s.customers.some((c) => customerMood(c.state, c.patience / c.maxPatience) === 'impatient');
+    // Two game minutes a second at x1.
+    for (let i = 0; i < 5 * 60; i++) {
+      expect(sweats(), `${i / 60} s`).toBe(true);
+      sim.step(s, 2 / 60);
+    }
   });
 
   it('finds no walk-out over the stock in the noon save, where nothing ran out', () => {

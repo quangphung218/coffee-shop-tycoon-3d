@@ -28,7 +28,7 @@ const CLOUD_CHECK_MINUTES = 30;
 /** Patience left in the sweat save, a share of the most (impatient below 0.4). */
 const SWEAT_PATIENCE = 0.3;
 /** Customer states the sweat drop shows in (RESTLESS in src/render/actors/sync.ts). */
-const RESTLESS = ['entering', 'queueing', 'ordering', 'waiting'];
+const RESTLESS = ['entering', 'queueing', 'waiting'];
 /** Colours of src/render/actors/emotes.ts and src/sim/data/uniforms.ts. */
 const SCAN = { emoteColors: { heart: 0xe0475e, sweat: 0x5bc0de, cloud: 0x9aa3ab }, uniform: { shirt: 0xd9a877, hat: 0x6b3f24 } };
 const MOOD_NAMES = { neutral: 'bình thường', happy: 'vui', impatient: 'sốt ruột', angry: 'giận', sad: 'buồn' };
@@ -77,6 +77,16 @@ export function buildSaves(mods, save, p30, warn = () => {}) {
   for (const o of heart.orders) if (o.status !== 'delivered') o.status = 'ready';
   put('heart', heart);
   const sweat = noonOf(mods);
+  // Someone who waits for a drink that takes 20 more minutes, so the drop stays up long enough for the shot.
+  const waiting = (s) => s.orders.find((o) => o.status === 'brewing' && s.customers.some((c) => c.id === o.customerId && c.state === 'waiting'));
+  for (let guard = 0; guard < 240 && !waiting(sweat); guard++) {
+    mods.sim.step(sweat, 1);
+    sweat.events = [];
+  }
+  const slow = waiting(sweat);
+  if (!slow) throw new Error('sweat save: nobody waits for a drink by the end of the afternoon');
+  // The time left is in the task of whoever makes it.
+  for (const task of [slow, ...sweat.playerTasks, ...sweat.staff.map((m) => m.task)]) if (task === slow || (task?.kind === 'brew' && task.targetId === slow.id)) task.remaining = 20;
   let restless = 0;
   for (const c of sweat.customers) {
     if (!RESTLESS.includes(c.state)) continue;
@@ -115,7 +125,7 @@ export function buildSaves(mods, save, p30, warn = () => {}) {
   if (p30) prep.uniform = 'mint';
   put('prep', prep);
   const regulars = Object.entries(prep.regulars ?? {}).map(([id, v]) => `${id} ${v.visits}`);
-  return { saves: out, info: `${restless} restless customers at noon, cloud ${queued.order} at ${clockOf(cloud.minute)} (sim: ${cloudAt}), day ${prep.day} ${prep.phase}, regulars: ${regulars.join(', ') || 'none'}` };
+  return { saves: out, info: `${restless} restless customers at ${clockOf(sweat.minute)}, cloud ${queued.order} at ${clockOf(cloud.minute)} (sim: ${cloudAt}), day ${prep.day} ${prep.phase}, regulars: ${regulars.join(', ') || 'none'}` };
 }
 
 // --- Steps. ---
