@@ -818,6 +818,12 @@ legend {
   max-height: 100%;
   padding: 0;
 }
+/* A phone on its side: more room for what scrolls, so the longest line (why the save failed, #265) shows whole. */
+@media (max-height: 400px) {
+  .settings-sheet {
+    --sheet-pad-y: var(--space-2);
+  }
+}
 /* The layer itself never scrolls; no gutter, so the sheet stays centred. */
 .ui-screen.is-sheet {
   overflow: hidden;

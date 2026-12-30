@@ -158,7 +158,7 @@ const cases = [
         await first.close();
         server.state.dir = next;
         const page = await open();
-        await page.locator('[data-menu-line="update"]:not([hidden])').waitFor(WAIT);
+        await page.locator('.w-menu [data-menu-line="update"]:not([hidden])').waitFor(WAIT);
         await sleep(500);
         await still(page, check, 'a new version comes in');
       } finally {
