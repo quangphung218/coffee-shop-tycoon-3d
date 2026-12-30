@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame } from '../../src/sim/state';
 import { BULB_COUNT, litBulbs, showOnBulbs } from '../../src/ui/core/bulbs';
-import { LOAD_COMPONENTS, codeAssets, downloadedFraction } from '../../src/ui/core/loadProgress';
+import { LOAD_COMPONENTS, codeAssets, downloadedFraction, nunitoInShop } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
 import { mountGame } from '../../src/ui/screens/game';
 import { createMenuShell, LEAVE_MS, type MenuShell, type ShellOptions } from '../../src/ui/screens/menuShell';
@@ -63,6 +63,26 @@ describe('small fixes (#263, slice 1)', () => {
     for (const file of ['src/render/scene/facade.ts', 'src/render/actors/fx.ts', 'src/ui/share/weekCard.ts']) expect(readFileSync(file, 'utf8'), file).not.toMatch(/px '?Nunito'?,/);
     expect(readFileSync('src/main.ts', 'utf8')).not.toContain('@fontsource/nunito');
     expect(css('index.html')).not.toMatch(/font-family:[^;]*'Nunito'/);
+  });
+
+  it('changes a first visit to Nunito once the player is in the shop, and only when both weights are there', async () => {
+    const html = document.createElement('html');
+    const load = vi.fn((font: string) => Promise.resolve([font]));
+    const fonts = { load } as unknown as FontFaceSet;
+    await nunitoInShop(html, () => true, { load: () => Promise.reject(new Error('offline')) } as unknown as FontFaceSet);
+    expect(html.className).toBe('');
+    // Back on the menu before the files came: its font stays.
+    await nunitoInShop(html, () => false, fonts);
+    expect(html.className).toBe('');
+    load.mockClear();
+    await nunitoInShop(html, () => true, fonts);
+    expect(html.className).toBe('nunito-late');
+    expect(load.mock.calls.map(([font]) => font)).toEqual(["400 1em 'Nunito Canvas'", "700 1em 'Nunito Canvas'"]);
+    // A page that has Nunito from its first paint keeps it.
+    html.className = 'has-nunito';
+    await nunitoInShop(html, () => true, fonts);
+    expect(html.className).toBe('has-nunito');
+    expect(css('src/ui/styles/tokens.css')).toMatch(/:root\.nunito-late \{\s*--font-family-base:\s*'Nunito Canvas', 'Nunito Fallback'/);
   });
 
   it('holds the place of the lines under the buttons while they are hidden', () => {

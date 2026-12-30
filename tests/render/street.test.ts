@@ -30,6 +30,7 @@ import {
   walkerSlots,
   wrapX,
 } from '../../src/render/street/layout';
+import { DEFAULT_PITCH, DEFAULT_YAW } from '../../src/render/scene/camera';
 import { exitPoint } from '../../src/render/actors/sync';
 import { buildNavGrid, isWalkable } from '../../src/sim/nav';
 import { createNewGame } from '../../src/sim/state';
@@ -202,6 +203,44 @@ describe('walkers, buildings and props', () => {
     // expand_area at its max level reaches x = 9.5.
     expect(NEAR_BUILDINGS_MIN_X).toBeGreaterThan(9.5);
     expect(NEAR_WALK.minZ).toBeGreaterThan(INDOOR_AREA.maxZ + 3);
+  });
+
+  it('hides no table and no guest from the default camera, at every expansion level (#274)', () => {
+    const lots = buildingLots();
+    // To the camera; it is orthographic, so the same way from every point.
+    const toCamera = { x: Math.sin(DEFAULT_YAW) * Math.cos(DEFAULT_PITCH), y: Math.sin(DEFAULT_PITCH), z: Math.cos(DEFAULT_YAW) * Math.cos(DEFAULT_PITCH) };
+    /** Slab test; the roof slab of buildingBodyGeometry is 4 % wider and ends at 1.03 of the height. */
+    const hides = (lot: (typeof lots)[number], p: { x: number; y: number; z: number }): boolean => {
+      let near = 0;
+      let far = Infinity;
+      const half = { x: (lot.width / 2) * 1.04, z: (lot.depth / 2) * 1.04 };
+      for (const [from, dir, min, max] of [
+        [p.x, toCamera.x, lot.x - half.x, lot.x + half.x],
+        [p.y, toCamera.y, 0, lot.height * 1.03],
+        [p.z, toCamera.z, lot.z - half.z, lot.z + half.z],
+      ] as const) {
+        near = Math.max(near, (min - from) / dir);
+        far = Math.min(far, (max - from) / dir);
+      }
+      return near < far;
+    };
+    // The building of before: the test sees the fault.
+    expect(hides({ ...lots[0]!, x: 18.95, z: 5.05, width: 7.9, depth: 7.5, height: 6.8 }, { x: 10.25, y: 0.75, z: 2.75 })).toBe(true);
+    for (let level = 0; level <= 4; level++) {
+      const s = newState();
+      s.money = 1e9;
+      s.shopLevel = 20;
+      for (let i = 0; i < level; i++) expect(buyUpgrade(s, 'expand_area').ok).toBe(true);
+      expect(buyUpgrade(s, 'outdoor_seating').ok).toBe(true);
+      expect(s.tables.length).toBeGreaterThanOrEqual(3 + 3 * level);
+      const hidden: string[] = [];
+      for (const { pos } of s.tables) {
+        // Table top and its rim, the feet of the chairs, the heads of the two guests, and the bubble over them.
+        const points = [[0.95, 0], [-0.95, 0], [0, 0.75], [0.5, 0.75], [-0.5, 0.75], [0.7, 1.2], [-0.7, 1.2], [0.7, 2.2], [-0.7, 2.2]] as const;
+        for (const [dx, y] of points) for (const lot of lots) if (hides(lot, { x: pos.x + dx, y, z: pos.z })) hidden.push(`table ${pos.x},${pos.z}: ${dx},${y}`);
+      }
+      expect(hidden, `expansion ${level}`).toEqual([]);
+    }
   });
 
   it('alternates trees and lamps and leaves the shop door clear', () => {

@@ -89,9 +89,10 @@ Font chữ:
 
 - Nunito từ `@fontsource/nunito` (SIL OFL 1.1, xem [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)), khai báo trong `src/ui/styles/fonts.css`.
 - Chỉ subset `latin` và `vietnamese`, weight 400 và 700; 600 và 800 hiển thị bằng 700.
-- `@font-face` của `Nunito` dùng `font-display: optional`. Lần đầu mở trang, chữ dùng font của máy với số đo của Nunito (`Nunito Fallback`). Font không đổi trong một lần mở.
+- `@font-face` của `Nunito` dùng `font-display: optional`. Lần đầu mở trang, chữ dùng font của máy với số đo của Nunito (`Nunito Fallback`). Font không đổi khi menu đang hiện.
 - Lần đầu mở trang không tải Nunito cho chữ: `--font-family-base` chỉ có `Nunito` khi `<html>` có class `has-nunito`.
 - Từ lần thứ hai, script inline thêm class đó, `preload` bốn file font từ cache của Service Worker, và chữ dùng Nunito. Không bỏ bước `preload` này: thiếu nó, Chrome dùng font của máy ở mọi lần mở.
+- Lần đầu mở trang, khi người chơi vào quán, `nunitoInShop()` tải `Nunito Canvas` 400 và 700 rồi thêm class `nunito-late`. Từ lúc đó chữ dùng Nunito. Mất mạng thì chữ giữ font của máy.
 - Canvas (biển tên, bong bóng, ảnh chia sẻ) dùng họ `Nunito Canvas`: cùng file, `font-display: swap`. Chờ `document.fonts.load()` rồi mới vẽ.
 - `#ui` nằm trong safe area (`env(safe-area-inset-*)` ở `index.html`); canvas phủ cả màn hình. Toạ độ từ `world.screenPoint` phải trừ `#ui.offsetLeft/offsetTop` (`inUi` trong `src/main.ts`).
 - Token `--font-family-base` nằm ở `src/ui/styles/tokens.css`.
@@ -855,7 +856,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
    - Khi có menu, `showOnBulbs` (`src/ui/core/bulbs.ts`) vẽ tiếp từ `SceneGate` bằng cùng công thức (`codeAssets`), nên số bóng không lùi. Khi có lỗi, số bóng dừng lại.
    - Sau 8 s chưa có menu, thẻ `#boot` hiện "Mạng đang chậm, quán vẫn đang mở.". Nếu script hoặc stylesheet tải lỗi, thẻ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
 3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
-   - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
+   - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi. Script inline đặt `data-text-size` trước đó, để dãy bóng đèn đứng yên.
    - Ngôn ngữ là `en`: `main.ts` chờ `loadLocale('en')` rồi mới dựng menu (#191). Script inline đã thêm `modulepreload` cho chunk `en-*.js`, nên chunk đó tải song song với chunk chính.
    - Chunk `en-*.js` không tới: menu hiện bằng tiếng Việt và có dòng báo lỗi. Lựa chọn `en` đã lưu vẫn giữ, lần mở sau tải lại.
    - Đổi sang English trong Cài đặt: màn cũ giữ nguyên tới khi chunk tới, rồi mọi màn đổi trong một bước. Tải lỗi thì giữ tiếng Việt và báo ở dòng trạng thái.
@@ -902,6 +903,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 - `prepare()` chỉ tạo context và hai bus. Hàm không gọi `resume()` và không phát nhạc.
 - Safari không có `requestIdleCallback`: `whenIdle` dùng `setTimeout` 500 ms.
 - Trang đang ẩn thì chưa tạo context; hàm chờ tới khi trang hiện.
+- Người chơi đã chạm trước khi có audio (nút chờ cảnh 3D, #263) thì hàm gọi luôn `unlock()`, để vào quán là có tiếng.
 - `running()` là false tới khi có `unlock()`, kể cả khi trình duyệt cho context chạy ngay.
 
 Cử chỉ đầu tiên gọi `unlock()`: nhạc bắt đầu và context resume. Nếu chưa có context, `unlock()` tự tạo. `watchAudioUnlock` nghe `pointerdown`, `pointerup`, `keydown` trong suốt thời gian trang mở. Hàm gọi `unlock()` mỗi khi `audio.running()` là false, vì iOS có thể suspend hay interrupt context bất cứ lúc nào (#90).
@@ -1137,7 +1139,7 @@ Bóng đổ (`src/render/scene/ground.ts`, `SHADOWS` trong `renderer.ts`, #264):
 Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 
 - `facadePlan(layout, quality)` đặt cửa sổ, cửa kính, mái hiên và biển tên quán (`state.shopName` vẽ lên canvas). Hàm còn đặt chậu cây, bậc thềm, kệ lọ hạt, bảng menu, đèn thả, thảm cửa và quạt trần. Cửa sổ bỏ chỗ có tranh hay kệ sách. Quạt trần: một ở phòng chính, khu mở rộng cứ khoảng 4,5 đơn vị một quạt (một quạt ở cấp 1–2, hai ở cấp 3–4).
-- Tường, sàn và cửa sổ theo `buildingArea`, nên nối liền tới mép khu mở rộng ở mọi cấp (cấp 4 tới x = 13,5). Nhà bên phía quán ngoài phố đứng từ |x| ≥ `NEAR_BUILDINGS_MIN_X` (15), không đè quán cấp 4.
+- Tường, sàn và cửa sổ theo `buildingArea`, nên nối liền tới mép khu mở rộng ở mọi cấp (cấp 4 tới x = 13,5). Nhà bên phía quán ngoài phố đứng từ |x| ≥ `NEAR_BUILDINGS_MIN_X` (15), không đè quán cấp 4. Dãy nhà bên phải đứng từ x = `RIGHT_BUILDINGS_MIN_X` (18). Căn đầu cao tối đa `RIGHT_BUILDINGS_MAX_HEIGHT` (4,5 m), xa thêm 1 m thì được cao thêm 1 m. Nhờ vậy nhà không che bàn và khách ở góc camera mặc định (#274).
 - `FacadeView` gộp thành vài mesh, chỉ dựng lại khi `layoutKey` hoặc mức đồ họa đổi.
 - Đồ gắn tường co và ẩn theo tường khi tường hạ. Khung cửa, mái hiên và biển đứng riêng, nên vẫn thấy khi tường trước hạ.
 

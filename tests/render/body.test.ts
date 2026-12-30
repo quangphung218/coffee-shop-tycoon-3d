@@ -657,6 +657,23 @@ describe('people in the shop', () => {
     s.actors.dispose();
   });
 
+  it('keeps the arm of a wave when the cup is put down in the middle of it', () => {
+    const s = open();
+    const c = s.add({});
+    s.seatAt(c);
+    s.run(0.1);
+    s.state.events.push({ type: 'served', customerId: c.id, itemId: 'latte' } as never);
+    c.state = 'drinking';
+    s.run(1.9);
+    const left = (): number => Math.max(...s.bodies().map((b) => -bone(b, ARM_L).rotation.z));
+    const right = (): number => Math.max(...s.bodies().map((b) => bone(b, ARM_R).rotation.z));
+    expect(left()).toBeGreaterThan(2);
+    c.state = 'paying';
+    s.run(0.2, 0.5, () => expect(right()).toBeLessThan(1));
+    expect(left()).toBeGreaterThan(2);
+    s.actors.dispose();
+  });
+
   it('waves with the hand that holds nothing', () => {
     const cases = [
       { persona: undefined, arm: ARM_R },

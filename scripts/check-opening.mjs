@@ -35,8 +35,14 @@ const checker = (name) => (ok, what) => {
   console.log(`${ok ? 'ok' : '!!'} ${name}: ${what}`);
 };
 
-/** In the page before its scripts: every layout shift, and the width of the title at each frame of the menu. */
+/** In the page before its scripts: every sound and layout shift, and the width of the title at each frame of the menu. */
 function watchPage() {
+  window.__sounds = 0;
+  const start = AudioScheduledSourceNode.prototype.start;
+  AudioScheduledSourceNode.prototype.start = function (...args) {
+    window.__sounds++;
+    return start.apply(this, args);
+  };
   window.__shifts = [];
   window.__widths = new Set();
   new PerformanceObserver((list) => {
@@ -195,6 +201,50 @@ const cases = [
       const t = await page.evaluate(() => performance.getEntriesByName('cst:world')[0]?.startTime ?? 0);
       check(t > 0, `the shop opens by itself after cst:world (${Math.round(t)} ms)`);
       check((await page.locator('.hud').count()) === 1, 'one game');
+      const sounds = await page.waitForFunction(() => window.__sounds, null, { timeout: 6000 }).then((h) => h.jsonValue(), () => 0);
+      check(sounds > 0, 'the shop has sound with no second tap');
+      await page.locator('html.nunito-late').waitFor({ state: 'attached', ...WAIT });
+      const font = await page.evaluate(() => {
+        const el = document.body.appendChild(document.createElement('span'));
+        el.style.cssText = 'position:absolute;white-space:nowrap;font-size:40px;font-weight:700';
+        el.textContent = 'Đang chuẩn bị quán cà phê';
+        const width = (family) => ((el.style.fontFamily = family), el.getBoundingClientRect().width);
+        const widths = { shop: width('var(--font-family-base)'), real: width("'Nunito Canvas'"), other: width("'Nunito Fallback'") };
+        el.remove();
+        return widths;
+      });
+      check(font.shop === font.real && font.real !== font.other, `the shop is in Nunito on a first visit (${JSON.stringify(font)})`);
+    }),
+  () =>
+    runCase('bulbs', {}, async ({ server, check }) => {
+      const sizes = [[360, 640], [360, 720], [390, 720], [412, 732], [390, 844], [412, 915], [430, 932]];
+      const covered = [];
+      await Promise.all(
+        ['vi', 'en'].map(async (language) => {
+          for (const textSize of ['small', 'medium', 'large']) {
+            const context = await browser.newContext({ ...PHONE, serviceWorkers: 'block' });
+            await context.addInitScript(({ s, settings }) => {
+              localStorage.setItem(s.key, s.text);
+              localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+            }, { s: save, settings: { language, textSize } });
+            const page = await context.newPage();
+            await page.route(/assets\/three-/, () => {});
+            await page.goto(server.url);
+            await page.locator(CONTINUE).waitFor(WAIT);
+            for (const [width, height] of sizes) {
+              await page.setViewportSize({ width, height });
+              await sleep(100);
+              const n = await page.evaluate(() => {
+                const card = document.querySelector('.w-menu').getBoundingClientRect();
+                return [...document.querySelectorAll('#bulbs circle')].filter((b) => b.getBoundingClientRect().bottom > card.top).length;
+              });
+              if (n > 0) covered.push(`${width}x${height} ${language} ${textSize}: ${n}`);
+            }
+            await context.close();
+          }
+        }),
+      );
+      check(covered.length === 0, `the menu covers no bulb at ${sizes.length} phone sizes, three text sizes, vi and en${covered.length ? ` (${covered.join('; ')})` : ''}`);
     }),
   () =>
     runCase('slow', { net: { rtt: 560, mbps: 0.45 } }, async ({ open, check }) => {

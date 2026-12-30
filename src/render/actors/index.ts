@@ -193,6 +193,8 @@ interface Actor {
   lastSpeed: number;
   /** Coin-clock second a wave starts (Infinity = none planned, stays in the past once done). */
   waveAt: number;
+  /** The arm of that wave, chosen as it starts: the guest may put the cup down in the middle of it. */
+  waveLeft: boolean;
   /** Set off home, so the goodbye wave is planned once. */
   leaving: boolean;
   angry: boolean;
@@ -291,6 +293,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
       lean: 0,
       lastSpeed: 0,
       waveAt: Infinity,
+      waveLeft: false,
       leaving: false,
       angry: false,
       ghost: false,
@@ -418,7 +421,8 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
     drawn.headY = Math.min(1, Math.max(-1, drawn.headY * (lookAt && !moving ? 0.45 : 1) + actor.look));
     drawn.lean += actor.lean;
     fitSeat(drawn, layout.furnitureTier >= 2 ? CUSHION : 0, layout.premiumLevel.marble_tables > 0 ? MARBLE : 0);
-    if (!still) addWave(drawn, coinTime - actor.waveAt, wavesLeft(actor));
+    if (coinTime < actor.waveAt) actor.waveLeft = wavesLeft(actor);
+    if (!still) addWave(drawn, coinTime - actor.waveAt, actor.waveLeft);
     char.showProps(next, drawn.sit > 0.5);
     char.applyPose(drawn);
     char.applyBounce(actor.shownBounce);
@@ -440,6 +444,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
     const at = actor.waveAt;
     if (at !== Infinity && coinTime < at + WAVE_SECONDS * 2) return;
     actor.waveAt = coinTime + delay;
+    actor.waveLeft = wavesLeft(actor);
   }
 
   /** Whom a customer looks at: the guest across their table, or whoever serves at the counter. */

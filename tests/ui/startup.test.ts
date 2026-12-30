@@ -87,10 +87,22 @@ describe('openInLanguage (#191)', () => {
 describe('prepareAudioWhenIdle (#194)', () => {
   const page = (hidden: boolean): EventTarget & { hidden: boolean } => Object.assign(new EventTarget(), { hidden });
 
+  it('starts the sound itself when the tap came before the audio was in (#263), and only then', () => {
+    const now = (fn: () => void): void => fn();
+    const audio = { prepare: vi.fn(), unlock: vi.fn(), running: vi.fn(() => false) };
+    prepareAudioWhenIdle(page(false), () => audio, now, () => false);
+    expect(audio.unlock).not.toHaveBeenCalled();
+    prepareAudioWhenIdle(page(false), () => audio, now, () => true);
+    expect(audio.unlock).toHaveBeenCalledTimes(1);
+    audio.running.mockReturnValue(true);
+    prepareAudioWhenIdle(page(false), () => audio, now, () => true);
+    expect(audio.unlock).toHaveBeenCalledTimes(1);
+  });
+
   it('prepares the audio in idle time, not at once', () => {
     const tasks: (() => void)[] = [];
     const prepare = vi.fn();
-    prepareAudioWhenIdle(page(false), () => ({ prepare }), (fn) => tasks.push(fn));
+    prepareAudioWhenIdle(page(false), () => ({ prepare, unlock: vi.fn(), running: () => false }), (fn) => tasks.push(fn));
     expect(prepare).not.toHaveBeenCalled();
     tasks.shift()!();
     expect(prepare).toHaveBeenCalledTimes(1);
@@ -101,7 +113,7 @@ describe('prepareAudioWhenIdle (#194)', () => {
     const doc = page(true);
     const tasks: (() => void)[] = [];
     const prepare = vi.fn();
-    prepareAudioWhenIdle(doc, () => ({ prepare }), (fn) => tasks.push(fn));
+    prepareAudioWhenIdle(doc, () => ({ prepare, unlock: vi.fn(), running: () => false }), (fn) => tasks.push(fn));
     tasks.shift()!();
     expect(prepare).not.toHaveBeenCalled();
     doc.hidden = false;
