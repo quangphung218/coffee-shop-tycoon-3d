@@ -97,6 +97,20 @@ Font chữ:
 - `#ui` nằm trong safe area (`env(safe-area-inset-*)` ở `index.html`); canvas phủ cả màn hình. Toạ độ từ `world.screenPoint` phải trừ `#ui.offsetLeft/offsetTop` (`inUi` trong `src/main.ts`).
 - Token `--font-family-base` nằm ở `src/ui/styles/tokens.css`.
 
+## Lượt vào quán
+
+Khi người chơi mở một ván từ menu, camera đi từ phố vào quán (#263). Công tắc `OPENING` ở `src/ui/core/opening.ts` bật cả phần này.
+
+1. Người chơi chạm nút chính. `startGame` tạo ván, `main.ts` gọi `opening.enter()`. Chuông cửa kêu nếu audio đang chạy.
+2. Cửa mở, rồi camera đi. Ván mới mất 2 giây, ván đã lưu mất 1 giây. Mái bay lên, tường trước hạ xuống (`src/render/scene/opening.ts`).
+3. Sim không chạy trong lúc camera đi. HUD ẩn nhờ class `is-opening` trên `<html>`.
+4. Camera dừng ở góc của `CameraController.reset()`. HUD trượt vào, nút mở cửa nhận focus.
+
+- Lượt chạm hoặc phím thứ hai kết thúc lượt đi ngay (`watchSkip`). Lượt đó không tới canvas hay HUD.
+- Khi mất WebGL, khi tab bị ẩn hoặc khi một màn khác mở, lượt đi cũng kết thúc.
+- Khi người chơi bật giảm chuyển động, cảnh chỉ mờ dần trong 200 ms.
+- Nút "Chơi lại" không có lượt đi này.
+
 ## Vòng khung hình
 
 `src/main.ts` chạy mỗi `requestAnimationFrame`:
@@ -848,8 +862,9 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
 1. `index.html` vẽ ảnh phố `#street` ngay khi HTML tới (#263). Lớp này có màu nền trời, một ảnh tĩnh và dãy 18 bóng đèn `#bulbs`. CSS và SVG đều inline. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên lần vẽ đầu không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
    - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Lần đầu mở trang, ảnh chỉ được tải sau khi menu hiện. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
-   - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì bắt đầu lúc 18:30, ảnh ngày thì lúc 11:00 (`createMenuScene` trong `src/game.ts`).
-   - `main.ts` xoá `#street` một giây sau khi canvas có `is-ready`.
+   - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì ở 18:30, ảnh ngày thì ở 11:00 (`createStreetScene` trong `src/game.ts`). Có save thì cảnh là quán trong save mới nhất. Sim không chạy trên cảnh này.
+   - `#street-door` trong `index.html` ghi chỗ của cửa quán và số px mỗi mét. `main.ts` đọc phần tử này để đặt camera, nên cảnh 3D trùng với ảnh.
+   - `main.ts` xoá ảnh, tên quán và bóng đèn một giây sau khi canvas có `is-ready`. `#street-door` ở lại.
    - `#boot` chỉ dành cho trình đọc màn hình cho tới khi mạng chậm hoặc file lỗi. Khi đó thẻ của nó hiện, với một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng.
 2. Bóng đèn là chỗ duy nhất hiện tiến độ. Số bóng sáng bằng `floor(% × 18 / 100)`, nên đủ 18 bóng chỉ khi quán đã sẵn sàng. Trình đọc màn hình đọc % qua `role="progressbar"`.
    - Trước khi có menu, script inline tính theo dung lượng file `boot` đã tải xong (Resource Timing). Tổng là file `boot` cộng `scene`, nhân 0,55 (trọng số của mục `code`).
