@@ -292,6 +292,20 @@ describe('html.icons-hd (@2x atlas)', () => {
     expect(requests.map((r) => r.url)).toEqual([ICON_ATLAS_URLS[1], ICON_ATLAS_URLS[2]]);
   });
 
+  it('stays off the network while it is held, though the labels asked, then is fetched once', async () => {
+    const release = mod.holdHdAtlas();
+    const labels = mod.loadIconAtlas();
+    await settle();
+    expect(requests).toHaveLength(0);
+    release();
+    const hd = mod.enableHdIcons(html, screen2x);
+    await settle();
+    await deliver(0);
+    await Promise.all([labels, hd]);
+    expect(count(ICON_ATLAS_URLS[2])).toBe(1);
+    expect(html.classList.contains(ICONS_HD_CLASS)).toBe(true);
+  });
+
   it('lets the labels retry after a failed @2x fetch', async () => {
     const first = mod.loadIconAtlas();
     requests[0]!.fail();
@@ -304,17 +318,20 @@ describe('html.icons-hd (@2x atlas)', () => {
 
   it('is turned on by main.ts only in the scene-ready branch, after cst:world', () => {
     const src = MAIN_TS.replace(/\/\/.*$/gm, '');
+    // The mark is at the end of buildWorld, which loadWorld waits for; the atlas goes behind the game chunk.
+    expect(src).toMatch(/performance\.mark\('cst:world'\);\s*return w;\s*\};/);
     const calls = [...src.matchAll(/enableHdIcons\(\)/g)].map((m) => m.index!);
     expect(calls).toHaveLength(1);
     const call = calls[0]!;
     // The scene is ready once prepare() is through; the gate opens after the mark (#263).
-    const ready = src.lastIndexOf('await w.prepare(', call);
+    const ready = src.lastIndexOf('await buildWorld(', call);
     expect(src.indexOf("scene.setComponent('labels', { status: 'done' })")).toBeGreaterThan(call);
-    const world = src.lastIndexOf("performance.mark('cst:world')", call);
+    const plugged = src.lastIndexOf('useGame(await gameIn)', call);
     expect(ready).toBeGreaterThan(-1);
-    expect(world).toBeGreaterThan(ready);
-    // Same .then block: no catch or failure branch between the mark and the call.
-    expect(src.slice(world, call)).not.toMatch(/catch|status: 'error'/);
+    expect(plugged).toBeGreaterThan(ready);
+    expect(src.lastIndexOf('releaseHdAtlas()', call)).toBeGreaterThan(plugged);
+    // Same .then block: no catch or failure branch on the way to the call.
+    expect(src.slice(ready, call)).not.toMatch(/catch|status: 'error'/);
   });
 
   it('starts the @1x watch in main.ts before the menu mark, independent of the scene', () => {

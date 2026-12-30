@@ -73,13 +73,23 @@ const sceneReady = (): Promise<void> =>
     { timeout: 30_000, interval: 5 },
   );
 
+/** The timers of the page of this test. A later test has the same ids in its page: main.ts would take that one's street away. */
+let timers: ReturnType<typeof setTimeout>[] = [];
+const startTimer = globalThis.setTimeout;
+
 beforeEach(() => {
   vi.resetModules();
+  vi.stubGlobal('setTimeout', (...args: Parameters<typeof setTimeout>) => {
+    const id = startTimer(...args);
+    timers.push(id);
+    return id;
+  });
   vi.doMock('../../src/render/scene', () => ({ createWorld }));
   Object.assign(world, { poses: [], states: [], resets: 0, models: [] });
   performance.clearMarks();
   frames = [];
-  clock = performance.now();
+  // Each test is a page of its own: past 8 s its load counts as slow.
+  clock = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
   // The icon atlas.
@@ -88,6 +98,7 @@ beforeEach(() => {
   localStorage.setItem('cst3d:settings', JSON.stringify({ musicVolume: 0, sfxVolume: 0, language: 'vi' }));
 });
 afterEach(() => {
+  for (const id of timers.splice(0)) clearTimeout(id);
   vi.doUnmock('../../src/render/scene');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -129,6 +140,222 @@ describe('main.ts while the icons are late', () => {
 
 type Pose = { k: number; box?: boolean; still?: boolean } | null;
 const pose = (): Pose => world.poses.at(-1) as Pose;
+
+describe('main.ts and the game chunk, which comes behind the scene', () => {
+  /** Holds the game chunk back until `open` is called; `fails` rejects it that many times first. */
+  function holdGame(fails = 0): { open(): void; asked(): number } {
+    let open = (): void => undefined;
+    const turn = new Promise<void>((resolve) => (open = resolve));
+    let asked = 0;
+    vi.doMock('../../src/game', async (original) => {
+      asked++;
+      if (asked <= fails) throw new Error('offline');
+      await turn;
+      return original<object>();
+    });
+    return { open: () => open(), asked: () => asked };
+  }
+  afterEach(() => void vi.doUnmock('../../src/game'));
+  const shown = (): Promise<void> =>
+    vi.waitFor(
+      async () => {
+        await run(1);
+        expect(performance.getEntriesByName('cst:world')).toHaveLength(1);
+      },
+      { timeout: 30_000, interval: 5 },
+    );
+
+  it('shows the shop before it is in; a tap waits for it, then opens the shop once', async () => {
+    const game = holdGame();
+    saveGame(openDay(), '1', localStorage);
+    await loadPage();
+    await shown();
+    await run(5);
+    expect(world.states.at(-1)!.shopName).toBe('Quán Mây');
+    expect(gate!.ready).toBe(false);
+    button('continue').click();
+    await run(5);
+    expect(moving()).toBe(false);
+    expect(button('continue').classList.contains('is-entering')).toBe(true);
+    game.open();
+    await sceneReady();
+    await run(2);
+    expect(moving()).toBe(true);
+    await run(80);
+  });
+
+  /** Until the row of the code says that it failed. */
+  const failed = (): Promise<void> =>
+    vi.waitFor(
+      async () => {
+        await run(1);
+        expect(document.querySelector<HTMLElement>('.w-menu [data-component="code"]')!.hidden).toBe(false);
+      },
+      { timeout: 30_000, interval: 5 },
+    );
+
+  it('keeps the bulbs until it is in, after the picture has gone', async () => {
+    const game = holdGame();
+    await loadPage();
+    await shown();
+    await vi.waitFor(() => expect(document.getElementById('street-pic')).toBeNull(), { timeout: 5000 });
+    expect(document.getElementById('bulbs')).not.toBeNull();
+    // Over the canvas, which hid the street until now.
+    expect(document.getElementById('street')!.classList.contains('is-gone')).toBe(true);
+    game.open();
+    await sceneReady();
+    expect(document.getElementById('bulbs')).toBeNull();
+  });
+
+  it('in before the picture has gone: the bulbs go with it', async () => {
+    await openPage();
+    expect(document.getElementById('bulbs')).not.toBeNull();
+    await vi.waitFor(() => expect(document.getElementById('street-pic')).toBeNull(), { timeout: 5000 });
+    expect(document.getElementById('bulbs')).toBeNull();
+  });
+
+  it('tells the worker that the build runs only once the game is in too: an older one that plays stays in the cache', async () => {
+    let ran = (): boolean => true;
+    vi.doMock('../../src/ui/core/appUpdate', async (original) => ({
+      ...(await original<object>()),
+      createAppUpdate: (h: { ran(): boolean }) => {
+        ran = () => h.ran();
+        return { start: async () => undefined };
+      },
+    }));
+    try {
+      const game = holdGame();
+      await loadPage();
+      expect(ran()).toBe(false);
+      await shown();
+      expect(ran()).toBe(false);
+      game.open();
+      await sceneReady();
+      expect(ran()).toBe(true);
+    } finally {
+      vi.doUnmock('../../src/ui/core/appUpdate');
+    }
+  });
+
+  it('a tap that waits is dropped when it fails; Thử lại does not open the shop by itself', async () => {
+    holdGame(1).open();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    saveGame(openDay(), '1', localStorage);
+    await loadPage();
+    button('continue').click();
+    await failed();
+    expect(button('continue').classList.contains('is-entering')).toBe(false);
+    document.querySelector<HTMLElement>('.w-menu [data-component="code"] button')!.click();
+    await sceneReady();
+    await run(5);
+    expect(moving()).toBe(false);
+    button('continue').click();
+    expect(moving()).toBe(true);
+    await run(80);
+  });
+
+  it('Quán khác opens although the 3D scene failed', async () => {
+    vi.doMock('../../src/render/scene', () => ({
+      createWorld: () => {
+        throw new Error('no WebGL');
+      },
+    }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    saveGame(openDay(), '1', localStorage);
+    await loadPage();
+    await vi.waitFor(async () => {
+      await run(1);
+      expect(document.querySelector<HTMLElement>('.w-menu [data-component="world"]')!.hidden).toBe(false);
+    });
+    button('load').click();
+    await vi.waitFor(async () => {
+      await run(1);
+      expect(document.querySelector('.ui-screen:not([hidden]) .w-menu')).toBeNull();
+    });
+  });
+
+  it('after Nhận hàng, a game chunk that fails leaves the menu on the page, by day', async () => {
+    holdGame(9).open();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    saveGame(openDay(), '1', localStorage);
+    leaveMark({ slot: lineSlot('1'), from: '0.0.1', paused: true });
+    await loadPage('is-dawn is-evening');
+    await failed();
+    expect(document.querySelector('.ui-screen:not([hidden]) .w-menu')).not.toBeNull();
+    expect(document.getElementById('street')!.classList.contains('is-evening')).toBe(false);
+    expect(moving()).toBe(false);
+  });
+
+  it.each([
+    ['comes in', 0],
+    ['fails', 9],
+  ])('on a repeat visit the files are in the Service Worker: the scene waits until it %s', async (_what, fails) => {
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const game = holdGame(fails);
+      saveGame(openDay(), '1', localStorage);
+      await loadPage();
+      if (!fails) {
+        await run(20);
+        expect(performance.getEntriesByName('cst:world')).toHaveLength(0);
+        game.open();
+      }
+      await shown();
+      await vi.waitFor(async () => {
+        await run(1);
+        expect(gate!.ready).toBe(!fails);
+        expect(document.querySelector<HTMLElement>('.w-menu [data-component="code"]')!.hidden).toBe(!fails);
+      });
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
+
+  it('Quán khác, pressed while the scene loads, asks for it at once and opens', async () => {
+    let build = (): void => undefined;
+    const slow = new Promise<void>((resolve) => (build = resolve));
+    vi.doMock('../../src/render/scene', () => ({ createWorld: () => Object.assign(Object.create(createWorld()) as World, { prepare: () => slow }) }));
+    saveGame(openDay(), '1', localStorage);
+    await loadPage();
+    button('load').click();
+    await vi.waitFor(
+      async () => {
+        await run(1);
+        expect(document.querySelector('.ui-screen:not([hidden]) .w-menu')).toBeNull();
+      },
+      { timeout: 30_000, interval: 5 },
+    );
+    expect(performance.getEntriesByName('cst:world')).toHaveLength(0);
+    build();
+    await sceneReady();
+  });
+
+  it('a chunk that fails says so, and Thử lại asks for it again without building the scene twice', async () => {
+    let built = 0;
+    vi.doMock('../../src/render/scene', () => ({
+      createWorld: () => {
+        built++;
+        return createWorld();
+      },
+    }));
+    const game = holdGame(1);
+    game.open();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await loadPage();
+    await shown();
+    const row = (): HTMLElement => document.querySelector<HTMLElement>('.w-menu [data-component="code"]')!;
+    await vi.waitFor(async () => {
+      await run(1);
+      expect(row().hidden).toBe(false);
+    });
+    expect(gate!.ready).toBe(false);
+    row().querySelector('button')!.click();
+    await sceneReady();
+    expect(game.asked()).toBeGreaterThan(1);
+    expect(built).toBe(1);
+  });
+});
 
 describe('main.ts while a newer build waits (#265)', () => {
   const street = (): HTMLElement => document.getElementById('street')!;
@@ -177,6 +404,34 @@ describe('main.ts while a newer build waits (#265)', () => {
     expect(street().classList.contains('has-box')).toBe(false);
     expect(street().style.getPropertyValue('--night-card')).toBe('');
     await run(80);
+  });
+
+  it('makes no room on the still picture, which has no box; the scene that comes with Thử lại brings both', async () => {
+    let fail = true;
+    vi.doMock('../../src/render/scene', () => ({
+      createWorld: () => {
+        if (fail) throw new Error('no WebGL');
+        return createWorld();
+      },
+    }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    saveGame(openDay(), '1', localStorage);
+    await loadPage();
+    const row = (): HTMLElement => document.querySelector<HTMLElement>('.w-menu [data-component="world"]')!;
+    await vi.waitFor(async () => {
+      await run(1);
+      expect(row().hidden).toBe(false);
+    });
+    host.onReady();
+    measure();
+    expect(street().classList.contains('has-box')).toBe(false);
+    expect(street().style.getPropertyValue('--night-card')).toBe('');
+    fail = false;
+    row().querySelector('button')!.click();
+    await sceneReady();
+    // The card has the size it had: nothing measures it again.
+    expect(street().classList.contains('has-box')).toBe(true);
+    expect(street().style.getPropertyValue('--night-card')).toBe('370px');
   });
 
   it('the night has the box, in a shop that stands still in the evening; Để mai goes in from there', async () => {

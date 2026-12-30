@@ -32,6 +32,8 @@
 //             worker, online it gets the new build
 //   noscene   a cached build whose 3D chunk fails: it still says "Có hàng mới về",
 //             and "Thử lại" on the loading list gets the new build
+//   nogame    no room, and a build whose game chunk fails: the cache of the old
+//             build stays, and with the server down that one opens
 //   both      two tabs both move to the new build: the old cache goes
 //   damaged   a damaged file in the cache: "Thử lại" and the visit after it work
 //   full      no room for a second cache (#235): the box comes, "Nhận hàng"
@@ -85,7 +87,7 @@ const NEW_ITEM = 'wall_check_sw';
  * `off` turns the kill switch on, `item` adds a wall style (NEW_ITEM) older builds
  * do not know and drop from a save.
  */
-async function buildAs(outDir, tag, { version = tag, main = '', scene = '', oldSaves = false, off = false, item = false } = {}) {
+async function buildAs(outDir, tag, { version = tag, main = '', scene = '', game = '', oldSaves = false, off = false, item = false } = {}) {
   // Always set: SERVICE_WORKER in vite.config.ts may be 'off' in the repo.
   process.env.CST_SW = off ? 'off' : 'on';
   try {
@@ -102,6 +104,7 @@ async function buildAs(outDir, tag, { version = tag, main = '', scene = '', oldS
             const at = id.replace(ROOT, '');
             if (at === '/src/main.ts') return `${main}\n${code}\nglobalThis.__cstBuild = ${JSON.stringify(tag)};\n`;
             if (at === '/src/render/scene/index.ts' && scene) return `${scene}\n${code}`;
+            if (at === '/src/game.ts' && game) return `${game}\n${code}`;
             if (at === '/src/save/slots.ts' && oldSaves) {
               const old = code.replace(/SAVE_VERSION = (\d+)/, (_, n) => `SAVE_VERSION = ${n - 1}`);
               if (old === code) throw new Error('check-sw: SAVE_VERSION is not in slots.ts');
@@ -193,7 +196,7 @@ const clock = (page) => page.locator('.hud [data-stat="clock"]').textContent();
 async function main() {
   const lock = await acquirePerfLock(ROOT, { label: 'check-sw' });
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'cst-sw-')));
-  const dirs = Object.fromEntries(['v1', 'v2', 'v3', 'off', 'broken', 'noscene', 'old', 'mixed'].map((d) => [d, join(tmp, d)]));
+  const dirs = Object.fromEntries(['v1', 'v2', 'v3', 'off', 'broken', 'noscene', 'nogame', 'old', 'mixed'].map((d) => [d, join(tmp, d)]));
   let browser;
   const rows = [];
   try {
@@ -204,6 +207,7 @@ async function main() {
     await buildAs(dirs.off, 'off', { off: true });
     await buildAs(dirs.broken, 'broken', { main: "if (!globalThis.__never) throw new Error('check-sw: broken build');" });
     await buildAs(dirs.noscene, 'noscene', { scene: "if (!globalThis.__never) throw new Error('check-sw: broken scene');" });
+    await buildAs(dirs.nogame, 'nogame', { game: "if (!globalThis.__never) throw new Error('check-sw: broken game');" });
     await buildAs(dirs.old, 'old', { oldSaves: true });
     cpSync(dirs.v2, dirs.mixed, { recursive: true });
     cpSync(join(dirs.v1, 'index.html'), join(dirs.mixed, 'index.html'));
@@ -881,6 +885,29 @@ async function main() {
       await next.close();
       const last = await open();
       check((await buildOf(last)) === 'v3' && (await oneCache(last)), 'the visit after keeps it: one cache');
+    });
+
+    runCase('nogame', async ({ server, context, firstVisit, open, check, errors }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      server.state.maxAge = 0;
+      await limit(SPARE);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await page.locator('.w-menu [data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.close();
+      server.state.dir = dirs.nogame;
+      const bad = await context.newPage();
+      await bad.goto(server.url);
+      await world(bad);
+      await bad.locator('.w-menu [data-component="code"]').waitFor({ timeout: WAIT_MS });
+      check((await buildOf(bad)) === 'nogame', 'the page opens on a build that shows the shop but not the game');
+      await sleep(2500);
+      await bad.close();
+      errors.length = 0;
+      await server.stop();
+      const got = await buildOf(await open());
+      check(got === 'v1', `offline the old build still opens (${got})`);
     });
 
     runCase('ahead', async ({ server, open, cramped, keepsSave }) => {

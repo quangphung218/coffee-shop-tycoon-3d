@@ -248,7 +248,7 @@ Lệnh build rồi mở bản build ở khổ điện thoại 390×844. Mạng g
 | `loading-boot.png` | Ảnh phố và dãy bóng đèn trước khi có menu. |
 | `loading-menu.png` | Main Menu trong lúc tải cảnh 3D: số bóng đèn sáng là tiến độ. |
 | `loading-start.png` | Ván mới, cuộn tới cuối form: nút **Bắt đầu ngày 1** đã chạm và ghi "Đang mở cửa…", dòng "Mạng đang chậm…". |
-| `loading-error.png` | Main Menu khi `three-*.js` tải lỗi: thông báo, mục **Mã cảnh 3D** báo lỗi kèm nút **Thử lại**. |
+| `loading-error.png` | Main Menu khi `three-*.js` tải lỗi: thông báo, mục **Mã game** báo lỗi kèm nút **Thử lại**. |
 | `loading-retried.png` | Cùng trang sau khi bấm **Thử lại** lúc mạng đã có lại: cảnh 3D hiện. |
 | `loading-boot-error.png` | Màn chờ khi chunk chính tải lỗi: thông báo và nút **Thử lại**. |
 

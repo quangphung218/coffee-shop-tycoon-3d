@@ -157,7 +157,7 @@ describe('SceneGate', () => {
 
   it('weighs the overall percent by component and reads 100 only once every one is done', () => {
     const gate = new SceneGate({ status: 'loading', progress: 0, slow: false, components: initialComponents() });
-    // Mã cảnh 3D is 55 of the 100 weight: half of it is 27.5%.
+    // Mã game is 55 of the 100 weight: half of it is 27.5%.
     gate.setComponent('code', { status: 'loading', progress: 0.5 });
     expect(progressPercent(gate.state)).toBe(27);
 

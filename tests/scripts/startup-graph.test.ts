@@ -189,8 +189,30 @@ describe('main chunk static import graph (src/main.ts)', () => {
 
   it('loads the game and 3D scene chunks with import()', () => {
     const main = readFileSync(ENTRY, 'utf8');
+    expect(main).toContain("import('./shopScene')");
     expect(main).toContain("import('./game')");
     expect(main).toContain("import('./render/scene')");
+  });
+});
+
+describe('shop chunk static import graph (src/shopScene.ts): what the 3D scene waits for', () => {
+  it.each(['src/shopScene.ts', 'src/render/scene/index.ts'])('%s reaches no HUD, panel, report, game screen, audio or game text', (entry) => {
+    const g = walk(entry);
+    expect(g.unresolved).toEqual([]);
+    const late = ['src/ui/hud/', 'src/ui/panels/', 'src/ui/report/', 'src/audio/', 'src/ui/share/'];
+    const files = ['src/game.ts', 'src/ui/screens/game.ts', 'src/ui/screens/weekEnd.ts', 'src/ui/screens/pause.ts', 'src/ui/screens/newGame.ts', 'src/ui/screens/loadGame.ts', 'src/i18n/viRegulars.ts', 'src/i18n/viStreet.ts'];
+    const hits = [...g.parent.keys()].filter((f) => late.some((d) => f.startsWith(d)) || files.includes(f)).map((f) => chain(g, f));
+    expect(hits, `the 3D scene would wait for:\n${hits.join('\n')}`).toEqual([]);
+  });
+
+  it('is the only thing main.ts waits for before the scene; the game chunk follows', () => {
+    const main = readFileSync(ENTRY, 'utf8');
+    expect(main).toMatch(/loadWorld\(Promise\.all\(\[shopModule, worldModule\]\)/);
+    // It is asked for while the scene is built, and plugged in once the scene shows.
+    const [ahead, built, plugged] = ['const gameIn = loadGame(importGame)', 'await buildWorld(', 'useGame(await gameIn)'].map((s) => main.indexOf(s));
+    expect(ahead).toBeGreaterThan(0);
+    expect(built).toBeGreaterThan(ahead!);
+    expect(plugged).toBeGreaterThan(built!);
   });
 });
 

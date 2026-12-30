@@ -157,8 +157,8 @@ async function heldElsewhere(entry) {
 }
 
 /**
- * A page has started: `entry` is its main chunk, `ran` says that its 3D scene came
- * up. A build that does not run must not cost the player the one that does.
+ * A page has started: `entry` is its main chunk, `ran` says that its 3D scene
+ * and the game came up. A build that does not run must not cost the player the one that does.
  */
 async function settle({ entry, ran }) {
   if (URLS.has(entry)) {

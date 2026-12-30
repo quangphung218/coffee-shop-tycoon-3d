@@ -316,6 +316,22 @@ describe('#176 opening a #save= link', () => {
       });
     }
 
+    it.each([
+      ['a link', 'v1.x', null],
+      ['Ván mới', null, 'Ván mới'],
+      ['Tải game', null, 'Tải game'],
+      ['Cài đặt, which needs no game part', null, 'Cài đặt'],
+    ])('%s asks for the game part ahead of its turn', async (what, transfer, pressed) => {
+      const root = document.createElement('div');
+      document.body.append(root);
+      const onGameWanted = vi.fn();
+      const menu = createMenuShell({ root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS }, transfer, onGameWanted });
+      shells.push(menu);
+      await Promise.resolve();
+      if (pressed) button(root, pressed).click();
+      expect(onGameWanted.mock.calls.length > 0).toBe(!what.startsWith('Cài đặt'));
+    });
+
     it('a new language keeps the link save on offer', async () => {
       const { root, menu, game: g } = bootLate(createMemoryStorage(), await encodeTransfer(fileOf(game('Quán Bạn', 30))), () => undefined);
       await settle(root);

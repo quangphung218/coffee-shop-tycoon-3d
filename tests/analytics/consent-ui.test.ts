@@ -145,6 +145,7 @@ describe('consent strip and Settings toggle (E-23 T-81)', () => {
 
   it('Settings on the main menu applies the choice to the session; neither option is checked while unasked', () => {
     const { root, a } = mount();
+    root.querySelector<HTMLElement>('.w-menu [data-action="settings"]')!.click();
     const radios = [...root.querySelectorAll<HTMLInputElement>('input[data-setting="analyticsConsent"]')];
     expect(radios).toHaveLength(2);
     expect(radios.some((r) => r.checked)).toBe(false);

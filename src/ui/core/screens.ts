@@ -35,6 +35,7 @@ export function screenLayer(content: HTMLElement, options: ScreenOptions): HTMLE
 /** Shows at most one registered screen at a time inside `root`. */
 export class ScreenManager<Name extends string> {
   private readonly screens = new Map<Name, Screen>();
+  private readonly unbuilt = new Map<Name, () => Screen>();
   private active: Name | null = null;
   /** The screen under the one cover() shows, and what had the focus there. */
   private under: { name: Name; focus: Element | null } | null = null;
@@ -46,6 +47,17 @@ export class ScreenManager<Name extends string> {
     this.screens.set(name, screen);
     screen.el.hidden = true;
     this.root.append(screen.el);
+  }
+
+  /**
+   * Registers a screen that `build` makes the first time it is
+   * shown, so the Main Menu does not wait for it. One built before goes: the
+   * next use builds a new one (a new language).
+   */
+  addLater(name: Name, build: () => Screen): void {
+    this.screens.get(name)?.el.remove();
+    this.screens.delete(name);
+    this.unbuilt.set(name, build);
   }
 
   /**
@@ -76,7 +88,18 @@ export class ScreenManager<Name extends string> {
     return this.under?.name ?? this.active;
   }
 
+  /** The screen, unless it is still to be built (addLater). */
   get(name: Name): Screen | undefined {
+    return this.screens.get(name);
+  }
+
+  /** Builds the screen now if addLater() left it for later. */
+  build(name: Name): Screen | undefined {
+    const build = this.unbuilt.get(name);
+    if (build) {
+      this.unbuilt.delete(name);
+      this.add(name, build());
+    }
     return this.screens.get(name);
   }
 
@@ -116,9 +139,9 @@ export class ScreenManager<Name extends string> {
 
   /** Makes `name` the one screen on the page and tells the listeners. */
   private swap(name: Name | null): Screen | undefined {
+    const screen = name === null ? undefined : this.build(name);
     for (const [n, s] of this.screens) if (n !== name) s.el.hidden = true;
     this.active = name;
-    const screen = name === null ? undefined : this.screens.get(name);
     if (screen) screen.el.hidden = false;
     for (const fn of this.listeners) fn(name);
     return screen;

@@ -50,6 +50,11 @@
       #street.is-evening {
         background: linear-gradient(#3a3f78, #c97b7a 22%, #5d6d6a 24%);
       }
+      /* The 3D scene shows and the game still loads: only the bulbs are left, over the canvas. */
+      #street.is-gone {
+        z-index: 1;
+        pointer-events: none;
+      }
       html[data-text-size='medium'] #street {
         --card-h: 306px;
       }
@@ -72,7 +77,7 @@
          rest, so the door and its box stay in view. The live scene follows #street-door. */
       @media (orientation: portrait) {
         .street-art {
-          translate: 0 calc(-1 * max(0px, var(--night-card, 0px) + 18px + var(--box-in) * var(--art-w) * 0.03 - var(--card-h)));
+          translate: 0 calc(-1 * max(0px, var(--night-card, 0px) + 18px + var(--box-in, 0) * var(--art-w) * 0.03 - var(--card-h)));
           transition: translate 0.4s ease-out;
         }
       }
@@ -228,11 +233,11 @@
         }
         .street-art {
           --to: min(var(--art-w), 142vw);
-          --w: calc(var(--art-w) + var(--box-in) * (var(--to) - var(--art-w)));
+          --w: calc(var(--art-w) + var(--box-in, 0) * (var(--to) - var(--art-w)));
           --y: calc(var(--w) * -0.4533);
-          top: calc(var(--y) + var(--box-in) * min(0px, 100vh - 12px - env(safe-area-inset-bottom, 0px) - var(--w) * 0.4573));
+          top: calc(var(--y) + var(--box-in, 0) * min(0px, 100vh - 12px - env(safe-area-inset-bottom, 0px) - var(--w) * 0.4573));
           bottom: auto;
-          left: calc(var(--door-x) + var(--box-in) * min(0px, 71vw - var(--door-x)));
+          left: calc(var(--door-x) + var(--box-in, 0) * min(0px, 71vw - var(--door-x)));
           width: var(--w);
         }
         .bulbs {
@@ -285,6 +290,8 @@
         --safe-left: env(safe-area-inset-left, 0px);
         position: fixed;
         inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+        /* Over the bulbs that are left (#street.is-gone). */
+        z-index: 2;
         pointer-events: none;
       }
       #ui > * {

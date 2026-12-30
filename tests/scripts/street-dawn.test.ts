@@ -3,6 +3,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import INDEX_HTML from '../../index.html?raw';
 import { leaveMark, RETURN_KEY } from '../../src/save/returnMark';
 
+// No Node types in the project, and Vitest empties .css imports: node:fs through a dynamically named import.
+const FS_MODULE = 'node:fs';
+const { readdirSync, readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as {
+  readdirSync(path: string, options: { recursive: true }): string[];
+  readFileSync(path: string, encoding: 'utf8'): string;
+};
+
 // #265: the reload of "Nhận hàng". The boot script of index.html paints the night that the page
 // before left, and the day over it as far as the page has loaded. On a real page: npm run perf:delivery.
 
@@ -42,6 +49,26 @@ describe('the street makes room for the card (index.html); what is seen of the b
   it('follows one switch before and after the reload, so it does not jump', () => {
     expect(css).toMatch(/#street:is\(\.has-box, \.is-dawn\) \{ --box-in: 1; \}/);
     expect(css.match(/\.has-box/g)).toHaveLength(1);
+  });
+});
+
+describe('a browser without @property (Safari before 16.4, Firefox before 128)', () => {
+  const files = readdirSync('src', { recursive: true }).filter((f) => f.endsWith('.css'));
+  const all = [/<style>([\s\S]*?)<\/style>/.exec(INDEX_HTML)![1]!, ...files.map((f) => readFileSync(`src/${f}`, 'utf8'))].join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const names = [...all.matchAll(/@property\s+(--[\w-]+)/g)].map((m) => m[1]!);
+
+  /** The places that read `name` with no value to fall back on. */
+  const bare = (css: string, name: string): string[] => css.match(new RegExp(`var\\(\\s*${name}\\s*\\)`, 'g')) ?? [];
+
+  it('finds the registered variables', () => {
+    expect(names.sort()).toEqual(['--box-in', '--dawn', '--sb-thumb']);
+  });
+
+  it('gives each a value where it is read: the initial one of @property is not there', () => {
+    // --sb-thumb is set by the same rule that reads it.
+    expect(all).toMatch(/\{\s*--sb-thumb: transparent;[^}]*scrollbar-color: var\(--sb-thumb\) transparent;/);
+    expect(bare(all, '--sb-thumb')).toHaveLength(1);
+    for (const name of names.filter((n) => n !== '--sb-thumb')) expect(bare(all, name), name).toEqual([]);
   });
 });
 

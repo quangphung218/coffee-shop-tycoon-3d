@@ -4,6 +4,7 @@ import { saveGame, saveKey } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { createNewGame as createGameState } from '../../src/sim/state';
+import { ScreenManager, type Screen } from '../../src/ui/core/screens';
 import { mountGame } from '../../src/ui/screens/game';
 import { createMenuShell, type MenuShell, type ShellOptions } from '../../src/ui/screens/menuShell';
 import { menuButton } from './menuButton';
@@ -77,6 +78,31 @@ describe('createMenuShell', () => {
     expect(menu.screens.current).toBe('settings');
   });
 
+  it('builds the notice of a lost scene when it is needed, and one only after a new language', () => {
+    const root = document.createElement('div');
+    const screens = new ScreenManager<'menu' | 'late'>(root);
+    const screen = (text: string): Screen => {
+      const el = document.createElement('div');
+      el.textContent = text;
+      return { el };
+    };
+    let built = 0;
+    screens.add('menu', screen('menu'));
+    screens.addLater('late', () => screen(`late ${++built}`));
+    screens.show('menu');
+    expect(built).toBe(0);
+    screens.cover('late');
+    screens.uncover();
+    screens.cover('late');
+    expect(built).toBe(1);
+    expect(screens.get('late')!.el.hidden).toBe(false);
+    screens.uncover();
+    screens.addLater('late', () => screen(`late ${++built}`));
+    screens.show('late');
+    expect([...root.children].map((el) => el.textContent)).toEqual(['menu', 'late 2']);
+    expect(screens.get('menu')!.el.hidden).toBe(true);
+  });
+
   it('puts the HUD and report under the menu screens', () => {
     const { menu, options } = setup();
     const game = mountGame(menu, options);
@@ -86,7 +112,13 @@ describe('createMenuShell', () => {
     expect(children.indexOf(game.hud.el)).toBeGreaterThanOrEqual(0);
     expect(children.indexOf(game.hud.el)).toBeLessThan(children.indexOf(menu.screens.get('menu')!.el));
     expect(children.indexOf(game.report.el)).toBeLessThan(children.indexOf(menu.screens.get('menu')!.el));
+    // Cài đặt is built when it first opens: the menu does not wait for it, nor does the shop.
+    expect(menu.screens.get('settings')).toBeUndefined();
+    expect(menu.root.querySelector('.settings-sheet')).toBeNull();
+    menu.openSettings();
+    expect(menu.screens.current).toBe('settings');
     // Screens keep the pre-split order: new game and load before settings.
+    children.splice(0, children.length, ...menu.root.children);
     expect(children.indexOf(menu.screens.get('newGame')!.el)).toBeLessThan(children.indexOf(menu.screens.get('settings')!.el));
   });
 

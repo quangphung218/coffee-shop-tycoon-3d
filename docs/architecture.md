@@ -99,7 +99,7 @@ Font chữ:
 
 ## Lượt vào quán
 
-Khi người chơi mở một ván từ menu, camera đi từ phố vào quán (#263). Công tắc `OPENING` ở `src/ui/core/openingSwitch.ts` bật cả phần này. Phần còn lại (`opening.ts`) nằm trong chunk game, menu không chờ nó.
+Khi người chơi mở một ván từ menu, camera đi từ phố vào quán (#263). Công tắc `OPENING` ở `src/ui/core/openingSwitch.ts` bật cả phần này. Phần còn lại (`opening.ts`) nằm trong chunk `shopScene`, menu không chờ nó.
 
 1. Người chơi chạm nút chính. `startGame` tạo ván, `main.ts` gọi `opening.enter()`. Chuông cửa kêu nếu audio đang chạy.
 2. Cửa mở, rồi camera đi. Ván mới mất 2 giây, ván đã lưu mất 1 giây. Mái bay lên, tường trước hạ xuống (`src/render/scene/opening.ts`).
@@ -804,7 +804,7 @@ Mọi bước tất định: cùng state cho cùng đường và cùng chỗ đ�
 
 | Khóa `localStorage` | Nội dung |
 | --- | --- |
-| `cst3d:save:line:<id>` | Tự lưu của một **dòng chơi** (#120). Mỗi lần `startGame` (Ván mới, Chơi lại, Tải game, Tiếp tục, tải từ màn phá sản) là một dòng mới: `state.branchId` = UUID mới, và chỉ tab đó ghi key `line:<branchId>`, khi có `dayEnded`, lúc ẩn tab hay `pagehide`, lúc Về màn hình chính, khi bấm "Thử lưu lại" và khi bấm **Tải lại trang** (#205). Ghi qua `writeLine` (`src/save/save.ts`) theo thứ tự: (0) đọc thử key của dòng, đọc lỗi thì không ghi gì; (1) ghi bản mới (`saveGame`; state hỏng #86 hay hết quota thì dừng, không key nào khác bị đụng, toast "Bộ nhớ trình duyệt đầy, chưa tự lưu. Xoá bớt bản trong Tải game."); (2) chỉ khi ghi xong, nếu dòng được mở từ một mục Tự lưu (`parent` = key và các byte lúc mở), thì `retire` xoá key đó khi nó vẫn đúng các byte ấy. Đúng hay sai thì `parent` cũng bị bỏ: mỗi dòng thử một lần. Ô 1–3 không bao giờ là `parent`. Rủi ro còn lại: giữa `getItem` và `removeItem` ở bước 2 (cùng một task), tab đang chơi dòng cha có thể ghi chen vào; tab đó vẫn giữ state trong bộ nhớ và ghi lại key của nó ở lần lưu sau. Không giới hạn số mục: Tải game liệt kê mọi mục, mới nhất trước, mục nào cũng có Xoá. Một save sau 28 ngày khoảng 25 KB JSON (`tests/integration/save-size.test.ts`), nên 5 MB của một origin chứa khoảng 100 mục. |
+| `cst3d:save:line:<id>` | Tự lưu của một **dòng chơi** (#120). Mỗi lần `startGame` (Ván mới, Chơi lại, Tải game, Tiếp tục, tải từ màn phá sản) là một dòng mới: `state.branchId` = UUID mới, và chỉ tab đó ghi key `line:<branchId>`, khi có `dayEnded`, lúc ẩn tab hay `pagehide`, lúc Về màn hình chính, khi bấm "Thử lưu lại" và khi bấm **Tải lại trang** (#205). Ghi qua `writeLine` (`src/save/save.ts`) theo thứ tự: (0) đọc thử key của dòng, đọc lỗi thì không ghi gì; (1) ghi bản mới (`saveGame`; state hỏng #86 hay hết quota thì dừng, không key nào khác bị đụng, toast "Bộ nhớ trình duyệt đầy, chưa tự lưu. Về màn hình chính, xoá bớt bản trong Quán khác."); (2) chỉ khi ghi xong, nếu dòng được mở từ một mục Tự lưu (`parent` = key và các byte lúc mở), thì `retire` xoá key đó khi nó vẫn đúng các byte ấy. Đúng hay sai thì `parent` cũng bị bỏ: mỗi dòng thử một lần. Ô 1–3 không bao giờ là `parent`. Rủi ro còn lại: giữa `getItem` và `removeItem` ở bước 2 (cùng một task), tab đang chơi dòng cha có thể ghi chen vào; tab đó vẫn giữ state trong bộ nhớ và ghi lại key của nó ở lần lưu sau. Không giới hạn số mục: Tải game liệt kê mọi mục, mới nhất trước, mục nào cũng có Xoá. Một save sau 28 ngày khoảng 25 KB JSON (`tests/integration/save-size.test.ts`), nên 5 MB của một origin chứa khoảng 100 mục. |
 | `cst3d:save:auto` | Ô Tự lưu dùng chung của bản trước #120. Không đường nào ghi vào nữa. `migrateLayout` (`src/save/lines.ts`, chạy trong `createMenuShell` trước khi menu đọc slot) chép nguyên byte sang `line:<branchId>` (key đó đã có byte khác thì id mới; đã có key `line:` đúng các byte đó thì dùng luôn), đọc lại khớp rồi mới xoá `auto`, và chỉ khi `auto` vẫn đúng các byte đã chép (tab bản cũ có thể vừa ghi). Ô 1–3 có cờ `rescue: true` (bản cứu của #112) đi cùng đường. Chép lỗi thì giữ nguồn, Tải game vẫn liệt kê `auto` như một mục Tự lưu, lần mở trang sau thử lại. Chạy lại nhiều lần không đổi gì. |
 | `cst3d:save:1` … `cst3d:save:3` | Slot lưu tay từ menu Tạm dừng. Chỉ đổi khi người chơi bấm "Lưu vào Ô N" hoặc Xoá (và khi `migrateLayout` chuyển một bản cứu cũ đi). Ô đang giữ một ván mà dòng chơi này chưa ghi vào thì Tạm dừng hỏi tại chỗ trước, nêu tên: "Ô lưu N đang giữ ván <tên quán> (ngày N). Ghi đè?" (ô không đọc được, kể cả khi `getItem` ném lỗi, thì hỏi "…một bản lưu không đọc được…"). "Dòng này đã ghi" là so byte: `game.ts` giữ `manualWrites` (byte `saveGame` vừa ghi vào từng ô, ghi cả khi chỉ vào bộ nhớ tạm #85), xoá ở mỗi `startGame`; tab khác ghi đè ô đó thì byte khác và lần sau lại hỏi. Bấm "Ghi đè" thì đọc lại ô: byte khác lúc hỏi thì hỏi lại với tên mới, không ghi. State hỏng (#86) không hỏi, báo lỗi ngay. Ô trống thì lưu ngay. Nhập file ở Tải game (#130) cũng ghi vào đây, cùng luật hỏi (xem mục Xuất và nhập file). |
 | `cst3d:settings` | Cài đặt: âm lượng, chất lượng, tốc độ, kiểu phím camera, tốc độ xoay camera (`cameraRotateSpeed`, thiếu thì `normal`), giảm chuyển động (`reducedMotion`: `system` hay `reduce`, thiếu thì `system`). |
@@ -953,7 +953,7 @@ Khoảng cách giữa hai tiếng cùng loại:
 
 - `MIN_GAP_S` tính bằng giây thật, nên tốc độ game không đổi khoảng cách.
 - Tiếng đi theo từng khách (`CROWDED`) thưa dần khi quán đông, và nhỏ đi tối đa 30 %. Quán đầy là 16 khách.
-- `shopNow()` trong `src/game.ts` đếm khách từ state. Vì vậy, số khách vẫn đúng khi tua, lúc `drawWorld` không chạy.
+- `shopNow()` trong `src/shopScene.ts` đếm khách từ state. Vì vậy, số khách vẫn đúng khi tua, lúc `drawWorld` không chạy.
 
 Khi tua (#132), chỉ có tiếng lên cấp và tiếng đóng cửa. Tiếng đóng cửa phát sau khi tiếng lên cấp hết.
 
@@ -995,15 +995,15 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
 
 1. `index.html` vẽ ảnh phố `#street` ngay khi HTML tới (#263). Lớp này có màu nền trời, một ảnh tĩnh và dãy 18 bóng đèn `#bulbs`. CSS và SVG đều inline. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên lần vẽ đầu không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
    - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Lần đầu mở trang, ảnh chỉ được tải sau khi menu hiện. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
-   - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì ở 18:30, ảnh ngày thì ở 11:00 (`createStreetScene` trong `src/game.ts`). Có save thì cảnh là quán trong save mới nhất. Sim không chạy trên cảnh này.
+   - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì ở 18:30, ảnh ngày thì ở 11:00 (`createStreetScene` trong `src/shopScene.ts`). Có save thì cảnh là quán trong save mới nhất. Sim không chạy trên cảnh này.
    - `#street-door` trong `index.html` ghi chỗ của cửa quán và số px mỗi mét. `main.ts` đọc phần tử này để đặt camera, nên cảnh 3D trùng với ảnh.
-   - `main.ts` xoá ảnh, tên quán và bóng đèn một giây sau khi canvas có `is-ready`. `#street-door` ở lại.
+   - `main.ts` xoá ảnh và tên quán một giây sau khi canvas có `is-ready`. Bóng đèn ở lại tới khi quán sẵn sàng. `#street-door` ở lại.
    - `#boot` chỉ dành cho trình đọc màn hình cho tới khi mạng chậm hoặc file lỗi. Khi đó thẻ của nó hiện, với một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng.
 2. Bóng đèn là chỗ duy nhất hiện tiến độ. Số bóng sáng bằng `floor(% × 18 / 100)`, nên đủ 18 bóng chỉ khi quán đã sẵn sàng. Trình đọc màn hình đọc % qua `role="progressbar"`.
    - Trước khi có menu, script inline tính theo dung lượng file `boot` đã tải xong (Resource Timing). Tổng là file `boot` cộng `scene`, nhân 0,55 (trọng số của mục `code`).
    - Khi có menu, `showOnBulbs` (`src/ui/core/bulbs.ts`) vẽ tiếp từ `SceneGate` bằng cùng công thức (`codeAssets`), nên số bóng không lùi. Khi có lỗi, số bóng dừng lại.
    - Sau 8 s chưa có menu, thẻ `#boot` hiện "Mạng đang chậm, quán vẫn đang mở.". Nếu script hoặc stylesheet tải lỗi, thẻ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
-3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
+3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`. Màn Cài đặt và thông báo mất cảnh 3D chỉ dựng khi mở lần đầu (`screens.addLater`), nên menu không chờ hai màn này.
    - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi. Script inline đặt `data-text-size` trước đó, để dãy bóng đèn đứng yên.
    - Ngôn ngữ là `en`: `main.ts` chờ `loadLocale('en')` rồi mới dựng menu (#191). Script inline đã thêm `modulepreload` cho chunk `en-*.js`, nên chunk đó tải song song với chunk chính.
    - Chunk `en-*.js` không tới: menu hiện bằng tiếng Việt và có dòng báo lỗi. Lựa chọn `en` đã lưu vẫn giữ, lần mở sau tải lại.
@@ -1013,21 +1013,31 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
    - Main Menu đọc tóm tắt slot bằng `listSlotSummaries`, không nâng cấp hay ghi save. Tóm tắt có tên quán, ngày, tiền, giờ lưu, ngày nhận quà gần nhất và chuỗi quà trong `retention.login`.
    - Dòng "Quà ngày N đang chờ" dưới **Tiếp tục** so ngày đó với ngày trên máy, không import sim. Hàm dùng là `localDateKey` trong `src/ui/core/today.ts` và `pendingGiftDay` trong `mainMenu.ts`.
    - Phần quà ngày chỉ thêm vào chunk chính hai hàm nhỏ đó và phần đọc `retention.login.lastDate`, `streak` trong `slots.ts`. Bấm **Tiếp tục** mới đọc đầy đủ qua `loadGame`.
-4. Khi menu đã vẽ (`afterPaint()`), `main.ts` gọi song song `import('./game')` và `import('./render/scene')`, rồi `watchIconAtlas()` tải atlas @1x. Chunk game là `src/game.ts`: sim, HUD, Daily Report, panel, màn chơi `mountGame`, `src/save/save.ts` và âm thanh. Khi chunk game tới, `main.ts` tạo âm thanh (`createAudio`) và cảnh nền menu (`createMenuScene`). Sau đó `main.ts` gắn phần game vào menu bằng `attachGame`. Bấm **Ván mới** hay **Tải game** trước lúc đó thì màn ấy mở khi chunk game tới, nếu người chơi vẫn ở Main Menu. Khi cả hai chunk đã tới, các việc sau chạy theo thứ tự:
+4. Khi menu đã vẽ (`afterPaint()`), `main.ts` gọi song song `import('./shopScene')` và `import('./render/scene')`, rồi `watchIconAtlas()` tải atlas @1x. Cảnh 3D chỉ chờ hai chunk này. Phần còn lại của game tải trong lúc dựng cảnh, khi mạng đang rảnh.
+   - `src/shopScene.ts`: sim, `src/save/save.ts`, quán sau menu (`createStreetScene`) và đường vào quán (`createOpening`). `useShop` trong `main.ts` gắn phần này.
+   - `src/game.ts`: HUD, Daily Report, panel, màn chơi `mountGame` và âm thanh. `useGame` tạo âm thanh (`createAudio`) rồi gắn phần game vào menu bằng `attachGame`.
+   - Khi hai chunk đầu đã tới, `loadGame` gọi `import('./game')`, rồi việc dựng cảnh bắt đầu ngay. `useGame` chạy sau `cst:world`, nên cảnh không chờ phần này.
+   - Nếu Service Worker đang giữ file (lần mở lại), việc dựng cảnh chờ chunk game tới trước. Chờ như vậy tốn vài ms. Nếu không chờ, một khung hình 3D chạy trước `useGame` và quán mở chậm hơn khoảng 25 ms.
+   - Người chơi bấm **Ván mới**, **Tải game** hoặc mở link `#save=` trước lúc đó: menu gọi `onGameWanted`, và chunk game được tải ngay. Màn ấy mở khi chunk tới, nếu người chơi vẫn ở Main Menu.
+   - Dây bóng đèn ở lại trên canvas tới khi quán sẵn sàng, kể cả khi ảnh phố đã bị xoá (`#street.is-gone`). `#ui` nằm trên dây đèn, nên dây đèn không che màn nào.
+   - `appUpdate` chỉ báo `ran` khi cảnh đã hiện và phần game đã gắn. Service Worker xoá cache của bản cũ theo tín hiệu này. Vì vậy một bản có chunk game lỗi không làm mất bản cũ còn chạy được.
+   - Chunk game lỗi: cảnh vẫn hiện, mục `code` báo lỗi. Nút **Thử lại** tải lại chunk và không dựng lại cảnh.
+
+   Các việc dựng cảnh chạy theo thứ tự:
    1. `createWorld` dựng cảnh.
    2. `world.prepare()` làm sẵn nhãn của mọi icon (`LABEL_BUBBLES`, `LABEL_FACES`, gồm ngôi sao `VIP_ICON` trên đầu khách `vip`).
    3. `world.prepare()` đưa `WARM_BODIES` nhân vật và `WARM_COINS` popup xu vào pool.
    4. `world.prepare()` biên dịch shader bằng `compileAsync` và nạp texture nhãn bằng `renderer.initTexture`.
    5. `world.prepare()` vẽ một khung warm-up trên canvas còn ẩn, để nạp geometry lên GPU. Khung này có nhân vật đủ kiểu khách và tâm trạng, kèm nhãn, hơi, xu. Ở mức Cao, khung này nạp cả shader bóng đổ. Ở mức Vừa, bóng vào cảnh sau `cst:world` ([Khi chơi](#khi-chơi)).
 
-   Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy sim, chỉ bỏ qua phần vẽ.
-5. Sau `cst:world`, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)).
-6. Khi trang rảnh sau `cst:world`, `world.loadModels()` tải mẫu Blender ([Mẫu Blender](#mẫu-blender-266)). Sau đó `appUpdate.start()` đăng ký Service Worker ([Service Worker](#service-worker-193)).
+   Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy, chỉ bỏ qua phần vẽ.
+5. Khi phần game đã gắn, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)). `holdHdAtlas` giữ atlas này lại tới lúc đó. Nhãn 3D xin atlas ngay khi dựng cảnh, và 294 kB đó sẽ chiếm mạng của chunk game.
+6. Sau đó, khi trang rảnh, `world.loadModels()` tải mẫu Blender ([Mẫu Blender](#mẫu-blender-266)). Sau đó `appUpdate.start()` đăng ký Service Worker ([Service Worker](#service-worker-193)).
 
-Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có ba danh sách:
+Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có bốn danh sách:
 
 - `boot`: cho Main Menu.
-- `scene`: mọi file đến từ `import()` của chunk chính. Đó là chunk game kèm CSS của nó, chunk dùng chung, `src/render` và `three`.
+- `scene`: mọi file đến từ `import()` của chunk chính. Đó là chunk `shopScene`, chunk game kèm CSS của nó, chunk dùng chung, `src/render` và `three`.
 - `en`: danh mục tiếng Anh. Script inline cộng danh sách này vào `boot` khi ngôn ngữ là `en`. `scripts/check-dist.mjs` kiểm chunk này không lẫn vào chunk khác.
 - `fonts`: bốn file Nunito. Script inline `preload` các file này khi trang do Service Worker mở.
 
@@ -1037,7 +1047,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 
 | Mục (`id`) | Trọng số | Tiến độ lấy từ |
 | --- | --- | --- |
-| Mã cảnh 3D (`code`) | 55 | `watchDownloads`: dung lượng file `boot` và `scene` (chunk game, chunk dùng chung, `src/render`, `three`) đã xong; lúc dev nhảy thẳng từ 0 lên xong |
+| Mã game (`code`) | 55 | `watchDownloads`: dung lượng file `boot` và `scene` (chunk game, chunk dùng chung, `src/render`, `three`) đã xong; lúc dev nhảy thẳng từ 0 lên xong |
 | Font (`fonts`) | 5 | `loadFonts()`: `document.fonts.load` cho `Nunito Canvas` 700, cả hai subset |
 | Icon (`icons`) | 5 | `onIconAtlas()`: atlas @1x của `watchIconAtlas()` |
 | Dựng quán (`world`) | 10 | `createWorld` xong |
@@ -1048,6 +1058,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 
 `AudioContext` đầu tiên của trình duyệt chặn main thread khoảng 145 ms (#194). Vì vậy, `prepareAudioWhenIdle` gọi `audio.prepare()` lúc rảnh, sau `cst:world`:
 
+- `useGame` tạo âm thanh trước, nên hàm này chỉ được gọi sau `useGame`.
 - `prepare()` tạo context, các bus, rồi tính nhạc cụ lúc rảnh ([Âm thanh](#âm-thanh)). Hàm không gọi `resume()` và không phát nhạc.
 - Safari không có `requestIdleCallback`: `whenIdle` dùng `setTimeout` 500 ms.
 - Trang đang ẩn thì chưa tạo context; hàm chờ tới khi trang hiện.
@@ -1067,9 +1078,9 @@ Cử chỉ đầu tiên gọi `unlock()`: nhạc bắt đầu và context resume
   - Cảnh đang tải: lượt chạm chờ. Nút ghi "Đang mở cửa…" và giữ nguyên kích thước. `run` chạy đúng một lần sau `cst:world`. Chạm lại cùng nút không thêm gì. Chạm nút khác thì lượt mới thay lượt cũ.
   - Người chơi sang màn khác, hoặc cảnh lỗi: lượt chờ bị huỷ. Khi lỗi, nút bị khoá và ghi "Chưa tải được".
 - **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
-- Cảnh sẵn sàng (đủ 18 bóng, lượt chờ được chạy) chỉ khi mọi mục đã xong. `main.ts` đánh dấu mục `labels` xong sau `cst:world`.
+- Quán sẵn sàng (đủ 18 bóng, lượt chờ được chạy) chỉ khi mọi mục đã xong. `main.ts` đánh dấu mục `code` và `labels` xong sau khi phần game đã gắn, tức là sau `cst:world`.
 - Sau 8 s chưa xong, tính từ lúc mở trang: dưới các nút có dòng "Mạng đang chậm, quán vẫn đang mở.". Main Menu luôn giữ chỗ cho dòng này.
-- Một mục lỗi: dưới các nút có dòng báo lỗi và riêng dòng của mục đó (icon, tên, nút **Thử lại**). Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: `retryModule` gọi lại `import()` cho cả chunk game và chunk cảnh. Trình duyệt có thể giữ lỗi của module cũ. Vì vậy, nếu vẫn lỗi mà trang trả lời được, code tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
+- Một mục lỗi: dưới các nút có dòng báo lỗi và riêng dòng của mục đó (icon, tên, nút **Thử lại**). Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: `retryModule` gọi lại `import()` cho chunk `shopScene`, chunk game và chunk cảnh. Trình duyệt có thể giữ lỗi của module cũ. Vì vậy, nếu vẫn lỗi mà trang trả lời được, code tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
 - Khi đang chơi, quán, mở rộng, khu mới và hình theo bậc đều dựng bằng code. Ba thứ tải giữa game. Thứ nhất là chunk confetti, khi Daily Report đầu tiên có lên cấp. Thứ hai là atlas `tiers`, khi mở bảng Nâng cấp lần đầu. Hai thứ này không có chỉ báo tải; lỗi thì bỏ qua: không confetti, icon giữ bậc 1. Thứ ba là chunk thẻ chia sẻ, khi bấm **Chia sẻ** lần đầu. Dòng trạng thái cạnh nút ghi "Đang tạo ảnh…"; lỗi thì ghi để người chơi bấm lại.
 - Main Menu không tải thêm file nào cho phần lên cấp và bậc. `equipment.ts`, `upgradeFx.ts` nằm trong chunk `src/render`. Confetti và atlas `tiers` chỉ tải như trên. `fresh.ts` và phần atlas bậc của `icons.ts` nằm trong chunk chính nhưng không tải gì khi menu hiện.
 
@@ -1084,7 +1095,8 @@ Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo d�
 | `index-*.js` (chunk chính; từ `public/icons3d/atlas.json` chỉ lấy số đo lưới) | 44,7 kB | 17,5 kB | Ngay khi mở trang, cần cho Main Menu |
 | `en-*.js` (`src/i18n/en.ts`, #191; đo ở v0.57.2) | 104,5 kB | 30,2 kB | Chỉ khi ngôn ngữ là `en`: ngay khi mở trang, hoặc khi chọn English trong Cài đặt |
 | `index-*.css` | 58,6 kB | 10,2 kB | Ngay khi mở trang |
-| `game-*.js` (`src/game.ts`) | 197,0 kB | 65,6 kB | Sau khi Main Menu đã vẽ |
+| `shopScene-*.js` (`src/shopScene.ts`; đo ở v0.63.0 cộng PR #289) | 21,8 kB | 7,8 kB | Sau khi Main Menu đã vẽ |
+| `game-*.js` (`src/game.ts`; đo cùng lúc) | 301,9 kB | 95,3 kB | Khi chunk của cảnh 3D đã tới; gắn vào sau `cst:world` |
 | `game-*.css` (`src/ui/panels/panels.css`, `src/ui/report/report.css`) | 44,8 kB | 7,2 kB | Cùng chunk game |
 | `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 146,9 kB | 49,4 kB | Sau khi Main Menu đã vẽ |
 | `index-*.js` (`src/render`) | 123,4 kB | 44,3 kB | Sau khi Main Menu đã vẽ |
@@ -1232,7 +1244,7 @@ Các luật khác:
 - Khi trình duyệt không còn chỗ cho cache thứ hai, bản mới vẫn cài xong nhưng không có cache (#235).
   - Thùng hàng hiện như thường. Thẻ ghi thêm "Máy sắp đầy, lần tới cần có mạng để mở quán." **Nhận hàng** mở bản mới từ mạng.
   - Trước khi trang bản mới chạy, cache cũ còn nguyên. Khi mất mạng hoặc server trả lỗi (kể cả 404), worker mở bản cũ từ cache đó.
-  - Mỗi trang gửi `CLEAN` cho mọi worker của game: tên chunk chính và `ran` (cảnh 3D đã hiện, tức là đã tới `cst:world`).
+  - Mỗi trang gửi `CLEAN` cho mọi worker của game: tên chunk chính và `ran` (cảnh 3D đã hiện và phần game đã gắn).
   - **Khi một trang bản mới đã `ran`, không bản cũ nào được mở nữa.** Bản cũ mở save của bản mới sẽ bỏ phần nó không biết, rồi tự lưu đè.
   - Khi mọi tab đều chạy bản mới, worker chép file dùng lại được vào bộ nhớ rồi xoá cache cũ. Sau đó, worker tải phần còn lại và ghi cache mới.
   - Khi còn tab bản cũ, worker chỉ xoá `index.html` khỏi cache cũ. Tab đó vẫn tải được chunk của nó.

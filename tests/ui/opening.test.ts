@@ -376,7 +376,7 @@ describe('guards of the page start (#263)', () => {
 
   it('main.ts places HUD bubbles inside the safe area, takes the picture away and counts the slow mark from the page start', () => {
     expect(main).toContain('x: p.x - ui.offsetLeft, y: p.y - ui.offsetTop');
-    expect(main).toContain('setTimeout(clearStreet, STREET_GONE_MS)');
+    expect(main).toMatch(/setTimeout\(\(\) => \{\s*if \(scene\.ready\) clearBulbs\(\);\s*clearStreet\(\);\s*\}, STREET_GONE_MS\)/);
     expect(main).toMatch(/SCENE_SLOW_MS - performance\.now\(\)/);
   });
 

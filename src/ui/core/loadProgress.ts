@@ -7,7 +7,7 @@
  * The code item follows the files the page really downloads. vite.config.ts
  * writes the build's file list with byte sizes into index.html as
  * window.__cstAssets: `boot` is what the Main Menu needs (entry chunk and
- * CSS), `scene` the lazy three.js world. Resource Timing reports each file
+ * CSS), `scene` the lazy three.js world and the game. Resource Timing reports each file
  * once it has arrived, so the code item is the share of bytes finished. In
  * dev the lists are empty and it goes straight from 0 to done.
  */
@@ -83,7 +83,8 @@ export function componentsStatus(list: readonly LoadComponent[]): 'loading' | 'r
 /** The lists index.html put on window, or empty ones. */
 export function readAssets(): BuildAssets {
   const a = (globalThis as { __cstAssets?: Partial<BuildAssets> }).__cstAssets;
-  return { boot: Array.isArray(a?.boot) ? a.boot : [], scene: Array.isArray(a?.scene) ? a.scene : [] };
+  const list = (l: AssetList | undefined): AssetList => (Array.isArray(l) ? l : []);
+  return { boot: list(a?.boot), scene: list(a?.scene) };
 }
 
 /**

@@ -20,7 +20,7 @@ export const viScreens = {
   'screens.seed.copied': 'Đã chép seed {seed}',
   'screens.seed.copyFailed': 'Không chép được. Seed: {seed}',
 
-  'screens.load.code': 'Mã cảnh 3D',
+  'screens.load.code': 'Mã game',
   'screens.load.fonts': 'Font',
   'screens.load.icons': 'Icon',
   'screens.load.world': 'Dựng quán',
@@ -33,7 +33,7 @@ export const viScreens = {
   'screens.load.slow': 'Mạng đang chậm, quán vẫn đang mở.',
   'screens.boot.opening': 'Đang mở quán…',
   'screens.boot.failed': 'Không tải được game. Kiểm tra mạng rồi bấm Thử lại.',
-  'screens.load.sceneError': 'Không tải được quán 3D. Kiểm tra mạng rồi bấm Thử lại.',
+  'screens.load.sceneError': 'Không tải được quán. Kiểm tra mạng rồi bấm Thử lại.',
   'screens.load.webglError': 'Trình duyệt không dựng được quán 3D. Thử lại, hoặc mở bằng trình duyệt khác.',
   'screens.load.bar': 'Tải quán 3D',
   'screens.load.list': 'Thành phần đang tải',

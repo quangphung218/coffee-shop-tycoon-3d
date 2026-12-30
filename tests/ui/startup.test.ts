@@ -64,7 +64,11 @@ describe('openInLanguage (#191)', () => {
     const src = readFileSync('src/main.ts', 'utf8');
     expect(src).toMatch(/openInLanguage\(localeReady\(settings\.language\), \(\) => loadLocale\(settings\.language\), \(\) => start\(/);
     expect(src.match(/\bstart\(canvas/g)).toHaveLength(2); // its declaration and the call above
-    expect(src).toMatch(/performance\.mark\('cst:world'\);\s*prepareAudioWhenIdle\(document, \(\) => audio\);/);
+    // Behind useGame(), which makes the audio: before it there is none to prepare.
+    const [mark, made, asked] = ["performance.mark('cst:world')", 'useGame(await gameIn)', 'prepareAudioWhenIdle(document, () => audio)'].map((s) => src.indexOf(s));
+    expect(mark).toBeGreaterThan(0);
+    expect(made).toBeGreaterThan(mark!);
+    expect(asked).toBeGreaterThan(made!);
   });
 
   // #193: npm run sw checks these in a real browser, but not in CI: without a GPU its update checks take 20 s and more.
@@ -74,7 +78,7 @@ describe('openInLanguage (#191)', () => {
     expect(src).toMatch(/^ *onNewerSave: \(\) => appUpdate\.takeLatest\(\),$/m);
     expect(src).toMatch(/^ *online,\s*onReady: \(\) => \{\s*boxAtDoor = true;\s*shell\.updateReady\(\);\s*\},$/m);
     expect(src).toMatch(/^ *updateKept: \(\) => appUpdate\.kept\(\),\s*updateReachable: \(\) => appUpdate\.reachable\(\),$/m);
-    expect(src).toMatch(/^ *ran: \(\) => performance\.getEntriesByName\('cst:world'\)\.length > 0,$/m);
+    expect(src).toMatch(/^ *ran: \(\) => world !== null && game !== null,$/m);
     expect(src).toMatch(/^ *container: import\.meta\.env\.PROD && __SERVICE_WORKER__ \? workerContainer\(\) : undefined,$/m);
     expect(src).toMatch(/^ *whenIdle\(\(\) => void appUpdate\.start\(\)\);$/m);
     expect(src).toMatch(/^ *if \(workerContainer\(\)\?\.controller\) void appUpdate\.start\(\);$/m);
@@ -84,7 +88,7 @@ describe('openInLanguage (#191)', () => {
     expect(src).toMatch(/^ *returnTo: mark\?\.slot,$/m);
     expect(src).toMatch(/^ *returnMorning: mark\?\.next \? \{ panel: mark\.panel \} : null,$/m);
     expect(src).toMatch(/^ *onLeaveForUpdate: \(slot, morning\) => leaveMark\(\{ slot, from: APP_VERSION, \.\.\.\(morning \? \{ next: true, \.\.\.morning, name: game\?\.state\?\.shopName, card: nightCard \?\? undefined \} : \{ paused: true \}\) \}\),$/m);
-    expect(src.match(/retryModule\(\(\) => import\('[^']+'\), online, recover\)/g)).toHaveLength(2);
+    expect(src.match(/retryModule\(\(\) => import\('[^']+'\), online, recover\)/g)).toHaveLength(3);
     const html = readFileSync('index.html', 'utf8');
     expect(html).toMatch(/if \(!sw \|\| !sw\.controller\) return reload\(\);[\s\S]*?fetch\('\.\/', \{ method: 'HEAD', cache: 'no-store' \}\)[\s\S]*?\.unregister\(\)/);
   });
