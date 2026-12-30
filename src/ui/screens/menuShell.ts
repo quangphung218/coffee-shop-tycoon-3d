@@ -71,10 +71,10 @@ export interface GameMount {
   transferWaiting(): void;
   /** The payload Tải game still offers: no slot picked yet, not cancelled. */
   linkPending(): string | null;
-  /** A newer build is ready (#193): says so on the shop now and each later morning, with a button that runs `reload`. */
+  /** A newer build is ready (#193): says so on the shop each morning after a day, never during one (#265), with a button that runs `reload`. */
   updateReady(reload: () => void): void;
-  /** The autosave before that reload failed with `error`: the page stays, and `reload` runs only if the player still wants it. */
-  updateNotSaved(error: string, reload: () => void): void;
+  /** The autosave before that reload failed with `error`: the page stays, and `retry` tries both again. */
+  updateNotSaved(error: string, retry: () => void): void;
   /** Settings is opening: pauses a running game and returns where Back goes. */
   beforeSettings(): ShellScreen;
   /** The WebGL context is gone (#205): opens Tạm dừng over a day in play, as a hidden tab does; any other screen stays. */
@@ -127,7 +127,7 @@ export interface MenuShell {
   sceneLost(): void;
   /** The context is back: the notice gives way to the screen it covered, as the player left it. */
   sceneRestored(): void;
-  /** A newer build is ready (#193): the Main Menu shows it from now on, the shop once and each later morning. Never reloads by itself. */
+  /** A newer build is ready (#193): the Main Menu shows it from now on, the shop only between two days (#265). Never reloads by itself. */
   updateReady(): void;
   dispose(): void;
 }
@@ -170,26 +170,19 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     untold = false;
     game.transferWaiting();
   }
-  // #193: a newer build is ready, and the player in the shop was not told yet.
+  // #193: a newer build is ready.
   let update = false;
-  let updateUntold = false;
   function updateReady(): void {
     if (update) return;
-    update = updateUntold = true;
+    update = true;
     menu.showUpdate();
-    tellUpdate();
+    game?.updateReady(reloadForUpdate);
   }
-  /** As tellTransfer: an open screen covers the notice, so it waits for the shop. */
-  function tellUpdate(): void {
-    if (!game || !updateUntold || screens.current !== null) return;
-    updateUntold = false;
-    game.updateReady(() => reloadForUpdate());
-  }
-  /** "Tải lại": autosaves the running game first, as "Tải lại trang" does (#205); a failed save asks before going on. */
-  function reloadForUpdate(force = false): void {
-    const error = force ? null : (game?.saveForReload() ?? null);
+  /** "Tải lại": autosaves the running game first; without a save that is kept, nothing reloads (#265). */
+  function reloadForUpdate(): void {
+    const error = game?.saveForReload() ?? null;
     if (error !== null) {
-      game?.updateNotSaved(error, () => reloadForUpdate(true));
+      game?.updateNotSaved(error, reloadForUpdate);
       return;
     }
     const link = game?.linkPending() ?? null;
@@ -394,7 +387,6 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       // After the fade: the menu keeps its font to the end.
       setTimeout(() => void nunitoInShop(html, () => screens.current === null), LEAVE_MS);
       tellTransfer();
-      tellUpdate();
     } else
       queueMicrotask(() => {
         syncLanguage();
@@ -425,6 +417,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     changeSettings: (patch) => settingsScreen.apply(patch),
     attachGame(next) {
       game = next;
+      if (update) next.updateReady(reloadForUpdate);
       const open = pending;
       pending = null;
       // The link the player opened wins over a button pressed while loading.

@@ -3838,6 +3838,8 @@ async function checkUpdateNotice(browser, viewport, save, results) {
     await probe('Bản mới: menu', '[data-menu-line="update"]', ['span[role="status"]'], '.w-menu .menu-list .btn, .w-menu .menu-foot');
     await checkScreen(page, results, size, 'Bản mới: menu', { frame: 'nav.w-menu', scrollers: ['nav.w-menu'] });
     await page.getByRole('button', { name: new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'screens.menu.continue')}`) }).click();
+    // The shop says it only the morning after a day (#265).
+    await page.locator('.rpt-layer:not([hidden]) [data-action="next-day"]').click();
     const toast = page.locator('.toast', { has: page.locator('[data-action="update"]') });
     await toast.waitFor();
     // Hold it while measuring (it closes by itself).
@@ -3850,9 +3852,9 @@ async function checkUpdateNotice(browser, viewport, save, results) {
       };
     });
     await toast.locator('[data-action="update"]').click();
-    await page.locator('.toast [data-action="update-anyway"]').waitFor();
+    await page.locator('.toast [data-action="update-retry"]').waitFor();
     await settle(page);
-    await probe('Bản mới: chưa lưu được', '.toast:has([data-action="update-anyway"])', ['.toast-title', '.toast-text'], '.hud > .hud-cluster, nav.dock');
+    await probe('Bản mới: chưa lưu được', '.toast:has([data-action="update-retry"])', ['.toast-title', '.toast-text'], '.hud > .hud-cluster, nav.dock');
   } finally {
     await context.close();
   }
@@ -4433,7 +4435,8 @@ const JOBS = [
     }
   }),
   job('update', async ({ browser, mods, overflow, out }) => {
-    const updateSave = menuSave(mods);
+    // One tick before the report of day 1: the shop shows the notice after it.
+    const updateSave = saveText(mods.save, playFirstDay(mods, { shopName: 'Cà Phê Gió Mùa Sài Gòn 1', difficulty: 'easy', seed: FIXED_NOW >>> 0, hires: HIRES }), FIXED_NOW);
     for (const viewport of LOAD_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {

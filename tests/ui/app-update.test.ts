@@ -4,7 +4,7 @@ import { formatMessage } from '../../src/i18n/format';
 import type { MessageKey } from '../../src/i18n/vi';
 import { SAVE_VERSION, listSlots } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
-import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
+import { createMemoryStorage, defaultStorage, isPersistentStorage, type StorageLike } from '../../src/save/storage';
 import { encodeTransfer } from '../../src/save/transfer';
 import { step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
@@ -387,8 +387,10 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.line().hidden).toBe(false);
     expect(s.line().textContent).toBe(`${vt('screens.update.ready')}${vt('screens.update.reload')}`);
     expect(s.applyUpdate).not.toHaveBeenCalled();
-    s.line().querySelector('button')!.click();
+    const button = s.line().querySelector('button')!;
+    button.click();
     expect(s.applyUpdate).toHaveBeenCalledOnce();
+    expect(button.getAttribute('aria-busy')).toBe('true');
     expect(saves(s.storage)).toHaveLength(0);
   });
 
@@ -402,50 +404,131 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.line().hidden).toBe(false);
   });
 
-  it('during a day: one toast, no reload by itself, the day goes on; Tải lại saves the game first', () => {
+  /** Plays until the day's report is up, then "Sang ngày mới". */
+  function nextDay(s: ReturnType<typeof setup>, each: () => void = () => undefined): void {
+    for (let i = 0; s.game.state!.phase !== 'report'; i++) {
+      if (i > 3000) throw new Error('the day does not end');
+      run(s, 1);
+      each();
+    }
+    each();
+    expect(s.game.dispatch({ type: 'next_day' })).toBe(true);
+    run(s, 0);
+    events(s);
+  }
+  /** Hands the UI the events of a command, as the next frame does. */
+  function events(s: ReturnType<typeof setup>): void {
+    const state = s.game.state!;
+    s.game.handleEvents(state.events);
+    state.events = [];
+  }
+  const press = (el: HTMLElement | null, action: string): void => el!.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.click();
+
+  it.each([420, 600, 765, 1000, 1190, 'report'] as const)('a build that comes in at %s shows nothing until the day is over (#265)', (at) => {
     const s = setup();
-    openDay(s);
-    const minute = s.game.state!.minute;
-    s.menu.updateReady();
-    s.menu.updateReady();
-    run(s, 20);
-    expect(s.game.state!.minute).toBeGreaterThan(minute);
+    s.game.startGame(createNewGame('Quán Thử', 'normal', 7));
+    expect(s.game.dispatch({ type: 'start_day' })).toBe(true);
+    let told = false;
+    nextDay(s, () => {
+      const { phase, minute } = s.game.state!;
+      if (!told && (at === 'report' ? phase === 'report' : minute >= at)) {
+        told = true;
+        s.menu.updateReady();
+      }
+      expect(s.toast()).toBeNull();
+    });
+    expect(told).toBe(true);
+    expect(s.game.state!.phase).toBe('preparation');
+    expect(s.toast()).not.toBeNull();
     expect(s.applyUpdate).not.toHaveBeenCalled();
     expect(s.reload).not.toHaveBeenCalled();
-    const before = saves(s.storage).length;
-    s.applyUpdate.mockImplementation(() => expect(saves(s.storage).length).toBe(before + 1));
-    s.toast()!.querySelector<HTMLButtonElement>('[data-action="update"]')!.click();
-    expect(s.applyUpdate).toHaveBeenCalledOnce();
-    expect(s.game.state!.minute).toBeGreaterThan(minute);
+    // The doors open with the toast still up: it goes, and stays away for the day.
+    expect(s.game.dispatch({ type: 'start_day' })).toBe(true);
+    events(s);
+    expect(s.toast()).toBeNull();
+    nextDay(s, () => expect(s.toast()).toBeNull());
+    expect(s.toast()).not.toBeNull();
+  });
+
+  it('a toast pushed aside by a newer one does not come back during the day', () => {
+    const s = setup();
+    openDay(s);
+    s.menu.updateReady();
+    nextDay(s);
+    for (let i = 0; i < 4; i++) s.game.toasts.show({ level: 'warning', title: `W${i}` });
+    expect(s.toast()).toBeNull();
+    s.game.dispatch({ type: 'start_day' });
+    events(s);
+    for (const close of [...s.root.querySelectorAll<HTMLButtonElement>('.toast-close')]) close.click();
     expect(s.toast()).toBeNull();
   });
 
-  it('a failed save keeps the page and asks; "Vẫn tải lại" goes on without it', () => {
+  it('Tải lại writes the save first, then moves to the new build, and answers the press at once', () => {
+    const s = setup();
+    openDay(s);
+    s.menu.updateReady();
+    nextDay(s);
+    const order: string[] = [];
+    const setItem = s.storage.setItem.bind(s.storage);
+    s.storage.setItem = (key, value) => {
+      setItem(key, value);
+      if (key.startsWith('cst3d:save:')) order.push('saved');
+    };
+    s.applyUpdate.mockImplementation(() => order.push('apply'));
+    const button = s.toast()!.querySelector<HTMLButtonElement>('[data-action="update"]')!;
+    button.click();
+    expect(order).toEqual(['saved', 'apply']);
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.textContent).toBe(vt('screens.update.reloading'));
+    // It says so until the page is gone.
+    vi.advanceTimersByTime(UPDATE_TOAST_MS * 2);
+    expect(button.isConnected).toBe(true);
+  });
+
+  it('a storage that fails: no reload, however often it is tried; the next try that saves goes on', () => {
     const storage = createMemoryStorage();
     const s = setup(storage);
     openDay(s);
     s.menu.updateReady();
+    nextDay(s);
     const setItem = storage.setItem;
     storage.setItem = () => {
       throw new DOMException('full', 'QuotaExceededError');
     };
-    s.toast()!.querySelector<HTMLButtonElement>('[data-action="update"]')!.click();
-    expect(s.applyUpdate).not.toHaveBeenCalled();
-    const ask = s.toast(vt('screens.update.notSaved'))!;
-    expect(ask.getAttribute('role')).toBe('alert');
-    ask.querySelector<HTMLButtonElement>('[data-action="update-anyway"]')!.click();
-    expect(s.applyUpdate).toHaveBeenCalledOnce();
+    press(s.toast(), 'update');
+    const ask = (): HTMLElement | null => s.toast(vt('screens.update.notSaved'));
+    expect(ask()!.getAttribute('role')).toBe('alert');
+    expect(s.toast()).toBeNull();
+    press(ask(), 'update-retry');
+    press(ask(), 'update-retry');
+    expect(s.root.querySelectorAll('.toast')).toHaveLength(1);
+    expect(s.root.querySelector('[data-action="update-anyway"]')).toBeNull();
+    expect(s.applyUpdate).toHaveBeenCalledTimes(0);
     storage.setItem = setItem;
+    press(ask(), 'update-retry');
+    expect(s.applyUpdate).toHaveBeenCalledOnce();
   });
 
-  it('under an open screen the toast waits for the shop; it comes once and leaves by itself', () => {
+  it('storage that does not last (#85) counts as a failed save', () => {
+    vi.stubGlobal('localStorage', undefined);
+    const storage = defaultStorage();
+    vi.unstubAllGlobals();
+    expect(isPersistentStorage(storage)).toBe(false);
+    const s = setup(storage);
+    openDay(s);
+    s.menu.updateReady();
+    nextDay(s);
+    press(s.toast(), 'update');
+    expect(s.applyUpdate).toHaveBeenCalledTimes(0);
+    expect(s.toast(vt('screens.update.notSaved'))).not.toBeNull();
+  });
+
+  it('the morning toast leaves by itself; the Main Menu keeps its line', () => {
     const s = setup();
     openDay(s);
-    s.game.openPause();
     s.menu.updateReady();
-    expect(s.toast()).toBeNull();
-    s.menu.screens.show(null);
-    expect(s.toast()).not.toBeNull();
+    nextDay(s);
     vi.advanceTimersByTime(UPDATE_TOAST_MS);
     expect(s.toast()).toBeNull();
     s.game.openPause();
@@ -455,23 +538,11 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.line().hidden).toBe(false);
   });
 
-  it('a game started after the notice came in on the menu gets the toast too', () => {
+  it('a game started after the notice came in on the menu starts without it', () => {
     const s = setup();
     s.menu.updateReady();
     s.game.startGame(createNewGame('Quán Thử', 'normal', 7));
-    expect(s.toast()).not.toBeNull();
-  });
-
-  it('comes back the next morning, as the report clears it', () => {
-    const s = setup();
-    openDay(s);
-    s.menu.updateReady();
-    vi.advanceTimersByTime(UPDATE_TOAST_MS);
     expect(s.toast()).toBeNull();
-    s.game.handleEvents([{ type: 'phase', phase: 'closing' }]);
-    expect(s.toast()).toBeNull();
-    s.game.handleEvents([{ type: 'phase', phase: 'preparation' }]);
-    expect(s.toast()).not.toBeNull();
   });
 
   it('a morning without a newer build shows nothing', () => {
@@ -511,10 +582,13 @@ describe('"Có bản mới" in the UI', () => {
   it('a bankrupt game is not saved over its last playable day', () => {
     const s = setup();
     openDay(s);
-    s.game.state!.bankrupt = true;
     s.menu.updateReady();
-    s.toast()!.querySelector<HTMLButtonElement>('[data-action="update"]')!.click();
+    nextDay(s);
+    const before = saves(s.storage).map((x) => x.savedAt);
+    s.game.state!.bankrupt = true;
+    vi.advanceTimersByTime(1000);
+    press(s.toast(), 'update');
     expect(s.applyUpdate).toHaveBeenCalledOnce();
-    expect(saves(s.storage)).toHaveLength(0);
+    expect(saves(s.storage).map((x) => x.savedAt)).toEqual(before);
   });
 });

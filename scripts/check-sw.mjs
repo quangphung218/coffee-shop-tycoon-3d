@@ -4,11 +4,14 @@
 //   first     the worker installs after cst:world, one cache, no notice
 //   offline   server stopped: the page reaches cst:world, Tiếp tục opens the
 //             save, the lazy chunks (English, confetti, week card) load
-//   update    a new build is deployed during an open day: the notice shows, the
-//             day goes on, "Tải lại" saves the game and starts the new build,
-//             one cache left
-//   tabs      two tabs: one reloads, the other keeps its day and can still
-//             import its old lazy chunk, which the server no longer has
+//   update    a new build is deployed during an open day: nothing shows until the
+//             day is over (#265), then "Tải lại" saves the game and starts the
+//             new build, one cache left
+//   later     the notice is closed: the day opens without it, in the old build
+//   nosave    the storage takes no save: "Tải lại" says so and never reloads
+//   tabs      two tabs: one reloads, the other keeps its day, can still import
+//             its old lazy chunk, which the server no longer has, and says so the
+//             next morning
 //   menu      the notice on the Main Menu of the next visit
 //   link      a `#save=` link opened on a page the worker serves
 //   mixed     new sw.js next to an old index.html (CDN mid-deploy): not
@@ -56,6 +59,8 @@ import { loadSim, newGame, saveText } from './lib/saves.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const WAIT_MS = 20_000;
+/** 19:50, ten minutes before the doors close: the day ends in seconds at 8×. */
+const LATE_MINUTE = 19 * 60 + 50;
 /** Cases at the same time, each in its own context of the one browser. */
 const AT_ONCE = 3;
 const SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd', language: 'vi' };
@@ -197,6 +202,9 @@ async function main() {
     state.phase = 'peak';
     state.minute = 12 * 60;
     const save = saveText(mods.save, state, Date.now() - 60_000);
+    // The last minutes of a day, for the cases that need its end.
+    state.minute = LATE_MINUTE;
+    const lateSave = saveText(mods.save, state, Date.now() - 60_000);
     const payload = await mods.transfer.encodeTransfer(save.text);
 
     browser = await launchBrowser({ headless: process.env.SW_HEADED !== '1' });
@@ -204,10 +212,10 @@ async function main() {
     /** One case: its own server and browser profile. `run` gets helpers and returns the list of failures. */
     const only = process.env.SW_ONLY?.split(',');
     const queue = [];
-    const runCase = (name, run) => {
-      if (!only || only.includes(name)) queue.push(() => runOne(name, run));
+    const runCase = (name, run, { late = false } = {}) => {
+      if (!only || only.includes(name)) queue.push(() => runOne(name, run, late ? lateSave : save));
     };
-    const runOne = async (name, run) => {
+    const runOne = async (name, run, save) => {
       const server = await startPages({ dir: dirs.v1, maxAge: 600 });
       const context = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 1280, height: 800 } });
       await context.addInitScript(
@@ -241,6 +249,26 @@ async function main() {
         await page.locator('nav.w-menu .btn-primary').click();
         await page.locator('.hud [data-action="pause"]').waitFor();
       };
+      const toastOf = (page) => page.locator('.toast', { hasText: 'Có bản mới' });
+      const ready = (page) => until(page, 'the new build to wait', async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+      /** Plays the late save to its report, then "Sang ngày mới"; no notice before that. */
+      const toMorning = async (page) => {
+        // Hidden while another tab was in front: the day is paused.
+        const go = page.locator('.w-pause .btn-primary');
+        if (await go.isVisible()) await go.click();
+        await page.evaluate(() => {
+          globalThis.__early = 0;
+          new MutationObserver(() => {
+            if ([...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Có bản mới'))) globalThis.__early++;
+          }).observe(document.body, { childList: true, subtree: true });
+        });
+        await page.keyboard.press('Digit4');
+        const next = page.locator('.rpt-layer:not([hidden]) [data-action="next-day"]');
+        await next.waitFor({ timeout: 60_000 });
+        check((await page.evaluate(() => globalThis.__early)) === 0 && (await toastOf(page).count()) === 0, 'no notice from opening to the report');
+        await next.click();
+      };
+      const press = (page, button) => Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), button.click()]);
       /** Plays the saved day for a moment and lets the game save it, as when the tab closes. */
       const play = async (page) => {
         await resume(page);
@@ -307,7 +335,7 @@ async function main() {
       const notes = [];
       const check = (ok, what) => (ok ? notes : fails).push(what);
       try {
-        await run({ server, context, open, firstVisit, resume, check, errors, notes, cramped, takeUpdate, keepsSave });
+        await run({ server, context, open, firstVisit, resume, check, errors, notes, cramped, takeUpdate, keepsSave, toastOf, ready, toMorning, press });
         check(errors.length === 0, `page errors: ${errors.join(' | ') || 'none'}`);
       } catch (err) {
         fails.push(String(err?.message ?? err).split('\n')[0]);
@@ -354,29 +382,68 @@ async function main() {
       void context;
     });
 
-    runCase('update', async ({ server, firstVisit, resume, check }) => {
+    runCase('update', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning, press }) => {
       const page = await firstVisit();
       await resume(page);
       await page.evaluate(() => (window.__sameLoad = true));
       server.state.dir = dirs.v2;
       check((await askForUpdate(page)) === 'ok', 'update check ran');
-      const toast = page.locator('.toast', { hasText: 'Có bản mới' });
-      await toast.waitFor({ timeout: WAIT_MS });
+      const toast = toastOf(page);
+      await ready(page);
       const at = await clock(page);
-      await toast.hover();
-      await sleep(4000);
-      check((await page.evaluate(() => window.__sameLoad === true)) && (await clock(page)) !== at, `no reload by itself: the day went on from ${at} to ${await clock(page)}`);
+      await sleep(3000);
+      check((await toast.count()) === 0 && (await page.evaluate(() => window.__sameLoad === true)) && (await clock(page)) !== at, `no reload and no notice by itself: the day went on from ${at} to ${await clock(page)}`);
+      await toMorning(page);
+      await toast.waitFor({ timeout: WAIT_MS });
       const pressedAt = await clock(page);
-      await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), toast.locator('[data-action="update"]').click()]);
+      await press(page, toast.locator('[data-action="update"]'));
       await world(page);
       check((await buildOf(page)) === 'v2', 'Tải lại starts the new build');
       check(await oneCache(page), `one cache left (${JSON.stringify((await held(page)).caches)})`);
       await resume(page);
       const after = await clock(page);
       check(after >= pressedAt, `the game was saved: ${pressedAt} at the click, ${after} after Tiếp tục`);
-    });
+    }, { late: true });
 
-    runCase('tabs', async ({ server, firstVisit, open, resume, check }) => {
+    runCase('later', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning }) => {
+      const page = await firstVisit();
+      await resume(page);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await toMorning(page);
+      await toastOf(page).locator('.toast-close').click();
+      await page.locator('.hud [data-action="open"]').click();
+      const at = await clock(page);
+      await page.waitForFunction((t) => document.querySelector('.hud [data-stat="clock"]').textContent !== t, at, { timeout: WAIT_MS });
+      check((await toastOf(page).count()) === 0 && (await buildOf(page)) === 'v1', `closed: the day opens in the old build with no notice (${await clock(page)})`);
+    }, { late: true });
+
+    runCase('nosave', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning }) => {
+      const page = await firstVisit();
+      let loads = 0;
+      page.on('load', () => loads++);
+      await resume(page);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await toMorning(page);
+      await toastOf(page).waitFor({ timeout: WAIT_MS });
+      await page.evaluate(() => {
+        Storage.prototype.setItem = () => {
+          throw new DOMException('full', 'QuotaExceededError');
+        };
+      });
+      await toastOf(page).locator('[data-action="update"]').click();
+      const retry = page.locator('.toast [data-action="update-retry"]');
+      await retry.click({ timeout: WAIT_MS });
+      await retry.waitFor({ timeout: WAIT_MS });
+      // Longer than apply() waits for the new worker (TAKE_OVER_MS).
+      await sleep(4000);
+      check(loads === 0 && (await buildOf(page)) === 'v1', `the save fails twice: no reload (${loads}), the old build goes on`);
+    }, { late: true });
+
+    runCase('tabs', async ({ server, firstVisit, open, resume, check, toastOf, toMorning, press }) => {
       const a = await firstVisit();
       const b = await open();
       await resume(b);
@@ -402,14 +469,15 @@ async function main() {
       if (await go.isVisible()) await go.click();
       const at = await clock(b);
       await b.waitForFunction((t) => document.querySelector('.hud [data-stat="clock"]').textContent !== t, at, { timeout: WAIT_MS });
-      const toast = b.locator('.toast', { hasText: 'Có bản mới' });
+      const toast = toastOf(b);
+      await toMorning(b);
       await toast.waitFor({ timeout: WAIT_MS });
-      check(true, 'tab B plays on and shows the notice');
+      check(true, 'tab B plays on and shows the notice in the morning');
       await a.close();
-      await Promise.all([b.waitForEvent('load', { timeout: WAIT_MS }), toast.locator('[data-action="update"]').click()]);
+      await press(b, toast.locator('[data-action="update"]'));
       await world(b);
       check((await buildOf(b)) === 'v2' && (await oneCache(b)), 'tab B reloads into the new build when asked; one cache left');
-    });
+    }, { late: true });
 
     runCase('menu', async ({ server, firstVisit, open, check }) => {
       const page = await firstVisit();
@@ -562,7 +630,7 @@ async function main() {
       errors.length = 0;
     });
 
-    runCase('full', async ({ server, context, firstVisit, open, resume, check }) => {
+    runCase('full', async ({ server, context, firstVisit, open, resume, check, toastOf, ready, toMorning, press }) => {
       const limit = await limiter(context, new URL(server.url).origin);
       const page = await firstVisit();
       // Offline must mean the worker's caches, not the browser's HTTP cache.
@@ -575,14 +643,16 @@ async function main() {
       page.on('load', () => loads++);
       server.state.dir = dirs.v2;
       await askForUpdate(page);
-      const toast = page.locator('.toast', { hasText: 'Có bản mới' });
+      const toast = toastOf(page);
+      await ready(page);
+      await toMorning(page);
       await toast.waitFor({ timeout: WAIT_MS });
       const kept = (await held(page)).caches;
       check(kept.length === 1 && kept[0].name === old.name && kept[0].files === old.files, `the notice shows, the old cache is whole (${JSON.stringify(kept)})`);
       const leak = (await usage(page)) - before;
       check(leak < SPARE, `the failed write leaves ${Math.round(leak / 1000)} kB counted`);
       const at = await clock(page);
-      await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), toast.locator('[data-action="update"]').click()]);
+      await press(page, toast.locator('[data-action="update"]'));
       await world(page);
       check((await buildOf(page)) === 'v2', 'Tải lại opens the new build');
       await page.evaluate((n) => (globalThis.__old = n), old.name);
@@ -603,7 +673,7 @@ async function main() {
       check((await buildOf(off)) === 'v2', 'with the server down the new build opens, not the old one on its save');
       await resume(off);
       check(true, 'and Tiếp tục opens the save');
-    });
+    }, { late: true });
 
     runCase('gone', async ({ server, context, firstVisit, open, check }) => {
       const limit = await limiter(context, new URL(server.url).origin);
@@ -728,7 +798,7 @@ async function main() {
       check(true, 'the menu and the 3D scene open');
     });
 
-    runCase('kill', async ({ server, firstVisit, open, resume, check }) => {
+    runCase('kill', async ({ server, firstVisit, open, resume, check, toastOf, toMorning, press }) => {
       // The HTTP cache of the visit before has expired, as 10 minutes later.
       server.state.maxAge = 0;
       const page = await firstVisit();
@@ -740,10 +810,11 @@ async function main() {
       await until(visit, 'the kill switch', async () => (await navigator.serviceWorker.getRegistrations()).length === 0 && (await caches.keys()).length === 0);
       check(true, 'one visit after the kill switch: 0 registrations, 0 caches');
       await resume(visit);
-      await Promise.all([visit.waitForEvent('load', { timeout: WAIT_MS }), visit.locator('.toast [data-action="update"]').click()]);
+      await toMorning(visit);
+      await press(visit, toastOf(visit).locator('[data-action="update"]'));
       await world(visit);
       await resume(visit);
-      check((await buildOf(visit)) === 'off', 'Tải lại during a day opens the build without a worker, the game goes on');
+      check((await buildOf(visit)) === 'off', 'Tải lại opens the build without a worker, the game goes on');
       await visit.close();
       const at = server.state.requests.length;
       const next = await open();
@@ -752,7 +823,7 @@ async function main() {
       const asked = server.state.requests.slice(at).map((r) => r.path);
       check((await buildOf(next)) === 'off' && asked.includes('index.html'), 'the next visit comes from the network');
       check(h.registrations === 0 && h.caches.length === 0 && !asked.includes('sw.js'), `and registers nothing: ${JSON.stringify(h)}`);
-    });
+    }, { late: true });
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
         for (let next = queue.shift(); next; next = queue.shift()) await next();

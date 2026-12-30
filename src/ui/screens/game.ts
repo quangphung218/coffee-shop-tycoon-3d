@@ -94,7 +94,7 @@ export const ANGRY_HINT = formatMessage('vi', 'screens.game.angryHint');
 export const ANGRY_HINT_DAY1 = formatMessage('vi', 'screens.game.angryHintDay1');
 /** Day 1: the "Khách bỏ đi" toast hides by itself after this long (UX-306). */
 export const DAY1_WALKOUT_TOAST_MS = 6000;
-/** "Có bản mới" stays this long on the shop (#193); the Main Menu keeps its line. */
+/** "Có bản mới" stays this long on the shop in the morning (#193, #265); the Main Menu keeps its line. */
 export const UPDATE_TOAST_MS = 12_000;
 /** A save refused because the running game holds values a save cannot (#86); the slot keeps its last good save. */
 export const INVALID_SAVE = formatMessage('vi', 'screens.game.invalidSave');
@@ -116,12 +116,17 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   const { root, storage, scene, screens } = base;
   let state: GameState | null = null;
   const toasts = new Toasts();
-  // #193: set once a newer build is ready; its toast leaves by itself and the
-  // day's report clears it, so each morning shows it again.
+  // #193: set once a newer build is ready. Its toast shows only between two days (#265):
+  // after "Sang ngày mới", until the doors open.
   let updateReload: (() => void) | null = null;
   function showUpdate(): void {
     if (!updateReload) return;
-    toasts.show({ key: 'update', replace: true, level: 'info', icon: 'i-sparkle', title: t('screens.update.ready'), text: t('screens.update.text'), action: { label: t('screens.update.reload'), name: 'update', run: updateReload }, visibleMs: UPDATE_TOAST_MS });
+    toasts.show({ key: 'update', replace: true, level: 'info', icon: 'i-sparkle', title: t('screens.update.ready'), text: t('screens.update.text'), action: { label: t('screens.update.reload'), name: 'update', run: updateReload, busy: t('screens.update.reloading') }, visibleMs: UPDATE_TOAST_MS });
+  }
+  /** The doors open: nothing about a newer build during the day. */
+  function hideUpdate(): void {
+    toasts.dismiss('update');
+    toasts.dismiss('update-not-saved');
   }
   const serveHints = createServeHints(storage, options.locateHint);
   // #246: name tags and the line of guests who come back.
@@ -795,6 +800,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       const expired = highExpiry.take(state);
       let prepSeen = false;
       let morning = false;
+      let opened = false;
       // #161: the day's toasts close when its report or the week end comes up, so none lies over their numbers.
       let reportUp = false;
       // A uniform unlocked by a level-up on the day's last tick shows after that clear, as the High expiry does (#166).
@@ -839,7 +845,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         }
         if (event.type === 'phase') {
           logPlay('phase', event.phase);
-          if (event.phase === 'opening') hintSpeed();
+          if (event.phase === 'opening') {
+            opened = true;
+            hintSpeed();
+          }
           if (event.phase === 'preparation') morning = true;
         }
         else if (event.type === 'week_ended') {
@@ -869,7 +878,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         toasts.clear();
         for (const u of unlocked) toasts.show(u);
       }
-      if (morning) showUpdate();
+      if (morning && state.phase === 'preparation') showUpdate();
+      if (opened) hideUpdate();
       // Should the sim's notifies move, the button still shows.
       for (const policy of expired) toasts.show(highExpiryToast(policy, dispatch));
     },
@@ -885,9 +895,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     linkPending: () => load.linkPending(),
     updateReady(reload) {
       updateReload = reload;
-      showUpdate();
     },
-    updateNotSaved: (error, reload) => toasts.show({ key: 'update-not-saved', replace: true, level: 'error', icon: 'i-save', title: t('screens.update.notSaved'), text: error, action: { label: t('screens.sceneLost.anyway'), name: 'update-anyway', run: reload } }),
+    updateNotSaved(error, retry) {
+      hideUpdate();
+      toasts.show({ key: 'update-not-saved', level: 'error', icon: 'i-save', title: t('screens.update.notSaved'), text: error, action: { label: t('screens.common.retry'), name: 'update-retry', run: retry, busy: t('screens.update.reloading') } });
+    },
     continueGame(slot) {
       const r = openSave(slot, storage);
       if (r.ok) startGame(r.value.state, slot, r.value.text);

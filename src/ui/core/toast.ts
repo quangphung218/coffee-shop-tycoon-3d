@@ -2,6 +2,7 @@ import type { NotifyLevel } from '../../sim/types';
 import { h } from './dom';
 import { t } from './i18n';
 import { icon, type IconId } from './icons';
+import { showBusy } from './busy';
 
 /** design/tokens.json duration.toast-visible. */
 export const TOAST_VISIBLE_MS = 4000;
@@ -42,6 +43,8 @@ export interface ToastAction {
   /** The button's data-action; default "toast-action". */
   name?: string;
   run(): void;
+  /** Said by the button from the press on, for a `run` that ends in a page reload: the toast stays, with the button at work (#265). */
+  busy?: string;
 }
 
 export interface MergeSpend {
@@ -73,6 +76,8 @@ interface Live {
   merged: Merged | null;
   timer: ReturnType<typeof setTimeout> | null;
   hold: boolean;
+  /** Its button is at work until the page reloads. */
+  busy?: boolean;
   /** #162: the detail is shown under the title on the phone's one line (tap or ⌄). */
   open: boolean;
   more: HTMLButtonElement;
@@ -228,7 +233,15 @@ export class Toasts {
       this.setOpen(toast, !toast.open);
     });
     action?.addEventListener('click', () => {
-      input.action!.run();
+      const { run, busy } = input.action!;
+      if (busy !== undefined) {
+        showBusy(action, busy);
+        toast.busy = true;
+        this.arm(toast);
+        run();
+        return;
+      }
+      run();
       this.close(toast);
     });
     const hold = (on: boolean) => () => {
@@ -277,7 +290,7 @@ export class Toasts {
   private arm(t: Live): void {
     if (t.timer) clearTimeout(t.timer);
     t.timer = null;
-    if (t.hold || t.open || (t.visibleMs === undefined && (t.level === 'warning' || t.level === 'error'))) return;
+    if (t.hold || t.busy || t.open || (t.visibleMs === undefined && (t.level === 'warning' || t.level === 'error'))) return;
     t.timer = setTimeout(() => this.close(t), t.visibleMs ?? TOAST_VISIBLE_MS);
   }
 
