@@ -87,7 +87,7 @@ export const TABLE: Record<string, SellWay> = {
   rival: 'soft',
   rush: 'hands',
   feast: 'high',
-  'rival,rush': 'soft',
+  'rival,rush': 'hands',
   'feast,rival': 'high',
   'feast,rush': 'high',
 };

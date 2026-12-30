@@ -5,8 +5,9 @@ import { cups, isPair, rowsOf, streetSuite, topWay } from './street-suite';
 const NAMES = Object.keys(SHOPS);
 
 streetSuite('six shops with the same two stories', NAMES.flatMap((bot) => [[bot, 'normal'], [`${bot}_table`, 'normal']] as const), (plays) => {
-  it('one way is best in at most 80% of the shops for every pair of stories', () => {
+  it('one way is best in at most 60% of the two-story weeks, and in 80% of those with the same pair', () => {
     const pairs = NAMES.flatMap((bot) => rowsOf(plays(bot), 5, 12, isPair));
+    expect(topWay(pairs)).toBeLessThanOrEqual(0.6);
     for (const key of ['rival,rush', 'feast,rival', 'feast,rush']) expect(topWay(pairs.filter((r) => r.key === key)), key).toBeLessThanOrEqual(0.8);
   });
 
