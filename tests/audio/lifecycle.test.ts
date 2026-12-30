@@ -175,8 +175,25 @@ describe('the instruments, computed one by one in idle time (#276)', () => {
     expect(ctx.buffers).toBe(2);
     audio.setHidden(false);
     vi.advanceTimersByTime(5000);
+    // None was begun twice: the one that the page left goes on.
     expect(ctx.buffers).toBe(INSTRUMENTS.length);
     expect(vi.getTimerCount()).toBe(0);
+    audio.dispose();
+  });
+
+  it('go on in the middle of a long one, part by part', () => {
+    const audio = createAudio({ music: 0.5, sfx: 0.5 });
+    audio.prepare();
+    const ctx = FakeContext.last!;
+    // Seven short instruments, then two of the voices of the talk.
+    vi.advanceTimersByTime(9 * 40);
+    expect(ctx.buffers).toBe(8);
+    audio.setHidden(true);
+    audio.setHidden(false);
+    vi.advanceTimersByTime(5 * 40);
+    expect(ctx.buffers).toBe(8);
+    vi.advanceTimersByTime(5000);
+    expect(ctx.buffers).toBe(INSTRUMENTS.length);
     audio.dispose();
   });
 

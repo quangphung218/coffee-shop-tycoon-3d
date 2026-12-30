@@ -28,10 +28,10 @@ const STOP_S = 0.5;
 /** Under this a phone speaker only rattles, Hz. */
 const FLOOR_HZ = 220;
 
-/** What the shop sounds like now; null: no shop, or no sound at all. A skip (#132) has no guests to hear. */
+/** What the shop sounds like now; null: no shop, or no sound at all. It rains before the day too, as on the screen; a skip (#132) is silent. */
 export function roomLevels(shop: ShopNow | null): RoomLevels {
-  const on = shop !== null && !shop.paused && shop.phase !== 'report';
-  const guests = on && !shop.skipping && shop.phase !== 'preparation' ? crowd(shop.guests) : 0;
+  const on = shop !== null && !shop.paused && !shop.skipping && shop.phase !== 'report';
+  const guests = on && shop.phase !== 'preparation' ? crowd(shop.guests) : 0;
   return {
     near: 0.27 * Math.pow(guests, 0.7),
     far: 0.2 * Math.max(0, 1.4 * guests - 0.4),
@@ -57,6 +57,8 @@ export function createRoom(ctx: AudioContext, out: AudioNode, bufferOf: (id: Ins
   top.frequency.value = tone;
   floor.connect(top).connect(out);
   const running = new Map<LoopName, { src: AudioBufferSourceNode; gain: GainNode; level: number }>();
+  /** Sources that go down and have not ended yet. */
+  const ending = new Set<AudioBufferSourceNode>();
 
   function start(name: LoopName): void {
     const { id, speed } = LOOPS[name];
@@ -84,17 +86,21 @@ export function createRoom(ctx: AudioContext, out: AudioNode, bufferOf: (id: Ins
         loop.level = level;
         loop.gain.gain.setTargetAtTime(level, t, level > 0 ? LOOPS[name].change : FADE_S);
         if (level > 0) continue;
-        loop.src.stop(t + STOP_S);
+        const { src } = loop;
+        ending.add(src);
+        src.onended = () => void ending.delete(src);
+        src.stop(t + STOP_S);
         running.delete(name);
       }
       if (levels.tone !== tone) top.frequency.setTargetAtTime((tone = levels.tone), t, 0.5);
     },
     stop() {
-      for (const { src } of running.values()) {
+      for (const src of [...[...running.values()].map((l) => l.src), ...ending]) {
         src.stop();
         src.disconnect();
       }
       running.clear();
+      ending.clear();
     },
   };
 }

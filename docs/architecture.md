@@ -947,7 +947,7 @@ Tiếng phòng gồm tiếng khách nói (gần và xa), ly đặt trên bàn v�
 - Một vòng lặp chỉ có source node khi âm lượng của nó lớn hơn 0.
 - Khi thanh Âm thanh bằng 0, game tạm dừng, về menu hoặc hết ngày, vòng nhỏ dần rồi dừng sau 0,5 giây.
 - Khi trang ẩn, vòng dừng ngay. Context bị `suspend` đứng yên, nên không chạy hết đoạn nhỏ dần.
-- Khi tua, không có tiếng nói và tiếng ly.
+- Khi tua, không có tiếng phòng. Khi chuẩn bị, chỉ có tiếng mưa.
 - Vòng chờ buffer của nó. Không khung hình nào tính cả buffer dài.
 
 Nhạc lùi còn 25 % khi có `close`, `levelup` hoặc `week`, rồi trở lại. Hàm của tiếng trả về số giây nhạc lùi.

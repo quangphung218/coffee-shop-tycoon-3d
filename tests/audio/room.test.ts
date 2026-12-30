@@ -26,13 +26,13 @@ describe('how loud the room is', () => {
     expect(roomLevels({ ...SHOP, rain: false }).rain).toBe(0);
   });
 
-  it('nothing on the menu, on a pause and after the day; no talk before the day and in a skip', () => {
+  it('nothing on the menu, on a pause in a skip and after the day; no talk before the day', () => {
     const levels = (shop: ShopNow | null): number[] => [roomLevels(shop).near, roomLevels(shop).far, roomLevels(shop).rain];
     expect(levels(null)).toEqual([0, 0, 0]);
     expect(levels({ ...SHOP, paused: true })).toEqual([0, 0, 0]);
     expect(levels({ ...SHOP, phase: 'report' })).toEqual([0, 0, 0]);
     expect(levels({ ...SHOP, phase: 'preparation' })).toEqual([0, 0, 0.2]);
-    expect(levels({ ...SHOP, skipping: true })).toEqual([0, 0, 0.2]);
+    expect(levels({ ...SHOP, skipping: true })).toEqual([0, 0, 0]);
   });
 });
 
@@ -168,6 +168,31 @@ describe('the loops of the room', () => {
     expect(loops()).toHaveLength(0);
   });
 
+  it('also stop at once when the page hides while they still go down after a pause', () => {
+    const audio = ready();
+    audio.handleEvents([], { ...SHOP, paused: true });
+    expect(loops()).toHaveLength(3);
+    audio.setHidden(true);
+    expect(loops()).toHaveLength(0);
+  });
+
+  const quick: [string, (a: Audio) => void][] = [
+    ['a pause that ends at once', (a) => (a.handleEvents([], { ...SHOP, paused: true }), a.handleEvents([], SHOP))],
+    ['the slider to 0 and up at once', (a) => (a.setVolumes(0.5, 0), a.setVolumes(0.5, 0.8))],
+    ['a page that hides and shows at once', (a) => (a.setHidden(true), a.setHidden(false))],
+  ];
+  for (const [what, change] of quick) {
+    it(`are three again after ${what}, and the old ones do not stop the new`, async () => {
+      const audio = ready();
+      const old = loops();
+      change(audio);
+      await vi.advanceTimersByTimeAsync(0);
+      pass(2);
+      expect(loops()).toHaveLength(3);
+      expect(loops().some((s) => old.includes(s))).toBe(false);
+    });
+  }
+
   it('stay off when the page hides and shows during a pause, or with the slider at 0', async () => {
     const audio = ready();
     audio.handleEvents([], { ...SHOP, paused: true });
@@ -220,6 +245,14 @@ describe('cups on tables', () => {
     const one = heard({ ...SHOP, guests: 1 });
     expect(one).toBeGreaterThan(120 / 11.3);
     expect(one).toBeLessThan(120 / 1.6);
+  });
+
+  it('come with the music slider at 0 too', () => {
+    const audio = createAudio({ music: 0, sfx: 0.8 });
+    audio.unlock();
+    audio.handleEvents([], SHOP);
+    pass(60);
+    expect(cups()).toBeGreaterThan(5);
   });
 
   it('do not come without guests, on a pause, in a skip or with the slider at 0', () => {
