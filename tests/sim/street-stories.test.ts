@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { WEATHER_ARRIVALS, arrivalRate } from '../../src/sim/customers';
 import { MEAN_DAY, SELL_WAYS, STREET_GOAL_DIFFICULTY, STREET_GOAL_SHARES, STREET_STORIES, guestShare, storySet, streetSizeMult, wayArrivalMult, wayPriceMult, type StorySet, type WayOrUsual } from '../../src/sim/data/street';
+import { MARKETING } from '../../src/sim/data/marketing';
 import { DAY_EVENTS } from '../../src/sim/data/week';
 import { serviceCapacity } from '../../src/sim/demand';
-import { totalWages } from '../../src/sim/economy';
+import { dailyRent, totalWages } from '../../src/sim/economy';
 import { bestSellWay, canSetSellWay, dispatch, nextWeekStories, sellWayOptions, shopCapacity, step, weekStories } from '../../src/sim/index';
 import { autoRestockSuggestion, planSource, restockPlan } from '../../src/sim/inventory';
 import { itemPriceBand, itemWalkoutArrivalMult } from '../../src/sim/menuPrice';
@@ -276,7 +277,7 @@ describe('the numbers of the Monday screen', () => {
   });
 
   it('give the capacity of the shop: what the staff can make and carry, and the seats, under a soft minimum', () => {
-    const capacityOf = (s: GameState, crew: number) => Math.round(((1.115 * crew) ** -4 + (43 * s.tables.reduce((sum, t) => sum + t.seats, 0)) ** -4) ** (-1 / 4));
+    const capacityOf = (s: GameState, crew: number) => Math.round(((1.115 * crew) ** -2.8 + (34 * s.tables.reduce((sum, t) => sum + t.seats, 0)) ** -2.8) ** (-1 / 2.8));
     const alone = monday(3, { staff: 1 });
     for (const m of alone.menu) m.enabled = true;
     alone.shopLevel = 10;
@@ -292,7 +293,7 @@ describe('the numbers of the Monday screen', () => {
     // A slow server carries a part of the drinks, the player and the baristas the rest.
     server.speed = 0.5;
     const serve = shopCapacity(s);
-    expect(serve).toBe(capacityOf(s, without + (1 - without / helped) * 279 * 0.5));
+    expect(serve).toBe(capacityOf(s, without + (1 - without / helped) * 300 * 0.5));
     expect(serve).toBeGreaterThan(capacityOf(s, without));
     server.speed = 5;
     expect(shopCapacity(s)).toBe(capacityOf(s, helped));
@@ -320,7 +321,14 @@ describe('the numbers of the Monday screen', () => {
     expect(at(3)).toBeCloseTo(1, 1);
   });
 
-  it('give each guest what the day leaves before wages and rent, so heads times profit has the order of the profit', () => {
+  it('count what the strongest campaign costs a day, for they count the guests it brings', () => {
+    const s = withStories(['rival']);
+    const costs = sellWayOptions(s).map((o) => Math.min(o.guests, o.capacity) * o.profitPerGuest - o.profit);
+    const campaign = MARKETING.reduce((a, b) => (b.customerMult > a.customerMult ? b : a));
+    expect(costs[0]!).toBeCloseTo(totalWages(s) + dailyRent(s) + campaign.cost / campaign.days, 3);
+  });
+
+  it('give each guest what the day leaves before wages, rent and the campaign, so heads times profit has the order of the profit', () => {
     for (const stories of [['rival'], ['rush'], ['feast'], ['rival', 'feast'], ['rush', 'feast'], ['rush', 'rival']] as StreetStoryId[][]) {
       const s = withStories(stories);
       const fixed = sellWayOptions(s).map((o) => Math.min(o.guests, o.capacity) * o.profitPerGuest - o.profit);
@@ -461,8 +469,8 @@ describe('the goal by the size of the shop', () => {
     expect(STREET_GOAL_DIFFICULTY.hard).toBeGreaterThan(STREET_GOAL_DIFFICULTY.normal);
   });
 
-  it('asks more of a large shop, most of all in a week with two stories', () => {
-    for (const [stories, power] of [[['feast'], 0.02], [['rush', 'feast'], 0.05]] as [StreetStoryId[], number][]) {
+  it('asks a little more of a large shop, the same with one story and with two', () => {
+    for (const stories of [['feast'], ['rush', 'feast']] as StreetStoryId[][]) {
       const s = withStories(stories);
       for (let i = 0; i < 3; i++) expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'tables' })).toBe(true);
       s.upgrades = { ...s.upgrades, better_machine: 3, fast_machine: 3, expand_area: 1 };
@@ -470,9 +478,9 @@ describe('the goal by the size of the shop', () => {
       s.rating = 5;
       look(s);
       const revenue = 7 * sellWayOptions(s).find((o) => o.way === bestSellWay(s))!.revenue;
-      expect(revenue).toBeGreaterThan(130_000_000);
-      expect(asked(s) / STREET_GOAL_SHARES[storySet(stories)]).toBeCloseTo((revenue / 100_000_000) ** power, 3);
-      expect(streetSizeMult(99_000_000, stories)).toBe(1);
+      expect(revenue).toBeGreaterThan(120_000_000);
+      expect(asked(s) / STREET_GOAL_SHARES[storySet(stories)]).toBeCloseTo((revenue / 100_000_000) ** 0.01, 3);
+      expect(streetSizeMult(99_000_000)).toBe(1);
     }
   });
 
@@ -713,6 +721,6 @@ describe('the reason of the report', () => {
 
   it('carries the numbers, no text', () => {
     const r = reasonOf('hands', { soft: [900, 100], hands: [190, 40] }, {}, [day({ outOfStock: { latte: 6 }, missedDemand: { mocha: 4, latte: -4 } }), day({ customersServed: 200 })], 350);
-    expect(r).toEqual({ stories: ['rival'], way: 'hands', best: 'soft', reason: 'wrong_few_guests', capacity: 417, wanted: 190, served: 300, profitPerGuest: 0, stockouts: 10, stockoutShare: 0.013, profitShort: 40 });
+    expect(r).toEqual({ stories: ['rival'], way: 'hands', best: 'soft', reason: 'wrong_few_guests', capacity: 418, wanted: 190, served: 300, profitPerGuest: 0, stockouts: 10, stockoutShare: 0.013, profitShort: 40 });
   });
 });
