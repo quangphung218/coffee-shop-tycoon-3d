@@ -6,7 +6,7 @@ import * as sim from '../../src/sim/index';
 import * as orders from '../../src/sim/orders';
 import { skipFrame } from '../../src/sim/skip';
 import * as stateMod from '../../src/sim/state';
-import type { GameEvent, GameState } from '../../src/sim/types';
+import type { Customer, CustomerState, GameEvent, GameState } from '../../src/sim/types';
 import { gameFrame } from '../../src/ui/core/startup';
 
 /** #276: how often a sound may come, the skip to the end of the day, and the first tap. */
@@ -27,6 +27,10 @@ class FakeContext {
   /** Length of the buffer of each source that started, s: it tells the instrument. */
   lengths: number[] = [];
   gains: { gain: FakeParam }[] = [];
+  /** Every source that started. */
+  sources: unknown[] = [];
+  /** Where each node is connected to. */
+  edges = new Map<unknown, unknown[]>();
   /** Nodes that go straight to the speaker. */
   toSpeaker: unknown[] = [];
   limiter: unknown = null;
@@ -40,9 +44,11 @@ class FakeContext {
       ...Object.fromEntries(['gain', 'frequency', 'Q', 'pan', 'playbackRate', 'threshold', 'knee', 'ratio', 'attack', 'release'].map((k) => [k, param()])),
       connect: (n: unknown) => {
         if (n === this.destination) this.toSpeaker.push(node);
+        this.edges.set(node, [...(this.edges.get(node) ?? []), n]);
         return n;
       },
       start: (at: number) => {
+        this.sources.push(node);
         this.starts.push(at);
         this.lengths.push((node.buffer as { duration?: number } | undefined)?.duration ?? 0);
       },
@@ -90,6 +96,26 @@ function ready(): Audio {
   return audio;
 }
 
+/** The nodes between `from` and the speaker, in order. */
+function route(from: unknown): unknown[] {
+  const nodes: unknown[] = [];
+  for (let n = ctx.edges.get(from)?.[0]; n && n !== ctx.destination; n = ctx.edges.get(n)?.[0]) nodes.push(n);
+  return nodes;
+}
+
+/** The node that each slider moves, found by moving it. */
+function buses(audio: Audio): { music: unknown; sfx: unknown } {
+  const moved = (music: number, sfx: number): unknown[] => {
+    const before = ctx.gains.map((g) => g.gain.setTargetAtTime.mock.calls.length);
+    audio.setVolumes(music, sfx);
+    return ctx.gains.filter((g, i) => g.gain.setTargetAtTime.mock.calls.slice(before[i]).some(([to]) => to === 0));
+  };
+  const [music] = moved(0, 0.5);
+  const [sfx] = moved(0.5, 0);
+  audio.setVolumes(0.5, 0.5);
+  return { music, sfx };
+}
+
 /** Start times of `name` alone, from 0. */
 function notesOf(name: Parameters<Audio['play']>[0]): number[] {
   ready().play(name);
@@ -105,6 +131,43 @@ describe('the mix', () => {
     audio.play('levelup');
     expect(ctx.limiter).not.toBeNull();
     expect(ctx.toSpeaker).toEqual([ctx.limiter]);
+  });
+
+  it('the music goes through the node that steps back, then its slider; the sounds through theirs', () => {
+    const audio = ready();
+    const { music, sfx } = buses(audio);
+    expect(music).toBeDefined();
+    expect(sfx).toBeDefined();
+    audio.play('close');
+    const duck = ctx.gains.find((g) => g.gain.setTargetAtTime.mock.calls.some(([to]) => to === 0.25));
+    const sounds = ctx.sources.splice(0);
+    expect(sounds.length).toBeGreaterThan(0);
+    for (const s of sounds) expect(route(s).slice(-2)).toEqual([sfx, ctx.limiter]);
+    for (const s of sounds) expect(route(s)).not.toContain(music);
+    audio.setMusic(true);
+    expect(ctx.sources.length).toBeGreaterThan(0);
+    for (const s of ctx.sources) expect(route(s).slice(-3)).toEqual([duck, music, ctx.limiter]);
+  });
+
+  it('a sound of the guests is 30% softer in a full shop', () => {
+    /** The product of the gains that a door sound passes before its slider. */
+    const level = (guests: number): number => {
+      const audio = ready();
+      const { sfx } = buses(audio);
+      audio.handleEvents(DOOR, { guests, skipping: false });
+      const nodes = route(ctx.sources[0]);
+      return nodes.slice(0, nodes.indexOf(sfx)).reduce<number>((all, n) => all * ((n as { gain: FakeParam }).gain.value || 1), 1);
+    };
+    expect(level(0)).toBeCloseTo(0.2);
+    expect(level(16)).toBeCloseTo(0.14);
+  });
+});
+
+describe('the shop that main.ts tells the audio of', () => {
+  it('counts the guests inside, not those who come or go', () => {
+    const count = (state: CustomerState): number => shopNow({ ...stateMod.createNewGame('Quán', 'normal', 7), customers: [{ state } as Customer] }, false).guests;
+    const states: Record<CustomerState, number> = { entering: 0, queueing: 1, ordering: 1, waiting: 1, drinking: 1, paying: 1, leaving: 0, angry_leave: 0 };
+    expect(Object.fromEntries(Object.keys(states).map((s) => [s, count(s as CustomerState)]))).toEqual(states);
   });
 });
 

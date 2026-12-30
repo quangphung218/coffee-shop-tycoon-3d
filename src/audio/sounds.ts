@@ -22,7 +22,7 @@ const DOOR = [-5, -3, -1, 2] as const;
 const COIN_STEPS = [0, 2, 4, 7, 9] as const;
 /** A coin this long after the last one starts from the bottom, s. */
 const COIN_RUN_S = 4;
-/** Each cup of the week: how far the shop's notes go up, and its chord (C, F, G). */
+/** Each cup of the week: how far the shop's notes go up, and its chord: C, F, then C again from its G (G4 C5 E5). */
 const WEEK_CUPS = [
   { up: 0, chord: [60, 64, 67] },
   { up: 5, chord: [65, 69, 72] },

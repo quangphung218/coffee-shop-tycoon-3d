@@ -19,8 +19,8 @@ export interface ShopNow {
 const MIN_GAP_S: Record<SoundName, number> = {
   doorbell: 1.4,
   steam: 3.2,
-  cup: 1.1,
-  coin: 0.9,
+  cup: 1.3,
+  coin: 1.3,
   good: 9,
   angry: 2.5,
   notify: 3,
@@ -32,7 +32,7 @@ const MIN_GAP_S: Record<SoundName, number> = {
   week: 2,
 };
 /** Sounds that come with every guest: in a full shop the gap is this many times longer. */
-const CROWDED: Partial<Record<SoundName, number>> = { doorbell: 2.2, steam: 1.6, cup: 2, coin: 1.8 };
+const CROWDED: Partial<Record<SoundName, number>> = { doorbell: 2.2, steam: 1.6, cup: 2, coin: 1.7 };
 /** Guests inside from which the shop is full. */
 const FULL_SHOP = 16;
 /** How much softer the sounds of CROWDED are in a full shop. */
