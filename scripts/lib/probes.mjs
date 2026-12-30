@@ -318,7 +318,7 @@ export function scanActors({ emoteColors, uniform, withTeam, faceInk, near = nul
     });
     // Characters, not the coin popups that share the group.
     if (meshes.length < 5) continue;
-    team.push({ world: world(root), box: boxOf(meshes), shirt: meshes.some((m) => hex(m) === uniform.shirt), hat: meshes.some((m) => hex(m) === uniform.hat) });
+    team.push({ world: world(root), box: boxOf(meshes), shirt: meshes.some((m) => hex(m) === uniform.shirt || m.userData.shirt === uniform.shirt), hat: meshes.some((m) => hex(m) === uniform.hat) });
   }
   return { emotes, team, faces };
 }

@@ -632,6 +632,7 @@ Một kịch bản xuất `default { id, out, base, tags, saves(mods, { isBase, 
 | `dusk` | Cảnh chạng vạng: ánh sáng, vũng sáng, bóng một vật bên đường | `settleMs`, `shadow` |
 | `levelup` | Thẻ Lên cấp của Daily Report, khoanh, ghi `file` | `file`, `settleMs` |
 | `report` | Daily Report lúc vừa hiện, còn nguyên toast: khung thẻ kết quả, thẻ gợi ý, nút chính, toast đè thân báo cáo, chiều cao thân (#164, #161) | `waitMs`, `settleMs` |
+| `near` | Quán đang chạy sau `settleMs`, camera đặt vào điểm `focus` | `settleMs`, `focus` (`x`, `y`, `z` mét, `ppm` px mỗi mét) |
 | `clock` | Đồng hồ HUD lúc cảnh sẵn sàng và sau `waitMs` (save cũ còn chạy không) | `waitMs` |
 | `machines` (cặp) | Quầy sau cận cảnh: camera phóng quanh `focus`, đo khung trên màn của máy đứng ở từng x của `spots`; bản gốc chụp cùng điểm | `focus`, `ppm`, `spots`, `settleMs` |
 
@@ -659,6 +660,20 @@ Kịch bản: `scripts/scenarios/r164.mjs`. Bảng so bản gốc `1768559` (v0.
 Bản hiện tại phải có đủ ba khối trên màn đầu và không toast nào đè thân báo cáo. Nếu sai, lệnh in `!!` và kết thúc với mã 1.
 
 Ảnh JPEG: `docs/media/r164/report-390-before-after-r164.jpg`, bị ghi đè mỗi lần chạy.
+
+## Ảnh #264: nhân vật có khuỷu tay và đầu gối
+
+```sh
+npm run media -- --scenario r264 --out /tmp/body-shots
+```
+
+Kịch bản: `scripts/scenarios/r264.mjs`. Bảng so bản gốc `f5a903a` (v0.61.4) với bản hiện tại ở 390×844 và 1440×900.
+
+- `shop`: cả quán lúc 12:00.
+- `dusk`: cả quán lúc 19:30.
+- `near`: khung gần ở bàn và ở quầy, chỉ ở 1440×900.
+
+Mỗi bản chạy save của chính nó nên vị trí khách khác nhau. Ảnh không nằm trong repo.
 
 ## Ảnh P29
 

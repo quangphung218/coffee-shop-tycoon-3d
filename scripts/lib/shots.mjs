@@ -102,6 +102,15 @@ async function sceneShot(page, t0, { settleMs = 2500, file, jpegQuality = 78, hi
   return { png: await page.screenshot(hideToasts ? { style: HIDE_TOASTS } : {}), clock, light };
 }
 
+/** The running shop as `scene`, seen close: the camera on `focus` ({ x, y, z, ppm }, focusHooks) for the shot. */
+async function nearShot(page, t0, { settleMs = 2500, focus }) {
+  await dock(page);
+  await sleep(settleMs);
+  await setFocus(page, focus);
+  await sleep(150);
+  return { png: await page.screenshot({ style: HIDE_TOASTS }), clock: await hudClock(page) };
+}
+
 /**
  * Working tree: once the HUD clock runs (within `hudWaitMs`; else
  * `hudStuck` names the time it stayed at), waits up to `waitMs` for an emote
@@ -553,6 +562,7 @@ async function clockRun(page, t0, { waitMs = 4000 }) {
 /** The shot kinds by name: `run` for one build, `after`/`before` for a pair; `hooks` are their init scripts. */
 export const SHOTS = {
   scene: { run: sceneShot, hooks: [observeThree] },
+  near: { run: nearShot, hooks: [probes.focusHooks] },
   emote: { after: emoteAfter, before: emoteBefore, hooks: [probes.clockHooks] },
   team: { after: teamShot, before: (page, t0, opts, after) => teamShot(page, t0, opts, after.team), hooks: [probes.focusHooks] },
   panel: { run: panelShot, hooks: [observeThree] },
