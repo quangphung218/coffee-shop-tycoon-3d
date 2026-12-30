@@ -197,7 +197,7 @@ const cases = [
       check((await page.locator('.hud').count()) === 1, 'one game');
     }),
   () =>
-    runCase('slow', { net: { rtt: 560, mbps: 0.7 } }, async ({ open, check }) => {
+    runCase('slow', { net: { rtt: 560, mbps: 0.45 } }, async ({ open, check }) => {
       const page = await open();
       const line = page.locator('.w-menu .scene-load:not([hidden]) .scene-load-msg');
       await page.locator(CONTINUE).waitFor(WAIT);
