@@ -292,7 +292,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.settings.sfx': 'Sound effects',
   'screens.settings.sfxHint': 'Door bell, coffee machine, cash.',
   'screens.settings.quality': 'Graphics quality',
-  'screens.settings.qualityHint': 'Low: no shadows, a quiet street. High: shadows, a busy street with cars and people.',
+  'screens.settings.qualityHint': 'Low: no shadows, a quiet street. Medium: soft shadows. High: people and cars cast shadows too, a busy street.',
   'screens.settings.motion': 'Reduce motion',
   'screens.settings.motionHint': 'Turns off some animations. "Device" follows the operating system setting.',
   'screens.settings.textSize': 'Text size',

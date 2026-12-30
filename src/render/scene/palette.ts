@@ -3,6 +3,7 @@
  * colour a scene part uses comes from here, so the scene keeps one palette.
  */
 export const PALETTE = {
+  /** Lawn by day; lawnFactor() cools it in the evening. */
   ground: 0xb9de9a,
   floor: 0xe9cfa8,
   patio: 0xdcd3c4,
@@ -30,6 +31,11 @@ export const PALETTE = {
   blueFaded: 0x7f979c,
   glaze: 0x74a9c6,
 } as const;
+
+/** Channel `c` (0 red, 1 green, 2 blue) of the factor on the lawn colour for `evening` (0 by day .. 1 from 19:30, #264). */
+export function lawnFactor(c: 0 | 1 | 2, evening: number): number {
+  return 1 + (c === 0 ? -0.42 : c === 1 ? -0.2 : 0.35) * evening;
+}
 
 /** A palette colour as a CSS string, for canvas drawing (e.g. '#fff9f0'). */
 export function cssColor(hex: number): string {

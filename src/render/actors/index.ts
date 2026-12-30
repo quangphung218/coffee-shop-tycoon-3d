@@ -82,6 +82,8 @@ export interface Actors {
   stats(): { live: number; free: number; created: number; coins: number; coinsCreated: number };
   /** Snapshot of one person: 'c<id>' customer, 's<id>' staff, 'player'. */
   inspect(key: string): ActorInfo | null;
+  /** Calls `visit` with the drawn floor position, the heading and how far they sit (0 stands .. 1 on the chair), for everyone in sight (contact shadows, scene/ground.ts). Allocates nothing. */
+  eachPerson(visit: (x: number, z: number, heading: number, sit: number) => void): void;
   /** Low quality drops the steam, keeps coins still and softens the bounce; higher ones add steam puffs and burst coins. */
   setQuality(quality: Quality): void;
   /** Force reduced motion on (true) or leave it to the OS media query (false). */
@@ -690,6 +692,14 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
         squash: actor.body.char.bounce.scale.y,
         emote: actor.body.emote.kindShown,
       };
+    },
+
+    eachPerson(visit): void {
+      for (const actor of actors.values()) {
+        if (!actor.body.char.root.visible) continue;
+        const m = actor.motion;
+        visit(shownX(m), shownZ(m), actor.heading, actor.shown.sit);
+      }
     },
 
     dispose(): void {

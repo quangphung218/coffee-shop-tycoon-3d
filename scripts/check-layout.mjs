@@ -226,8 +226,8 @@ const TEXT_SIZE_LABEL = { small: 'Nhỏ 100 %', medium: 'Vừa 115 %', large: 'L
 const TEXT_SCALE = { small: 1, medium: 1.15, large: 1.3 }[TEXT_SIZE];
 /** Settings for the measured runs: no sound, low quality, LAYOUT_TEXT_SIZE. */
 const QUIET_SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd', textSize: TEXT_SIZE, language: LOCALE };
-/** Settings written by the contexts that otherwise keep the defaults: only the text size. */
-const TEXT_SIZE_SETTINGS = { textSize: TEXT_SIZE, language: LOCALE };
+/** Settings written by the contexts that otherwise keep the defaults: the text size, and low quality, as a CI runner draws WebGL on the CPU. */
+const TEXT_SIZE_SETTINGS = { quality: 'low', textSize: TEXT_SIZE, language: LOCALE };
 
 /** Saves `page` as <SHOTS>/<name>.png when LAYOUT_SHOTS is set. */
 async function shot(page, name) {
