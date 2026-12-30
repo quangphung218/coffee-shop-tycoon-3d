@@ -188,6 +188,8 @@ describe('Monday on Việc', () => {
     handle.update!(s);
     expect(foot()).toBe('Chưa chọn cách bán tuần này. Vẫn mở cửa được.');
     simDispatch(s, { type: 'set_sell_way', way: 'soft' });
+    // Low prices bring more guests, so the stock is short again.
+    simDispatch(s, { type: 'apply_restock' });
     handle.update!(s);
     expect(foot()).toBe('Mọi việc đã xong. Sẵn sàng đón khách!');
     // The next day there is nothing left to pick, so nothing to say.
@@ -446,7 +448,7 @@ describe('the figures against last week', () => {
       t.week!.archive = [{ ...last, index: last.index - 1, startedDay: last.startedDay - 7, customersServed: before * 7 }, last];
       const cell = q(weekEnd(t), '[data-stat="guests"] .rpt-strong');
       expect(cell.classList.contains('is-down'), `${before} → ${now}`).toBe(fell);
-      expect(cell.querySelector('svg, .icon') !== null, `${before} → ${now}`).toBe(fell);
+      expect(cell.querySelector('[data-icon="i-trend-down"]') !== null, `${before} → ${now}`).toBe(fell);
       shell!.dispose();
       shell = null;
       document.body.replaceChildren();
