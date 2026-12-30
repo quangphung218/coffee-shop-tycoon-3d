@@ -19,6 +19,7 @@
  * since midnight (420 = 07:00).
  */
 
+import type { ShopObjectId, ShopObjectStage } from './data/shopObjects';
 import type { Message, MessageParams } from '../i18n/format';
 import type { MessageKey } from '../i18n/vi';
 
@@ -302,8 +303,8 @@ export type NamedGuestId = 'suong' | 'thinh' | 'khue' | 'luan' | 'nguyet' | 'tri
 /** How a named guest's visit ended: served in good time, a long wait (served late or gone), or the drink sold out. */
 export type NamedGuestResult = 'good' | 'wait' | 'sold_out';
 
-/** What a returning named guest says at the door: about the last visit, or that a friend came along. */
-export type NamedGuestLine = NamedGuestResult | 'friend';
+/** What a returning named guest says at the door: about the last visit, that a friend came along, or about the object they gave the shop (#257). */
+export type NamedGuestLine = NamedGuestResult | 'friend' | 'object';
 
 /** What a named guest remembers of the shop. */
 export interface NamedGuestVisits {
@@ -318,6 +319,10 @@ export interface NamedGuestVisits {
   nextDay: number;
   /** The friend this guest brings once has come along. */
   broughtFriend?: true;
+  /** The object this guest gave the shop (#257): 1 as given, 2 after the second touch. Absent before the gift. */
+  gift?: 1 | 2;
+  /** The player put the object away. */
+  away?: true;
 }
 
 export interface Customer {
@@ -373,6 +378,8 @@ export interface RegularVisits {
    * place once they completed milestone 4. Absent until then and in older saves.
    */
   succeededBy?: string;
+  /** The player put away the object this regular gave the shop (#257). */
+  away?: true;
 }
 
 export type StaffRole = 'barista' | 'server' | 'cleaner' | 'marketer' | 'none';
@@ -533,6 +540,8 @@ export interface DayStats {
   regularsServed?: number;
   /** A customer came in today with the patience assist on (#137). Absent otherwise. */
   assisted?: true;
+  /** The named guest who gave the shop an object today (#257): at most one a day, and the Daily Report says so. Absent otherwise. */
+  guestGift?: NamedGuestId;
 }
 
 export type SuggestionKind = 'restock' | 'hire_barista' | 'hire_server' | 'hire_cleaner' | 'marketing' | 'upgrade';
@@ -1157,6 +1166,8 @@ export type Command =
   /** Any phase; refused with a notify when the uniform is locked at this shop level or unknown. */
   | { type: 'set_uniform'; uniformId: UniformId }
   | { type: 'set_assist'; patience: boolean }
+  /** Any phase (#257): puts away or puts out an object a guest gave the shop. Changes only what stands in the shop; refused for an object not given yet. */
+  | { type: 'set_object_away'; objectId: ShopObjectId; away: boolean }
   /** Any phase; pays the style's money and Tem once and wears it. Refused when locked, owned or unaffordable. */
   | { type: 'buy_style'; styleId: string }
   /** Any phase; wears a style already owned (or a default). */
@@ -1225,6 +1236,8 @@ export type GameEvent =
   | { type: 'regular_arrived'; customerId: number; regularId: string; visits: number }
   /** A named guest (#246) came back; `line` is what they say, about `itemId`, the drink of the last visit. Comes after 'doorbell'; a first visit has none. */
   | { type: 'named_guest_arrived'; customerId: number; guestId: NamedGuestId; line: NamedGuestLine; itemId: MenuItemId }
+  /** A named guest just served gave the shop an object (`stage` 1), or changed the one on show once (2) (#257). Not sent for a change to an object put away. */
+  | { type: 'named_guest_gift'; customerId: number; guestId: NamedGuestId; stage: ShopObjectStage }
   /** That visit reached milestone 1–3 of the regular's book (E-18); its `tickets` Tem come in the 'tickets_earned' after it. */
   | { type: 'regular_milestone'; regularId: string; milestone: number; visits: number; tickets: number }
   /** `set_uniform` switched the team to another uniform. */

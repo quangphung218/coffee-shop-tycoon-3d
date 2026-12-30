@@ -350,6 +350,7 @@ export class AmbientView {
     GLASS_MATERIAL.emissiveIntensity = g * GLASS_GLOW;
     GLOW_MATERIAL.color.setHex(PALETTE.bulb).multiplyScalar(BULB_DAY + BULB_GLOW * g);
     this.shop.facade.setSignGlow(g);
+    this.shop.gifts.setGlow(g);
     for (let i = 0; i < this.lights.length; i++) this.lights[i]!.intensity = g * POINT_INTENSITY;
     // Off by day through opacity 0 (additive, so it adds nothing), never through
     // `visible`: compileAsync skips hidden meshes, and the pools must be warmed in prepare().

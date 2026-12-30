@@ -654,13 +654,27 @@ function isNamedVisits(v: unknown): boolean {
  * Keeps the named guests (#246) readable: saves from before them have none
  * and start with nobody known (no version bump: the field is optional). A
  * guest this build does not know, or whose record is broken, is dropped alone,
- * and so is such a name on a customer in the shop.
+ * and so is such a name on a customer in the shop. A broken `gift` or `away`
+ * (#257) is dropped without the guest.
  */
 function cleanNamedGuests(state: GameState): void {
   const raw = state as unknown as Raw;
   if (raw.namedGuests !== undefined) {
     if (isObject(raw.namedGuests)) raw.namedGuests = Object.fromEntries(Object.entries(raw.namedGuests).filter(([id, v]) => namedGuestById(id) && isNamedVisits(v)));
     else delete raw.namedGuests;
+  }
+  // #257: a broken object or its broken state goes alone; the guest stays, and so does a regular.
+  for (const seen of isObject(raw.namedGuests) ? Object.values(raw.namedGuests) : []) {
+    if (!isObject(seen)) continue;
+    if (seen.gift !== undefined && seen.gift !== 1 && seen.gift !== 2) delete seen.gift;
+    // Without an object nothing is put away: the next one must come on show.
+    if (seen.gift === undefined) delete seen.away;
+  }
+  for (const group of [raw.namedGuests, raw.regulars]) {
+    for (const seen of isObject(group) ? Object.values(group) : []) if (isObject(seen) && seen.away !== undefined && seen.away !== true) delete seen.away;
+  }
+  for (const day of [raw.today, ...(Array.isArray(raw.history) ? raw.history : [])] as unknown[]) {
+    if (isObject(day) && day.guestGift !== undefined && !(typeof day.guestGift === 'string' && namedGuestById(day.guestGift))) delete day.guestGift;
   }
   if (!Array.isArray(raw.customers)) return;
   for (const c of raw.customers as unknown[]) {

@@ -10,6 +10,7 @@ import { recordExperiencesSince } from './reviews';
 import { assignRole, clearStaffTasks, fireStaff, hireStaff, placeStaff, setAutoAssign, startStaffDay, updateStaff } from './staff';
 import { buildNavGrid, nearestFree } from './nav';
 import { buyUpgrade, getShopLayout, menuBlockedMessage, removeDecor } from './upgrades';
+import { setObjectAway } from './namedGuests';
 import { setPolicy } from './policies';
 import { setItemPrice } from './menuPrice';
 import { answerNewItem, newItemOffer } from './newItem';
@@ -229,6 +230,8 @@ function apply(state: GameState, cmd: Command): boolean {
       // Any phase; customers already in the shop keep the patience they came in with.
       state.assist = { patience: cmd.patience };
       return true;
+    case 'set_object_away':
+      return setObjectAway(state, cmd.objectId, cmd.away);
     case 'buy_style':
       return buyStyle(state, cmd.styleId);
     case 'select_style':

@@ -10,7 +10,8 @@ import { itemName } from '../core/names';
  * Named guests over the canvas (#246): a small name tag above each one who
  * came back, green with a thumb for a friend of the shop, and one line at the
  * door about the last visit. A first visit shows neither: the player learns
- * the name from the Daily Report. Plain HTML like serveHints.ts: no draw
+ * the name from the Daily Report. A guest who gives the shop an object, or
+ * changes it (#257), says a line too, once served. Plain HTML like serveHints.ts: no draw
  * call, taps go through.
  */
 
@@ -37,6 +38,7 @@ const OVERHEAD = { left: 0.54, right: 0.3, down: 0.63 };
 const OVERHEAD_STATES: ReadonlySet<Customer['state']> = new Set(['queueing', 'ordering', 'waiting', 'angry_leave']);
 
 type Arrival = Extract<GameEvent, { type: 'named_guest_arrived' }>;
+type Gift = Extract<GameEvent, { type: 'named_guest_gift' }>;
 
 /** Named guests in the shop who came back, in the order they came in. */
 export function taggedGuests(state: GameState): Customer[] {
@@ -47,11 +49,20 @@ export function taggedGuests(state: GameState): Customer[] {
 }
 
 /** What a returning guest says. */
-export function guestLineText(line: NamedGuestLine, item: Arrival['itemId']): string {
+export function guestLineText(line: NamedGuestLine, item: Arrival['itemId'], guest: NamedGuestId): string {
+  if (line === 'object') return t(`hud.guest.${guest}.later`);
   if (line === 'friend') return t('hud.guest.friend');
   if (line === 'wait') return t('hud.guest.wait');
   return t(line === 'good' ? 'hud.guest.good' : 'hud.guest.soldOut', { item: itemName(item) });
 }
+
+/** What a guest says with the object they give, or when they change it. */
+export function giftLineText(guest: NamedGuestId, stage: Gift['stage']): string {
+  return t(`hud.guest.${guest}.${stage === 1 ? 'gives' : 'touch'}`);
+}
+
+/** The line speaks of the guest's object. */
+const ofObject = (e: Arrival | Gift): boolean => e.type === 'named_guest_gift' || e.line === 'object';
 
 export interface PlacedTag {
   /** Bottom right corner, CSS px. */
@@ -123,6 +134,8 @@ export interface GuestTags {
   readonly els: readonly HTMLElement[];
   /** A guest came back: their line waits for its turn. */
   onArrive(event: Arrival): void;
+  /** A guest gave or changed an object (#257): their line waits for its turn too. */
+  onGift(event: Gift): void;
   /** A run starts or ends, or the day is over: nothing is left to say. */
   reset(): void;
   /** Writes the shown texts again in the current locale. */
@@ -136,13 +149,20 @@ interface Tag {
   key: string;
 }
 
+export interface GiftHooks {
+  /** The line that came with a new object has gone (or has no place on the screen): time for its toast. */
+  onGiven(guest: NamedGuestId): void;
+  /** That toast is up: no line shows, for on a phone held landscape the two share one place. */
+  toastUp(): boolean;
+}
+
 /** Named guests in the shop at once, at most (NAMED_GUESTS_PER_DAY). */
 const TAGS = 2;
 
-export function createGuestTags(locate?: LocateGuest, now: () => number = () => performance.now()): GuestTags {
+export function createGuestTags(locate?: LocateGuest, now: () => number = () => performance.now(), gifts?: GiftHooks): GuestTags {
   const tags: Tag[] = Array.from({ length: TAGS }, () => ({ el: h('div', { class: 'guest-tag', hidden: true }), key: '' }));
   const line = h('div', { class: 'guest-line', hidden: true, attrs: { role: 'status', 'aria-live': 'polite' } });
-  const queue: Arrival[] = [];
+  const queue: (Arrival | Gift)[] = [];
   let left = GUEST_LINE_MS;
   let last: number | null = null;
   let lineKey = '';
@@ -164,32 +184,43 @@ export function createGuestTags(locate?: LocateGuest, now: () => number = () => 
     line.hidden = true;
   }
 
-  /** The line of the guest whose turn it is; a guest who has left says nothing more. */
-  function speaker(state: GameState): Arrival | undefined {
+  /** The first line is over: the next one's turn, or the toast of the object first. */
+  function endLine(): void {
+    const said = queue.shift();
+    left = GUEST_LINE_MS;
+    if (said?.type === 'named_guest_gift' && said.stage === 1) gifts?.onGiven(said.guestId);
+  }
+
+  /**
+   * The line of the guest whose turn it is; a guest who has left says nothing
+   * more, but still gives the object. No line speaks of an object the player
+   * has put away since.
+   */
+  function speaker(state: GameState): Arrival | Gift | undefined {
     const at = now();
     if (!line.hidden && last !== null) left -= at - last;
     last = at;
-    if (left <= 0) {
-      queue.shift();
-      left = GUEST_LINE_MS;
+    if (left <= 0) endLine();
+    for (;;) {
+      const first = queue[0];
+      if (!first || gifts?.toastUp()) return undefined;
+      const gone = first.type === 'named_guest_arrived' && !state.customers.some((c) => c.id === first.customerId);
+      if (!gone && !(ofObject(first) && state.namedGuests?.[first.guestId]?.away)) return first;
+      endLine();
     }
-    while (queue[0] && !state.customers.some((c) => c.id === queue[0]!.customerId)) {
-      queue.shift();
-      left = GUEST_LINE_MS;
-    }
-    return queue[0];
   }
 
-  function placeLine(event: Arrival | undefined): void {
+  function placeLine(event: Arrival | Gift | undefined): void {
     const at = event && locate?.({ kind: 'door' });
     if (!event || !at) {
       line.hidden = true;
       return;
     }
-    const key = `${event.customerId}|${event.line}`;
+    const gift = event.type === 'named_guest_gift';
+    const key = `${event.customerId}|${gift ? `gift${event.stage}` : event.line}`;
     if (key !== lineKey) {
       lineKey = key;
-      setChildren(line, h('b', { text: namedGuestName(event.guestId) }), guestLineText(event.line, event.itemId));
+      setChildren(line, h('b', { text: namedGuestName(event.guestId) }), gift ? giftLineText(event.guestId, event.stage) : guestLineText(event.line, event.itemId, event.guestId));
     }
     line.hidden = false;
     const { width, height } = sizeOf(line);
@@ -249,6 +280,9 @@ export function createGuestTags(locate?: LocateGuest, now: () => number = () => 
     onArrive(event) {
       queue.push(event);
     },
+    onGift(event) {
+      queue.push(event);
+    },
     reset() {
       queue.length = 0;
       left = GUEST_LINE_MS;
@@ -268,6 +302,8 @@ export function createGuestTags(locate?: LocateGuest, now: () => number = () => 
       }
       const event = speaker(state);
       placeLine(event);
+      // No door on the screen to speak at: the news does not wait for one.
+      if (event?.type === 'named_guest_gift' && line.hidden) endLine();
       placeTags(state, line.hidden ? undefined : event?.guestId);
     },
   };

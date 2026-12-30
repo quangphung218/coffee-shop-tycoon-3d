@@ -145,9 +145,9 @@ describe('the line at the door', () => {
     ['sold_out', 'Lần trước quán hết Latte rồi.', 'You were out of Latte last time.'],
     ['friend', 'Hôm nay dẫn thêm bạn tới đây!', 'I brought a friend today!'],
   ] as const)('%s', (line, vi, en) => {
-    expect(guestLineText(line, 'latte')).toBe(vi);
+    expect(guestLineText(line, 'latte', 'suong')).toBe(vi);
     setLocale('en');
-    expect(guestLineText(line, 'latte')).toBe(en);
+    expect(guestLineText(line, 'latte', 'suong')).toBe(en);
   });
 
   it('two guests speak one after the other, 4 seconds each, then only the names stay', () => {
@@ -245,7 +245,7 @@ describe('the Daily Report', () => {
     dispatch(s, { type: 'apply_restock' });
     playDay(s);
     const root = document.createElement('div');
-    root.append(...renderSummary(s.lastReport!, false, { deltas: null, week: null, guests: reportGuests({ namedGuests: guests }, day) }));
+    root.append(...renderSummary(s.lastReport!, false, { deltas: null, week: null, guests: reportGuests({ namedGuests: guests, today: s.today }, day) }));
     return [...root.querySelectorAll('[data-block="guests"] p')].map((p) => p.textContent ?? '');
   };
 

@@ -23,6 +23,8 @@ export interface ToastInput {
   text?: string;
   /** Replaces the level's icon (e.g. the angry face, an ingredient). */
   icon?: IconId;
+  /** Draws the picture in place of an icon (an object a guest gave, #257). */
+  art?: () => Element;
   /** Toasts with the same key merge into one with a "×n" counter, or by `merge` when given. */
   key?: string;
   /** Spend toast: a live toast with the same key adds the amount and the label instead of "×n". Overrides title and text. */
@@ -213,7 +215,7 @@ export class Toasts {
     const el = h(
       'div',
       { class: `toast toast-${input.level}`, attrs: { role: input.level === 'error' ? 'alert' : 'status' } },
-      h('span', { class: 'toast-icon' }, icon(input.icon ?? ICONS[input.level])),
+      h('span', { class: 'toast-icon' }, input.art?.() ?? icon(input.icon ?? ICONS[input.level])),
       body,
       more,
       close,
@@ -250,6 +252,11 @@ export class Toasts {
     t.el.classList.toggle('is-open', on);
     t.more.setAttribute('aria-expanded', String(on));
     this.arm(t);
+  }
+
+  /** A toast with this key is on the screen now (not one that waits). */
+  shows(key: string): boolean {
+    return this.live.some((t) => t.key === key);
   }
 
   clear(): void {

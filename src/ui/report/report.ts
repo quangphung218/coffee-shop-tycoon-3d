@@ -20,6 +20,7 @@ import { namedGuestName } from '../core/guestNames';
 import { currentLocale, t } from '../core/i18n';
 import { money as moneyText, rating } from '../core/l10n';
 import { itemName, levelName, runName, upgradeName } from '../core/names';
+import { objectInText } from '../core/objectNames';
 import { regularName } from '../core/regularNames';
 import { DAY_EVENT_ICONS, LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
@@ -174,15 +175,17 @@ export function reportMilestones(state: Pick<GameState, 'regulars'>, day: number
 export interface ReportGuest {
   id: NamedGuestId;
   item: MenuItemId;
-  next: 'tomorrow' | 'soon' | 'friend' | 'wait' | 'sold_out';
+  /** 'gift': gave the shop an object today, a friend to come next; 'gift_only': the same from a guest whose friend has been here already. */
+  next: 'tomorrow' | 'soon' | 'friend' | 'gift' | 'gift_only' | 'wait' | 'sold_out';
 }
 
 /** Named guests who came on `day`. A visit that went badly says so gently: they come back too. The visit that makes a friend of the shop says that. */
-export function reportGuests(state: Pick<GameState, 'namedGuests'>, day: number): ReportGuest[] {
+export function reportGuests(state: Pick<GameState, 'namedGuests' | 'today'>, day: number): ReportGuest[] {
   return NAMED_GUESTS.flatMap(({ id }): ReportGuest[] => {
     const seen = state.namedGuests?.[id];
     if (!seen || seen.lastDay !== day) return [];
     if (seen.last !== 'good') return [{ id, item: seen.item, next: seen.last }];
+    if (state.today.day === day && state.today.guestGift === id) return [{ id, item: seen.item, next: seen.broughtFriend ? 'gift_only' : 'gift' }];
     return [{ id, item: seen.item, next: seen.good === FRIEND_VISITS ? 'friend' : seen.nextDay === day + 1 ? 'tomorrow' : 'soon' }];
   });
 }
@@ -685,7 +688,7 @@ function outOfStock(r: DailyReport): HTMLElement {
 
 /** "Chị Sương thích Latte, mai quay lại." (#246), one line per guest, right under the figures. */
 /** The icon of a line that is not about the drink. */
-const GUEST_ICONS: Partial<Record<ReportGuest['next'], IconId>> = { friend: 'i-thumb-up', wait: 'i-clock' };
+const GUEST_ICONS: Partial<Record<ReportGuest['next'], IconId>> = { friend: 'i-thumb-up', gift: 'i-thumb-up', gift_only: 'i-thumb-up', wait: 'i-clock' };
 
 /** One line per named guest; every text starts with the name, which stands bold. */
 function guestsBand(list: readonly ReportGuest[]): HTMLElement {
@@ -694,7 +697,7 @@ function guestsBand(list: readonly ReportGuest[]): HTMLElement {
     { class: 'rpt-guests', attrs: { 'data-block': 'guests' } },
     ...list.map((g) => {
       const name = namedGuestName(g.id);
-      const text = t(`report.guests.${g.next}`, { name, item: itemName(g.item) });
+      const text = t(`report.guests.${g.next}`, { name, item: itemName(g.item), gift: objectInText(g.id) });
       return h('p', { attrs: { 'data-guest': g.id } }, icon(GUEST_ICONS[g.next] ?? MENU_ICONS[g.item], { size: 16 }), h('span', {}, h('b', { text: name }), text.slice(name.length)));
     }),
   );
