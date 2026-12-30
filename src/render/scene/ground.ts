@@ -312,16 +312,17 @@ export class GroundShadows {
   }
 
   /** The visitors of eachPerson; bound once for the life of the view, so frames make none. */
-  private readonly addFeet = (x: number, z: number, heading: number, seated: boolean): void => {
-    if (seated) this.round(x + Math.sin(heading) * SEATED_FEET, FLOOR_Y, z + Math.cos(heading) * SEATED_FEET, PERSON);
-    else this.round(x, this.onStep(x, z) ? STEP_Y : FLOOR_Y, z, PERSON);
+  private readonly addFeet = (x: number, z: number, heading: number, sit: number): void => {
+    const ahead = SEATED_FEET * sit;
+    this.round(x + Math.sin(heading) * ahead, this.onStep(x, z) ? STEP_Y : FLOOR_Y, z + Math.cos(heading) * ahead, PERSON);
   };
 
-  private readonly addCast = (x: number, z: number, _heading: number, seated: boolean): void => {
-    if (seated) return;
+  /** Fades as the person sits down. */
+  private readonly addCast = (x: number, z: number, _heading: number, sit: number): void => {
+    if (sit >= 1) return;
     const mid = this.castLen / 2;
     const y = this.onStep(x, z) ? STEP_Y : FLOOR_Y;
-    this.add(x + this.castX * mid, y, z + this.castZ * mid, mid + CAST.half, CAST.half, CAST.half, CAST, CAST.strength, this.castYaw);
+    this.add(x + this.castX * mid, y, z + this.castZ * mid, mid + CAST.half, CAST.half, CAST.half, CAST, CAST.strength * (1 - Math.max(0, sit)), this.castYaw);
   };
 }
 

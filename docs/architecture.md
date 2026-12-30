@@ -1129,7 +1129,7 @@ Bóng đổ (`src/render/scene/ground.ts`, `SHADOWS` trong `renderer.ts`, #264):
 - Người, xe và toà nhà không vào map tĩnh. `withoutCasters` tắt `castShadow` của chúng trong đúng khung vẽ map, rồi bật lại. Thêm vật biết đi trên phố thì thêm nó vào `Street.uncast`.
 - Mức Cao vẽ map 2048 px mỗi khung, có cả người và xe.
 - `GroundShadows` vẽ mọi bóng tiếp xúc bằng một mesh instanced, một draw call, tối đa `MAX_CONTACTS` (160). Mỗi bàn và các ghế của nó là một bản (`chairs`). Đồ đạc được ghi trước, rồi tới bóng chân của mọi người, sau cùng là bóng ngược nắng. Quán lớn nhất đủ 56 khách ngồi và 15 người đứng vẫn vừa giới hạn này.
-- Phần đứng yên (tường, bàn, ghế, chậu cây, quầy, máy, đồ khách tặng) chỉ ghi lại khi nó đổi. Phần người ghi mỗi khung từ `Actors.eachPerson`.
+- Phần đứng yên (tường, bàn, ghế, chậu cây, quầy, máy, đồ khách tặng) chỉ ghi lại khi nó đổi. Phần người ghi mỗi khung từ `Actors.eachPerson`. Hàm này cho biết mỗi người ngồi tới đâu (0 đứng, 1 đã ngồi), nên bóng chân trượt theo chân lúc ngồi xuống và đứng dậy.
 - Người đứng có thêm một bóng mềm ngược hướng nắng ở mức Vừa. Mức Cao đã có bóng thật nên không vẽ bóng này.
 - Bóng tiếp xúc vẽ trước mọi vật trong suốt (`renderOrder` −1), nên không làm tối nhãn, bong bóng hay vùng sáng dưới đèn.
 - Mức Thấp không có shadow map và không có mesh bóng tiếp xúc trong cảnh.

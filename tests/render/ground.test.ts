@@ -20,10 +20,10 @@ import { buyUpgrade, nextUpgradeCost } from '../../src/sim/upgrades';
 
 const SUN: [number, number, number] = [0.3, 0.88, 0.37];
 const nobody: People = { eachPerson: () => undefined };
-/** `n` people in a row, seated or not. */
-const crowd = (n: number, seated = false): People => ({
+/** `n` people in a row, on their feet (0) or seated (1). */
+const crowd = (n: number, sit = 0): People => ({
   eachPerson: (visit) => {
-    for (let i = 0; i < n; i++) visit(i * 0.5, 1, 0, seated);
+    for (let i = 0; i < n; i++) visit(i * 0.5, 1, 0, sit);
   },
 });
 
@@ -145,8 +145,8 @@ describe('contact shadows', () => {
     ground.update(
       {
         eachPerson: (visit) => {
-          for (let i = 0; i < 15; i++) visit(i * 0.5, 1, 0, false);
-          for (let i = 0; i < seats; i++) visit(100 + i, 1, 0, true);
+          for (let i = 0; i < 15; i++) visit(i * 0.5, 1, 0, 0);
+          for (let i = 0; i < seats; i++) visit(100 + i, 1, 0, 1);
         },
       },
       SUN,
@@ -168,7 +168,7 @@ describe('contact shadows', () => {
     // The sun is at +x +z, so the shadow lies toward -x -z.
     expect(cast!.x).toBeLessThan(0);
     expect(cast!.z).toBeLessThan(1);
-    ground.update(crowd(1, true), SUN);
+    ground.update(crowd(1, 1), SUN);
     expect(ground.stats().count).toBe(still + 1);
     ground.setQuality('high');
     ground.update(crowd(1), SUN);
@@ -179,12 +179,27 @@ describe('contact shadows', () => {
     const { shop, ground } = setup('medium');
     const { door, indoor } = shop.current!;
     const at = (z: number): number => {
-      ground.update({ eachPerson: (visit) => visit(door.x, z, 0, false) }, SUN);
+      ground.update({ eachPerson: (visit) => visit(door.x, z, 0, 0) }, SUN);
       return contacts(ground).at(-1)!.y;
     };
     expect(at(indoor.maxZ - 1)).toBeLessThan(0.04);
     expect(at(indoor.maxZ + 0.45)).toBeGreaterThan(0.0555);
     expect(at(indoor.maxZ + 1.5)).toBeLessThan(0.04);
+  });
+
+  it('slide with the feet and fade the second one as a person sits down, with no jump', () => {
+    const { ground } = setup('medium');
+    let last = { z: 1, cast: 0.42 };
+    for (let i = 0; i <= 20; i++) {
+      ground.update(crowd(1, i / 20), SUN);
+      const [feet, cast] = contacts(ground).slice(ground.stats().still);
+      const now = { z: feet!.z, cast: cast?.strength ?? 0 };
+      expect(Math.abs(now.z - last.z)).toBeLessThan(0.02);
+      expect(Math.abs(now.cast - last.cast)).toBeLessThan(0.03);
+      last = now;
+    }
+    expect(last.z).toBeCloseTo(1.28);
+    expect(last.cast).toBe(0);
   });
 
   it('make that second one longer as the sun goes down, up to half a metre', () => {
@@ -260,11 +275,13 @@ describe('Actors.eachPerson', () => {
     const state = game();
     dispatch(state, { type: 'start_day' });
     actors.update(state, 0);
-    const seen: [number, number, number, boolean][] = [];
+    const seen: [number, number, number, number][] = [];
     actors.eachPerson((...p) => seen.push(p));
     const player = actors.inspect('player')!;
     expect(seen).toHaveLength(1 + state.staff.length + state.customers.length);
-    expect(seen).toContainEqual([player.pos.x, player.pos.z, player.heading, false]);
+    expect(seen).toContainEqual([player.pos.x, player.pos.z, player.heading, 0]);
+    // The reader follows the body on screen, which gets up before it walks off.
+    expect(seen.every(([, , , sit]) => sit === 0)).toBe(true);
     // One who has walked out is hidden until the sim drops them.
     for (const o of scene.getObjectByName('actors')!.children) o.visible = false;
     seen.length = 0;

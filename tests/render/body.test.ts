@@ -428,6 +428,15 @@ describe('people in the shop', () => {
     // Seated at once on the first frame, not acted out.
     expect(bone(body, LEG_L).rotation.x).toBeLessThan(-1.2);
     const at = s.actors.inspect(`c${c.id}`)!.pos;
+    /** How far the guest sits, as the contact shadows read it (#264). */
+    const sit = (): number => {
+      let out = -1;
+      s.actors.eachPerson((x, z, _heading, k) => {
+        if (Math.hypot(x - at.x, z - at.z) < 1e-6) out = k;
+      });
+      return out;
+    };
+    expect(sit()).toBe(1);
     c.state = 'leaving';
     let last = bone(body, LEG_L).rotation.x;
     let biggest = 0;
@@ -437,6 +446,8 @@ describe('people in the shop', () => {
     });
     // Still getting up: on the chair.
     expect(s.actors.inspect(`c${c.id}`)!.pos).toEqual(at);
+    expect(sit()).toBeGreaterThan(0);
+    expect(sit()).toBeLessThan(1);
     s.run(0.5, 2, () => {
       biggest = Math.max(biggest, Math.abs(bone(body, LEG_L).rotation.x - last));
       last = bone(body, LEG_L).rotation.x;
