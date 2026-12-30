@@ -67,9 +67,14 @@ export interface Pose {
   /** Tip of the cup toward the mouth, and of the milk jug away from the body; 0 is level. */
   tip: number;
   pour: number;
+  /** How much each arm rests on the table, 0 to 1 (fitSeat moves a resting arm with the table top). */
+  restL: number;
+  restR: number;
 }
 
 const REST: Readonly<Pose> = {
+  restL: 0,
+  restR: 0,
   hipsY: 0,
   sit: 0,
   roll: 0,
@@ -195,6 +200,30 @@ function seat(p: Pose): void {
   p.kneeR = 1.36;
   moveL(p, 1, -1.3, 0.37, -0.13, 0.54);
   moveR(p, 1, -1.3, 0.37, -0.13, 0.54);
+  p.restL = 1;
+  p.restR = 1;
+}
+
+/** Radians a thigh swings down per metre the seat is higher, so the knees stay clear of the table. */
+const LEG_PER_METRE = 3.9;
+/** Radians a resting arm turns per metre the table top moves against the shoulders. */
+const ARM_PER_METRE = 3;
+
+/**
+ * Fits a seated pose, made for the plain chair and table, to a chair `seat`
+ * metres and a table top `top` metres higher. Standing poses stay as they are.
+ */
+export function fitSeat(p: Pose, seat: number, top: number): Pose {
+  p.hipsY += seat * p.sit;
+  const down = LEG_PER_METRE * seat * p.sit;
+  p.legL += down;
+  p.legR += down;
+  p.kneeL -= down;
+  p.kneeR -= down;
+  const up = ARM_PER_METRE * (top - seat);
+  p.armLX -= up * p.restL;
+  p.armRX -= up * p.restR;
+  return p;
 }
 
 /**
@@ -290,6 +319,7 @@ export function poseFor(anim: AnimName, t: number, out?: Pose, still = false): P
       seat(p);
       const chin = pulse(phase, 0.55, 0.63, 0.75, 0.82);
       moveR(p, chin, -1.29, 0.91, -0.03, 1.7);
+      p.restR = 1 - chin;
       p.headY = 0.4 * pulse(phase, 0.06, 0.14, 0.26, 0.34) - 0.35 * pulse(phase, 0.36, 0.42, 0.48, 0.54);
       p.headX += 0.05 * Math.sin(a * 2) * sway;
       break;
@@ -302,6 +332,7 @@ export function poseFor(anim: AnimName, t: number, out?: Pose, still = false): P
       const talk = pulse(phase, 0.6, 0.66, 0.84, 0.9);
       moveR(p, 1, -1.2, 0.35, 0, 0.8);
       moveR(p, lift, -2.05, 1.07, -0.03, 0.86);
+      p.restR = 1 - lift;
       p.tip = 0.75 * sip;
       p.headX = -0.06 - 0.16 * sip + talk * 0.06 * Math.sin(a * 9) * sway;
       p.headY = talk * 0.12 * Math.sin(a * 4) * sway;
@@ -390,11 +421,9 @@ export const BLEND_SECONDS = 0.18;
 export const SIT_SECONDS = 0.7;
 export const STAND_SECONDS = 0.45;
 
-/** Seconds the change from `from` to `to` takes. */
-export function blendSeconds(from: AnimName, to: AnimName): number {
-  const down = SEATED_ANIMS.has(to);
-  if (down === SEATED_ANIMS.has(from)) return BLEND_SECONDS;
-  return down ? SIT_SECONDS : STAND_SECONDS;
+/** Seconds the change to `to` takes for someone now `sit` on the chair (0 standing, 1 sitting): the rest of the way down or up. */
+export function blendSeconds(sit: number, to: AnimName): number {
+  return Math.max(BLEND_SECONDS, SEATED_ANIMS.has(to) ? (1 - sit) * SIT_SECONDS : sit * STAND_SECONDS);
 }
 
 /** How far the body bends forward on the way down to a chair and up from it. */

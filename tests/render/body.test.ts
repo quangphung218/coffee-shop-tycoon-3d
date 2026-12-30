@@ -12,6 +12,7 @@ import {
   addWave,
   blendSeconds,
   changePose,
+  fitSeat,
   poseFor,
   restPose,
   type AnimName,
@@ -21,6 +22,7 @@ import { ACCESSORIES, HEAD_TOP_Y, MOODS, createCharacter, type Character, type C
 import { createStreet } from '../../src/render/street';
 import { createNewGame } from '../../src/sim/state';
 import { UNIFORMS } from '../../src/sim/data/uniforms';
+import { getUpgrade, upgradeTier } from '../../src/sim/data/upgrades';
 import { PERSONA_IDS } from '../../src/sim/data/personas';
 import type { Customer, GameState } from '../../src/sim/types';
 
@@ -146,39 +148,63 @@ describe('seated guests, chair and table', () => {
   // table is 0.62 m ahead, the chair is round the origin with its back behind.
   const TABLE_Z = 0.62;
   const TABLE_TOP = 0.78;
-  const SLAB = { r: 0.4, low: 0.7 };
+  /** How far under the top the slab reaches: 8 cm of wood or stone, 16 cm of cloth at tier 2. */
+  const TABLES = [
+    { tier: 1, r: 0.4, low: 0.7 },
+    { tier: 2, r: 0.43, low: 0.62 },
+    { tier: 3, r: 0.415, low: 0.7 },
+  ];
   const SEAT = { half: 0.22, bottom: 0.415, top: 0.485 };
-  /** Front of the backrest, and its top at tier 1-2 and at tier 3 (with the gold rail). */
+  const CUSHION = 0.05;
+  const MARBLE = 0.025;
+  /** Front of the backrest, and its top at tier 3 (with the gold rail). */
   const BACK_Z = -0.17;
   const BACK_TOP = 1.27;
 
   /** How deep the body is in the table top at its worst point. */
-  function inTable(ch: Character): number {
+  function inTable(ch: Character, table = TABLES[0]!, top = TABLE_TOP): number {
     let worst = 0;
     eachVertex(ch, (p) => {
-      const edge = SLAB.r - Math.hypot(p.x, p.z - TABLE_Z);
-      worst = Math.max(worst, Math.min(edge, TABLE_TOP - p.y, p.y - SLAB.low));
+      const edge = table.r - Math.hypot(p.x, p.z - TABLE_Z);
+      worst = Math.max(worst, Math.min(edge, top - p.y, p.y - table.low));
     });
     return worst;
   }
 
-  it('rests on the seat without coming out under it, clear of the backrest of every tier and of the table', () => {
+  it('sits on the seat of every tier, clear of the backrest and of the table top, wood, cloth, stone or marble', () => {
     for (const low of [false, true]) {
       const ch = createCharacter({ role: 'customer', look: 0, low });
-      for (const anim of ['sit', 'drink'] as const) {
-        for (const f of fractions(40)) {
-          posed(ch, poseFor(anim, f * ANIM_PERIOD[anim]), anim);
-          let lowest = 1;
-          let back = 1;
-          eachVertex(ch, (p) => {
-            if (Math.abs(p.x) < SEAT.half && Math.abs(p.z) < SEAT.half - 0.02) lowest = Math.min(lowest, p.y);
-            if (p.y < BACK_TOP) back = Math.min(back, p.z);
-          });
-          const where = `${anim} at ${f.toFixed(2)}${low ? ' (low)' : ''}`;
-          expect(lowest, where).toBeLessThanOrEqual(SEAT.top);
-          expect(lowest, where).toBeGreaterThanOrEqual(SEAT.bottom);
-          expect(back, where).toBeGreaterThan(BACK_Z);
-          expect(inTable(ch), where).toBeLessThan(0.006);
+      const cup = slots(ch).cup;
+      for (const table of TABLES) {
+        const cushion = table.tier >= 2 ? CUSHION : 0;
+        for (const marble of [0, MARBLE]) {
+          const top = TABLE_TOP + marble;
+          for (const anim of ['sit', 'drink'] as const) {
+            for (const f of fractions(20)) {
+              posed(ch, fitSeat(poseFor(anim, f * ANIM_PERIOD[anim]), cushion, marble), anim);
+              let lowest = 1;
+              let back = 1;
+              eachVertex(ch, (p) => {
+                if (Math.abs(p.x) < SEAT.half && Math.abs(p.z) < SEAT.half - 0.05 && p.y > 0.35) lowest = Math.min(lowest, p.y);
+                if (p.y < BACK_TOP) back = Math.min(back, p.z);
+              });
+              const hands = Math.min(hand(ch, 'L').y, hand(ch, 'R').y);
+              const where = `${anim} at ${f.toFixed(2)}, tier ${table.tier}, marble ${marble}${low ? ' (low)' : ''}`;
+              // Touches the seat and is not through it: 4 cm of the body's roundness may sink in.
+              expect(lowest, where).toBeLessThanOrEqual(SEAT.top + cushion);
+              expect(lowest, where).toBeGreaterThan(SEAT.top + cushion - 0.065);
+              expect(lowest, where).toBeGreaterThan(SEAT.bottom);
+              expect(back, where).toBeGreaterThan(BACK_Z);
+              expect(inTable(ch, table, top), where).toBeLessThan(0.02);
+              // The lower hand lies on the top, not in the air over it.
+              expect(hands - top, where).toBeGreaterThan(0.03);
+              expect(hands - top, where).toBeLessThan(0.09);
+              if (cup.visible) {
+                const bottom = cup.localToWorld(new Vector3(0, -0.055, 0)).y;
+                expect(bottom, where).toBeGreaterThan(top - 0.002);
+              }
+            }
+          }
         }
       }
     }
@@ -377,12 +403,16 @@ describe('people in the shop', () => {
   const ARM_R = 5;
 
   it('takes the seconds of the issue to sit down and to stand up', () => {
-    expect(blendSeconds('walk', 'sit')).toBe(SIT_SECONDS);
     expect(SIT_SECONDS).toBe(0.7);
-    expect(blendSeconds('drink', 'walk')).toBe(STAND_SECONDS);
     expect(STAND_SECONDS).toBe(0.45);
-    expect(blendSeconds('sit', 'drink')).toBe(BLEND_SECONDS);
-    expect(blendSeconds('walk', 'queue')).toBe(BLEND_SECONDS);
+    expect(blendSeconds(0, 'sit')).toBe(SIT_SECONDS);
+    expect(blendSeconds(1, 'walk')).toBe(STAND_SECONDS);
+    expect(blendSeconds(1, 'drink')).toBe(BLEND_SECONDS);
+    expect(blendSeconds(0, 'queue')).toBe(BLEND_SECONDS);
+    // Half way down when the drink comes, or half way up: the rest of the way, not a snap.
+    expect(blendSeconds(0.5, 'drink')).toBeCloseTo(0.35, 9);
+    expect(blendSeconds(0.5, 'sit')).toBeCloseTo(0.35, 9);
+    expect(blendSeconds(0.8, 'walk')).toBeCloseTo(0.36, 9);
   });
 
   it('snaps onto the chair after a clock jump, stands up before walking off, and never jumps in between', () => {
@@ -436,6 +466,91 @@ describe('people in the shop', () => {
     expect((end - start) / 1000).toBeGreaterThan(0.25);
     expect((end - start) / 1000).toBeLessThan(SIT_SECONDS);
     s.actors.dispose();
+  });
+
+  it.each([0.1, 0.35, 0.6])('keeps sitting down smoothly when the drink comes %s s into it', (after) => {
+    const s = open();
+    const c = s.add({ state: 'entering' });
+    s.seatAt(c);
+    c.state = 'waiting';
+    c.pos = { x: c.pos.x, z: c.pos.z + 2 };
+    s.run(0.05);
+    const leg = (): number => Math.min(...s.bodies().map((b) => bone(b, LEG_L).rotation.x));
+    const hips = (): number => Math.min(...s.bodies().map((b) => hipsOf(b).position.y));
+    const key = `c${c.id}`;
+    for (let i = 0; i < 1200 && s.actors.inspect(key)!.anim !== 'sit'; i++) s.run(1 / 60, 2);
+    expect(s.actors.inspect(key)!.anim).toBe('sit');
+    s.run(after, 0);
+    c.state = 'drinking';
+    let last = [leg(), hips()];
+    let turn = 0;
+    let drop = 0;
+    s.run(1, 0, () => {
+      turn = Math.max(turn, Math.abs(leg() - last[0]!));
+      drop = Math.max(drop, Math.abs(hips() - last[1]!));
+      last = [leg(), hips()];
+    });
+    expect(s.actors.inspect(key)!.anim).toBe('drink');
+    expect(turn).toBeLessThan(0.12);
+    expect(drop).toBeLessThan(0.02);
+    s.actors.dispose();
+  });
+
+  it.each([1, 4])('is off the chair before leaving it at speed %s×', (speed) => {
+    const s = open();
+    const c = s.add({});
+    s.seatAt(c);
+    s.run(0.1);
+    const at = s.actors.inspect(`c${c.id}`)!.pos;
+    const root = s.bodies().find((b) => Math.abs(bone(b, LEG_L).rotation.x) > 1)!;
+    c.state = 'leaving';
+    let left = false;
+    s.run(1.5, 2 * speed, () => {
+      const pos = s.actors.inspect(`c${c.id}`)?.pos;
+      if (!pos || left || (pos.x === at.x && pos.z === at.z)) return;
+      left = true;
+      // Up on straight enough legs: the thighs are no longer level.
+      expect(bone(root, LEG_L).rotation.x).toBeGreaterThan(-1);
+    });
+    expect(left).toBe(true);
+    s.actors.dispose();
+  });
+
+  it('holds every joint still while the game is paused, and goes on from there', () => {
+    const s = open();
+    s.add({});
+    const c = s.add({ pos: { x: 1, z: 2 } });
+    s.seatAt(c);
+    s.run(1.6);
+    const joints = (): number[] => s.bodies().flatMap((b) => b.skeleton.bones.flatMap((x) => [x.rotation.x, x.rotation.y, x.rotation.z, x.position.y, x.scale.x]));
+    s.state.paused = true;
+    s.run(1 / 60);
+    const held = joints();
+    s.run(3);
+    expect(joints()).toEqual(held);
+    s.state.paused = false;
+    s.run(1 / 60);
+    const next = joints();
+    expect(next).not.toEqual(held);
+    next.forEach((v, i) => expect(Math.abs(v - held[i]!)).toBeLessThan(0.1));
+    s.actors.dispose();
+  });
+
+  it('raises the seated guests with the chairs of a better tier', () => {
+    const MAX = getUpgrade('tables').maxLevel;
+    const height = (tables: number): number => {
+      const s = open();
+      s.state.upgrades.tables = tables;
+      const c = s.add({});
+      s.seatAt(c);
+      s.run(0.1);
+      const y = hipsOf(s.bodies().find((b) => bone(b, LEG_L).rotation.x < -1)!).position.y;
+      s.actors.dispose();
+      return y;
+    };
+    expect(upgradeTier('tables', 1)).toBe(1);
+    expect(upgradeTier('tables', MAX)).toBe(3);
+    expect(height(MAX) - height(1)).toBeCloseTo(0.05, 6);
   });
 
   /** The highest an arm goes out to the side over `seconds`. */
@@ -494,6 +609,33 @@ describe('people in the shop', () => {
     s.actors.dispose();
   });
 
+  it('waves with the hand that holds nothing', () => {
+    const cases = [
+      { persona: undefined, arm: ARM_R },
+      { persona: 'office', arm: ARM_L },
+      { persona: 'family', arm: ARM_R },
+      { persona: 'student', arm: ARM_R },
+    ] as const;
+    for (const { persona, arm } of cases) {
+      const s = open();
+      const c = s.add({ ...(persona ? { persona } : {}) });
+      s.run(0.1);
+      c.state = 'leaving';
+      let raised = 0;
+      let other = 0;
+      s.run(2.4, 0.5, () => {
+        for (const b of s.bodies()) {
+          const up = [-bone(b, ARM_L).rotation.z, bone(b, ARM_R).rotation.z];
+          raised = Math.max(raised, up[arm === ARM_L ? 0 : 1]!);
+          other = Math.max(other, up[arm === ARM_L ? 1 : 0]!);
+        }
+      });
+      expect(raised, persona).toBeGreaterThan(2);
+      expect(other, persona).toBeLessThan(1);
+      s.actors.dispose();
+    }
+  });
+
   it('turns the head toward the barista while the body faces the counter', () => {
     const s = open();
     s.state.staff.push({ id: 500, name: 'A', role: 'barista', wagePerDay: 1, speed: 1, busy: false, task: null, pos: { x: 1.6, z: -2.75 }, look: 0 });
@@ -549,5 +691,22 @@ describe('people in the shop', () => {
     street.setQuality('low');
     expect(new Set(all(scene))).toEqual(low);
     street.dispose();
+  });
+
+  it('builds no new geometry however often the quality flips', () => {
+    const s = open({ quality: 'medium' });
+    s.add({});
+    s.run(0.1);
+    const used = (): Set<string> => new Set(s.bodies().map((b) => b.geometry.uuid));
+    const seen = new Set<string>();
+    for (const q of ['low', 'medium'] as const) {
+      s.actors.setQuality(q);
+      for (const id of used()) seen.add(id);
+    }
+    for (let i = 0; i < 6; i++) {
+      s.actors.setQuality(i % 2 ? 'medium' : 'low');
+      for (const id of used()) expect(seen).toContain(id);
+    }
+    s.actors.dispose();
   });
 });
