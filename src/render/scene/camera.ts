@@ -23,6 +23,7 @@ export const EDGE_PAN_MARGIN_PX = 24;
 /** World units visible vertically at zoom 1. */
 const VIEW_HEIGHT = 22;
 const ORBIT_DISTANCE = 40;
+const NEAR = 0.1;
 /** World units per second at zoom 1. */
 const PAN_SPEED = 12;
 /** Radians per second while a rotate key is held, at the 'normal' speed. */
@@ -193,6 +194,41 @@ export function orbitOffset(yaw: number, pitch: number, out: Vector3): Vector3 {
   return out.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
 }
 
+/** Street view of #263: the shop front, seen a little from the right and from above. */
+export const STREET_VIEW = { yaw: 0.3, pitch: 0.13, x: 0.5, y: 2.12, z: 6 } as const;
+/** Where the page wants the door on the street: the canvas point of the view's target (CSS px) and the px a metre takes. */
+export interface StreetFrame {
+  x: number;
+  y: number;
+  perMetre: number;
+}
+/** What the camera shows for one moment: orbit centre, angles, px per metre and the canvas point of the centre. */
+export interface CameraView extends StreetFrame {
+  yaw: number;
+  pitch: number;
+  target: { x: number; y: number; z: number };
+}
+
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/**
+ * The view at progress `k` (0–1) of the way from `street` to `shop` (#263):
+ * smoothstep, the pitch ahead of the rest so the camera rises over the roof
+ * edge early, and closer in the middle.
+ */
+export function openingView(street: CameraView, shop: CameraView, k: number): CameraView {
+  const t = clamp(k, 0, 1);
+  const s = t * t * (3 - 2 * t);
+  return {
+    yaw: mix(street.yaw, shop.yaw, s),
+    pitch: mix(street.pitch, shop.pitch, Math.min(1, 1.25 * s)),
+    perMetre: mix(street.perMetre, shop.perMetre, s) * (1 + 0.35 * Math.sin(Math.PI * s)),
+    x: mix(street.x, shop.x, s),
+    y: mix(street.y, shop.y, s),
+    target: { x: mix(street.target.x, shop.target.x, s), y: mix(street.target.y, shop.target.y, s), z: mix(street.target.z, shop.target.z, s) },
+  };
+}
+
 export interface EdgeInput {
   right: number;
   forward: number;
@@ -347,7 +383,7 @@ function mediaReducedMotion(): () => boolean {
  * damp/decay on the clamped frame step, so it looks the same at any frame rate.
  */
 export class CameraController {
-  readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  readonly camera = new OrthographicCamera(-1, 1, 1, -1, NEAR, 200);
   cameraKeys: CameraKeys;
   rotateSpeed: CameraRotateSpeed;
   edgePan: boolean;
@@ -395,6 +431,10 @@ export class CameraController {
   private aspect = 1;
   /** homeZoom of the current view size: what reset() returns to (UX-502). */
   private homeLevel = DEFAULT_ZOOM;
+  /** Size of the view, CSS px. */
+  private readonly view = { width: 1, height: 1 };
+  /** The way in from the street (#263): shown in place of the player's view, which waits. */
+  private opening: { k: number; street: CameraView } | null = null;
   private readonly removers: (() => void)[] = [];
 
   constructor(
@@ -475,6 +515,24 @@ export class CameraController {
     }
   }
 
+  /**
+   * Shows the street, or the way from it into the shop at `k` (#263). The end
+   * is the view reset() gives at the size the canvas has now, so a phone
+   * turned on the way ends right. Null: that view, and the player's input again.
+   */
+  setOpening(at: { k: number; frame: StreetFrame; doorX: number } | null): void {
+    if (at) {
+      const { yaw, pitch, y, z } = STREET_VIEW;
+      this.opening = { k: at.k, street: { ...at.frame, yaw, pitch, target: { x: at.doorX, y, z } } };
+      this.apply();
+    } else if (this.opening) {
+      this.opening = null;
+      this.releaseKeys();
+      this.panInput.right = this.panInput.forward = this.keyRotate = 0;
+      this.reset(true);
+    }
+  }
+
   /** Turns the orbit target by `dYaw` radians (damped like other input). */
   rotate(dYaw: number): void {
     this.target.yaw += dYaw;
@@ -504,6 +562,8 @@ export class CameraController {
     const next = homeZoom(width, height);
     const ratio = next / this.homeLevel;
     this.homeLevel = next;
+    this.view.width = width;
+    this.view.height = height;
     this.aspect = height > 0 && width > 0 ? width / height : 1;
     this.target.zoom *= ratio;
     this.updateZoomMin();
@@ -606,9 +666,40 @@ export class CameraController {
     this.coasting = false;
   }
 
+  private applyOpening({ k, street }: { k: number; street: CameraView }): void {
+    const { width, height } = this.view;
+    const cam = this.camera;
+    const v = openingView(
+      street,
+      {
+        yaw: DEFAULT_YAW,
+        pitch: DEFAULT_PITCH,
+        perMetre: (Math.max(this.homeLevel, this.zoomMin) * height) / VIEW_HEIGHT,
+        x: width / 2,
+        y: height / 2,
+        target: { x: this.home.x, y: 0, z: this.home.z },
+      },
+      k,
+    );
+    cam.left = -v.x / v.perMetre;
+    cam.right = (width - v.x) / v.perMetre;
+    cam.top = v.y / v.perMetre;
+    cam.bottom = -(height - v.y) / v.perMetre;
+    cam.zoom = 1;
+    // Seen this flat, the ground at the lower edge lies behind the camera.
+    cam.near = -60;
+    this.lookAt.set(v.target.x, v.target.y, v.target.z);
+    orbitOffset(v.yaw, v.pitch, this.offset).multiplyScalar(ORBIT_DISTANCE);
+    cam.position.copy(this.lookAt).add(this.offset);
+    cam.lookAt(this.lookAt);
+    cam.updateProjectionMatrix();
+  }
+
   private apply(): void {
+    if (this.opening) return this.applyOpening(this.opening);
     const c = this.current;
     const cam = this.camera;
+    cam.near = NEAR;
     const halfH = VIEW_HEIGHT / 2;
     cam.left = -halfH * this.aspect;
     cam.right = halfH * this.aspect;

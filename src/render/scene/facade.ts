@@ -251,14 +251,29 @@ const DOOR_STILE = 0.08;
 const DOOR_TOP_RAIL = 0.1;
 const DOOR_KICK = 0.3;
 
-/** Places door leaf parts (built around the leaf centre) on the swung-open leaf. */
+/** The leaf's hinge, from the middle of the doorway at floor level: turned by DOOR_LEAF_YAW about it, the leaf stands where footprints.ts has it. */
+export const DOOR_HINGE = {
+  x: -DOOR_WIDTH / 2 + DOOR_LEAF_X - (Math.cos(DOOR_LEAF_YAW) * DOOR_LEAF_WIDTH) / 2,
+  z: DOOR_LEAF_Z + (Math.sin(DOOR_LEAF_YAW) * DOOR_LEAF_WIDTH) / 2,
+} as const;
+
+/** Places door leaf parts (built around the leaf centre) from the hinge along +x. */
 function onDoorLeaf(parts: BufferGeometry[]): BufferGeometry[] {
-  return placed(parts, -DOOR_WIDTH / 2 + DOOR_LEAF_X, 0.99, DOOR_LEAF_Z, DOOR_LEAF_YAW);
+  return placed(parts, DOOR_LEAF_WIDTH / 2, 0.99, 0, 0);
 }
 
-/** Door frame and the leaf's frame, swung open inward; centred on the doorway at floor level. The glass is doorGlassGeometry(). */
+/** Door frame, centred on the doorway at floor level. */
 export function doorGeometry(): BufferGeometry {
   const half = DOOR_WIDTH / 2;
+  return merge([
+    part(box(DOOR_POST_WIDTH, WALL_HEIGHT, DOOR_FRAME_DEPTH), PALETTE.woodDark, -half, WALL_HEIGHT / 2, 0),
+    part(box(DOOR_POST_WIDTH, WALL_HEIGHT, DOOR_FRAME_DEPTH), PALETTE.woodDark, half, WALL_HEIGHT / 2, 0),
+    part(box(DOOR_WIDTH + DOOR_POST_WIDTH, 0.18, DOOR_FRAME_DEPTH), PALETTE.woodDark, 0, WALL_HEIGHT - 0.09, 0),
+  ]);
+}
+
+/** Frame of the door leaf, from its hinge (DOOR_HINGE) along +x. The glass is doorGlassGeometry(). */
+export function doorLeafGeometry(): BufferGeometry {
   const w = DOOR_LEAF_WIDTH;
   const h = DOOR_LEAF_HEIGHT;
   const t = DOOR_LEAF_THICKNESS;
@@ -270,12 +285,7 @@ export function doorGeometry(): BufferGeometry {
     part(box(w - 2 * stile, DOOR_KICK, t), PALETTE.mint, 0, -h / 2 + DOOR_KICK / 2, 0),
     part(box(0.04, 0.24, t + 0.08), PALETTE.gold, w / 2 - stile - 0.05, 0, 0),
   ];
-  return merge([
-    part(box(DOOR_POST_WIDTH, WALL_HEIGHT, DOOR_FRAME_DEPTH), PALETTE.woodDark, -half, WALL_HEIGHT / 2, 0),
-    part(box(DOOR_POST_WIDTH, WALL_HEIGHT, DOOR_FRAME_DEPTH), PALETTE.woodDark, half, WALL_HEIGHT / 2, 0),
-    part(box(DOOR_WIDTH + DOOR_POST_WIDTH, 0.18, DOOR_FRAME_DEPTH), PALETTE.woodDark, 0, WALL_HEIGHT - 0.09, 0),
-    ...onDoorLeaf(leaf),
-  ]);
+  return merge(onDoorLeaf(leaf));
 }
 
 /** Glass pane of the door leaf, drawn with GLASS_MATERIAL so it glows in the evening. */
@@ -524,7 +534,8 @@ function signTexture(name: string, colors: FacadeColors): CanvasTexture<Offscree
     ctx.arc(x, h / 2, 9, 0, Math.PI * 2);
     ctx.fill();
   }
-  const text = name.trim() || 'Coffee';
+  // Empty while the player types the name (#263).
+  const text = name.trim();
   let size = 64;
   ctx.font = `700 ${size}px 'Nunito Canvas', sans-serif`;
   while (size > 24 && ctx.measureText(text).width > w - 100) {

@@ -258,7 +258,7 @@ async function main() {
         return page;
       };
       const resume = async (page) => {
-        await page.locator('nav.w-menu .btn-primary').click();
+        await page.locator('nav.w-menu .btn-primary:visible').click();
         await page.locator('.hud [data-action="pause"]').waitFor();
       };
       const toastOf = (page) => page.locator('.toast', { hasText: 'Có bản mới' });
@@ -437,7 +437,7 @@ async function main() {
         await page.evaluate((m) => m && sessionStorage.setItem('cst3d:return', m), mark);
         await page.reload();
         await world(page);
-        await page.locator('nav.w-menu .btn-primary').waitFor({ timeout: WAIT_MS });
+        await page.locator('nav.w-menu .btn-primary:visible').waitFor({ timeout: WAIT_MS });
         await sleep(500);
         check(await page.locator('nav.w-menu').isVisible(), `${mark ?? 'no mark'}: the menu opens`);
       }

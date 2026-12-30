@@ -38,34 +38,78 @@
          the live scene fades in over both. No picture, no harm: the gradient
          stays. The boot script picks day or evening. */
       #street {
-        --art-w: max(100vw, 75vh);
+        /* Room under the ground line for the menu's card (.w-menu in ui.css). */
+        --card-h: 282px;
+        /* Covers the screen above and below that line. */
+        --art-w: max(100vw, var(--card-h) * 2.22, (100vh - var(--card-h)) * 1.14);
         position: fixed;
         inset: 0;
         overflow: hidden;
         background: linear-gradient(#a9d6e8, #f3dcc0 22%, #b2ce84 24%);
       }
       #street.is-evening {
-        background: linear-gradient(#3a3f78, #c97b7a 22%, #7b834b 24%);
+        background: linear-gradient(#3a3f78, #c97b7a 22%, #5d6d6a 24%);
       }
-      /* 900 × 1200, always covering the screen; the door is in the middle. */
-      .street-pic {
+      html[data-text-size='medium'] #street {
+        --card-h: 306px;
+      }
+      html[data-text-size='large'] #street {
+        --card-h: 330px;
+      }
+      /* The picture, 900 × 1200 at 98 px a metre, with what lies on it. The door
+         is in the middle; the street view looks at a point 49 % down
+         (#street-door), 2.1 m over the ground, which is at the card's edge. */
+      .street-art {
         position: absolute;
-        top: 0;
+        bottom: calc(var(--card-h) + env(safe-area-inset-bottom, 0px) - var(--art-w) * 0.4513);
         left: 50%;
         width: var(--art-w);
         aspect-ratio: 3 / 4;
         transform: translateX(-50%);
+      }
+      .street-pic {
+        display: block;
+        width: 100%;
+        height: 100%;
         opacity: 0;
       }
       .street-pic.is-in {
         opacity: 1;
       }
-      /* Strung over the sign. */
+      /* As wide as a metre: main.ts reads the frame of the 3D street view here. */
+      #street-door {
+        position: absolute;
+        left: 50%;
+        top: 49%;
+        width: 10.889%;
+      }
+      /* The shop's name on the sign of the picture, until the 3D sign takes over
+         (src/ui/core/shopName.ts), at the slant of the street view. */
+      .street-name {
+        position: absolute;
+        left: 49%;
+        top: 45.82%;
+        width: 22%;
+        transform: translate(-50%, -50%) matrix(0.955, 0.038, 0, 0.99, 0, 0);
+        color: #6b3f24;
+        font-size: calc(var(--art-w) * 0.0245 * var(--fit, 1));
+        font-weight: 700;
+        line-height: 1.1;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        opacity: 0;
+      }
+      .street-pic.is-in + .street-name {
+        opacity: 1;
+      }
+      /* Strung over the sign: far enough over the card for a line that comes in there,
+         and never off the top of a short screen with a larger text (320 × 568). */
       .bulbs {
         position: absolute;
-        top: calc(var(--art-w) * 0.15);
+        bottom: min(var(--card-h) + env(safe-area-inset-bottom, 0px) + var(--art-w) * 0.343, 100vh - env(safe-area-inset-top, 0px) - 60px);
         left: 50%;
-        width: min(92vw, var(--art-w) * 0.62);
+        width: min(92vw, 400px);
         transform: translateX(-50%);
       }
       .bulbs svg {
@@ -94,31 +138,33 @@
           --door-x: calc(54vw + 220px);
           --art-w: max(75vh, 108vw + 440px);
         }
-        .street-pic {
+        .street-art {
+          top: calc(var(--art-w) * -0.4533);
+          bottom: auto;
           left: var(--door-x);
-          transform: translate(-50%, -9%);
         }
         .bulbs {
           top: max(12px, env(safe-area-inset-top, 0px));
+          bottom: auto;
           left: var(--door-x);
           width: min(92vw - 480px, 560px);
         }
       }
-      /* Small screens, where the menu would cover them: at the top, over the
-         card (ui.css keeps the room). */
-      @media (max-width: 640px) and (orientation: landscape), (max-height: 800px) and (orientation: portrait) {
+      /* A small screen on its side, where the menu would cover them: at the top,
+         over the card (ui.css keeps the room). */
+      @media (max-width: 640px) and (orientation: landscape) {
         .bulbs {
           top: calc(env(safe-area-inset-top, 0px) + 10px);
           left: 50%;
           width: min(92vw, 400px);
         }
       }
-      /* At a larger text size the card is taller and would cover them up to here. */
-      @media (max-height: 1000px) and (orientation: portrait) {
-        html[data-text-size] .bulbs {
-          top: calc(env(safe-area-inset-top, 0px) + 10px);
-          width: min(92vw, 400px);
-        }
+      /* Ván mới and Tải game while the scene loads (menuShell.ts): over the form. */
+      html.bulb-room .bulbs {
+        top: calc(env(safe-area-inset-top, 0px) + 10px);
+        bottom: auto;
+        left: 50%;
+        width: min(92vw, 400px);
       }
       #scene {
         position: fixed;
@@ -296,7 +342,11 @@
   </head>
   <body>
     <div id="street">
-      <img id="street-pic" class="street-pic" alt="" decoding="async" fetchpriority="low" />
+      <div class="street-art">
+        <img id="street-pic" class="street-pic" alt="" decoding="async" fetchpriority="low" />
+        <div id="street-name" class="street-name" aria-hidden="true"></div>
+        <i id="street-door"></i>
+      </div>
       <!-- The only progress display (#263): 18 bulbs, all lit = 100 %. __cstBulbs in the
            boot script lights them, then src/ui/core/bulbs.ts through it. -->
       <div id="bulbs" class="bulbs" role="progressbar" aria-label="Tải quán 3D" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">

@@ -97,6 +97,20 @@ Font chữ:
 - `#ui` nằm trong safe area (`env(safe-area-inset-*)` ở `index.html`); canvas phủ cả màn hình. Toạ độ từ `world.screenPoint` phải trừ `#ui.offsetLeft/offsetTop` (`inUi` trong `src/main.ts`).
 - Token `--font-family-base` nằm ở `src/ui/styles/tokens.css`.
 
+## Lượt vào quán
+
+Khi người chơi mở một ván từ menu, camera đi từ phố vào quán (#263). Công tắc `OPENING` ở `src/ui/core/openingSwitch.ts` bật cả phần này. Phần còn lại (`opening.ts`) nằm trong chunk game, menu không chờ nó.
+
+1. Người chơi chạm nút chính. `startGame` tạo ván, `main.ts` gọi `opening.enter()`. Chuông cửa kêu nếu audio đang chạy.
+2. Cửa mở, rồi camera đi. Ván mới mất 2 giây, ván đã lưu mất 1 giây. Mái bay lên, tường trước hạ xuống (`src/render/scene/opening.ts`).
+3. Sim không chạy trong lúc camera đi. HUD ẩn nhờ class `is-opening` trên `<html>`.
+4. Camera dừng ở góc của `CameraController.reset()`. HUD trượt vào, nút mở cửa nhận focus.
+
+- Lượt chạm hoặc phím thứ hai kết thúc lượt đi ngay (`watchSkip`). Lượt đó không tới canvas hay HUD.
+- Khi mất WebGL, khi tab bị ẩn hoặc khi một màn khác mở, lượt đi cũng kết thúc.
+- Khi người chơi bật giảm chuyển động, cảnh chỉ mờ dần trong 200 ms.
+- Nút "Chơi lại" không có lượt đi này.
+
 ## Vòng khung hình
 
 `src/main.ts` chạy mỗi `requestAnimationFrame`:
@@ -228,7 +242,7 @@ Nếu UI cần biết chuyện gì vừa xảy ra, thêm biến thể `GameEvent
 
 | File | Vai trò |
 | --- | --- |
-| `src/i18n/vi.ts` | Danh mục tiếng Việt, nguồn của mọi khoá (`MessageKey`). |
+| `src/i18n/vi.ts` | Danh mục tiếng Việt, nguồn của mọi khoá (`MessageKey`). Các khoá `regulars.*` đi cùng chunk game: file nào đọc chúng thì import `src/i18n/viRegulars.ts` (#277). |
 | `src/i18n/en.ts` | Danh mục tiếng Anh, chunk riêng `en-*.js` (#191). Thiếu hay thừa một khoá so với `vi` là lỗi `tsc`. Không import tĩnh file này từ `src/`. |
 | `src/i18n/format.ts` | `formatMessage(locale, key, params)`, thuần, không DOM. Chỗ trống: `{x}` (chuỗi giữ nguyên, số theo ngôn ngữ, không nhóm nghìn), `{x:money}` (vi: `25.000đ`, en: `25,000 ₫`), `{x:clock}` (`11:42`), `{x, plural, one {…} other {…}}` (`Intl.PluralRules`). `loadLocale('en')` tải danh mục tiếng Anh. Trước khi tải xong, `formatMessage('en', …)` trả câu tiếng Việt. |
 | `src/sim/notify.ts` | Chỗ duy nhất trong sim phát `notify`: `notify(state, level, msg(key, params))`. `messageText` cho câu tiếng Việt của các hàm lý do cũ (`canTrain`, `styleBlockedReason`…). |
@@ -738,7 +752,7 @@ stateDiagram-v2
   - Câu lúc tới cửa: sau lượt tốt, khoảng một nửa số ngày khách nói về món đồ đang bày (`talksOfObject`, chọn bằng hash).
   - Câu nói và toast tặng quà không hiện cùng lúc. Toast chờ câu nói hết 4 giây, câu tiếp theo chờ toast đóng (`GiftHooks`).
   - Báo cáo ngày: mỗi khách có tên ghé hôm đó có một dòng. Lượt tốt ghi lời hẹn. Lượt chờ lâu hoặc hết món ghi vài hôm nữa khách ghé lại.
-  - Nhãn tên: `guestTags.ts` vẽ bằng HTML trên canvas, không nhận chạm. Trên điện thoại, câu nói ở cửa dừng đồng hồ khi có bảng mở. Hai nhãn chạm nhau thì nhãn trên được nâng (`tagLifts`). Nhãn đè bong bóng của khách khác thì dời sang trái (`tagShift`).
+  - Nhãn tên: `guestTags.ts` vẽ bằng HTML trên canvas, không nhận chạm. Trên điện thoại, câu nói ở cửa dừng đồng hồ khi có bảng mở. `placeOffsets` tìm chỗ trống gần nhất cho từng nhãn: sang trái, sang phải hoặc lên trên. Chỗ đó không đè bong bóng khách hay nhãn kia.
 - Kiên nhẫn (`patience`) chỉ giảm khi xếp hàng và chờ đồ.
 - `served` và `angry` sinh trải nghiệm: khách để lại review (1–5 sao, lý do `ReviewReason`). Xác suất là 30% khi được phục vụ, 60% khi bỏ đi.
 - Game giữ tối đa 30 review (`MAX_REVIEWS`).
@@ -944,8 +958,9 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
 
 1. `index.html` vẽ ảnh phố `#street` ngay khi HTML tới (#263). Lớp này có màu nền trời, một ảnh tĩnh và dãy 18 bóng đèn `#bulbs`. CSS và SVG đều inline. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên lần vẽ đầu không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
    - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Lần đầu mở trang, ảnh chỉ được tải sau khi menu hiện. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
-   - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì bắt đầu lúc 18:30, ảnh ngày thì lúc 11:00 (`createMenuScene` trong `src/game.ts`).
-   - `main.ts` xoá `#street` một giây sau khi canvas có `is-ready`.
+   - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì ở 18:30, ảnh ngày thì ở 11:00 (`createStreetScene` trong `src/game.ts`). Có save thì cảnh là quán trong save mới nhất. Sim không chạy trên cảnh này.
+   - `#street-door` trong `index.html` ghi chỗ của cửa quán và số px mỗi mét. `main.ts` đọc phần tử này để đặt camera, nên cảnh 3D trùng với ảnh.
+   - `main.ts` xoá ảnh, tên quán và bóng đèn một giây sau khi canvas có `is-ready`. `#street-door` ở lại.
    - `#boot` chỉ dành cho trình đọc màn hình cho tới khi mạng chậm hoặc file lỗi. Khi đó thẻ của nó hiện, với một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng.
 2. Bóng đèn là chỗ duy nhất hiện tiến độ. Số bóng sáng bằng `floor(% × 18 / 100)`, nên đủ 18 bóng chỉ khi quán đã sẵn sàng. Trình đọc màn hình đọc % qua `role="progressbar"`.
    - Trước khi có menu, script inline tính theo dung lượng file `boot` đã tải xong (Resource Timing). Tổng là file `boot` cộng `scene`, nhân 0,55 (trọng số của mục `code`).

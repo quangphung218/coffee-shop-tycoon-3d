@@ -110,8 +110,13 @@ export class SceneGate {
     fn(this.s);
   }
 
-  /** Shows the gate on a button that enters the shop. Its click handler goes through enter(). */
-  bind(btn: HTMLButtonElement): void {
+  /**
+   * Shows the gate on a button that enters the shop. Its click handler goes
+   * through enter(). `compact`: a button too small for "Đang mở cửa…" shows a
+   * busy icon and only reads the text out.
+   */
+  bind(btn: HTMLButtonElement, compact = false): void {
+    if (compact) btn.dataset.compact = '';
     this.buttons.add(btn);
     applyButton(btn, this.s, false);
   }
@@ -127,6 +132,11 @@ export class SceneGate {
     if (this.s.status === 'error') return;
     this.waiting = { btn, run };
     this.render();
+  }
+
+  /** A tap waits for the scene. */
+  get held(): boolean {
+    return this.waiting !== null;
   }
 
   /** Forgets the tap that waits: the player went to another screen. */
@@ -243,5 +253,7 @@ function applyButton(btn: HTMLButtonElement, s: SceneLoadState, waits: boolean):
     btn.append(note);
   }
   const text = t(failed ? 'screens.load.notLoaded' : 'screens.load.entering');
-  if (note.textContent !== text) note.textContent = text;
+  if (note.textContent === text) return;
+  if (btn.dataset.compact !== undefined) note.replaceChildren(icon(failed ? 'i-error' : 'i-busy'), h('span', { class: 'sr-only', text }));
+  else note.textContent = text;
 }

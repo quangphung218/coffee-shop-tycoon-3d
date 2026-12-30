@@ -60,6 +60,8 @@ export interface Street {
   /** Moves traffic and walkers by `dt` real seconds (frozen while paused) and sets the lamp glow for the game clock. */
   update(state: GameState, alpha: number, dt: number): void;
   setQuality(quality: Quality): void;
+  /** The way in from the street (#263): the houses across the road, which stand before the camera, grow in its second half, and no traffic passes the door. Null in play. */
+  setOpening(k: number | null): void;
   /** What must stay out of the still shadow map of medium quality (scene/ground.ts): the traffic, the people and the buildings. */
   readonly uncast: readonly Object3D[];
   /** Visible counts (tests, debugging). */
@@ -294,6 +296,15 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
       applyDensity();
       placeVehicles();
       placeWalkers();
+    },
+
+    setOpening(k): void {
+      const grown = k === null ? 1 : Math.max(0, k * 2 - 1);
+      for (const mesh of [buildingBody, buildingDetail]) {
+        mesh.visible = grown > 0;
+        mesh.scale.y = Math.max(0.001, grown);
+      }
+      for (const kind of VEHICLE_KINDS) vehicles[kind].body.visible = vehicles[kind].detail.visible = k === null || k === 0;
     },
 
     stats(): StreetStats {

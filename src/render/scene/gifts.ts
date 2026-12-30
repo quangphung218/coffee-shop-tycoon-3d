@@ -468,7 +468,7 @@ function drawLetters(canvas: OffscreenCanvas, letters: readonly string[]): void 
     ctx.fillRect(x + 6, y + 6, CELL_W - 12, CELL_H - 12);
     ctx.fillStyle = cssColor(color === PALETTE.gold ? PALETTE.woodDark : PALETTE.cream);
     // Room above the capital for stacked marks (Ẫ) and below it for a dot (Ậ).
-    ctx.font = '700 72px Nunito, sans-serif';
+    ctx.font = `700 72px 'Nunito Canvas', sans-serif`;
     ctx.fillText(letter, x + CELL_W / 2, y + CELL_H * 0.79, CELL_W - 20);
   });
 }

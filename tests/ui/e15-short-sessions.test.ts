@@ -7,6 +7,7 @@ import { step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import { SPEED_HINT, SPEED_HINT_KEY } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { menuButton } from './menuButton';
 
 let shell: Shell | null = null;
 let hidden: ReturnType<typeof vi.spyOn> | null = null;
@@ -46,7 +47,7 @@ function playUntil(s: Shell, minute: number): void {
 }
 
 function continueBtn(root: HTMLElement): HTMLButtonElement {
-  return [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Tiếp tục'))!;
+  return menuButton(root, 'Tiếp tục')!;
 }
 
 describe('autosave when the tab is hidden', () => {
