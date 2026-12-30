@@ -459,6 +459,8 @@ describe('"Có bản mới" in the UI', () => {
   /** Hands the UI the events of a command, as the next frame does. */
   function events(s: ReturnType<typeof setup>): void {
     const state = s.game.state!;
+    // First, as in the frame loop: the report is gone, so more than one toast fits again.
+    s.game.update();
     s.game.handleEvents(state.events);
     state.events = [];
   }
@@ -499,8 +501,8 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.toast()).toBeNull();
     s.game.dispatch({ type: 'start_day' });
     events(s);
-    for (const close of [...s.root.querySelectorAll<HTMLButtonElement>('.toast-close')]) close.click();
-    expect(s.toast()).toBeNull();
+    // Each one closed makes room for the next that waits.
+    for (let close; (close = s.root.querySelector<HTMLButtonElement>('.toast-close')); close.click()) expect(s.toast()).toBeNull();
   });
 
   it('Tải lại writes the save first, then moves to the new build, and answers the press at once', async () => {
@@ -542,7 +544,7 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.toast()).toBeNull();
     press(ask(), 'update-retry');
     press(ask(), 'update-retry');
-    expect(s.root.querySelectorAll('.toast')).toHaveLength(1);
+    expect(s.root.querySelectorAll('[data-action="update-retry"]')).toHaveLength(1);
     expect(s.root.querySelector('[data-action="update-anyway"]')).toBeNull();
     expect(s.applyUpdate).toHaveBeenCalledTimes(0);
     storage.setItem = setItem;
