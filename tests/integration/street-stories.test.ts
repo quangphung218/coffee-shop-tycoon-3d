@@ -4,7 +4,7 @@ import { bestSellWay, dispatch, sellWayOptions } from '../../src/sim/index';
 import { isUnlocked } from '../../src/sim/progression';
 import { createNewGame } from '../../src/sim/state';
 import type { Difficulty, GameState } from '../../src/sim/types';
-import { CASUAL, GOOD, playStreet, readWay } from '../longsim/street';
+import { CASUAL, GOOD, playStreet, playWays, readWay } from '../longsim/street';
 import { playDay } from './helpers';
 
 /**
@@ -126,5 +126,18 @@ describe('street stories over whole weeks (#268)', { timeout: 120_000 }, () => {
       });
     }
     expect(mondays).toBe(15);
+  });
+
+  /**
+   * The same weeks played with each way. In three of them the numbers of #280
+   * pointed at 'hands' and 'soft' earned 8 to 12% more. The gate over every
+   * story and shop is in tests/longsim (expectTrueNumbers).
+   */
+  it('points on Monday at a way that earns within 7% of the best one when the week is played', () => {
+    for (const seed of [103, 121]) {
+      const rows = playWays('normal', seed, GOOD, 7).rows.filter((r) => r.real);
+      expect(rows).toHaveLength(5);
+      for (const r of rows) expect(r.real![r.read!] / Math.max(...Object.values(r.real!)), `seed ${seed}, week ${r.week}, ${r.key}`).toBeGreaterThanOrEqual(0.93);
+    }
   });
 });

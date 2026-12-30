@@ -70,8 +70,12 @@ export const STORY_SHARES: Readonly<Record<StreetStoryId, Readonly<Record<PriceL
   rush: { soft: 1, usual: 1, high: 0.12 },
   feast: { soft: 1, usual: 1, high: 1 },
 };
-/** `rival` in a week with a second story (0.26 at the usual price in the issue). */
-export const RIVAL_PAIR_SHARES: Readonly<Record<PriceLevel, number>> = { soft: 1, usual: 0.32, high: 0.06 };
+/**
+ * `rival` in a week with a second story (0.26 at the usual price in the
+ * issue). At 0.32 'soft' and 'hands' earned the good player the same in most
+ * `rival` + `rush` weeks, so the weather decided which one was right.
+ */
+export const RIVAL_PAIR_SHARES: Readonly<Record<PriceLevel, number>> = { soft: 1, usual: 0.34, high: 0.06 };
 /**
  * Share of the guests who never look at the price in a pair with `feast`. At
  * the 0.2 of the issue 'high' was the best way of a large shop in both pairs
@@ -80,61 +84,82 @@ export const RIVAL_PAIR_SHARES: Readonly<Record<PriceLevel, number>> = { soft: 1
 export const FEAST_PAIR_CAREFREE = 0.18;
 
 /**
- * Share of serviceCapacity a shop keeps up over a whole day. With the 0.97 and
- * the 475 of the issue the good player earned 1.10 to 1.17 times the profit of
- * the model in a full shop and 1.04 times in one short of guests, so the model
- * leaned to the ways that leave the shop half empty. Both numbers are 1.12
- * times those of the issue: every way then earns about what the model says.
+ * Guests a full shop serves over those of serviceCapacity. The numbers of this
+ * block are fitted together to weeks played three times from the same Monday,
+ * once with each way (docs/reports/street-stories.md): change one and
+ * `npm run sim:long -- street` has to pass again.
  */
-export const CAPACITY_BREW_SHARE = 1.09;
-/** Guests a day one server at speed 1 can carry drinks to. */
-export const CAPACITY_PER_SERVER = 530;
-/** Power of the soft minimum between two limits: the higher, the closer to the smaller one. */
+export const CAPACITY_BREW_SHARE = 1.115;
+/** Guests a day one server at speed 1 carries the drinks to; the player and the baristas carry the rest. */
+export const CAPACITY_PER_SERVER = 279;
+/** Guests a day one seat has room for: a guest keeps it for about 20 minutes. */
+export const CAPACITY_PER_SEAT = 43;
+/** Power of the soft minimum between the staff and the seats: the higher, the closer to the smaller one. */
 export const SOFT_MIN_POWER = 4;
 /**
- * Capacity × with 'hands'. Measured, not read off speedMult: a full shop serves
- * about 1.17 times its capacity at the usual pace, and 1.01 times 1.42 of it
- * (the number of the issue) with 'hands', so 1.42 × 1.01 / 1.17. At 1.42 the
- * Monday numbers and the goal promised a profit no shop could make, and a
- * `rush` week was all but lost.
+ * Power of the soft minimum between the guests of an hour and what the shop
+ * can serve in it. High: within an hour the smaller one decides. What a shop
+ * loses on a day with as many guests as it could serve is lost to the peak
+ * hours, and those are counted one by one.
  */
-export const HANDS_CAPACITY_MULT = 1.23;
+export const HOUR_MIN_POWER = 19;
 /**
- * Demand × in the goal, over a neutral day. The trial of the issue had 1.2, for
- * fairs and hot days. A shop short of guests serves about 0.9 of a neutral
- * day's, so those weeks asked for far more than the weeks of a full shop, and
- * the way the goal took as best was not always the one the Monday numbers show.
+ * Capacity × with 'hands'. Below the ×1.3 of speedMult: walking, drinking and
+ * freeing a table take as long as before.
  */
-export const GOAL_DEMAND_MULT = 1;
+export const HANDS_CAPACITY_MULT = 1.19;
+/** Guests who come in over those of the arrival model: friends, groups. */
+export const GOAL_DEMAND_MULT = 1.016;
+
+/** What a day does to the guests and to the price of the ingredients, over a neutral one. */
+export interface DayDemand {
+  /** Arrivals × with the share of the days that have it. */
+  arrivals: readonly { mult: number; share: number }[];
+  ingredients: number;
+}
+/**
+ * The days of rollWeekPlan from STREET_FIRST_WEEK on, as they fall over many
+ * games: sun, heat and rain, each without and with a fair, and a supplier who
+ * puts the prices up on one day in three. Averaged day by day and not as one
+ * mean day: a full shop gains nothing from a fair, one short of guests does.
+ */
+export const MEAN_DAY: DayDemand = {
+  arrivals: [
+    { mult: 1, share: 0.296 },
+    { mult: 1.1, share: 0.17 },
+    { mult: 0.75, share: 0.193 },
+    { mult: 1.4, share: 0.148 },
+    { mult: 1.54, share: 0.091 },
+    { mult: 1.05, share: 0.102 },
+  ],
+  ingredients: 1.085,
+};
 
 /**
  * Share of the best way's week the goal asks for, by the week's story or pair
- * (storySet). Over 1: the player helps, fairs come. One share for every story
- * gave 3 cups in 5% of the `rush` weeks and 94% of the `rival` ones. 1% of the
- * goal is worth about 6 points of that share, so keep the third digit.
+ * (storySet), for a shop below STREET_GOAL_BIG_REVENUE. Over 1: the player
+ * serves too. 1% of the goal is worth 10 to 15 points of the good player's
+ * 3-cup weeks, so keep the third digit.
  */
 export const STREET_GOAL_SHARES: Readonly<Record<StorySet, number>> = {
-  feast: 1.075,
-  rival: 1.085,
-  rush: 1.065,
-  'feast+rival': 0.99,
-  'feast+rush': 0.94,
-  'rival+rush': 0.945,
+  feast: 1.085,
+  rival: 1.095,
+  rush: 1.11,
+  'feast+rival': 1.065,
+  'feast+rush': 1.055,
+  'rival+rush': 1.075,
 };
-/** The same × in the weeks before STREET_PAIR_FIRST_WEEK. */
-export const STREET_GOAL_EARLY_MULT = 1.02;
-export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.04 };
+/** Hard asks for a little more: its guests and prices already take up to 3% off what the good player earns for the same size. */
+export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.02 };
 /**
  * Week revenue from which a larger shop is asked for more than its size, and
- * the power of that by the number of stories. A small shop earns about 0.88
- * of what the model says and the good player's about 1.00, so without it a
- * small one never got 3 cups. In a pair the power is higher: there the best
- * way of a small shop is another one than that of a large shop, and picking it
- * has to be worth the third cup. The trial of the issue asked large shops for
- * less (-0.08).
+ * the power of that by the number of stories. A campaign costs the same in
+ * every shop, so a small one keeps less of what the model says. In a pair the
+ * power is higher: there the best way of a small shop is another one than
+ * that of a large shop, and picking it has to be worth the third cup.
  */
 export const STREET_GOAL_BIG_REVENUE = 100_000_000;
-export const STREET_GOAL_BIG_POWER: Readonly<Record<1 | 2, number>> = { 1: 0.06, 2: 0.12 };
+export const STREET_GOAL_BIG_POWER: Readonly<Record<1 | 2, number>> = { 1: 0.02, 2: 0.05 };
 /** Least profit asked for, as a share of the revenue asked for: a shop whose best way loses money still has a goal. */
 export const STREET_GOAL_MIN_PROFIT_SHARE = 0.1;
 
@@ -142,7 +167,7 @@ export const STREET_GOAL_MIN_PROFIT_SHARE = 0.1;
 export const WRONG_WAY_SHARE = 0.93;
 /** Share of the guests who met an empty item from which the report blames the stock. */
 export const STOCKOUT_SHARE = 0.05;
-/** Share of the guests the shop could serve below which the report blames the service. */
+/** Share of the guests the shop could serve, hour by hour, below which the report blames the service. */
 export const UNDERSERVED_SHARE = 0.85;
 /** Rain days from which the report blames the rain, in a week whose demand is below RAIN_DEMAND_MULT × the capacity. */
 export const RAIN_DAYS_MIN = 3;
@@ -153,11 +178,6 @@ export type StorySet = StreetStoryId | 'feast+rival' | 'feast+rush' | 'rival+rus
 
 export function storySet(stories: readonly StreetStoryId[]): StorySet {
   return [...stories].sort().join('+') as StorySet;
-}
-
-/** Share the goal of week `index` asks of the best way's week, for a shop below STREET_GOAL_BIG_REVENUE. */
-export function streetGoalShare(index: number, stories: readonly StreetStoryId[]): number {
-  return STREET_GOAL_SHARES[storySet(stories)] * (index < STREET_PAIR_FIRST_WEEK ? STREET_GOAL_EARLY_MULT : 1);
 }
 
 /** Goal × of a shop whose best way takes `weekRevenue` in the week. */
