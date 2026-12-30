@@ -1203,7 +1203,8 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       }),
     );
     friendBox.hidden = friendList.childElementCount === 0;
-    if (focus) friendList.querySelector<HTMLElement>(focus)?.focus();
+    // No scroll: a guest who comes in draws the list again while the player reads another part.
+    if (focus) friendList.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   };
   const regularBox = h('div', { class: 'stack', attrs: { 'data-regulars': '' } }, regularTitle, regularIntro, regularList, olderBtn, olderList);
   const moreFold = fold('more', 'i-marketing', h('div', { class: 'stack' }, marketingList, friendBox, regularBox));
@@ -1250,7 +1251,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       );
     setChildren(regularList, ...rows(shown));
     setChildren(olderList, ...rows(older));
-    if (focus) (regularList.querySelector<HTMLElement>(focus) ?? olderList.querySelector<HTMLElement>(focus))?.focus();
+    if (focus) (regularList.querySelector<HTMLElement>(focus) ?? olderList.querySelector<HTMLElement>(focus))?.focus({ preventScroll: true });
   };
   w.watch(
     (s) => JSON.stringify(shopObjects(s).filter((o) => namedGuestById(o.id))),

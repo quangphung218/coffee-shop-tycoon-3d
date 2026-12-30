@@ -212,9 +212,35 @@ describe('a visit while the player is on a row', () => {
     const old = body.querySelector<HTMLElement>(sel)!;
     old.focus();
     s.regulars.bac_hung!.visits += 1;
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     handle.update!(s);
     expect(old.isConnected).toBe(false);
     expect(document.activeElement).toBe(body.querySelector(sel));
+    // The panel stays where the player reads.
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
+  });
+
+  it('keeps the focus on the button of a friend when another friend brings an object', () => {
+    const s = createNewGame('Quán 257', 'normal', 42);
+    s.day = 20;
+    const friend: NamedGuestVisits = { visits: 3, good: 3, item: 'latte', last: 'good', lastDay: 19, nextDay: 22 };
+    s.namedGuests = { suong: { ...friend, gift: 1 }, thinh: friend };
+    const body = document.createElement('div');
+    document.body.append(body);
+    const handle = renderTasksPanel(body, { dispatch: (cmd) => dispatch(s, cmd), getState: () => s, close: () => {} });
+    body.querySelector<HTMLElement>('[data-fold="more"]')!.click();
+    body.querySelector<HTMLElement>('[data-friend="suong"] .regular-head')!.click();
+    const sel = '[data-friend="suong"] [data-action="object-away"]';
+    const old = body.querySelector<HTMLElement>(sel)!;
+    old.focus();
+    s.namedGuests.thinh = { ...friend, gift: 1 };
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    handle.update!(s);
+    expect(old.isConnected).toBe(false);
+    expect(document.activeElement).toBe(body.querySelector(sel));
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
   });
 });
 

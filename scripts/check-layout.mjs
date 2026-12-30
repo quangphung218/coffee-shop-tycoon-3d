@@ -1464,6 +1464,8 @@ async function checkGuestGift(browser, viewport, guest, save, results) {
     await shot(page, `gift-line-${guest}-${size}`);
     add('Câu nói lúc tặng', await page.evaluate(giftFaults, { sel: line, min: 0, eps: EPS }));
     await page.locator(toast).waitFor({ timeout: 15_000 });
+    // The pointer on a toast keeps it up; without this a slow machine (CI) sees it leave before the click.
+    await page.locator(toast).dispatchEvent('pointerenter');
     // Its entry animation scales the card.
     await page.locator(toast).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await shot(page, `gift-toast-${guest}-${size}`);
