@@ -167,16 +167,18 @@ const COINS = 10;
 
 /**
  * The way a player takes who only looks at the Monday picture: whole heads on
- * whole coins, the largest block wins and the higher stack breaks a tie. It
- * rounds as src/ui draws, so it can miss a way the numbers get right.
+ * stacks cut to a tenth of a coin, the largest block wins and the higher stack
+ * breaks a tie. It rounds as wayRows (src/ui/panels/street.ts) draws; a test in
+ * tests/ui/street-ui.test.ts keeps the two alike.
  */
 export function drawnWay(state: GameState): SellWay {
   const options = sellWayOptions(state);
   const head = Math.max(...options.map((o) => o.capacity)) / DOOR_COLUMN;
   const heads = options.map((o) => Math.min(Math.round(o.guests / head), Math.round(o.capacity / head)));
-  const top = Math.max(0, ...options.filter((_, i) => heads[i]! >= 1).map((o) => o.profitPerGuest));
+  const stacks = options.map((o, i) => (heads[i]! >= 1 ? (Math.min(o.guests, o.capacity) * o.profitPerGuest) / heads[i]! : 0));
+  const top = Math.max(0, ...stacks);
   const rows = options.map((o, i) => {
-    const coins = top > 0 ? Math.min(COINS, Math.max(1, Math.round((COINS * o.profitPerGuest) / top))) : 1;
+    const coins = top > 0 ? Math.max(0, Math.round((10 * COINS * stacks[i]!) / top) / 10) : 0;
     return { way: o.way as SellWay, block: heads[i]! * coins, coins };
   });
   return rows.reduce((a, b) => (b.block > a.block || (b.block === a.block && b.coins > a.coins) ? b : a)).way;

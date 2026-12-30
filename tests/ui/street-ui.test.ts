@@ -20,6 +20,7 @@ import { dayTasks, eventDecisionView, renderTasksPanel } from '../../src/ui/pane
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { formatMoney } from '../../src/ui/core/format';
 import { sizeGoalHighLeftText, sizeGoalHint, weekGoalView } from '../../src/ui/weekGoal';
+import { drawnWay, readWay } from '../longsim/street';
 import { monday, mondayWith } from './street-shops';
 
 // #268: the screens of a week with street stories.
@@ -70,9 +71,9 @@ describe('the picture of the three ways', () => {
     expect([WAY_COLUMNS, WAY_DOOR_COLUMN, WAY_COINS]).toEqual([16, 13, 10]);
   });
 
-  it('measures the coins against the ways that have a guest, from 1 to 10', () => {
+  it('measures the coins against the ways that have a guest, from 0 to 10', () => {
     const rows = wayRows([option('soft', 1000, 1000, 50), option('high', 10, 1000, 500), option('hands', 1000, 1300, -5)]);
-    expect(rows.map((r) => [r.inside, r.coins])).toEqual([[13 * (1000 / 1300), 10], [0, 10], [10, 1]].map(([a, b]) => [Math.round(a!), b]));
+    expect(rows.map((r) => [r.inside, r.coins])).toEqual([[13 * (1000 / 1300), 10], [0, 0], [10, 0]].map(([a, b]) => [Math.round(a!), b]));
   });
 
   it('reads out whether the shop is full: heads up to the door, or room left', () => {
@@ -84,7 +85,34 @@ describe('the picture of the three ways', () => {
 
   it('draws nothing it cannot measure', () => {
     expect(wayRows([])).toEqual([]);
-    expect(wayRows([option('soft', 0, 0, 0)])).toEqual([{ way: 'soft', door: 0, inside: 0, outside: 0, coins: 1 }]);
+    expect(wayRows([option('soft', 0, 0, 0)])).toEqual([{ way: 'soft', door: 0, inside: 0, outside: 0, coins: 0 }]);
+  });
+
+  it('shows two ways that earn almost the same as blocks of almost the same size, whatever the heads round to', () => {
+    // 6.45 and 6.55 heads round to 6 and 7; a stack rounded to whole coins made one block a sixth larger.
+    for (const [a, b] of [[645, 655], [349, 351], [851, 849]] as const) {
+      const rows = wayRows([option('soft', a, 1300, 50), option('high', b, 1300, (50 * a) / b), option('hands', 1300, 1300, 80)]);
+      const [soft, high] = rows.map((r) => r.inside * r.coins);
+      expect(rows[0]!.inside).not.toBe(rows[1]!.inside);
+      expect(Math.abs(soft! / high! - 1), `${a} and ${b}`).toBeLessThan(0.02);
+    }
+  });
+
+  it('leads to the way the numbers lead to, or to one that earns within 2% of it', () => {
+    for (const stories of PAIRS) {
+      for (const roles of [['barista', 'server'], ['barista', 'barista'], ['barista', 'server', 'cleaner', 'barista'], ['barista', 'server', 'cleaner', 'barista', 'server', 'marketer']] as StaffRole[][]) {
+        for (const levels of [0, 1, 2, 3]) {
+          const s = mondayWith(stories, { roles, levels, rating: 4.7 });
+          const options = sellWayOptions(s);
+          const money = (way: string) => options.map((o) => (o.way === way ? Math.min(o.guests, o.capacity) * o.profitPerGuest : 0)).reduce((x, y) => x + y);
+          expect(money(drawnWay(s)), `${stories.join('+')}, ${roles.length} staff, level ${levels}`).toBeGreaterThanOrEqual(0.98 * money(readWay(s)));
+          const rows = wayRows(options);
+          const block = (r: WayRow) => r.inside * r.coins;
+          const largest = rows.reduce((x, y) => (block(y) > block(x) || (block(y) === block(x) && y.coins > x.coins) ? y : x));
+          expect(drawnWay(s)).toBe(largest.way);
+        }
+      }
+    }
   });
 
   it('the largest gold block is the best way of the model in at least 85% of a fixed set of shops', () => {
@@ -120,7 +148,7 @@ describe('Monday on Việc', () => {
     expect([...body.querySelectorAll('[data-story]')].map((e) => e.textContent)).toEqual(['Quán đối diện giảm giá', 'Phố có hội, rất đông khách']);
     expect(ways(body).map((b) => b.dataset.way)).toEqual([...SELL_WAYS]);
     expect(ways(body).map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
-    expect(ways(body)[0]!.getAttribute('aria-label')).toMatch(/^Giá mềm\. Bán −10%\. \d+ nhóm khách vào, quán kín, có khách đứng ngoài\. \d+\/10 xu mỗi khách\.$/);
+    expect(ways(body)[0]!.getAttribute('aria-label')).toMatch(/^Giá mềm\. Bán −10%\. \d+ nhóm khách vào, quán kín, có khách đứng ngoài\. \d+(,\d)?\/10 xu mỗi khách\.$/);
     expect(ways(body)[1]!.getAttribute('aria-label')).toBe('Giá cao. Bán +15%. Gần như không có khách vào.');
     expect(ways(body)[2]!.getAttribute('aria-label')).toMatch(/^Thêm người phụ\. Lương \+50%\. /);
     expect(new Set(ways(body).map((b) => b.className)).size).toBe(1);
@@ -385,7 +413,7 @@ function playWeek(s: GameState): GameState {
   return s;
 }
 
-const RESULT: StreetResult = { stories: ['rush'], way: 'hands', best: 'hands', reason: 'full_best', capacity: 393, wanted: 1604, served: 370, profitPerGuest: 68_000, stockouts: 12, stockoutShare: 0.06, rainDays: 3, profitShort: 3_200_000 };
+const RESULT: StreetResult = { stories: ['rush'], way: 'hands', best: 'hands', reason: 'full_best', capacity: 393, wanted: 1604, served: 370, profitPerGuest: 68_000, stockouts: 12, stockoutShare: 0.06, profitShort: 3_200_000 };
 const WEEK = { revenue: 90_000_000, revenueTarget: 95_000_000 };
 
 describe('the week summary', () => {
@@ -405,7 +433,6 @@ describe('the week summary', () => {
     const say = (r: Partial<StreetResult>) => reasonText({ ...RESULT, ...r }, WEEK);
     expect(say({})).toBe('Thêm người phụ hợp với tuần này nên quán đủ 3 cúp.');
     expect(say({ reason: 'wrong_need_hands', way: 'soft' })).toBe('Mỗi ngày khoảng 1.600 người muốn vào, mà quán chỉ làm kịp 390.');
-    expect(say({ reason: 'rain' })).toBe('Chọn đúng cách bán, nhưng 3 ngày mưa làm quán vắng.');
     expect(say({ reason: 'stockout' })).toBe('Chọn đúng cách bán, nhưng quán hết hàng 12 lần.');
     expect(say({ reason: 'profit_short' })).toContain('3.200.000đ lãi');
     // The profit is there and the revenue is not: never "thiếu 0đ lãi".
