@@ -1,5 +1,6 @@
 import { LOCALES, formatMessage, localeReady, type Locale } from '../../i18n/format';
 import type { MessageKey } from '../../i18n/vi';
+import { STREET_STORIES } from '../../sim/data/street';
 
 /**
  * Short gameplay tips shown on the #boot card in index.html when the menu is
@@ -15,11 +16,14 @@ const TIP_KEYS: readonly MessageKey[] = [
   'screens.tip.report',
 ];
 
+/** The tips for every device. With the street stories on (#268) Mức giá is gone from week 3, so its tip goes too. */
+export const tipKeys = (stories: boolean = STREET_STORIES): readonly MessageKey[] => (stories ? TIP_KEYS.filter((key) => key !== 'screens.tip.highPrice') : TIP_KEYS);
+
 /** Tips about keys: left out on a touch screen (#201). */
 const KEYBOARD_TIP_KEYS: readonly MessageKey[] = ['screens.tip.keys'];
 
 /** The tips for every device, in Vietnamese for tests */
-export const LOADING_TIPS: readonly string[] = TIP_KEYS.map((key) => formatMessage('vi', key));
+export const LOADING_TIPS: readonly string[] = tipKeys().map((key) => formatMessage('vi', key));
 /** The tips for a keyboard only, in Vietnamese for tests. */
 export const KEYBOARD_TIPS: readonly string[] = KEYBOARD_TIP_KEYS.map((key) => formatMessage('vi', key));
 
@@ -43,7 +47,7 @@ export interface BootTexts {
  * the game's code runs. Call loadLocale() for each language first (#191):
  * throws rather than write Vietnamese texts under `en`.
  */
-export function bootTexts(): Record<Locale, BootTexts> {
+export function bootTexts(stories: boolean = STREET_STORIES): Record<Locale, BootTexts> {
   const lines = (l: Locale, keys: readonly MessageKey[]): string[] => keys.map((key) => formatMessage(l, 'screens.load.tip', { tip: formatMessage(l, key) }));
   const out = {} as Record<Locale, BootTexts>;
   for (const l of LOCALES) {
@@ -54,7 +58,7 @@ export function bootTexts(): Record<Locale, BootTexts> {
       failed: formatMessage(l, 'screens.boot.failed'),
       slow: formatMessage(l, 'screens.load.slow'),
       bar: formatMessage(l, 'screens.load.bar'),
-      tips: lines(l, TIP_KEYS),
+      tips: lines(l, tipKeys(stories)),
       keyTips: lines(l, KEYBOARD_TIP_KEYS),
     };
   }
