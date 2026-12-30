@@ -105,7 +105,7 @@ Font chữ:
 2. Sim chạy tick cố định 1 phút game; tối đa `MAX_TICKS_PER_STEP` = 240 tick mỗi lần gọi. Phần lẻ còn lại nằm trong `state.tickAccumulator`.
 3. `world.update(game, game.tickAccumulator)`: render nội suy vị trí giữa hai tick bằng `alpha`.
 4. `shell.update()`: HUD, bảng đang mở và Daily Report cập nhật DOM qua `Watcher` (chỉ chạm DOM khi giá trị đổi).
-5. `audio.handleEvents(events)`, `fresh.handleEvents(events)` rồi `shell.handleEvents(events)`; sau đó xóa `game.events`. `fresh` giữ id món và nâng cấp vừa mở ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
+5. `audio.handleEvents(events, shopNow(game, skipping))`, `fresh.handleEvents(events)` rồi `shell.handleEvents(events)`; sau đó xóa `game.events`. `fresh` giữ id món và nâng cấp vừa mở ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
 
 Thân khung bọc trong `guardFrame` (`src/ui/core/startup.ts`). Nếu một bước throw, console ghi lỗi đầu tiên của chuỗi khung lỗi. Khung sau vẫn được hẹn, nên game không đứng hình.
 
@@ -459,7 +459,7 @@ Phản hồi khi quán tiến bộ nằm ở render và UI; sim không đổi. S
 | Thẻ Ngày mai | `src/ui/report/report.ts` | `suggestions` vẽ theo thứ tự: chip Mở khoá, dòng thời tiết và sự kiện (`dayPlanText`), một gợi ý, nút mở bảng. `reportTomorrow` đọc `tomorrowUnlocks` và `tomorrowPlan` từ state, không lưu vào `DailyReport`. Báo cáo trong save cũ vì thế cũng có hai dòng này. Ngày không mở gì thì không có dòng Mở khoá. |
 | Confetti | `src/ui/fx/confetti.ts` | Báo cáo có `levelUp` thì Daily Report nạp module bằng `import('../fx/confetti')` ở lần đầu cần (chunk riêng), rồi `burst(el)` một lần cho mỗi báo cáo. Canvas 2D phủ lên, `pointer-events: none`, `aria-hidden`; tối đa `CONFETTI_MAX` (90) mảnh trong một buffer cấp sẵn, `CONFETTI_MS` (1,4 s) rồi tự gỡ; đóng báo cáo thì dừng ngay. Trong lúc bắn, canvas đo lại theo cỡ host (`ResizeObserver`, không có thì `resize` của window) và ngắt nghe khi gỡ. Giảm chuyển động thì không nạp, không bắn. |
 | Mục "Mới" | `src/ui/core/fresh.ts` | Store `fresh` gom id món, nâng cấp và công cụ (vào bảng Nâng cấp) trong `unlocks` của `level_up` và `week_unlocks`. Dock hiện chấm "Mới" (`.dock-new`) trên Menu/Nâng cấp khi bảng đó có id mới và đang đóng; hàng có id mới hiện nhãn "Mới" (`freshBadge`, `setFresh`) khi ô nhãn còn trống. Đóng hay chuyển khỏi bảng thì xóa id của bảng đó (`clearTab`); bắt đầu hay tải ván thì xóa hết (`onGameStart`). Chỉ sống trong phiên. |
-| Âm thanh | `src/audio/index.ts` | `level_up` → `levelup` (arpeggio Đô–Mi–Sol–Đô), `spend` có `kind: 'upgrade'` → `upgrade` (hai tiếng chuông); tổng hợp Web Audio, không có file. `soundsForEvents` bỏ `notify` cùng khung với `levelup`. Khoảng lặp tối thiểu (`MIN_GAP_S`): `levelup` 1 s, `upgrade` 0,2 s. |
+| Âm thanh | `src/audio/` | `level_up` → `levelup`, `spend` có `kind: 'upgrade'` → `upgrade`. `levelup` thay tiếng báo và tiếng đóng cửa cùng khung; `close` thay tiếng báo cùng khung. Xem [Âm thanh](#âm-thanh). |
 | Công tắc Menu gọn | `src/ui/panels/widgets.ts`, `menu.ts` | `toggle(..., { compact: true })` (class `toggle-compact`) bỏ chữ Bán/Không, vẽ track 40 × 24 và núm 14 px nằm trong dải vòng focus, trong vùng chạm 44 × 44; trình đọc màn hình đọc trạng thái từ `aria-checked`, tên từ `aria-label` "Bán <món>". Chỉ bảng Menu dùng bản gọn: mỗi món một hàng `.menu-row` với công tắc ở dòng đầu bên phải; tên và dòng "Giá … · lãi …%" xuống dòng được, không cắt chữ; nhãn trạng thái nằm dưới dòng giá. Nhãn "Thiếu <nguyên liệu>" là nút mở Kho (viền, bóng đáy, mũi tên); dòng đủ (giá, lãi mỗi ly, nóng/lạnh, phổ biến) nằm trong `title` của hàng và là mô tả của công tắc khi không có lý do khóa hay thiếu hàng. Công tắc ở bảng khác giữ bản có chữ. |
 
 ### Quyết định giá và lương
@@ -894,6 +894,29 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 - **Xuất file**: tải file `playlog-<YYYYMMDD>.json` từ `exportPlayLog`. File có `version`, `exportedAt`, `entries` và `lastStops` (dòng cuối của mỗi `run`).
 - **Xoá** (bấm hai lần).
 
+## Âm thanh
+
+Mọi tiếng đều tạo bằng Web Audio, không có file. `src/audio` không đọc state: mỗi khung, `main.ts` đưa cho nó sự kiện và `ShopNow`.
+
+| File | Nội dung |
+| --- | --- |
+| `src/audio/cues.ts` | Sự kiện nào thành tiếng nào, khoảng cách và độ to theo số khách. Thuần, không gọi Web Audio. |
+| `src/audio/index.ts` | `AudioContext`, limiter, nhạc, `unlock`, `setHidden`. |
+
+Khoảng cách giữa hai tiếng cùng loại:
+
+- `MIN_GAP_S` tính bằng giây thật, nên tốc độ game không đổi khoảng cách.
+- Tiếng đi theo từng khách (`CROWDED`) thưa dần khi quán đông, và nhỏ đi tối đa 30 %. Quán đầy là 16 khách.
+- `shopNow()` trong `src/game.ts` đếm khách từ state. Vì vậy, số khách vẫn đúng khi tua, lúc `drawWorld` không chạy.
+
+Khi tua (#132), chỉ có tiếng lên cấp và tiếng đóng cửa. Tiếng đóng cửa phát sau khi tiếng lên cấp hết.
+
+Nếu có tiếng trong lúc context đang resume, tiếng đó phát khi context chạy. Chờ quá 1 giây thì bỏ tiếng đó.
+
+Mọi tiếng đi qua một limiter (`DynamicsCompressorNode`) trước khi ra loa, để nhiều tiếng cùng lúc không vỡ. Node này tự tăng khoảng 4 dB cho tiếng dưới ngưỡng và không tắt được. Đổi thông số thì đo lại LUFS của mọi cảnh.
+
+Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS và true peak từ code thật. Thêm `-- --base <commit>` để so với bản cũ, `-- --wav <thư mục>` để nghe.
+
 ## Mẹo hiệu năng
 
 ### Khởi động
@@ -1125,7 +1148,7 @@ Số đo trước/sau: [reports/service-worker.md](reports/service-worker.md).
   - Cốc, khay, ca sữa, khăn và túi là mesh rời gắn vào cẳng tay. `applyPose` xoay chúng về phương đứng sau mỗi lần đổi dáng.
   - Dáng (`poseFor` trong `animations.ts`) viết bằng code. Đổi dáng đi từ dáng đang hiện: ngồi xuống 0,7 giây (`SIT_SECONDS`), đứng lên 0,45 giây (`STAND_SECONDS`), còn lại 0,18 giây.
   - `fitSeat` nâng hông và tay theo nệm ghế cấp 2–3 và mặt bàn đá. Đổi chiều cao ghế hay bàn trong `scene/shop.ts` thì sửa `CUSHION`, `MARBLE` trong `actors/index.ts`.
-- Âm thanh cùng loại lặp lại trong khoảng ngắn bị bỏ qua, nên tốc độ 4x không chồng hàng chục tiếng chuông.
+- Âm thanh cùng loại có khoảng cách tối thiểu tính bằng giây thật, nên tốc độ 8x không chồng tiếng. Xem [Âm thanh](#âm-thanh).
 - Khi `state.paused` (màn Tạm dừng, Cài đặt mở từ Tạm dừng), `world.update` vẫn chạy mỗi khung. Hàm chỉ gọi `renderer.render` khi khung hình đổi (`RenderGate` trong `src/render/scene/renderGate.ts`, #111). Khung hình đổi trong các trường hợp sau:
 
   - Khung tạm dừng đầu tiên.

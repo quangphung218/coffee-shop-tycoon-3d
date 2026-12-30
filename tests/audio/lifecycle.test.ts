@@ -66,6 +66,10 @@ class FakeContext {
   createBiquadFilter(): FakeNode {
     return new FakeNode(this);
   }
+  createDynamicsCompressor(): Record<string, unknown> {
+    const param = new FakeParam();
+    return { threshold: param, knee: param, ratio: param, attack: param, release: param, connect: <T>(next: T): T => next };
+  }
   createBuffer(): { getChannelData(): Float32Array } {
     return { getChannelData: () => new Float32Array(8) };
   }

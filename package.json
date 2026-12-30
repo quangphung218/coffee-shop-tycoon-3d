@@ -32,6 +32,7 @@
     "sw": "node scripts/check-sw.mjs",
     "perf:repeat": "node scripts/measure-repeat.mjs",
     "perf:frames": "npm run build && node scripts/measure-frames.mjs",
+    "audio": "node scripts/measure-audio.mjs",
     "icons": "node scripts/build-icons.mjs",
     "probe:events": "vitest run --configLoader runner --config tests/longsim/vitest.probe.config.ts"
   },

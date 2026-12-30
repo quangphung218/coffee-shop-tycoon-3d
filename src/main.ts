@@ -196,7 +196,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         game,
         step: () => s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed),
         drawWorld: () => world?.update(state, state.tickAccumulator),
-        handlers: [(events) => audio?.handleEvents(events), (events) => fresh.handleEvents(events)],
+        handlers: [(events, skipping) => audio?.handleEvents(events, s.shopNow(state, skipping)), (events) => fresh.handleEvents(events)],
       });
     } else if (sim && menuScene) {
       sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);

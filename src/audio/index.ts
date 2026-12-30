@@ -1,4 +1,5 @@
 import type { GameEvent } from '../sim/types';
+import { loudness, minGap, soundsForEvents, type ShopNow, type SoundName } from './cues';
 
 /**
  * Sounds synthesised with Web Audio, no files: doorbell, coffee machine,
@@ -9,10 +10,11 @@ import type { GameEvent } from '../sim/types';
  * unlock(), which main.ts calls on the player's first click or key press
  * (browsers block audio before that), and again on any gesture while it is not
  * running (iOS suspends it on a call or the lock screen). A hidden page is silent:
- * setHidden(true) suspends the context and stops the music timer.
+ * setHidden(true) suspends the context and stops the music timer. Which event
+ * makes which sound, and how often, is in cues.ts.
  */
 
-export type SoundName = 'doorbell' | 'brew' | 'cash' | 'notify' | 'angry' | 'levelup' | 'upgrade';
+export { soundForEvent, soundsForEvents, type ShopNow, type SoundName } from './cues';
 
 export interface Audio {
   /** Creates the AudioContext ahead of the first gesture: no resume, no music. Does nothing while the page is hidden or once it exists. */
@@ -26,42 +28,10 @@ export interface Audio {
   /** 0..1 each. */
   setVolumes(music: number, sfx: number): void;
   play(name: SoundName): void;
-  /** Plays the sounds for one frame of sim events. */
-  handleEvents(events: readonly GameEvent[]): void;
+  /** Plays the sounds for one frame of sim events; `shop` is the shop in that frame. */
+  handleEvents(events: readonly GameEvent[], shop?: ShopNow): void;
   setMusic(on: boolean): void;
   dispose(): void;
-}
-
-/** Same sound again within this window is skipped, so 4x speed does not stack dozens of bells. */
-const MIN_GAP_S: Record<SoundName, number> = { doorbell: 0.25, brew: 1.2, cash: 0.12, notify: 0.3, angry: 0.4, levelup: 1.0, upgrade: 0.2 };
-
-export function soundForEvent(event: GameEvent): SoundName | null {
-  switch (event.type) {
-    case 'level_up':
-      return 'levelup';
-    case 'spend':
-      return event.kind === 'upgrade' ? 'upgrade' : null;
-    case 'doorbell':
-      return 'doorbell';
-    case 'brew':
-      return 'brew';
-    case 'cash':
-      return 'cash';
-    case 'angry':
-      return 'angry';
-    case 'notify':
-    case 'low_stock':
-    case 'dayEnded':
-      return 'notify';
-    default:
-      return null;
-  }
-}
-
-/** Sounds for one frame of events; a level-up drowns the end-of-day 'notify' that comes with it. */
-export function soundsForEvents(events: readonly GameEvent[]): SoundName[] {
-  const names = events.map(soundForEvent).filter((n): n is SoundName => n !== null);
-  return names.includes('levelup') ? names.filter((n) => n !== 'notify') : names;
 }
 
 const MUSIC_GAIN = 0.16;
@@ -75,6 +45,10 @@ const CHORDS: readonly (readonly number[])[] = [
 ];
 const BAR_S = 3.2;
 const SCHEDULE_AHEAD_S = 1.0;
+/** A skip that ends with a level-up: the close sound waits until the level-up is over, s. */
+const AFTER_LEVELUP_S = 2.2;
+/** A sound asked for while the context resumes plays once it runs, unless that took longer than this, ms. */
+const LATE_MS = 1000;
 
 type Ctor = typeof AudioContext;
 
@@ -99,6 +73,8 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
   let nextBarAt = 0;
   let bar = 0;
   const lastPlayed = new Map<SoundName, number>();
+  /** The last sound asked for between a gesture and the context running. */
+  let waiting: { name: SoundName; guests: number; at: number } | null = null;
 
   function applyVolumes(): void {
     if (!ctx || !musicBus || !sfxBus) return;
@@ -122,7 +98,7 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     osc.stop(start + dur + 0.05);
   }
 
-  function noiseBurst(start: number, dur: number, filterFreq: number, peak: number): void {
+  function noiseBurst(start: number, dur: number, filterFreq: number, peak: number, bus: AudioNode): void {
     const c = ctx!;
     if (!noise) {
       noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
@@ -141,50 +117,51 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     env.gain.exponentialRampToValueAtTime(peak, start + 0.15);
     env.gain.setValueAtTime(peak, start + dur - 0.3);
     env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-    src.connect(filter).connect(env).connect(sfxBus!);
+    src.connect(filter).connect(env).connect(bus);
     src.start(start);
     src.stop(start + dur + 0.05);
   }
 
-  const SOUNDS: Record<SoundName, (t: number) => void> = {
+  const SOUNDS: Record<SoundName, (t: number, out: AudioNode) => void> = {
     // Ding-dong: two bell partials each.
-    doorbell: (t) => {
-      tone(1318.5, t, 0.7, 'sine', 0.5, sfxBus!);
-      tone(2637, t, 0.35, 'sine', 0.12, sfxBus!);
-      tone(1046.5, t + 0.28, 0.9, 'sine', 0.5, sfxBus!);
-      tone(2093, t + 0.28, 0.4, 'sine', 0.12, sfxBus!);
+    doorbell: (t, out) => {
+      tone(1318.5, t, 0.7, 'sine', 0.5, out);
+      tone(2637, t, 0.35, 'sine', 0.12, out);
+      tone(1046.5, t + 0.28, 0.9, 'sine', 0.5, out);
+      tone(2093, t + 0.28, 0.4, 'sine', 0.12, out);
     },
     // Machine hum plus a steam hiss.
-    brew: (t) => {
-      tone(110, t, 1.4, 'sawtooth', 0.05, sfxBus!);
-      noiseBurst(t + 0.1, 1.3, 2600, 0.25);
+    brew: (t, out) => {
+      tone(110, t, 1.4, 'sawtooth', 0.05, out);
+      noiseBurst(t + 0.1, 1.3, 2600, 0.25, out);
     },
     // Coin "ka-ching".
-    cash: (t) => {
-      tone(1975.5, t, 0.12, 'square', 0.12, sfxBus!);
-      tone(2637, t + 0.07, 0.35, 'triangle', 0.3, sfxBus!);
+    cash: (t, out) => {
+      tone(1975.5, t, 0.12, 'square', 0.12, out);
+      tone(2637, t + 0.07, 0.35, 'triangle', 0.3, out);
     },
-    notify: (t) => {
-      tone(659.25, t, 0.18, 'triangle', 0.3, sfxBus!);
-      tone(987.77, t + 0.12, 0.3, 'triangle', 0.3, sfxBus!);
+    notify: (t, out) => {
+      tone(659.25, t, 0.18, 'triangle', 0.3, out);
+      tone(987.77, t + 0.12, 0.3, 'triangle', 0.3, out);
     },
+    close: (t, out) => SOUNDS.notify(t, out),
     // Grumble: falling low sawtooth.
-    angry: (t) => {
-      tone(220, t, 0.45, 'sawtooth', 0.18, sfxBus!, 110);
-      tone(233, t + 0.05, 0.45, 'sawtooth', 0.12, sfxBus!, 98);
+    angry: (t, out) => {
+      tone(220, t, 0.45, 'sawtooth', 0.18, out, 110);
+      tone(233, t + 0.05, 0.45, 'sawtooth', 0.12, out, 98);
     },
     // Rising C–E–G–C' arpeggio, the top note held with a soft octave shimmer.
-    levelup: (t) => {
+    levelup: (t, out) => {
       const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((f, i) => tone(f, t + i * 0.09, i === notes.length - 1 ? 0.45 : 0.2, 'triangle', 0.32, sfxBus!));
-      tone(2093, t + 0.27, 0.4, 'sine', 0.08, sfxBus!);
+      notes.forEach((f, i) => tone(f, t + i * 0.09, i === notes.length - 1 ? 0.45 : 0.2, 'triangle', 0.32, out));
+      tone(2093, t + 0.27, 0.4, 'sine', 0.08, out);
     },
     // Two-note bell, G then D, each with a faint upper partial.
-    upgrade: (t) => {
-      tone(783.99, t, 0.2, 'sine', 0.35, sfxBus!);
-      tone(2351.97, t, 0.12, 'sine', 0.06, sfxBus!);
-      tone(1174.66, t + 0.1, 0.25, 'sine', 0.35, sfxBus!);
-      tone(3523.96, t + 0.1, 0.15, 'sine', 0.06, sfxBus!);
+    upgrade: (t, out) => {
+      tone(783.99, t, 0.2, 'sine', 0.35, out);
+      tone(2351.97, t, 0.12, 'sine', 0.06, out);
+      tone(1174.66, t + 0.1, 0.25, 'sine', 0.35, out);
+      tone(3523.96, t + 0.1, 0.15, 'sine', 0.06, out);
     },
   };
 
@@ -214,12 +191,25 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     }
   }
 
-  function play(name: SoundName): void {
-    if (!ctx || !sfxBus || !unlocked || ctx.state !== 'running' || volumes.sfx <= 0) return;
+  function play(name: SoundName, guests = 0, delay = 0): void {
+    if (!ctx || !sfxBus || !unlocked || volumes.sfx <= 0) return;
+    if (ctx.state !== 'running') {
+      if (!hidden) waiting = { name, guests, at: performance.now() };
+      return;
+    }
     const now = ctx.currentTime;
-    if (now - (lastPlayed.get(name) ?? -Infinity) < MIN_GAP_S[name]) return;
+    if (now - (lastPlayed.get(name) ?? -Infinity) < minGap(name, guests)) return;
     lastPlayed.set(name, now);
-    SOUNDS[name](now + 0.01);
+    const out = ctx.createGain();
+    out.gain.value = loudness(name, guests);
+    out.connect(sfxBus);
+    SOUNDS[name](now + 0.01 + delay, out);
+  }
+
+  function playWaiting(): void {
+    const w = waiting;
+    waiting = null;
+    if (w && performance.now() - w.at < LATE_MS) play(w.name, w.guests);
   }
 
   function updateMusic(): void {
@@ -245,7 +235,7 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
       });
       return;
     }
-    if (ctx && unlocked && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+    if (ctx && unlocked && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().then(playWaiting, () => undefined);
   }
 
   function suspend(): void {
@@ -268,12 +258,22 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     } catch {
       return;
     }
+    // Many sounds at once get lower before they reach the speaker's limit. The
+    // node also makes everything under the threshold about 4 dB louder: the
+    // specification gives it a make-up gain that cannot be turned off.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.2;
+    limiter.connect(ctx.destination);
     musicBus = ctx.createGain();
     sfxBus = ctx.createGain();
     musicBus.gain.value = 0;
     sfxBus.gain.value = 0;
-    musicBus.connect(ctx.destination);
-    sfxBus.connect(ctx.destination);
+    musicBus.connect(limiter);
+    sfxBus.connect(limiter);
     applyVolumes();
   }
 
@@ -302,9 +302,10 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
       volumes = { music, sfx };
       applyVolumes();
     },
-    play,
-    handleEvents(events) {
-      for (const name of soundsForEvents(events)) play(name);
+    play: (name) => play(name),
+    handleEvents(events, shop = { guests: 0, skipping: false }) {
+      const names = soundsForEvents(events, shop.skipping);
+      for (const name of names) play(name, shop.guests, name === 'close' && names.includes('levelup') ? AFTER_LEVELUP_S : 0);
     },
     setMusic(on) {
       musicOn = on;

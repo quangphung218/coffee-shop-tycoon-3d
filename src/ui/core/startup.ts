@@ -201,8 +201,8 @@ export interface GameFrameParts<E> {
   step(): void;
   /** Draws the 3D world at the state's tick fraction. */
   drawWorld(): void;
-  /** Audio and the "Mới" marks, in that order, before the game's own handler. */
-  handlers: readonly ((events: readonly E[]) => void)[];
+  /** Audio and the "Mới" marks, in that order, before the game's own handler; `skipping` is that of this frame. */
+  handlers: readonly ((events: readonly E[], skipping: boolean) => void)[];
 }
 
 /**
@@ -220,7 +220,7 @@ export function gameFrame<E>(p: GameFrameParts<E>): void {
     () => (skipping ? p.game.skipFrame() : p.step()),
     () => (skipping ? undefined : p.drawWorld()),
     () => p.game.update(),
-    ...p.handlers.map((handle) => () => handle(p.state.events)),
+    ...p.handlers.map((handle) => () => handle(p.state.events, skipping)),
     () => p.game.handleEvents(p.state.events),
   ]);
 }

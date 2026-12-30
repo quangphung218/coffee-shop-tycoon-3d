@@ -5,7 +5,7 @@ import { createAudio } from '../../src/audio';
 
 const node = (): Record<string, unknown> => {
   const param = { value: 0, setValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() };
-  return { gain: param, frequency: param, connect: (n: unknown) => n, start: () => void starts++, stop: vi.fn() };
+  return { gain: param, frequency: param, threshold: param, knee: param, ratio: param, attack: param, release: param, connect: (n: unknown) => n, start: () => void starts++, stop: vi.fn() };
 };
 let starts = 0;
 let made: FakeContext[] = [];
@@ -18,6 +18,7 @@ class FakeContext {
   destination = {};
   createGain = node;
   createOscillator = node;
+  createDynamicsCompressor = node;
   resume = vi.fn(async () => void (this.state = 'running'));
   suspend = vi.fn(async () => void (this.state = 'suspended'));
   close = vi.fn(async () => undefined);
