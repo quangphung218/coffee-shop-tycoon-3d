@@ -119,12 +119,12 @@ export class SceneGate {
   /**
    * A tap on the bound button `btn`: `run` at once when the scene is ready. While it
    * loads the tap waits, the button says "Đang mở cửa…", and `run` is called
-   * once when the scene is ready; a second tap changes nothing, one on another
-   * button takes its place. Nothing happens after a failure.
+   * once when the scene is ready; a second tap, on it or on another button,
+   * takes the place of the first. Nothing happens after a failure.
    */
   enter(btn: HTMLButtonElement, run: () => void): void {
     if (this.s.status === 'ready') return run();
-    if (this.s.status === 'error' || this.waiting?.btn === btn) return;
+    if (this.s.status === 'error') return;
     this.waiting = { btn, run };
     this.render();
   }
