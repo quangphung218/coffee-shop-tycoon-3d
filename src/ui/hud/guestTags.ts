@@ -17,8 +17,6 @@ import { itemName } from '../core/names';
 
 /** Real time one line stays, ms; two guests speak one after the other. */
 export const GUEST_LINE_MS = 4000;
-/** Least lift of the upper of two tags that touch, CSS px; a stroke joins it to its guest. */
-export const TAG_LIFT = 16;
 /** Least room between a line and the screen edge, CSS px. */
 const EDGE = 8;
 /** The door point sits this far from the line's left edge while there is room. */
@@ -72,22 +70,6 @@ export interface PlacedTag {
   height: number;
 }
 
-/** How far to lift each tag so that no two touch: the one higher on the screen goes up, by TAG_LIFT or more. */
-export function tagLifts(tags: readonly PlacedTag[]): number[] {
-  const lifts = tags.map(() => 0);
-  const order = tags.map((_, i) => i).sort((a, b) => tags[b]!.y - tags[a]!.y || a - b);
-  order.forEach((i, k) => {
-    const tag = tags[i]!;
-    for (const j of order.slice(0, k)) {
-      const below = tags[j]!;
-      const apart = tag.x <= below.x - below.width || below.x <= tag.x - tag.width;
-      const overlap = tag.y - lifts[i]! - (below.y - lifts[j]! - below.height);
-      if (!apart && overlap > 0) lifts[i] = Math.max(TAG_LIFT, lifts[i]! + overlap);
-    }
-  });
-  return lifts;
-}
-
 export interface Box {
   left: number;
   right: number;
@@ -95,38 +77,43 @@ export interface Box {
   bottom: number;
 }
 
-/**
- * How far to move a tag to the left so that it covers none of `boxes`, the
- * bubbles over the other customers: with the camera turned, the line stands
- * straight up the screen and the next one's bubble is where the tag goes.
- * 0 when there is no room before the screen edge: a tag half outside says less.
- */
-export function tagShift(tag: PlacedTag, boxes: readonly Box[]): number {
-  let x = tag.x;
-  // Each step passes the left edge of one box, so there are at most as many steps as boxes.
-  for (let i = 0; i <= boxes.length; i++) {
-    const hit = boxes.find((b) => b.left < x && b.right > x - tag.width && b.top < tag.y && b.bottom > tag.y - tag.height);
-    if (!hit) break;
-    x = hit.left;
-  }
-  return x >= tag.width ? tag.x - x : 0;
-}
+/** A move to the right costs more than the same one to the left: a tag hangs to the left of its guest. */
+const RIGHT_COST = 1.5;
 
 /**
- * Where two tags go: moved left off `boxes`, and the upper one lifted off the
- * other. A move left can bring together two tags that stood side by side, so
- * the lifts are measured again after it; a lifted tag has other boxes beside
- * it, so its move is too. The lower tag never lifts: after one more round
- * the two lie apart in height, whatever the moves.
+ * Where the tags go: off `boxes`, the bubbles over the customers, and off each
+ * other, on a screen `room` px wide. Each tag takes the nearest free place to
+ * the left (`shift` over 0), to the right (under 0) or higher (`lift`). The
+ * nearest one always touches the edge of a box on every axis it moved along,
+ * so only those places are tried: whatever the turn and zoom of the camera, a
+ * tag finds a place if there is one. The lower tag is placed first. A tag
+ * without any free place stays where it is.
  */
-export function placeOffsets(tags: readonly PlacedTag[], boxes: readonly Box[]): { lift: number; shift: number }[] {
-  const shifts = (lifts: readonly number[]) => tags.map((tag, i) => Math.ceil(tagShift({ ...tag, y: tag.y - lifts[i]! }, boxes)));
-  const first = tagLifts(tags).map(Math.ceil);
-  const moved = shifts(first);
-  const again = tagLifts(tags.map((tag, i) => ({ ...tag, x: tag.x - moved[i]! })));
-  const lifts = first.map((lift, i) => Math.max(lift, Math.ceil(again[i]!)));
-  const last = shifts(lifts);
-  return tags.map((_, i) => ({ lift: lifts[i]!, shift: last[i]! }));
+export function placeOffsets(tags: readonly PlacedTag[], boxes: readonly Box[], room = Infinity): { lift: number; shift: number }[] {
+  const offsets = tags.map(() => ({ lift: 0, shift: 0 }));
+  const taken = [...boxes];
+  const order = tags.map((_, i) => i).sort((a, b) => tags[b]!.y - tags[a]!.y || a - b);
+  for (const i of order) {
+    const { x, y, width, height } = tags[i]!;
+    const free = (shift: number, lift: number): boolean =>
+      !taken.some((b) => b.left < x - shift && b.right > x - shift - width && b.top < y - lift && b.bottom > y - lift - height);
+    if (!free(0, 0)) {
+      const shifts = [0, ...taken.flatMap((b) => [x - b.left, x - b.right - width])].filter((s) => s === 0 || (x - s >= width && x - s <= room));
+      const lifts = [0, ...taken.map((b) => y - b.top)].filter((l) => l === 0 || (l > 0 && y - l >= height));
+      let best = Infinity;
+      for (const lift of lifts) {
+        for (const shift of shifts) {
+          const cost = lift + (shift < 0 ? -shift * RIGHT_COST : shift);
+          if (cost >= best || !free(shift, lift)) continue;
+          best = cost;
+          offsets[i] = { lift, shift };
+        }
+      }
+    }
+    const { lift, shift } = offsets[i]!;
+    taken.push({ left: x - shift - width, right: x - shift, top: y - lift - height, bottom: y - lift });
+  }
+  return offsets;
 }
 
 export interface GuestTags {
@@ -253,7 +240,7 @@ export function createGuestTags(locate?: LocateGuest, now: () => number = () => 
       }
       const { width, height } = sizeOf(tag.el);
       // The tag hangs to the left of its guest; by the left edge it moves in.
-      shown.push({ el: tag.el, place: { x: Math.max(at.x, width), y: at.y, width, height } });
+      shown.push({ el: tag.el, place: { x: Math.round(Math.max(at.x, width)), y: Math.round(at.y), width, height } });
     });
     if (shown.length === 0) return;
     const boxes: Box[] = [];
@@ -261,15 +248,19 @@ export function createGuestTags(locate?: LocateGuest, now: () => number = () => 
       if (!OVERHEAD_STATES.has(c.state)) continue;
       const at = locate?.({ kind: 'customer', id: c.id });
       const m = at?.perMetre;
-      if (at && m) boxes.push({ left: at.x - OVERHEAD.left * m, right: at.x + OVERHEAD.right * m, top: at.y, bottom: at.y + OVERHEAD.down * m });
+      if (at && m) boxes.push({ left: Math.floor(at.x - OVERHEAD.left * m), right: Math.ceil(at.x + OVERHEAD.right * m), top: Math.floor(at.y), bottom: Math.ceil(at.y + OVERHEAD.down * m) });
     }
-    const offsets = placeOffsets(shown.map((s) => s.place), boxes);
+    const offsets = placeOffsets(shown.map((s) => s.place), boxes, shown[0]!.el.parentElement?.clientWidth || undefined);
     shown.forEach(({ el, place }, i) => {
       const { lift, shift } = offsets[i]!;
-      el.style.left = `${Math.round(place.x) - shift}px`;
-      el.toggleAttribute('data-shift', shift > 0);
+      el.style.left = `${place.x - shift}px`;
+      // To the right the guest is under the tag, until it has moved more than its own width.
+      const back = shift > 0 ? shift : Math.max(0, -shift - place.width);
+      el.toggleAttribute('data-shift', back > 0);
+      el.classList.toggle('is-right', shift < 0);
+      el.style.setProperty('--back', `${back}px`);
       el.style.setProperty('--shift', `${shift}px`);
-      el.style.top = `${Math.round(place.y) - lift}px`;
+      el.style.top = `${place.y - lift}px`;
       el.toggleAttribute('data-lift', lift > 0);
       el.style.setProperty('--lift', `${lift}px`);
     });

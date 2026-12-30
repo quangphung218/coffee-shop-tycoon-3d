@@ -579,6 +579,45 @@ describe('HUD', () => {
     }
   });
 
+  it('measures the dock where it stays, not while it slides in after the way in (#263)', () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(fn: () => void) {
+        // The first one is the foot's; the HUD and dock share the second.
+        resized = fn;
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    const state = game();
+    const hud = createHud({ dispatch: vi.fn(() => true), getState: () => state, onPause: vi.fn(), onSettings: vi.fn(), onResetCamera: vi.fn() });
+    root.append(hud.el, hud.panelEl);
+    hud.el.hidden = false;
+    const html = document.documentElement;
+    let slide = 140;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = this.classList.contains('dock') ? 768 + slide : 0;
+      return { top, bottom: this === root ? 844 : top + 76, left: 0, right: 390 } as DOMRect;
+    });
+    try {
+      html.classList.add('hud-in');
+      // The font of the shop comes in on the way.
+      resized();
+      hud.update(state);
+      expect(root.style.getPropertyValue('--dock-h')).toBe('');
+      slide = 0;
+      html.classList.remove('hud-in');
+      hud.update(state);
+      expect(root.style.getPropertyValue('--dock-h')).toBe('76px');
+    } finally {
+      html.classList.remove('hud-in');
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('places the open panel between the measured HUD and dock, with only its body scrolling', () => {
     const root = document.createElement('div');
     root.id = 'ui';
