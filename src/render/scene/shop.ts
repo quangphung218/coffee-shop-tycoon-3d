@@ -42,6 +42,7 @@ import type { GameState, StyleSlot, UpgradeId } from '../../sim/types';
 import { STYLE_SLOTS, styleById, type StyleDef } from '../../sim/data/styles';
 import { chosenStyles } from '../../sim/styles';
 import { BACK_COUNTER_HEIGHT, COLD_BREW_TOWER_HEIGHT, COUNTER_HEIGHT, counterGeometry, machineGeometry } from './equipment';
+import { GiftsView } from './gifts';
 import { FacadeView, doorGeometry, doorGlassGeometry, facadeColors } from './facade';
 import { GLASS_MATERIAL, GLOW_MATERIAL, PALETTE, SHARED_MATERIAL, WALL_HEIGHT, WALL_LOW, WOOD_MATERIAL, box, cyl, merge, part, recolor } from './parts';
 
@@ -53,7 +54,8 @@ export { SHARED_MATERIAL, machineGeometry };
  * parasols, coins, cups, decor) are InstancedMesh. When the layout changes
  * only the affected meshes are refreshed; a new upgrade tier only points the
  * same InstancedMesh at another cached geometry. Windows, awning, sign and the other
- * architectural details come from FacadeView (facade.ts).
+ * architectural details come from FacadeView (facade.ts), the objects guests
+ * gave the shop from GiftsView (gifts.ts).
  */
 
 const TABLE_TOP_Y = 0.78;
@@ -67,6 +69,8 @@ const DECOR_CAPACITY = 8;
 /** A wall whose outside faces the camera more than this is lowered so the room stays visible. */
 const WALL_FACING_DOT = 0.25;
 const WALL_DAMPING = 8;
+/** Index of the back wall in wallSpans(). */
+const BACK_WALL = 0;
 
 const UPGRADE_IDS: readonly UpgradeId[] = UPGRADES.map((u) => u.id);
 
@@ -732,6 +736,9 @@ export class ShopView {
 
   /** Windows, awning, sign, planters and interior details. */
   readonly facade: FacadeView;
+  /** Objects guests gave the shop, on the counter and the back wall (#257); not pickable. */
+  readonly gifts = new GiftsView();
+  private giftsBuilt = false;
 
   constructor(scene: Scene, quality: Quality = 'medium') {
     const ground = new Mesh(part(new PlaneGeometry(160, 160), PALETTE.ground, 0, 0, 0, 0, -Math.PI / 2), SHARED_MATERIAL);
@@ -790,7 +797,7 @@ export class ShopView {
     this.root.add(this.chandeliers, this.crystals, this.galleries, this.pianos);
 
     this.facade = new FacadeView(quality);
-    this.root.add(this.facade.root);
+    this.root.add(this.facade.root, this.gifts.root);
 
     this.allocTables(16);
     scene.add(this.root);
@@ -809,6 +816,7 @@ export class ShopView {
       this.applyLayout(getShopLayout(state));
     }
     this.facade.setShopName(state.shopName);
+    this.giftsBuilt = this.gifts.update(state, this.layout!);
     this.applyStyles(state);
     this.updateIcons(state, time);
     this.updateWalls(dt, cameraYaw);
@@ -820,9 +828,19 @@ export class ShopView {
     return this.wallsMoved;
   }
 
+  /** True when the last update() built the guests' objects again (one given, put away or out, a new shop name). */
+  get giftsChanged(): boolean {
+    return this.giftsBuilt;
+  }
+
   /** Layout of the current build (a new object after every rebuild), or null before the first update. */
   get current(): ShopLayout | null {
     return this.layout;
+  }
+
+  /** Keeps the objects of the guests on the counter while it bounces; call after UpgradeFx moved it. */
+  syncCounterGifts(): void {
+    if (this.counter) this.gifts.followCounter(this.counter);
   }
 
   /**
@@ -983,6 +1001,7 @@ export class ShopView {
     this.tierGeo.clear();
     this.machines.clear();
     this.facade.dispose();
+    this.gifts.dispose();
   }
 
   // ---------- layout ----------
@@ -1343,6 +1362,7 @@ export class ShopView {
       wall.mesh.scale.y = wall.height;
       wall.mesh.position.y = wall.height / 2;
       this.facade.syncWall(i, wall.height);
+      if (i === BACK_WALL) this.gifts.syncWall(wall.height);
     }
   }
 }

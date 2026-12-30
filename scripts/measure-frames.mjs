@@ -37,7 +37,9 @@
 // --scene <id> measures a scene instead: 'dusk-rain' (rainy day, 19:00,
 // customers in the shop), 'noon-sunny' (12:00, sunny) or 'tools-p31'
 // (12:00 sunny at shop level 8 with the cold brew tower and the oven at
-// level 2; a base without them gets the same save without them), from a
+// level 2; a base without them gets the same save without them) or
+// 'gifts-dusk' (19:00 with the nine objects of the guests, #257; a base
+// before them loads the same save and draws none), from a
 // save each build's sim writes (scripts/lib/saves.mjs SCENES, sceneSaves). After cst:world it
 // presses Tiếp tục, waits SCENE_SETTLE_MS for the camera and the weather to
 // set in and records SCENE_WINDOW_MS of the running day.

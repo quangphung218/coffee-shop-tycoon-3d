@@ -119,6 +119,9 @@
 // through. The line at the door stays whole between the HUD and the dock. The
 // day-1 report with the promise does not overflow, and at 1280×720 it fits
 // without scrolling at Cỡ chữ Nhỏ.
+// #257 an object of a guest: part "guests" waits for the line, the toast after
+// it (never both) and the story behind "Xem chuyện" at GIFT_VIEWPORTS; part
+// "prep" measures "Bạn của quán" with all six rows at every sheet width.
 // LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, guests, menu, reset, small, landscape, rail, lost, update, hire, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything. A part name that does not exist
@@ -1405,11 +1408,97 @@ async function checkGuestLine(browser, viewport, save, results) {
   }
 }
 
+/** #257: sizes of the check of a gift: the two of the issue, the smallest phone, the narrowest landscape, a desktop. */
+const GIFT_VIEWPORTS = [{ width: 390, height: 844 }, { width: 844, height: 390 }, ...GUEST_VIEWPORTS];
+
+/** Day 2, one minute before `guest` is served for the third time in good time and gives the shop an object (#257). */
+function guestGiftSave(mods, guest) {
+  const { state } = JSON.parse(prepDay2Save(mods).text);
+  state.namedGuests = { [guest]: guestMemory({ visits: 2, good: 2 }) };
+  state.events = [];
+  mods.sim.dispatch(state, { type: 'apply_restock' });
+  mods.sim.dispatch(state, { type: 'start_day' });
+  for (let i = 0; i < 780; i++) {
+    const before = structuredClone(state);
+    state.events = [];
+    mods.sim.step(state, 1);
+    if (state.events.some((e) => e.type === 'named_guest_gift')) return saveText(mods.save, { ...before, events: [] }, FIXED_NOW);
+  }
+  throw new Error(`${guest} gives nothing on day 2`);
+}
+
+/** In the page: the gift's line or toast (`sel`) is whole, on the screen and off the HUD and the dock; `min` is the least height of its button. */
+function giftFaults({ sel, min, eps }) {
+  const el = document.querySelector(sel);
+  if (!el) return { fails: [`no ${sel}`], detail: '-' };
+  const r = el.getBoundingClientRect();
+  const fails = [];
+  if (r.width <= 1) fails.push(`${sel} has no box`);
+  if (r.left < -eps || r.right > innerWidth + eps || r.top < -eps || r.bottom > innerHeight + eps) fails.push(`${sel} outside the screen`);
+  for (const part of [el, ...el.querySelectorAll('.toast-title, .btn')]) if (part.scrollWidth > part.clientWidth + 1 || (part !== el && part.scrollHeight > part.clientHeight + 1)) fails.push(`"${part.textContent}" is cut`);
+  for (const o of document.querySelectorAll('.hud > .hud-cluster, .dock')) {
+    const b = o.getBoundingClientRect();
+    if (b.width > 1 && Math.min(r.right, b.right) - Math.max(r.left, b.left) > eps && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > eps) fails.push(`${sel} lies on ${o.dataset.cluster ?? o.className}`);
+  }
+  const btn = el.querySelector('.btn')?.getBoundingClientRect();
+  if (btn && btn.height < min - eps) fails.push(`button ${btn.height.toFixed(1)} px tall`);
+  return { fails, detail: `"${el.textContent}" ${Math.round(r.width)}×${Math.round(r.height)} px tại ${Math.round(r.left)},${Math.round(r.top)}` };
+}
+
+/** #257: the line of a gift, then its toast, never both; "Xem chuyện" opens the guest's row, where the object is put away. */
+async function checkGuestGift(browser, viewport, guest, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const line = '#ui > .guest-line:not([hidden])';
+  const toast = '.toast:has([data-action="guest-story"])';
+  const { context, page } = await resumeSave(browser, viewport, save, line);
+  const add = (screen, m) => results.push({ viewport: size, screen: `${screen} (${guest})`, pass: m.fails.length === 0, detail: m.detail, fails: m.fails });
+  try {
+    await page.evaluate(({ line, toast }) => {
+      window.__giftBoth = 0;
+      const look = () => {
+        if (document.querySelector(line) && document.querySelector(toast)) window.__giftBoth++;
+        requestAnimationFrame(look);
+      };
+      look();
+    }, { line, toast });
+    await shot(page, `gift-line-${guest}-${size}`);
+    add('Câu nói lúc tặng', await page.evaluate(giftFaults, { sel: line, min: 0, eps: EPS }));
+    await page.locator(toast).waitFor({ timeout: 15_000 });
+    // The pointer on a toast keeps it up; without this a slow machine (CI) sees it leave before the click.
+    await page.locator(toast).dispatchEvent('pointerenter');
+    // Its entry animation scales the card.
+    await page.locator(toast).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await shot(page, `gift-toast-${guest}-${size}`);
+    const m = await page.evaluate(giftFaults, { sel: toast, min: 44, eps: EPS });
+    if (await page.evaluate(() => window.__giftBoth)) m.fails.push('the line and the toast show at the same time');
+    add('Thông báo có quà', m);
+    await page.locator('[data-action="guest-story"]').click();
+    const row = `#ui > .panel:not([hidden]) [data-friend="${guest}"]`;
+    await page.locator(`${row}.is-open`).waitFor();
+    // Playwright clicks only what nothing covers: the foot "Mở cửa" must not lie on the button.
+    await page.locator(`${row} [data-action="object-away"]`).click();
+    await page.locator(`${row}.is-away`).waitFor();
+    await shot(page, `gift-story-${guest}-${size}`);
+    await checkScreen(page, results, size, `Việc: Bạn của quán, đang cất (${guest})`, PANEL_FRAME);
+  } finally {
+    await context.close();
+  }
+}
+
 /** The day-1 save with Sương gone after a long wait: the gentle line, longer than the promise. */
 function guestWaitSave(report) {
   const file = JSON.parse(report.text);
   file.state.customers = file.state.customers.map(({ guestId, ...c }) => c);
   file.state.namedGuests = { suong: guestMemory({ good: 0, last: 'wait', nextDay: 5 }) };
+  return { ...report, text: JSON.stringify(file) };
+}
+
+/** The day-1 save with an object given that day (#257), the longest line of the band. */
+function guestGiftReportSave(report) {
+  const file = JSON.parse(report.text);
+  file.state.customers = file.state.customers.map(({ guestId, ...c }) => c);
+  file.state.namedGuests = { thinh: guestMemory({ visits: 3, good: 3, gift: 1, nextDay: 3 }) };
+  file.state.today.guestGift = 'thinh';
   return { ...report, text: JSON.stringify(file) };
 }
 
@@ -1809,6 +1898,15 @@ function prepDay2Save(mods) {
   return saveText(mods.save, state, FIXED_NOW);
 }
 
+/** #257: a morning with an object of each named guest, bác Thịnh's put away, and chị Hoa's vase put away on her page. */
+function prepFriendsSave(mods) {
+  const { state } = JSON.parse(prepDay2Save(mods).text);
+  const friend = guestMemory({ visits: 9, good: 9, gift: 2, broughtFriend: true, nextDay: 9 });
+  state.namedGuests = Object.fromEntries(['suong', 'thinh', 'khue', 'luan', 'nguyet', 'triet'].map((id) => [id, { ...friend, ...(id === 'thinh' ? { away: true } : {}) }]));
+  state.regulars = { chi_hoa: { visits: 220, firstDay: 1, lastDay: 1, keptMilestones: 0, away: true } };
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
 /**
  * The morning of day 2 with a campaign started and a barista hired after it, so
  * Kho shows its longest line; 'bought' stocks the shop up to the suggestion,
@@ -1973,6 +2071,12 @@ async function checkPrepWords(browser, name, save, results) {
         if (await book.count()) {
           await book.click();
           await page.locator(`${panel} .book-cells`).first().waitFor();
+        }
+        // #257: the story and the button of an object that is put away.
+        const friend = page.locator(`${panel} .friend-row.is-away .regular-head`).first();
+        if (await friend.count()) {
+          await friend.click();
+          await page.locator(`${panel} .friend-story:visible`).waitFor();
         }
       }
       for (const width of open ? [320, 340, 360, 390, ...PREP_WORD_WIDTHS, 1280] : PREP_WORD_WIDTHS) {
@@ -4132,7 +4236,7 @@ const JOBS = [
         overflow.push({ viewport: size, screen: 'Việc: Chuẩn bị ngày 1', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const [name, save] of [['Chuẩn bị ngày 1', { ...prep, shot: 'day1' }], ['Chuẩn bị ngày 2', { ...prepDay2Save(mods), shot: 'day2' }]]) {
+    for (const [name, save] of [['Chuẩn bị ngày 1', { ...prep, shot: 'day1' }], ['Chuẩn bị ngày 2', { ...prepDay2Save(mods), shot: 'day2' }], ['Bạn của quán', { ...prepFriendsSave(mods), shot: 'friends' }]]) {
       try {
         await checkPrepWords(browser, name, save, overflow);
       } catch (err) {
@@ -4348,6 +4452,7 @@ const JOBS = [
     const saves = [['quán đầu', guestQueueSave(mods, false)], ['quán mở rộng', guestQueueSave(mods, true)], ['cách xa', guestQueueSave(mods, false, 4)]];
     const line = guestLineSave(mods);
     const longWait = guestWaitSave(report);
+    const giftDay = guestGiftReportSave(report);
     for (const viewport of GUEST_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
@@ -4358,11 +4463,23 @@ const JOBS = [
         overflow.push({ viewport: size, screen: 'Khách có tên', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
+    // The longest line, and the longest toast in Vietnamese.
+    const gifts = ['luan', 'thinh'].map((guest) => [guest, guestGiftSave(mods, guest)]);
+    for (const viewport of GIFT_VIEWPORTS) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        for (const [guest, save] of gifts) await checkGuestGift(browser, viewport, guest, save, overflow);
+      } catch (err) {
+        out.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Khách tặng đồ', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
     for (const viewport of GUEST_REPORT_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
         await checkGuestReport(browser, viewport, 'mai quay lại', report, overflow);
         await checkGuestReport(browser, viewport, 'chờ lâu', longWait, overflow);
+        await checkGuestReport(browser, viewport, 'tặng đồ', giftDay, overflow);
       } catch (err) {
         out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Báo cáo ngày 1: khách có tên', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });

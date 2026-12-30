@@ -183,11 +183,13 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | `set_speed`, `set_paused` | Nhịp game. |
 | `take_order`, `brew`, `deliver`, `collect_cash`, `clean_table` | Người chơi tự phục vụ (từ cảnh 3D). |
 | `answer_event` | Trả lời sự kiện có lựa chọn của hôm nay (#133): `accept: true` là Nhận, `false` là Bỏ qua. Chỉ trong pha `preparation`, chỉ ngày có sự kiện `kind: 'decision'`, mỗi ngày một lần. Nhận mà thiếu tiền hay nguyên liệu thì trả `false` kèm `notify`, ngày vẫn chưa trả lời. Mở cửa khi chưa trả lời thì `start_day` ghi `declined`. Xem [Sự kiện ngày (#133)](#sự-kiện-ngày-133). |
+| `set_object_away` | Cất (`away: true`) hoặc bày một món đồ khách tặng (#257), ở mọi pha. `objectId` là id của người tặng. Quán chưa có món đó thì trả `false`. Lệnh chỉ đổi cờ `away`, không đổi con số nào và không rút RNG. |
 
 | GameEvent | Ai dùng |
 | --- | --- |
 | `doorbell`, `brew`, `cash`, `angry`, `served`, `cleaned` | Âm thanh, hiệu ứng trong cảnh; `served`/`angry` còn sinh review. |
-| `named_guest_arrived` | Một khách có tên quay lại (#246). Kèm `customerId`, `guestId`, câu nói `line` (`good`, `wait`, `sold_out`, `friend`) và món `itemId`. `src/ui/hud/guestTags.ts` hiện câu đó ở cửa trong 4 giây. Lần tới đầu tiên không phát sự kiện. |
+| `named_guest_arrived` | Một khách có tên quay lại (#246). Kèm `customerId`, `guestId`, câu nói `line` (`good`, `wait`, `sold_out`, `friend`, `object`) và món `itemId`. `src/ui/hud/guestTags.ts` hiện câu đó ở cửa trong 4 giây. Lần tới đầu tiên không phát sự kiện. |
+| `named_guest_gift` | Khách có tên vừa được phục vụ thì tặng quán món đồ (`stage: 1`) hoặc đổi món đó một lần (`stage: 2`) (#257). Kèm `customerId`, `guestId`. `guestTags.ts` hiện câu nói 4 giây, rồi `game.ts` mới hiện toast có nút "Xem chuyện". Món đang cất thì đổi mà không phát sự kiện. |
 | `notify`, `low_stock`, `review` | Toast. `notify` mang `key` (khoá trong `src/i18n/vi.ts`) và `params`; toast hiện `t(key, params)` theo ngôn ngữ đang chọn. Trường `text` là cùng câu đó bằng tiếng Việt, giữ cho code cũ đọc trong lúc chuyển UI sang key (#134). Xem [Chuỗi hiển thị (#134)](#chuỗi-hiển-thị-134). |
 | `spend` | Toast; `kind: 'upgrade'` còn phát âm `upgrade`. Phát mỗi lần trừ tiền thành công khi nhập một nguyên liệu (`restock`), mua nâng cấp (`upgrade`) hay chạy marketing (`campaign`); kèm `label` (tên; nâng cấp ghi thêm cấp mới, ví dụ "Máy pha lên cấp 2"), `amount` và `moneyLeft` (tiền còn lại). Đây là thông báo duy nhất của giao dịch, không kèm `notify` thành công. Giao dịch bị từ chối không phát. |
 | `level_up` | Quán lên cấp lúc `closeDay`; kèm `level` mới và `unlocks` (món, nâng cấp, dụng cụ còn khóa ngay trước lần lên cấp này, `levelUnlocks`). Toast, âm `levelup`, `fresh`. |
@@ -395,7 +397,7 @@ Phản hồi khi quán tiến bộ nằm ở render và UI; sim không đổi. S
 | --- | --- | --- |
 | Máy và quầy theo bậc | `src/render/scene/equipment.ts` | `machineGeometry(m)` và `counterGeometry(width, level, tier)` dựng một mesh gộp theo bậc: bậc 0 vẽ như bậc 1 (hình gốc), bậc 2 thêm chi tiết chức năng và đế thép, bậc 3 đế vàng và huy hiệu sao vàng. Màu máy pha vẫn theo `quality`. `ShopView` dựng lại khi chữ ký máy hay quầy (có bậc) đổi. |
 | Bàn ghế, dù, trang trí theo bậc | `src/render/scene/shop.ts` | `TIERED_GEOMETRY` (`table`, `chair`, `parasol`, `plant`, `painting`, `lamp`, `bulb`, `neon`, `neonTube`, `bookshelf`, `recordPlayer`, `sofa`) có hình cho từng bậc 1–3, cùng ngôn ngữ thép/vàng. Kệ sách, sofa và máy hát dựng theo `BOOKSHELF_SIZE`, `SOFA_SIZE`, `RECORD_PLAYER_MARGIN` của footprint. Biển neon treo bằng hai dây ngay trong tường trước (vẫn thấy khi tường hạ); bảng và ống neon là hai `InstancedMesh`, ống dùng `GLASS_MATERIAL`. Mỗi (vật, bậc) dựng một lần khi cần và giữ tới khi `ShopView` hủy; đổi bậc chỉ trỏ `InstancedMesh` sẵn có sang geometry khác (`setTier`), số mesh và draw call không đổi. Mỗi bậc không quá 1,6 lần số tam giác của bậc 1. |
-| Lấp lánh và nảy khi mua | `src/render/scene/upgradeFx.ts` | `UpgradeFx.update(state, time)` chạy sau `ShopView.update` mỗi khung. Lần gọi đầu, và lần đầu sau khi đổi sang object state khác (tải save, ván mới), chỉ ghi mốc cấp của mọi nâng cấp; sau đó chỉ cấp tăng mới bắn. Mỗi lần bắn: `SPARKLES` (32, mức Thấp `SPARKLES_LOW` = 12) hạt sao vàng trong `SPARKLE_SECONDS` (0,9 s) tại `ShopView.upgradeAnchor(id)`; máy và quầy còn nảy (`bounceScale`, `BOUNCE_SECONDS` = 0,45 s), đồ instanced chỉ lấp lánh. Mọi lần bắn dùng chung một `Points` và `Pool` tối đa `MAX_BURSTS` (3); lần thứ 4 lấy lại lần cũ nhất, khung hình không cấp phát. Giảm chuyển động (cài đặt hay `prefers-reduced-motion`) thì không bắn. |
+| Lấp lánh và nảy khi mua | `src/render/scene/upgradeFx.ts` | `UpgradeFx.update(state, time)` chạy sau `ShopView.update` mỗi khung. Lần gọi đầu, và lần đầu sau khi đổi sang object state khác (tải save, ván mới), chỉ ghi mốc cấp của mọi nâng cấp; sau đó chỉ cấp tăng mới bắn. Mỗi lần bắn: `SPARKLES` (32, mức Thấp `SPARKLES_LOW` = 12) hạt sao vàng trong `SPARKLE_SECONDS` (0,9 s) tại `ShopView.upgradeAnchor(id)`; máy và quầy còn nảy (`bounceScale`, `BOUNCE_SECONDS` = 0,45 s), đồ instanced chỉ lấp lánh. Món đồ khách tặng (#257) lấp lánh tại `gifts.anchor(id)` khi dạng của món tăng. Mọi lần bắn dùng chung một `Points` và `Pool` tối đa `MAX_BURSTS` (3); lần thứ 4 lấy lại lần cũ nhất, khung hình không cấp phát. Giảm chuyển động (cài đặt hay `prefers-reduced-motion`) thì không bắn. |
 | Icon theo bậc | `src/ui/core/icons.ts`, `src/ui/panels/upgrades.ts` | Mỗi hàng Nâng cấp vẽ `tierIcon(UPGRADE_ICONS[id], upgradeTier(...))` từ atlas `tiers` ([Icon và font](#icon-và-font)). Dòng phụ thêm `tierText`: "Bậc n/m" (m là bậc cao nhất nâng cấp đó đạt được ở cấp quán `MAX_SHOP_LEVEL`, vd Tháp cold brew 2), và "mua để lên bậc n+1" khi cấp kế tiếp đổi bậc. |
 | Thẻ lên cấp | `src/ui/report/report.ts` | `levelUpBand` ở đầu tab Tổng kết: huy hiệu cấp 40 px bật lên (CSS, tắt khi giảm chuyển động), tên cấp, tối đa `LEVELUP_CHIPS` (3) chip icon chia nhóm Món mới / Nâng cấp / Dụng cụ, phần dư ghi "+N". Từ 1024 px chip nằm một dòng, thẻ cao tối đa 56 px. Thẻ là `role="status"` tại chỗ, không chặn thao tác. |
 | Danh sách "mở gì" | `src/sim/progression.ts` | Bảng cấp và lịch tuần 1 có nhiều món trùng nhau. `stillLocked` bỏ thứ `isUnlocked` đã cho dùng. `levelUnlocks` (thẻ và toast lên cấp, dòng cấp sau ở Tổng kết tuần) và `tomorrowUnlocks` (thẻ Ngày mai) đều lọc qua hàm này. |
@@ -670,6 +672,11 @@ stateDiagram-v2
   - Món của khách được gắn tên: `namedGuestOrder`. Chỉ khi món quen hết hàng trước 16:00, khách mới đổi món đã gọi. Nhờ vậy doanh thu và sao gần như không đổi.
   - Hẹn lại: lượt đầu tốt thì mai quay lại. Lượt tốt sau đó hẹn 2–3 ngày, lượt tệ hẹn 4–5 ngày. Lượt tệ là chờ lâu (`SLOW_WAIT`), bỏ về hoặc món hết hàng.
   - Bạn của quán: đủ 3 lượt tốt (`FRIEND_VISITS`). Lần tới sau đó khách dẫn theo một người bạn gọi cùng món, chỉ một lần. `expectedDemand` cộng ly đó vào gợi ý nhập (`friendDrinks`). Người bạn có id riêng (`friendId`), không lấy từ `nextId`, vì cá tính của khách sau là hash của id.
+  - Món đồ tặng quán (#257, `giftAfter`): từ lượt tốt thứ 3, khách tặng một món đồ. Mỗi ngày cả quán nhận tối đa một món (`DayStats.guestGift`). Khách thứ hai mang đồ ở lượt tốt sau. Từ lượt tốt thứ 8, món đồ đổi một lần, ở lượt sau lượt tặng.
+  - Món đồ không đổi tiền, khách, sao hay RNG. `tests/integration/guest-gifts-same-result.test.ts` so 10 seed, 30 ngày, giữa có quà, không quà và cất hết.
+  - Danh sách món đồ: `src/sim/data/shopObjects.ts`. File này gồm cả đồ của chị Hoa, bác Hùng và cô Lan trong Sổ khách quen. Cảnh 3D vẽ `objectsOnShow`. Việc hiện mục "Bạn của quán" khi có ít nhất một món.
+  - Câu lúc tới cửa: sau lượt tốt, khoảng một nửa số ngày khách nói về món đồ đang bày (`talksOfObject`, chọn bằng hash).
+  - Câu nói và toast tặng quà không hiện cùng lúc. Toast chờ câu nói hết 4 giây, câu tiếp theo chờ toast đóng (`GiftHooks`).
   - Báo cáo ngày: mỗi khách có tên ghé hôm đó có một dòng. Lượt tốt ghi lời hẹn. Lượt chờ lâu hoặc hết món ghi vài hôm nữa khách ghé lại.
   - Nhãn tên: `guestTags.ts` vẽ bằng HTML trên canvas, không nhận chạm. Trên điện thoại, câu nói ở cửa dừng đồng hồ khi có bảng mở. Hai nhãn chạm nhau thì nhãn trên được nâng (`tagLifts`). Nhãn đè bong bóng của khách khác thì dời sang trái (`tagShift`).
 - Kiên nhẫn (`patience`) chỉ giảm khi xếp hàng và chờ đồ.
@@ -780,6 +787,8 @@ Mỗi slot là JSON:
   | `Order.readyAt` (PO việc 5) | Ly `ready` coi như đã chờ đủ `BARISTA_CARRY_WAIT`: quán không có Phục vụ thì Pha chế rảnh mang ngay. |
   | `GameState.regulars` | Chưa gặp khách quen nào; đếm từ lần ghé tiếp theo. |
   | `GameState.namedGuests` (#246) | Chưa quen khách có tên nào. Mục hỏng hay id lạ bị bỏ khi nạp, các mục còn lại giữ (`cleanNamedGuests`). |
+  | `NamedGuestVisits.gift`, `.away`, `RegularVisits.away` (#257) | Chưa tặng, đang bày. Bạn có sẵn trong save cũ mang đồ ở một lượt tốt sau, mỗi ngày một món. Giá trị hỏng bị bỏ một mình, khách vẫn giữ. |
+  | `DayStats.guestGift` (#257) | Hôm đó không ai tặng đồ. Id lạ bị bỏ khi nạp. |
   | `Customer.guestId`, `Customer.friendOf` (#246) | Khách vô danh. |
   | `GameState.uniform` | Đồng phục `classic` (`uniformOf`); id lạ cũng mặc `classic`. |
   | `Customer.regularId` | Khách vô danh. |
@@ -1100,6 +1109,19 @@ Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 - Tường, sàn và cửa sổ theo `buildingArea`, nên nối liền tới mép khu mở rộng ở mọi cấp (cấp 4 tới x = 13,5). Nhà bên phía quán ngoài phố đứng từ |x| ≥ `NEAR_BUILDINGS_MIN_X` (15), không đè quán cấp 4.
 - `FacadeView` gộp thành vài mesh, chỉ dựng lại khi `layoutKey` hoặc mức đồ họa đổi.
 - Đồ gắn tường co và ẩn theo tường khi tường hạ. Khung cửa, mái hiên và biển đứng riêng, nên vẫn thấy khi tường trước hạ.
+
+Đồ khách tặng (`src/render/scene/gifts.ts`, #257):
+
+- `GiftsView` vẽ các món của `objectsOnShow(state)`: 6 món của khách có tên, 3 món của khách quen. Mỗi món có dạng 1 và dạng 2, trừ đồng hồ và thiệp.
+- `giftSpot(id, layout)` cho chỗ của từng món theo bề ngang quầy (3, 4,5 và 6 m). Món đồ nằm trên quầy, trước mặt quầy hoặc trên tường sau.
+- Không món nào có footprint, nên đường đi của khách không đổi. `ShopView.pickables` không có đồ khách tặng, nên cú bấm đi xuyên qua tới vật phía sau.
+- Dây cờ, đồng hồ và thiệp co và ẩn theo tường sau (`syncWall`).
+- Khi mua nâng cấp quầy, đồ trên quầy co giãn cùng quầy (`followCounter`). `UpgradeFx` gọi hàm này sau khi đặt tư thế nảy.
+- Mỗi khung chỉ so các số mà `shopObjects()` đọc, không cấp phát. Mesh chỉ dựng lại khi danh sách món, tên trên dây cờ, bề ngang quầy hay phòng đổi. Lần dựng lại bật `giftsChanged`, nên `RenderGate` vẽ một khung cả khi game tạm dừng.
+- `garlandLetters(name)` tách tên quán thành từng chữ viết hoa, giữ đủ dấu. Mọi chữ vẽ trên một canvas. Tên dài thì cờ nhỏ lại để vừa tường.
+- `UpgradeFx` so `gifts.stages` như so cấp nâng cấp. Cất đi hay bày lại không đổi `stages`, nên không lấp lánh.
+- Đèn nhỏ dùng `GLOW_MATERIAL`, mép chao đèn bàn dùng `GLASS_MATERIAL`. Vệt sáng trên quầy theo `setGlow`. Không món nào thêm `PointLight`.
+- `world.prepare()` gọi `gifts.warm(true)` để biên dịch sẵn hai vật liệu riêng (chữ và vệt sáng). Nhờ vậy, món đầu tiên tới không làm khựng khung hình.
 
 Đèn ấm và chuyển động (`src/render/scene/ambient.ts`):
 

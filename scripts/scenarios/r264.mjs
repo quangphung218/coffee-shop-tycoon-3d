@@ -17,10 +17,11 @@ const TIMES = [
   { tag: 'shop', id: 'noon', weather: 'sunny', minute: 12 * 60, name: '12:00, nắng' },
   { tag: 'dusk', id: 'dusk', weather: 'sunny', minute: 19 * 60 + 30, name: '19:30, nắng' },
 ];
-/** Close views, m and CSS px per metre: the tables, then the queue and the counter. */
+/** Close views, CSS px per metre and the points in metres: the tables, then the queue and the counter. */
+const PPM = 170;
 const NEAR = [
-  { id: 'tables', focus: { x: 0, y: 0.7, z: 1.6, ppm: 170 }, name: 'Bàn' },
-  { id: 'counter', focus: { x: 0.4, y: 0.8, z: -1.6, ppm: 170 }, name: 'Quầy' },
+  { id: 'tables', focus: { x: 0, y: 0.7, z: 1.6 }, name: 'Bàn' },
+  { id: 'counter', focus: { x: 0.4, y: 0.8, z: -1.6 }, name: 'Quầy' },
 ];
 const BUILDS = ['base', 'cur'];
 const whole = (v) => ({ x: 0, y: 0, w: v.width, h: v.height });
@@ -46,7 +47,7 @@ const timeSteps = TIMES.flatMap((t) =>
 );
 
 const nearSteps = [
-  ...NEAR.flatMap((n) => BUILDS.map((build) => ({ kind: 'shot', id: `near-${n.id}-${build}`, build, shot: 'near', save: 'noon', viewport: WIDE, dpr: 1, tags: ['near'], opts: { settleMs: 6000, focus: n.focus } }))),
+  ...NEAR.flatMap((n) => BUILDS.map((build) => ({ kind: 'shot', id: `near-${n.id}-${build}`, build, shot: 'close', save: 'noon', viewport: WIDE, dpr: 1, tags: ['near'], opts: { settleMs: 6000, focus: n.focus, ppm: PPM } }))),
   {
     kind: 'board',
     tags: ['near'],
@@ -56,7 +57,7 @@ const nearSteps = [
       NEAR.map((n) => ({
         crop: whole(WIDE),
         dpr: 1,
-        panels: BUILDS.map((build) => ({ png: results[`near-${n.id}-${build}`].png, title: `${who(build)} · ${n.name}`, caption: `12:00, nắng, ${n.focus.ppm} px mỗi mét, HUD ${results[`near-${n.id}-${build}`].clock}` })),
+        panels: BUILDS.map((build) => ({ png: results[`near-${n.id}-${build}`].png, title: `${who(build)} · ${n.name}`, caption: `12:00, nắng, ${PPM} px mỗi mét, HUD ${results[`near-${n.id}-${build}`].clock}` })),
       })),
   },
 ];

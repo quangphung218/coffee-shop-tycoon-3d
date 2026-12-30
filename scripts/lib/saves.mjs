@@ -19,14 +19,17 @@ export const SEED = Number(process.env.MEDIA_SEED ?? 1760400000000) >>> 0;
 
 /**
  * measure-frames.mjs --scene ids: weather and game minute of each save, and
- * the edits made at that minute: `shopLevel`, `money` and `buy` (upgrade id →
- * levels bought through the sim; a build that has no such upgrade skips it).
+ * the edits made at that minute: `shopLevel`, `money`, `tickets` (Tem) and `buy` (upgrade id →
+ * levels bought through the sim; a build that has no such upgrade skips it),
+ * and `gifts` (giveGifts).
  */
 export const SCENES = {
   'dusk-rain': { weather: 'rainy', minute: 19 * 60 },
   'noon-sunny': { weather: 'sunny', minute: 12 * 60 },
   // P31: shop level 8, peak hour, cold brew tower and oven at level 2 (tier 2).
   'tools-p31': { weather: 'sunny', minute: 12 * 60, shopLevel: 8, money: 50_000_000, buy: { cold_brew_tower: 2, oven: 2 } },
+  // #257: the evening with all nine objects of the guests, after the second touch. A build before it loads the same save and draws none.
+  'gifts-dusk': { weather: 'sunny', minute: 19 * 60, shopLevel: 8, money: 1_000_000_000, tickets: 400, buy: { big_counter: 2, paintings: 2 }, gifts: 2 },
 };
 export const SCENE_IDS = Object.keys(SCENES);
 /** Shot minutes of the P29 scene shots: 07:00, 12:00, 19:30. */
@@ -156,15 +159,31 @@ export function playToScene(mods, { weather, minute }, seed = SEED) {
   return s;
 }
 
+/** Named guests who give the shop an object (#257), with their usual drink, and the visits at which each regular's object is at stage 1 and 2. */
+const GIFT_GUESTS = { suong: 'latte', thinh: 'espresso', khue: 'milk_tea', luan: 'americano', nguyet: 'lemon_tea', triet: 'cappuccino' };
+const GIFT_REGULARS = { chi_hoa: [15, 220], bac_hung: [180, 180], co_lan: [195, 195] };
+
+/** Puts all nine objects of the guests in the shop at `stage` (1 as given, 2 after the second touch), as if every visit had been good. */
+export function giveGifts(s, stage) {
+  s.namedGuests ??= {};
+  for (const [id, item] of Object.entries(GIFT_GUESTS)) {
+    const good = stage === 2 ? 8 : 3;
+    s.namedGuests[id] = { visits: good, good, last: 'good', item, lastDay: 1, nextDay: s.day + 3, gift: stage };
+  }
+  s.regulars ??= {};
+  for (const [id, visits] of Object.entries(GIFT_REGULARS)) s.regulars[id] = { visits: visits[stage - 1], firstDay: 1, lastDay: 1, keptMilestones: 0 };
+}
+
 /**
- * playToScene, then the scene's edits: `shopLevel`, `money`, and `buy` levels
- * of each upgrade through the sim. An upgrade the build does not know (the
+ * playToScene, then the scene's edits: `shopLevel`, `money`, `tickets`, the objects of
+ * the guests (`gifts`, giveGifts), and `buy` levels of each upgrade through the sim. An upgrade the build does not know (the
  * base of a newer upgrade) is skipped; one it knows but refuses throws.
  */
 export function sceneState(mods, scene, seed = SEED) {
   const s = playToScene(mods, scene, seed);
   if (scene.shopLevel !== undefined) s.shopLevel = scene.shopLevel;
   if (scene.money !== undefined) s.money = scene.money;
+  if (scene.tickets !== undefined && s.retention) s.retention.tickets = scene.tickets;
   for (const [id, levels] of Object.entries(scene.buy ?? {})) {
     try {
       mods.sim.nextUpgradeCost(s, id);
@@ -175,6 +194,7 @@ export function sceneState(mods, scene, seed = SEED) {
       if (!mods.sim.dispatch(s, { type: 'buy_upgrade', upgradeId: id })) throw new Error(`scene: buy_upgrade ${id} refused at level ${s.upgrades[id] ?? 0}`);
     }
   }
+  if (scene.gifts) giveGifts(s, scene.gifts);
   s.events = [];
   return s;
 }

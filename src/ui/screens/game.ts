@@ -8,12 +8,15 @@ import { isOpen } from '../../sim/clock';
 import { skipBlockedMessage, skipFrame, skipWarningMessage } from '../../sim/skip';
 import { isSandbox } from '../../sim/custom';
 import { createNewGame as createGameState } from '../../sim/state';
-import type { Command, GameEvent, GameState } from '../../sim/types';
+import type { Command, GameEvent, GameState, NamedGuestId } from '../../sim/types';
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
 import { formatMessage } from '../../i18n/format';
 import { h, isTyping } from '../core/dom';
 import { t } from '../core/i18n';
+import { namedGuestName } from '../core/guestNames';
 import { messageLine, runSetupName } from '../core/names';
+import { objectIcon } from '../core/objectIcons';
+import { objectInText } from '../core/objectNames';
 import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
 import { MAX_TOASTS, Toasts, type ToastInput } from '../core/toast';
@@ -27,7 +30,7 @@ import { createHireTip, HIRE_TOAST_MS } from '../hud/hireTip';
 import { createServeHints } from '../hud/serveHints';
 import { createServeNext, SERVE_NEXT_CODE } from '../hud/serveNext';
 import { focusCandidates, revealHired } from '../panels/staff';
-import { focusRegular, focusRestock, revealRegular } from '../panels/tasks';
+import { focusFriend, focusRegular, focusRestock, revealFriend, revealRegular } from '../panels/tasks';
 import { openOtherPanel } from '../panels/widgets';
 import { registerPrepPanels } from '../panels';
 import { createDailyReport, registerReviewsPanel, REVIEWS_PANEL_ID, type DailyReportView, type SaveStatus } from '../report';
@@ -83,6 +86,8 @@ export const SPEED_HINT_KEY = 'cst3d:hint:speed';
 export const SPEED_HINT = formatMessage('vi', 'screens.game.speedHint');
 /** The speed hint's button: switches to 2x at once. */
 export const SPEED_HINT_ACTION = formatMessage('vi', 'screens.game.speedHintAction');
+/** Key of the toast of an object a named guest gave (#257). */
+const GUEST_GIFT_TOAST = 'guest-gift';
 /** Added once per run to the first "Khách bỏ đi" toast. */
 export const ANGRY_HINT = formatMessage('vi', 'screens.game.angryHint');
 /** The same line on day 1, which teaches self-service: no hiring yet (UX-501). */
@@ -120,7 +125,18 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   }
   const serveHints = createServeHints(storage, options.locateHint);
   // #246: name tags and the line of guests who come back.
-  const guestTags = createGuestTags(options.locateGuest);
+  // #257: the toast of an object a guest gave comes once the guest's line has gone.
+  const guestTags = createGuestTags(options.locateGuest, undefined, {
+    onGiven: (guest) =>
+      toasts.show({
+        key: GUEST_GIFT_TOAST,
+        level: 'success',
+        art: () => objectIcon(guest),
+        title: t('hud.toast.guestGift', { name: namedGuestName(guest), gift: objectInText(guest) }),
+        action: { label: t('screens.game.milestoneAction'), name: 'guest-story', run: () => showFriend(guest) },
+      }),
+    toastUp: () => toasts.shows(GUEST_GIFT_TOAST),
+  });
   // Up to this width an open panel covers the shop from side to side (ui.css, `#ui > .panel`).
   const phone = typeof matchMedia === 'function' ? matchMedia('(max-width: 640px)') : null;
   // #239: after the first four lessons, one toast that a Barista can be hired today.
@@ -189,6 +205,14 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     hud.openPanel('tasks');
     if (hud.openPanelId === 'tasks') focusRegular(hud.panelEl, regularId);
     else revealRegular(null);
+  }
+
+  /** #257: Việc panel with the story of the object this guest gave open, focus on its row. */
+  function showFriend(guest: NamedGuestId): void {
+    revealFriend(guest);
+    hud.openPanel('tasks');
+    if (hud.openPanelId === 'tasks') focusFriend(hud.panelEl, guest);
+    else revealFriend(null);
   }
 
   // Anonymous play log (save/playlog.ts): one random id per run, and only the
@@ -824,6 +848,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         }
         else if (event.type === 'event_answered') logPlay('event_answer', undefined, event.answer);
         if (event.type === 'named_guest_arrived') guestTags.onArrive(event);
+        if (event.type === 'named_guest_gift') guestTags.onGift(event);
         if (event.type === 'dayEnded') {
           guestTags.reset();
           logPlay('day_end');
