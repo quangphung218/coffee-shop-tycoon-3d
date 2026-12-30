@@ -357,6 +357,36 @@ describe('World.update with the game paused (#111)', () => {
     }
   });
 
+  it('draws the still shadow map again on the way in, and once more in the shop, without the roof (#263)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, shadowDraws } = await world();
+      const state = game();
+      const frame = { x: 400, y: 300, perMetre: 60 };
+      const during = (n: number, k: number | null): number => {
+        const before = shadowDraws();
+        w.setOpening(k === null ? null : { k, door: k, grow: 1, frame });
+        frames(w, render, state, n);
+        return shadowDraws() - before;
+      };
+      during(1, 0);
+      await groundLoaded();
+      during(120, 0);
+      expect(during(60, 0), 'still on the street').toBe(0);
+      // The walls of the shop stay where they are at one k: only the way in itself asks.
+      during(60, 0.5);
+      expect(during(40, 0.5), 'on the way in').toBe(10);
+      during(60, 1);
+      expect(during(1, null), 'the first frame in the shop').toBe(1);
+      // Reduced motion goes straight from the street to the shop: the shadow of the roof must not stay.
+      during(120, 0);
+      expect(during(60, 0), 'on the street again').toBe(0);
+      expect(during(1, null), 'without a way in').toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('draws the map of a wall that has just stopped while paused, not at the next change (#264)', async () => {
     vi.useFakeTimers({ toFake: ['performance'] });
     try {
