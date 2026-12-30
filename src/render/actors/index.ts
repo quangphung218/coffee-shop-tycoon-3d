@@ -5,7 +5,7 @@ import { UNIFORMS, uniformOf } from '../../sim/data/uniforms';
 import { buildNavGrid, type NavGrid } from '../../sim/nav';
 import type { Command, Customer, GameState, PersonaId, UniformId, Vec2 } from '../../sim/types';
 import { getShopLayout, type ShopLayout } from '../../sim/upgrades';
-import { layoutKey } from '../scene/shop';
+import { CHAIR, TABLE, layoutKey } from '../scene/shop';
 import {
   ANIM_PERIOD,
   IDLE_BOUNCE_PERIOD,
@@ -146,9 +146,6 @@ const HEART_WAVE_DELAY = 1.2;
 const LEAVE_WAVE_DELAY = 0.6;
 /** A guest still this much on the chair has not stood up yet, and does not walk. */
 const OFF_CHAIR = 0.4;
-/** Height of the seat cushion of chairs from tier 2 up, and of a marble table top (chairGeometry, marbleTopGeometry in scene/shop.ts). */
-const CUSHION = 0.05;
-const MARBLE = 0.025;
 /** Characters built before the scene shows: one per persona and a staff member per uniform. */
 export const WARM_BODIES = PERSONA_IDS.length + UNIFORMS.length;
 /** Coin popups built before the scene shows. */
@@ -420,7 +417,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
     // Someone to look at holds the gaze, so the wandering of the pose is damped.
     drawn.headY = Math.min(1, Math.max(-1, drawn.headY * (lookAt && !moving ? 0.45 : 1) + actor.look));
     drawn.lean += actor.lean;
-    fitSeat(drawn, layout.furnitureTier >= 2 ? CUSHION : 0, layout.premiumLevel.marble_tables > 0 ? MARBLE : 0);
+    fitSeat(drawn, layout.furnitureTier >= 2 ? CHAIR.cushion : 0, layout.premiumLevel.marble_tables > 0 ? TABLE.marble : 0);
     if (coinTime < actor.waveAt) actor.waveLeft = wavesLeft(actor);
     if (!still) addWave(drawn, coinTime - actor.waveAt, actor.waveLeft);
     char.showProps(next, drawn.sit > 0.5);
@@ -655,11 +652,10 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
       const bodies = Array.from({ length: WARM_BODIES }, () => pool.acquire());
       bodies.forEach((body, i) => {
         const persona = PERSONA_IDS[i];
-        // After the personas, one worker per uniform, so every hat and shirt colour uploads now;
-        // the 'classic' one is the player, for the red cap.
+        // After the personas, whose looks have a hair style each, one worker per uniform, so every hat uploads now.
+        // The one without a hat has the style the beanie of the regular covers.
         const uniform = UNIFORMS[i - PERSONA_IDS.length]?.id;
-        const role = uniform === 'classic' ? 'player' : 'barista';
-        body.char.setLook(persona ? { role: 'customer', look: i, persona } : { role, look: i, uniform });
+        body.char.setLook(persona ? { role: 'customer', look: i, persona } : { role: 'barista', look: PERSONA_IDS.indexOf('regular'), uniform });
         body.char.setMood(WARM_MOODS[i % WARM_MOODS.length]!);
         body.char.root.position.set(home.x + (i % 3) * 0.5 - 0.5, 0, home.z + Math.floor(i / 3) * 0.5);
         body.char.root.visible = true;

@@ -1,6 +1,6 @@
 import { INGREDIENTS, getIngredient } from '../../sim/data/ingredients';
 import { getMenuItem } from '../../sim/data/menu';
-import { canBuyOnCredit, ingredientPrice, planSource, restockPlan, restockShort, restockedFor, stockOutlook, type NeedSource, type StockLevel } from '../../sim/inventory';
+import { canBuyOnCredit, ingredientPrice, planSource, restockPlan, restockShort, stockOutlook, type NeedSource, type StockLevel } from '../../sim/inventory';
 import type { GameState, IngredientDef, IngredientId } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, uid, Watcher } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
@@ -10,6 +10,7 @@ import { money } from '../core/l10n';
 import { INGREDIENT_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
+import { currentWayName, restockCovers } from './street';
 import { setIconText, stepper, withIcon, type Stepper } from './widgets';
 
 /** Most packs of one ingredient a single purchase can hold. */
@@ -26,6 +27,7 @@ const NOTHING_TO_BUY_KEY = {
   campaign: 'panels.inventory.nothingToBuyCampaign',
   crew_campaign: 'panels.inventory.nothingToBuyCrewCampaign',
   sales: 'panels.inventory.nothingToBuySales',
+  street: 'street.restock',
 } as const;
 
 /** The line under "Gợi ý nhập tự động": what the amounts are based on. */
@@ -186,9 +188,9 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     const lines = order(s);
     const sum = lines.reduce((a, l) => a + l.cost, 0);
     const { short, credit } = payment(s, lines);
-    const covers = restockedFor(s);
+    const covers = restockCovers(s);
     const missing = restockShort(s);
-    const key = `${s.money}|${missing}|${nothingToBuy}|${covers}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
+    const key = `${s.money}|${missing}|${nothingToBuy}|${covers}|${currentWayName(s)}|${leftOut.join(',')}|${short}|${credit}|${lines.map((l) => `${l.id}:${l.packs}`).join(',')}`;
     if (key === footKey) return;
     footKey = key;
     total.textContent = money(sum);
@@ -199,7 +201,7 @@ export function renderInventoryPanel(body: HTMLElement, ctx: PanelContext): Pane
     // One slot for every message, at most two lines, so the foot keeps its height.
     hint.classList.toggle('reason-danger', short);
     if (sum === 0 && missing > 0) setIconText(hint, 'i-warning', t('panels.inventory.shortAll', { short: missing }));
-    else if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(nothingToBuy ? NOTHING_TO_BUY_KEY[covers] : 'panels.inventory.pickHint'));
+    else if (sum === 0) setIconText(hint, nothingToBuy ? 'i-ok' : 'i-info', t(nothingToBuy ? NOTHING_TO_BUY_KEY[covers] : 'panels.inventory.pickHint', { way: currentWayName(s) }));
     else if (short && leftOut.length > 0) {
       const names = leftOut.map((id) => ingredientName(id)).join(', ');
       setIconText(hint, 'i-lock', t('panels.inventory.leftOut', { names }));

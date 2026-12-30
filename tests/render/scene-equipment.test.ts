@@ -313,10 +313,10 @@ describe('scene environment', () => {
     env.dispose();
   });
 
-  it('uses an environment-lit flat standard material for the shop surfaces', () => {
+  it('uses an environment-lit standard material shaded by the normals of the parts for the shop surfaces', () => {
     expect(SHARED_MATERIAL).toBeInstanceOf(MeshStandardMaterial);
     expect(GLASS_MATERIAL).toBeInstanceOf(MeshStandardMaterial);
-    expect(SHARED_MATERIAL.flatShading).toBe(true);
+    expect(SHARED_MATERIAL.flatShading).toBe(false);
     expect(SHARED_MATERIAL.roughness).toBeGreaterThan(0.5);
   });
 });

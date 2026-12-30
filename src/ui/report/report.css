@@ -1900,3 +1900,65 @@
     opacity: 0;
   }
 }
+
+/* The stories of the week (#268) on Tổng kết tuần: one line each, the reason, two figures. */
+.wk-street {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.rpt-margins.wk-street-table {
+  max-width: 420px;
+  font-size: min(var(--font-size-label), 6.5cqi);
+}
+.rpt-margins.wk-street-table thead th {
+  font-size: min(var(--font-size-caption), 5cqi);
+}
+.wk-street-table :is(th, td) {
+  padding-inline: var(--space-1);
+}
+.wk-street-table :is(th, td):first-child {
+  padding-left: 0;
+}
+.wk-street-table thead :is(th, td) {
+  border-bottom: 0;
+}
+.wk-street-table td.is-down {
+  color: var(--text-danger);
+}
+.wk-street-table td > .ic {
+  vertical-align: middle;
+}
+/* Sums of eight digits from the second month on: the figures shrink with a narrow screen, and on a phone the change goes under this week's. */
+.rpt-body:has(.wk-street) .wk-compare-wrap {
+  container-type: inline-size;
+}
+@media (min-width: 480px) and (max-width: 640px) {
+  .rpt-body:has(.wk-street) .wk-compare :is(td.is-num, .wk-delta) {
+    font-size: min(var(--font-size-value), 3.1cqi);
+  }
+}
+@media (max-width: 479px) {
+  .rpt-body:has(.wk-street) .wk-compare tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .rpt-body:has(.wk-street) .wk-compare :is(th, td):first-child {
+    grid-row: 1 / span 2;
+  }
+  .rpt-body:has(.wk-street) .wk-compare :is(th, td).is-num {
+    grid-column: 2;
+    border-bottom: 0;
+  }
+  .rpt-body:has(.wk-street) .wk-compare :is(td.is-num, .wk-delta) {
+    font-size: min(var(--font-size-value), 6.2cqi);
+  }
+  .rpt-body:has(.wk-street) .wk-compare thead tr {
+    border-bottom: var(--size-frame-outline) solid var(--border-outline);
+  }
+  .rpt-body:has(.wk-street) .wk-compare thead th {
+    border-bottom: 0;
+  }
+}

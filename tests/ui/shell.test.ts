@@ -843,7 +843,7 @@ describe('audio', () => {
     expect(soundForEvent({ type: 'cleaned', tableId: 1 })).toBeNull();
     const audio = createAudio({ music: 0.5, sfx: 0.5 });
     expect(() => {
-      audio.handleEvents([{ type: 'doorbell', customerId: 1 }]);
+      audio.handleEvents([{ type: 'doorbell', customerId: 1 }], null);
       audio.unlock();
       audio.setMusic(true);
       audio.play('coin');

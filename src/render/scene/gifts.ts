@@ -7,7 +7,6 @@ import {
   DataTexture,
   DoubleSide,
   Group,
-  IcosahedronGeometry,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -22,7 +21,7 @@ import type { GameState } from '../../sim/types';
 import type { ShopLayout } from '../../sim/upgrades';
 import { COUNTER_HEIGHT } from './equipment';
 import { WALL_HIDE } from './facade';
-import { GLASS_MATERIAL, GLOW_MATERIAL, PALETTE, SHARED_MATERIAL, WALL_HEIGHT, box, cyl, merge, part } from './parts';
+import { GLASS_MATERIAL, GLOW_MATERIAL, PALETTE, SHARED_MATERIAL, WALL_HEIGHT, ball, box, cyl, merge, part } from './parts';
 import { cssColor } from './palette';
 
 /**
@@ -162,7 +161,7 @@ function placed(parts: BufferGeometry[], x: number, y: number, z: number, yaw = 
   return parts;
 }
 
-const ico = (r: number): IcosahedronGeometry => new IcosahedronGeometry(r, 0);
+const ico = (r: number): BufferGeometry => ball(r);
 
 /** Leaves of one vine: [x, y below the counter top] each. */
 type Vine = readonly (readonly [number, number])[];

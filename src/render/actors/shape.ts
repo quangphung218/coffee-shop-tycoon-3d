@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Color } from 'three';
 
 /**
  * Small mesh builder for the people: rounded boxes, tubes and plain boxes
@@ -26,6 +26,19 @@ export interface Round {
 }
 
 const HALF_PI = Math.PI / 2;
+
+const tmpColor = new Color();
+
+/** Writes the colour of each vertex's slot into `out`, a new attribute when not given. */
+export function paintSlots(slots: ArrayLike<number>, palette: readonly number[], out = new BufferAttribute(new Float32Array(slots.length * 3), 3)): BufferAttribute {
+  let last = -1;
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i] !== last) tmpColor.setHex(palette[(last = slots[i]!)]!);
+    out.setXYZ(i, tmpColor.r, tmpColor.g, tmpColor.b);
+  }
+  out.needsUpdate = true;
+  return out;
+}
 
 function smooth(u: number): number {
   const k = Math.min(1, Math.max(0, u));
@@ -204,9 +217,10 @@ export class Shape {
     return this;
   }
 
-  /** Geometry of a loose part: positions, normals and index only. */
-  geometry(): BufferGeometry {
+  /** Geometry of a loose part: positions, normals and index, and vertex colours when `palette` gives one for each slot. */
+  geometry(palette?: readonly number[]): BufferGeometry {
     const geo = new BufferGeometry();
+    if (palette) geo.setAttribute('color', paintSlots(this.slot, palette));
     geo.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     geo.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
     geo.setIndex(new BufferAttribute(new Uint16Array(this.idx), 1));

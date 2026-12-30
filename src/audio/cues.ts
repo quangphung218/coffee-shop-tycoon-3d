@@ -1,4 +1,4 @@
-import type { GameEvent } from '../sim/types';
+import type { GameEvent, Phase } from '../sim/types';
 
 /**
  * Which sounds the events of a frame ask for, and how often and how loud each
@@ -7,20 +7,25 @@ import type { GameEvent } from '../sim/types';
 
 export type SoundName = 'doorbell' | 'steam' | 'cup' | 'coin' | 'good' | 'angry' | 'notify' | 'open' | 'close' | 'gift' | 'levelup' | 'upgrade' | 'week';
 
-/** The shop as the sounds of a frame are chosen. */
+/** The shop in one frame, as its sounds and its music follow it. */
 export interface ShopNow {
   /** Guests inside, queue included. */
   guests: number;
   /** "Tua đến lúc đóng cửa" ran this frame (#132). */
   skipping: boolean;
+  phase: Phase;
+  /** Minutes from midnight. */
+  minute: number;
+  rain: boolean;
+  paused: boolean;
 }
 
 /** Shortest real time between two of the same sound, s: game speed does not change it. */
 const MIN_GAP_S: Record<SoundName, number> = {
   doorbell: 1.4,
   steam: 3.2,
-  cup: 1.1,
-  coin: 0.9,
+  cup: 1.3,
+  coin: 1.3,
   good: 9,
   angry: 2.5,
   notify: 3,
@@ -32,13 +37,14 @@ const MIN_GAP_S: Record<SoundName, number> = {
   week: 2,
 };
 /** Sounds that come with every guest: in a full shop the gap is this many times longer. */
-const CROWDED: Partial<Record<SoundName, number>> = { doorbell: 2.2, steam: 1.6, cup: 2, coin: 1.8 };
+const CROWDED: Partial<Record<SoundName, number>> = { doorbell: 2.2, steam: 1.6, cup: 2, coin: 1.7 };
 /** Guests inside from which the shop is full. */
 const FULL_SHOP = 16;
 /** How much softer the sounds of CROWDED are in a full shop. */
 const FULL_SOFTER = 0.3;
 
-const crowd = (guests: number): number => Math.min(1, guests / FULL_SHOP);
+/** How full the shop is, 0 to 1. */
+export const crowd = (guests: number): number => Math.min(1, guests / FULL_SHOP);
 
 export function minGap(name: SoundName, guests: number): number {
   return MIN_GAP_S[name] * (1 + ((CROWDED[name] ?? 1) - 1) * crowd(guests));

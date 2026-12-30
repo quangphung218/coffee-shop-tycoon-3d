@@ -39,11 +39,14 @@ const checker = (name) => (ok, what) => {
 /** In the page before its scripts: every sound and layout shift, and the width of the title at each frame of the menu. */
 function watchPage() {
   window.__sounds = 0;
-  const start = AudioScheduledSourceNode.prototype.start;
-  AudioScheduledSourceNode.prototype.start = function (...args) {
-    window.__sounds++;
-    return start.apply(this, args);
-  };
+  // A buffer source, which every sound of the game is, has a start() of its own.
+  for (const { prototype } of [AudioScheduledSourceNode, AudioBufferSourceNode]) {
+    const start = prototype.start;
+    prototype.start = function (...args) {
+      window.__sounds++;
+      return start.apply(this, args);
+    };
+  }
   window.__shifts = [];
   window.__widths = new Set();
   new PerformanceObserver((list) => {

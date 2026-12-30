@@ -452,6 +452,8 @@ describe('gameFrame (#132): one in-game frame of main.ts', () => {
   it('main.ts gives the audio the guests of the state in the frame, and the cups of the week (#276)', () => {
     const src = readFileSync('src/main.ts', 'utf8');
     expect(src).toContain('(events, skipping) => audio?.handleEvents(events, s.shopNow(state, skipping))');
+    // The menu too, in each of its frames: null is no shop.
+    expect(src).toContain('() => audio?.handleEvents([], null)');
     expect(src).toMatch(/^ *onWeekShown: \(cups\) => audio\?\.play\('week', cups\),$/m);
   });
 

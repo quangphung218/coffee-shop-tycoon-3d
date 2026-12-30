@@ -31,6 +31,9 @@ function visibleMeshes(root: Object3D): Mesh[] {
   return out;
 }
 
+/** The hair everyone has under a hat. */
+const underHat = (): unknown => parts(createCharacter({ role: 'player', look: 0 })).hair.geometry;
+
 describe('team uniforms on the rig', () => {
   const workers: Exclude<CharacterRole, 'customer' | 'none' | 'player'>[] = ['barista', 'server', 'cleaner', 'marketer'];
 
@@ -44,8 +47,9 @@ describe('team uniforms on the rig', () => {
         expect(shown).toContain(u.shirt);
         expect(shown).toContain(APRON_COLORS[role]);
         expect(p.hat.visible).toBe(u.hat !== 'none');
-        // A hat hides the hair under it.
-        expect(p.hair.visible).toBe(u.hat === 'none');
+        // Under a hat the hair is the plain one that fits inside it.
+        expect(p.hair.visible).toBe(true);
+        expect(p.hair.geometry === underHat()).toBe(u.hat !== 'none');
         if (u.hat !== 'none') expect(p.hat.material).toBe(materialFor(u.hatColor));
       }
     }
@@ -67,7 +71,7 @@ describe('team uniforms on the rig', () => {
     const classic = parts(player);
     expect(classic.hat.visible).toBe(true);
     expect(classic.hat.material).toBe(materialFor(CAP_COLOR));
-    expect(classic.hair.visible).toBe(false);
+    expect(classic.hair.geometry).toBe(underHat());
     expect(bodyColors(player.skin)).toContain(uniformById('classic')!.shirt);
     expect(bodyColors(player.skin)).toContain(APRON_COLORS.player);
     const coral = uniformById('coral')!;
