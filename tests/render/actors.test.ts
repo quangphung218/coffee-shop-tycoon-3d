@@ -12,6 +12,7 @@ import {
   blendPose,
   blinkFor,
   bounceFor,
+  changePose,
   gaitFor,
   poseFor,
   propsFor,
@@ -173,8 +174,12 @@ describe('poseFor', () => {
   });
 
   it('holds the tray forward, bends over to clean and sits to drink', () => {
-    expect(poseFor('carry_tray', 0.3).armLX).toBeLessThan(-1);
-    expect(poseFor('serve', 0.3).armRX).toBeLessThan(-1);
+    for (const anim of ['carry_tray', 'serve'] as const) {
+      const p = poseFor(anim, 0.3);
+      // Upper arms and forearms together: both hands well in front of the chest.
+      expect(p.armLX - p.elbowL).toBeLessThan(-1.2);
+      expect(p.armRX - p.elbowR).toBeLessThan(-1.2);
+    }
     expect(poseFor('clean', 0.3).lean).toBeGreaterThan(0.3);
     expect(poseFor('drink', 0.3).legL).toBeLessThan(-1);
     expect(poseFor('drink', 0.3).hipsY).toBeLessThan(0);
@@ -187,21 +192,19 @@ describe('poseFor', () => {
     expect(propsFor('drink').cup).toBe(true);
     expect(propsFor('handoff').cup).toBe(true);
     expect(propsFor('clean').rag).toBe(true);
-    expect(propsFor('walk')).toEqual({ tray: false, cup: false, rag: false });
+    expect(propsFor('brew').jug).toBe(true);
+    expect(propsFor('walk')).toEqual({ tray: false, cup: false, jug: false, rag: false });
   });
 
-  it('works the hands through several moves while brewing', () => {
-    const period = ANIM_PERIOD.brew;
-    // Grind, tamp, pull and pour: the right hand reaches a different spot each beat.
-    const beats = [0.125, 0.375, 0.625, 0.875].map((f) => poseFor('brew', f * period));
-    for (const p of beats) {
-      expect(p.armRX).toBeLessThan(-0.8);
-      expect(Math.abs(p.armRX)).toBeLessThan(3.2);
-    }
-    const distinct = new Set(beats.map((p) => Math.round(p.armRX * 100) / 100));
-    expect(distinct.size).toBeGreaterThanOrEqual(3);
-    // The left hand comes forward to steady the portafilter and pour.
-    expect(poseFor('brew', 0.25 * period).armLX).toBeLessThan(-1);
+  it('presses twice, pulls the lever and pours the milk while brewing', () => {
+    const at = (f: number): Pose => poseFor('brew', f * ANIM_PERIOD.brew);
+    // Pressed down at 0.08 and 0.23 of the loop: the right elbow opens, then bends again between.
+    for (const f of [0.09, 0.24]) expect(at(f).elbowR).toBeLessThan(at(0.16).elbowR - 0.3);
+    expect(at(0.43).armRX).toBeLessThan(at(0.16).armRX - 0.3);
+    // The jug tips only while the left arm holds it up.
+    expect(at(0.72).pour).toBeCloseTo(1, 6);
+    expect(at(0.72).armLX).toBeLessThan(at(0.2).armLX - 0.3);
+    for (const f of [0, 0.2, 0.5, 0.95]) expect(at(f).pour).toBe(0);
   });
 
   it('offers the cup with both hands when handing off', () => {
@@ -211,30 +214,62 @@ describe('poseFor', () => {
     expect(p.lean).toBeGreaterThan(0);
   });
 
-  it('taps a foot and checks a watch when impatient', () => {
-    // A foot lifts somewhere in the loop.
-    const taps = [0.08, 0.25, 0.42].map((f) => poseFor('impatient', f * ANIM_PERIOD.impatient).legR);
-    expect(Math.max(...taps)).toBeGreaterThan(0.1);
-    // Early in the loop the left arm comes up to read the wrist.
-    expect(poseFor('impatient', 0.1 * ANIM_PERIOD.impatient).armLX).toBeLessThan(-0.8);
+  it('taps a foot, then checks a watch, then sighs when impatient', () => {
+    const at = (f: number): Pose => poseFor('impatient', f * ANIM_PERIOD.impatient);
+    const knees = (from: number, to: number): number[] => Array.from({ length: 40 }, (_, i) => at(from + ((to - from) * i) / 40).kneeR);
+    // Four taps in the first 45 % of the loop, clearly more than the free knee of the queue; then the foot rests.
+    const taps = knees(0, 0.45);
+    expect(taps.filter((k, i) => k > 0.35 && k >= (taps[i - 1] ?? 0) && k > (taps[i + 1] ?? 0))).toHaveLength(4);
+    expect(Math.max(...knees(0.5, 0.99)) - Math.min(...knees(0.5, 0.99))).toBeCloseTo(0, 9);
+    // The left wrist comes up and the head goes down to it; later the head drops once more.
+    expect(at(0.65).armLX).toBeLessThan(at(0.47).armLX - 0.3);
+    expect(at(0.65).headX).toBeGreaterThan(at(0.47).headX + 0.2);
+    expect(at(0.9).headX).toBeGreaterThan(at(0.82).headX + 0.1);
   });
 
-  it('crosses the arms when impatient, a silhouette unlike the calm queue', () => {
-    for (const f of [0.5, 0.7, 0.9]) {
+  it('folds the arms when impatient, a silhouette unlike the calm queue', () => {
+    for (const f of [0.1, 0.3, 0.45]) {
       const p = poseFor('impatient', f * ANIM_PERIOD.impatient);
-      // Both arms forward and drawn in across the body.
-      expect(p.armLX).toBeLessThan(-0.6);
-      expect(p.armRX).toBeLessThan(-0.6);
-      expect(p.armLZ).toBeLessThan(0);
-      expect(p.armRZ).toBeLessThan(0);
       const q = poseFor('queue', f * ANIM_PERIOD.queue);
-      const armGap = Math.abs(p.armLX - q.armLX) + Math.abs(p.armRX - q.armRX) + Math.abs(p.armLZ - q.armLZ) + Math.abs(p.armRZ - q.armRZ);
-      expect(armGap).toBeGreaterThan(1.5);
+      for (const side of ['L', 'R'] as const) {
+        // Forearms bent and turned in across the chest; in the queue they hang.
+        expect(p[`elbow${side}`]).toBeGreaterThan(q[`elbow${side}`] + 0.6);
+        expect(p[`arm${side}Y`]).toBeGreaterThan(q[`arm${side}Y`] + 0.6);
+      }
     }
-    // The tapping foot lifts clearly higher than the queue's weight shift.
-    const tap = Math.max(...[0.05, 0.08, 0.12].map((f) => poseFor('impatient', f * ANIM_PERIOD.impatient).legR));
-    const shift = Math.max(...[0.1, 0.25, 0.4, 0.6, 0.75].map((f) => poseFor('queue', f * ANIM_PERIOD.queue).legR));
-    expect(tap).toBeGreaterThan(shift * 4);
+  });
+
+  it('bends elbows and knees one way only, in every pose and between any two', () => {
+    const out = restPose();
+    for (const anim of ALL_ANIMS) {
+      for (let f = 0; f < 1; f += 0.02) {
+        const p = poseFor(anim, f * ANIM_PERIOD[anim]);
+        for (const k of ['elbowL', 'elbowR', 'kneeL', 'kneeR'] as const) {
+          expect(p[k], `${anim} ${k} at ${f.toFixed(2)}`).toBeGreaterThanOrEqual(0);
+          expect(p[k], `${anim} ${k} at ${f.toFixed(2)}`).toBeLessThan(2.4);
+        }
+      }
+      for (const to of ALL_ANIMS) {
+        for (const u of [0.25, 0.5, 0.75]) {
+          const p = changePose(poseFor(anim, 0), poseFor(to, 0), u, out);
+          expect(Math.min(p.elbowL, p.elbowR, p.kneeL, p.kneeR)).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+  });
+
+  it('neither sways nor waves with reduced motion, and keeps the posture', () => {
+    const range = (anim: AnimName, k: keyof Pose, still: boolean): number => {
+      const v = Array.from({ length: 50 }, (_, i) => poseFor(anim, (i / 50) * ANIM_PERIOD[anim], undefined, still)[k]);
+      return Math.max(...v) - Math.min(...v);
+    };
+    for (const anim of ['idle', 'queue', 'walk'] as const) {
+      expect(range(anim, 'roll', false)).toBeGreaterThan(0.05);
+      expect(range(anim, 'roll', true)).toBeCloseTo(0, 9);
+    }
+    expect(range('wave', 'foreRZ', false)).toBeGreaterThan(0.8);
+    expect(range('wave', 'foreRZ', true)).toBeCloseTo(0, 9);
+    expect(poseFor('wave', 0.4, undefined, true).armRZ).toBeCloseTo(2.3, 9);
   });
 
   it('blinks on a bounded, per-phase, periodic clock', () => {
@@ -800,13 +835,15 @@ describe('animations: persona style', () => {
   it('keeps the posture but drops the extra movement with reduced motion', () => {
     const period = ANIM_PERIOD.queue;
     const offsets = (calm: boolean): number[][] =>
-      [0.1, 0.35, 0.6, 0.85].map((f) => {
+      [0.03, 0.1, 0.33, 0.6].map((f) => {
         const s = poseValues(styled('student', 'queue', f * period, calm));
         return poseValues(poseFor('queue', f * period)).map((v, i) => s[i]! - v);
       });
-    // Calm: the student's habit is a fixed offset from the plain wait (hands in pockets), no nodding.
+    // Calm: hands in the pockets and a fixed lean, no nodding along.
     const calm = offsets(true);
-    for (const row of calm) row.forEach((v, i) => expect(v).toBeCloseTo(calm[0]![i]!, 9));
+    const headX = Object.keys(restPose()).indexOf('headX');
+    for (const row of calm) expect(row[headX]).toBeCloseTo(calm[0]![headX]!, 9);
+    for (const f of [0.1, 0.35, 0.6, 0.85]) expect(styled('student', 'queue', f * period, true).armLX).toBeCloseTo(styled('student', 'queue', 0, true).armLX, 9);
     expect(calm[0]!.some((v) => Math.abs(v) > 0.05)).toBe(true);
     // Full motion: the nod changes from moment to moment.
     const full = offsets(false);
@@ -1011,12 +1048,20 @@ describe('rig and pool', () => {
       });
       return out;
     };
+    // One skinned mesh each, over the same vertex buffers and one material; only the colours are its own.
+    expect(a.skin.skeleton.bones).toHaveLength(11);
+    expect(a.skin.material).toBe(b.skin.material);
+    for (const name of ['position', 'normal', 'skinIndex', 'skinWeight']) expect(a.skin.geometry.getAttribute(name)).toBe(b.skin.geometry.getAttribute(name));
+    expect(a.skin.geometry.index).toBe(b.skin.geometry.index);
+    expect(a.skin.geometry.getAttribute('color')).not.toBe(b.skin.geometry.getAttribute('color'));
     const geoA = new Set(meshes(a).map((m) => m.geometry));
-    expect(meshes(b).every((m) => geoA.has(m.geometry))).toBe(true);
+    expect(meshes(b).every((m) => m.geometry === b.skin.geometry || geoA.has(m.geometry))).toBe(true);
     expect(materialFor(APRON_COLORS.barista)).toBe(materialFor(APRON_COLORS.barista));
     expect(a.head.parent).toBe(a.torso);
     expect(a.armL.parent).toBe(a.torso);
     expect(a.legL.parent).toBe(a.hips);
+    expect(a.foreL.parent).toBe(a.armL);
+    expect(a.shinR.parent).toBe(a.legR);
   });
 
   it('stays within the mesh budget and swaps faces in place', () => {
@@ -1027,8 +1072,8 @@ describe('rig and pool', () => {
       });
       return n;
     };
-    // Pre-P20 the rig drew 21 meshes; a 30% rise is the budget (merged faces compensate).
-    const BUDGET = Math.ceil(21 * 1.3);
+    // Body, hair, hat, face, eyes, accessory, the four things a hand can hold, and the hitbox.
+    const BUDGET = 11;
     const plain = createCharacter({ role: 'customer', look: 0 });
     const dressed = createCharacter({ role: 'customer', look: 2, persona: 'student' });
     expect(countMeshes(dressed)).toBeLessThanOrEqual(BUDGET);
