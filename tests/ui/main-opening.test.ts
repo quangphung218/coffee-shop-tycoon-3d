@@ -79,7 +79,8 @@ beforeEach(() => {
   Object.assign(world, { poses: [], states: [], resets: 0, models: [] });
   performance.clearMarks();
   frames = [];
-  clock = performance.now();
+  // Each test is a page of its own: past 8 s its load counts as slow.
+  clock = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
   // The icon atlas.
