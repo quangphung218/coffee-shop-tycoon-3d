@@ -4252,6 +4252,8 @@ async function checkStreet(browser, viewport, saves, results) {
     await lines(page, 'Việc: đã chọn, mỗi thứ một dòng', `${panel} [data-block="street"]`, 3);
     await shot(page, `street-chosen-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
     for (const id of ['menu', 'staff', 'inventory']) {
+      // In phone landscape the open panel covers the dock.
+      await page.locator(`${panel} .panel-head button`).click();
       await openPanel(page, id);
       if (id !== 'inventory') await page.locator(`${panel} [data-block="sell-way"]`).waitFor();
       await checkScreen(page, results, size, `${id}: tuần có chuyện`, PANEL_FRAME);

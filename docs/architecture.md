@@ -397,7 +397,7 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 - **Bảng Việc sáng thứ Hai:** `streetBox` hiện chuyện của tuần và ba nút, mỗi nút một cách bán. Chọn xong, hộp chỉ còn chuyện và tên cách bán. Nút **Đổi** còn tới lúc mở cửa. Hộp không đánh dấu cách nào lời nhất.
 - **Hình của mỗi cách:** `wayRows` đổi `sellWayOptions` ra 16 cột. Sức làm lớn nhất nằm ở cột 13. Mỗi khách bên trong đứng trên chồng xu cao 1 đến 10 xu, tỉ lệ với lãi mỗi khách. Khách màu xám là khách đứng ngoài. Diện tích phần xu tỉ lệ với lãi một ngày.
 - **Menu và Nhân viên:** `wayRow` thay hàng Mức giá và Mức lương. `highExpiry.ts` và `weekGoal.ts` không mời đặt mức Cao trong tuần có chuyện.
-- **Tuần ngay trước tuần có chuyện:** `highDaysLeft` cắt số ngày còn lại của mức Cao ở Chủ nhật, vì sáng thứ Hai cả hai mức về Chuẩn.
+- **Tuần ngay trước tuần có chuyện:** sáng thứ Hai cả hai mức về Chuẩn. Vì vậy `highDaysLeft` không đếm qua Chủ nhật.
 - **Khách đoàn sáng thứ Hai:** khi chưa chọn cách bán, lời mời đoàn nhắc chọn trước.
 - **Tổng kết tuần:** `streetSection` ghi chuyện, cách bán, một câu lý do (`reasonText`) và hai dòng số. Khối tuần sau ghi chuyện của tuần sau.
 - **Chữ:** `src/i18n/vi/street.ts` không nằm trong `vi.ts`. `src/i18n/viStreet.ts` thêm các chuỗi này lúc chunk game nạp, nên chunk menu không nặng thêm.

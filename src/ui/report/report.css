@@ -1910,6 +1910,10 @@
 }
 .rpt-margins.wk-street-table {
   max-width: 420px;
+  font-size: min(var(--font-size-label), 6.5cqi);
+}
+.rpt-margins.wk-street-table thead th {
+  font-size: min(var(--font-size-caption), 5cqi);
 }
 .wk-street-table :is(th, td) {
   padding-inline: var(--space-1);
