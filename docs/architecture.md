@@ -1146,7 +1146,7 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 
 - `facadePlan(layout, quality)` đặt cửa sổ, cửa kính, mái hiên và biển tên quán (`state.shopName` vẽ lên canvas). Hàm còn đặt chậu cây, bậc thềm, kệ lọ hạt, bảng menu, đèn thả, thảm cửa và quạt trần. Cửa sổ bỏ chỗ có tranh hay kệ sách. Quạt trần: một ở phòng chính, khu mở rộng cứ khoảng 4,5 đơn vị một quạt (một quạt ở cấp 1–2, hai ở cấp 3–4).
-- Tường, sàn và cửa sổ theo `buildingArea`, nên nối liền tới mép khu mở rộng ở mọi cấp (cấp 4 tới x = 13,5). Nhà bên phía quán ngoài phố đứng từ |x| ≥ `NEAR_BUILDINGS_MIN_X` (15), không đè quán cấp 4.
+- Tường, sàn và cửa sổ theo `buildingArea`, nên nối liền tới mép khu mở rộng ở mọi cấp (cấp 4 tới x = 13,5). Nhà bên phía quán ngoài phố đứng từ |x| ≥ `NEAR_BUILDINGS_MIN_X` (15), không đè quán cấp 4. Dãy nhà bên phải đứng từ x = `RIGHT_BUILDINGS_MIN_X` (18). Căn đầu cao tối đa `RIGHT_BUILDINGS_MAX_HEIGHT` (4,5 m), xa thêm 1 m thì được cao thêm 1 m. Nhờ vậy nhà không che bàn và khách ở góc camera mặc định (#274).
 - `FacadeView` gộp thành vài mesh, chỉ dựng lại khi `layoutKey` hoặc mức đồ họa đổi.
 - Đồ gắn tường co và ẩn theo tường khi tường hạ. Khung cửa, mái hiên và biển đứng riêng, nên vẫn thấy khi tường trước hạ.
 
