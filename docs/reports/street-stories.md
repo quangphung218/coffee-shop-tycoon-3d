@@ -10,6 +10,8 @@ Trên seed 161–190, cả 19 tiêu chí đều đạt.
 
 Ba số nằm sát trần. Tuần 3–6 là 73 % và tuần 8–12 là 71 %, trần 75 %. Tuần 7 là 80 %, trần 80 %. Trên seed 101–130, ba số này là 64 %, 60 % và 67 %. Hai nhóm 30 seed lệch nhau tới 13 điểm.
 
+**Độ khó chênh nhiều theo chuyện.** Ở tuần chỉ có `rush`, người giỏi được 3 cúp ở 8 % số tuần. Ở tuần `feast` hoặc `rival`, tỉ lệ này là 89 %. Các tiêu chí gộp mọi chuyện nên không thấy điều đó. Xem [Kết quả theo từng chuyện](#kết-quả-theo-từng-chuyện).
+
 Người chơi trong bảng là bot (`tests/longsim/street.ts`). Chưa có người thật nào chơi thử luật này.
 
 ## Cách đo
@@ -77,6 +79,25 @@ Cùng seed 161–190, 30 ván mỗi dòng. Cột cúp là tỉ lệ tuần.
 
 Khi tắt, bot giỏi đạt 3 cúp ở mọi tuần 8–12. Bản thử trong issue đo 42 % ở mốc này. Bot ở đây chơi mạnh hơn, nên cột "tắt" chỉ dùng để so với cột "bật" cùng bảng.
 
+## Kết quả theo từng chuyện
+
+Bảng ghi tỉ lệ tuần được 3 cúp của người chơi giỏi, seed 161–190, tuần 3–12.
+
+| Chuyện | Số tuần | Dễ | Thường | Khó |
+| --- | --- | --- | --- | --- |
+| `feast` | 76 | 100 % | 89 % | 50 % |
+| `rival` | 56 | 100 % | 89 % | 43 % |
+| `rush` | 48 | 88 % | 8 % | 4 % |
+| `feast` + `rival` | 58 | 100 % | 83 % | 98 % |
+| `feast` + `rush` | 38 | 100 % | 97 % | 26 % |
+| `rival` + `rush` | 24 | 100 % | 42 % | 88 % |
+
+Seed 101–130 cho kết quả tương tự ở mức Thường: `rush` 5 %, `feast` 89 %, `rival` 94 %.
+
+Ở tuần `rush`, người giỏi luôn chọn đúng cách hay nhất (`hands`, 48/48 tuần). Người này vẫn chỉ đạt trung bình 0,78 lần mục tiêu lãi. Ở tuần `feast` con số là 0,93. Vậy mục tiêu của tuần `rush` quá cao, không phải người chơi chọn sai.
+
+Hướng sửa: thêm hệ số mục tiêu riêng cho từng chuyện, rồi chỉnh trên seed 101–130. Lượt kiểm sau đó cần một nhóm seed mới, vì seed 161–190 đã dùng.
+
 ## Bốn mẹo hạ mục tiêu
 
 Số trong bảng là chênh lệch tỉ lệ 3 cúp so với người chơi giỏi, tính bằng điểm phần trăm. Giới hạn là +5.
@@ -108,7 +129,7 @@ Cách cũ nhập theo số bán của hôm qua. Với cách đó, vài tuần ha
 | Con số | Issue | Trong code | Lý do |
 | --- | --- | --- | --- |
 | Hệ số khách trong mục tiêu | 1,2 | 1 | Quán ít khách chỉ phục vụ khoảng 0,9 lần số khách của ngày trung tính. Hệ số 1,2 làm các tuần đó khó hơn hẳn tuần quán kín. |
-| Mũ của cỡ quán | −0,08 | 0,04 | Quán lớn vượt sức làm nhiều hơn quán nhỏ (1,19 so với 1,07 lần). Với −0,08, quán nhỏ không bao giờ được 3 cúp, dù chọn đúng. |
+| Mũ của cỡ quán | −0,08 | 0,04 | Quán lớn vượt sức làm nhiều hơn quán nhỏ (1,19 so với 1,07 lần). Với −0,08, hai quán ít nâng cấp chỉ được 3 cúp ở 1 trên 600 tuần. |
 | Tỉ lệ tuần 3; tuần 4 | 1,20; 1,20 | 1,17; 1,19 | Chỉnh lại theo hai số trên. |
 | Tỉ lệ từ tuần 5, một chuyện | 1,20–1,26 | 1,21 | Như trên. Một số cho mọi tuần. |
 | Tỉ lệ từ tuần 5, hai chuyện | 1,22–1,36 | 1,12 | Như trên. |
@@ -123,8 +144,7 @@ Hai luật không có trong issue:
 
 ## Giới hạn đã biết
 
-- Ở mức Khó, người chơi bình thường không có cúp nào ở 22 % số tuần 3–6. Khi tắt luật, tỉ lệ này là 0 %.
-- Loại chuyện quyết định nhiều tới độ khó. Người giỏi vượt mục tiêu dễ nhất ở tuần `feast`, khó nhất ở tuần `rush` và `rival` + `rush`.
+- Ở mức Khó, người chơi bình thường không có cúp nào ở 22 % số tuần 3–6. Khi tắt luật, tỉ lệ này là 0 %. Phần lớn là tuần `rival`: 23 trên 25 tuần không có cúp.
 - Người chơi bình thường được ít cúp hơn trước, vì người này không chọn cách bán.
 - Giá riêng từng món không nằm trong mục tiêu.
 - Tuần sau tuần 12 chưa đo.

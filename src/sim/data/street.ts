@@ -95,7 +95,7 @@ export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { ea
  * Week revenue from which a larger shop is asked for a little more than its
  * size, and the power of that: it serves about 1.19 times its capacity, a shop
  * that stopped upgrading 1.07. The trial of the issue asked large shops for
- * less (-0.08), so a small one never got 3 cups, whatever its owner picked.
+ * less (-0.08), so a small one got 3 cups in 1 week of 600.
  */
 export const STREET_GOAL_BIG_REVENUE = 100_000_000;
 export const STREET_GOAL_BIG_POWER = 0.04;
