@@ -150,7 +150,6 @@ export function streetBox(w: Watcher<GameState>, send: (cmd: Command) => boolean
       booked ? h('p', { class: 'reason', id: whyId }, ...withIcon('i-lock', t('street.booked', { item: itemName(booked) }))) : null,
       h('div', { class: 'way-list', attrs: { role: 'group', 'aria-label': t('street.pick') } }, ...rows),
       h('p', { class: 'item-meta street-ads' }, icon('i-marketing', { size: 16 }), h('span', { text: t('street.ads') })),
-      h('p', { class: 'item-meta', attrs: { 'data-line': 'goal-moves' }, text: t('street.goalMoves') }),
     );
     refocus();
   }
