@@ -380,7 +380,7 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 6. Cách lời nhất cho doanh thu và lãi của một ngày. Kết quả nhân `streetGoalShare`, hệ số độ khó và hệ số cỡ quán (`streetSizeMult`). `streetGoalShare` là tỉ lệ riêng của chuyện hoặc cặp chuyện (`STREET_GOAL_SHARES`).
 7. Mục tiêu = các ngày đã ghi (`booked`) + hôm nay + các ngày còn lại theo cỡ quán hiện tại. Ngày đã ghi và hôm nay tính theo thời tiết, hội chợ và giá nguyên liệu thật của ngày đó. Các ngày còn lại tính theo `MEAN_DAY`. Vì vậy mục tiêu giảm sau ngày mưa và tăng sau ngày hội chợ.
 
-`refreshStreetGoal` tính lại lúc sang ngày, lúc mở cửa, mỗi giờ, và sau mỗi lệnh đổi cỡ quán (`SIZE_COMMANDS`). Hôm nay tính theo sức làm lớn nhất đã thấy (`peak`). Vì vậy người chơi không hạ được mục tiêu bằng cách cho nhân viên nghỉ hay để dành tiền nâng cấp.
+`refreshStreetGoal` tính lại lúc sang ngày, lúc mở cửa, mỗi giờ, và sau mỗi lệnh đổi cỡ quán (`SIZE_COMMANDS`). Hôm nay tính theo quán lớn nhất đã thấy trong ngày, so bằng doanh thu (`peak`). Vì vậy người chơi không hạ được mục tiêu bằng cách cho nhân viên nghỉ hay để dành tiền nâng cấp.
 
 **Hàm đọc cho giao diện** (xuất từ `src/sim/index.ts`, không đổi state):
 

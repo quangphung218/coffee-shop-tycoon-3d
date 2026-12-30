@@ -115,7 +115,7 @@ function sizeOf(state: GameState): ShopSize {
   }
   // Without a server the player and the baristas carry the drinks too, and serve fewer. Servers take over up to
   // CAPACITY_PER_SERVER of that work each; past what they can carry, the player still leaves the counter for it.
-  const alone = serviceCapacity({ ...s, staff: s.staff.filter((m) => m.role !== 'server') }, perGuest);
+  const alone = serviceCapacity({ ...s, staff: staffOnFloor(s).filter((m) => m.role !== 'server') }, perGuest);
   const helped = serviceCapacity(s, perGuest);
   const servers = staffOnFloor(s).filter((m) => m.role === 'server').reduce((sum, m) => sum + m.speed * growthSpeedMult(s, m, 'serve'), 0);
   const crew = Math.min(helped, alone + (1 - alone / helped) * CAPACITY_PER_SERVER * servers);
@@ -263,14 +263,19 @@ export function openStreetWeek(state: GameState, index: number): { street: Stree
   return { street: { stories, way: null, booked }, goal: goalOf(state, index, booked, part, part, WEEK_LENGTH - 1) };
 }
 
-/** Today's part so far, `now` when it is at least as large as the largest seen (a day counts at the largest crew it had). */
+/**
+ * Today's part so far, `now` when it asks for at least as much as the largest
+ * seen (a day counts at the largest shop it had). By revenue and not by
+ * capacity: an oven brings dearer guests and a little less room for them, and
+ * the day it was bought counted as the shop without it.
+ */
 function largest(street: StreetWeek, now: StreetPart): StreetPart {
-  return street.peak && street.peak.capacity > now.capacity ? street.peak : now;
+  return street.peak && street.peak.revenue > now.revenue ? street.peak : now;
 }
 
 /**
  * Takes one look at the shop and sets the week's goal again: the finished days
- * as booked, today at the largest capacity seen, the days left at the size of
+ * as booked, today at the largest shop seen, the days left at the size of
  * now. Called in the morning, at the opening, every open hour and after each
  * purchase, hire or role change. A goal fixed on Monday could be beaten by
  * saving the money and buying everything right after (#268). Does nothing in a
@@ -284,7 +289,7 @@ export function refreshStreetGoal(state: GameState): void {
   state.week!.goal = goalOf(state, index, street.booked, street.peak, partOf(state, street.stories), Math.max(0, WEEK_LENGTH - weekDay(state)));
 }
 
-/** Books today at the largest capacity seen; call once a day, as it closes and before the week is scored. */
+/** Books today at the largest shop seen; call once a day, as it closes and before the week is scored. */
 export function bookStreetDay(state: GameState): void {
   const street = streetOf(state);
   if (!street || state.week!.result) return;

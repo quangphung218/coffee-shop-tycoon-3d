@@ -145,7 +145,7 @@ export const STREET_GOAL_SHARES: Readonly<Record<StorySet, number>> = {
   feast: 1.085,
   rival: 1.095,
   rush: 1.11,
-  'feast+rival': 1.065,
+  'feast+rival': 1.058,
   'feast+rush': 1.055,
   'rival+rush': 1.075,
 };

@@ -389,14 +389,30 @@ describe('the goal by the size of the shop', () => {
     expect(street(s).booked.profit).toBeGreaterThanOrEqual(peak.profit);
   });
 
+  it('counts today at the shop with the upgrade bought today, also when the upgrade costs a little capacity', () => {
+    const s = monday(3, { staff: 3 });
+    // Room for more guests than the staff can serve.
+    for (let i = 0; s.tables.length < 24; i++) s.tables.push({ ...s.tables[0]!, id: 100 + i });
+    s.upgrades = { ...s.upgrades, ice_maker: 2, grinder: 5, better_machine: 5, fast_machine: 3, blender: 3, dishwasher: 3, pastry_case: 3 };
+    look(s);
+    const before = shopCapacity(s);
+    const peak = street(s).peak!.revenue;
+    // Each guest orders more: the shop earns more and serves a few guests less.
+    s.upgrades.pastry_case = 5;
+    look(s, false);
+    expect(shopCapacity(s)).toBeLessThan(before);
+    expect(street(s).peak!.revenue).toBeGreaterThan(peak);
+    expect(street(s).peak!.capacity).toBe(shopCapacity(s));
+  });
+
   /** What the goal of a Monday asks of the revenue of the best way, over the six mean days after it. */
   function asked(s: GameState): number {
     const best = sellWayOptions(s).find((o) => o.way === bestSellWay(s))!;
     return (s.week!.goal.revenue - street(s).peak!.revenue) / (6 * best.revenue);
   }
   /** Sets the week's goal again, as any command that changes the size of the shop does. */
-  const look = (s: GameState) => {
-    delete street(s).peak;
+  const look = (s: GameState, afresh = true) => {
+    if (afresh) delete street(s).peak;
     expect(dispatch(s, { type: 'set_auto_assign', enabled: false })).toBe(true);
   };
 
