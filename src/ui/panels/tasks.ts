@@ -764,6 +764,19 @@ function openFold(body: HTMLElement): void {
   body.closest('.fold')?.querySelector('.fold-head')?.setAttribute('aria-expanded', 'true');
 }
 
+/**
+ * Selector of the focused control in a list of guests' rows, or undefined: a
+ * visit draws the rows again, and the focus must not fall to the page.
+ */
+function heldRow(...lists: readonly HTMLElement[]): string | undefined {
+  const el = document.activeElement;
+  const row = lists.some((list) => list.contains(el)) ? el?.closest<HTMLElement>('[data-book], [data-friend]') : null;
+  if (!el || !row) return undefined;
+  const at = row.dataset.book ? `[data-book="${row.dataset.book}"]` : `[data-friend="${row.dataset.friend}"]`;
+  const milestone = el.getAttribute('data-milestone');
+  return `${at} ${milestone ? `[data-milestone="${milestone}"]` : `[data-action="${el.getAttribute('data-action')}"]`}`;
+}
+
 interface Fold {
   el: HTMLElement;
   head: HTMLButtonElement;
@@ -1241,7 +1254,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   };
   w.watch(
     (s) => JSON.stringify(shopObjects(s).filter((o) => namedGuestById(o.id))),
-    (_, s) => drawFriends(shopObjects(s)),
+    (_, s) => drawFriends(shopObjects(s), heldRow(friendList)),
   );
   w.watch(
     (s) => JSON.stringify([regularListPages(s).map((p) => [p.regular.id, p.visits, p.reached, isNewRegular(s, p.regular.id)]), shopObjects(s).filter((o) => !namedGuestById(o.id))]),
@@ -1249,7 +1262,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       objects = shopObjects(s);
       const pages = regularListPages(s);
       fresh = new Set(pages.filter((p) => isNewRegular(s, p.regular.id)).map((p) => p.regular.id));
-      drawRegulars(pages);
+      drawRegulars(pages, heldRow(regularList, olderList));
     },
   );
   w.watch(

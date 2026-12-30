@@ -129,7 +129,8 @@ describe('#134 catalogue', () => {
   });
 
   it('writes no Vietnamese in the English catalogue', () => {
-    for (const key of KEYS) if (!OWN_LANGUAGE_KEYS.has(key)) expect(en[key], key).not.toMatch(VIETNAMESE);
+    // "café" is an English word too (#257).
+    for (const key of KEYS) if (!OWN_LANGUAGE_KEYS.has(key)) expect(en[key].replaceAll('café', ''), key).not.toMatch(VIETNAMESE);
   });
 
   it('names each language in itself on the language picker, the same in both catalogues', () => {

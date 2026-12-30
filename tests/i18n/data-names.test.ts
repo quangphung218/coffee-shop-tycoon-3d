@@ -72,7 +72,8 @@ describe('#134 data area: the catalogue and the tables', () => {
 
   it('writes no Vietnamese in English and leaves no English text empty', () => {
     for (const [key, text] of Object.entries(enData)) {
-      expect(text, key).not.toMatch(VIETNAMESE);
+      // "café" is an English word too (#257).
+      expect(text.replaceAll('café', ''), key).not.toMatch(VIETNAMESE);
       expect(text.trim(), key).not.toBe('');
     }
   });

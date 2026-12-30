@@ -84,6 +84,12 @@ describe('a friend of the shop gives one object (#257)', () => {
     expect(visit(s, 'suong')).toMatchObject([{ stage: 2 }]);
   });
 
+  it('a new object comes on show, whatever the record says of an earlier one', () => {
+    const s = open(9, { suong: memory({ away: true }) });
+    expect(visit(s, 'suong')).toHaveLength(1);
+    expect(objectsOnShow(s).map((o) => o.id)).toEqual(['suong']);
+  });
+
   it('an object put away changes too, and nobody mentions it', () => {
     const s = open(9, { suong: memory({ visits: 7, good: 7, gift: 1, away: true, broughtFriend: true }) });
     expect(visit(s, 'suong')).toEqual([]);

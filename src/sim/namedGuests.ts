@@ -259,6 +259,7 @@ export function recordNamedVisit(state: GameState, customer: Customer, outcome: 
     nextDay: freeDay(state, guest.id, state.day + gap),
     ...(before?.broughtFriend ? { broughtFriend: true as const } : {}),
     ...(gift ? { gift } : {}),
-    ...(before?.away ? { away: true as const } : {}),
+    // Only what was there can be put away: a new object always comes on show.
+    ...(before?.gift && before.away ? { away: true as const } : {}),
   };
 }

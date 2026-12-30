@@ -61,6 +61,9 @@ export function giftLineText(guest: NamedGuestId, stage: Gift['stage']): string 
   return t(`hud.guest.${guest}.${stage === 1 ? 'gives' : 'touch'}`);
 }
 
+/** The line speaks of the guest's object. */
+const ofObject = (e: Arrival | Gift): boolean => e.type === 'named_guest_gift' || e.line === 'object';
+
 export interface PlacedTag {
   /** Bottom right corner, CSS px. */
   x: number;
@@ -188,15 +191,23 @@ export function createGuestTags(locate?: LocateGuest, now: () => number = () => 
     if (said?.type === 'named_guest_gift' && said.stage === 1) gifts?.onGiven(said.guestId);
   }
 
-  /** The line of the guest whose turn it is; a guest who has left says nothing more, but still gives the object. */
+  /**
+   * The line of the guest whose turn it is; a guest who has left says nothing
+   * more, but still gives the object. No line speaks of an object the player
+   * has put away since.
+   */
   function speaker(state: GameState): Arrival | Gift | undefined {
     const at = now();
     if (!line.hidden && last !== null) left -= at - last;
     last = at;
     if (left <= 0) endLine();
-    if (gifts?.toastUp()) return undefined;
-    while (queue[0]?.type === 'named_guest_arrived' && !state.customers.some((c) => c.id === queue[0]!.customerId)) endLine();
-    return queue[0];
+    for (;;) {
+      const first = queue[0];
+      if (!first || gifts?.toastUp()) return undefined;
+      const gone = first.type === 'named_guest_arrived' && !state.customers.some((c) => c.id === first.customerId);
+      if (!gone && !(ofObject(first) && state.namedGuests?.[first.guestId]?.away)) return first;
+      endLine();
+    }
   }
 
   function placeLine(event: Arrival | Gift | undefined): void {

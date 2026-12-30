@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_VERSION, loadGame, migrate, openSave, saveGame } from '../../src/save/save';
 import { decodeTransfer, encodeTransfer, importSave, readImport } from '../../src/save/transfer';
-import { shopObjects } from '../../src/sim/data/shopObjects';
+import { spawnCustomer } from '../../src/sim/customers';
+import { recordNamedVisit } from '../../src/sim/namedGuests';
+import { objectsOnShow, shopObjects } from '../../src/sim/data/shopObjects';
 import { dispatch } from '../../src/sim/index';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
@@ -99,8 +101,18 @@ describe('named guests in a save (#246)', () => {
     ['away', 'yes'],
     ['away', 1],
   ])('drops only the value when %s is %j, and keeps the guest', (key, value) => {
-    const other = key === 'gift' ? { away: true } : { gift: 1 };
+    const other = key === 'gift' ? {} : { gift: 1 };
     expect(load({ namedGuests: { suong: { ...good, ...other, [key]: value } } }).namedGuests).toEqual({ suong: { ...good, ...other } });
+  });
+
+  it.each([7, undefined])('an object that comes after a load with gift %j and away stands in the shop', (gift) => {
+    const s = load({ day: 5, namedGuests: { suong: { ...good, visits: 3, good: 3, gift, away: true } } });
+    dispatch(s, { type: 'apply_restock' });
+    dispatch(s, { type: 'start_day' });
+    const c = spawnCustomer(s)!;
+    Object.assign(c, { guestId: 'suong', patience: c.maxPatience });
+    recordNamedVisit(s, c, 'served');
+    expect(objectsOnShow(s).map((o) => o.id)).toEqual(['suong']);
   });
 
   it('does the same for the object of a regular and for the gift of the day', () => {

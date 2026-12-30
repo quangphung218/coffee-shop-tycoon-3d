@@ -117,6 +117,21 @@ describe('a guest gives an object (#257)', () => {
     expect([said(), toasts()]).toEqual([null, []]);
   });
 
+  it.each([
+    ['given', gift(900, 'suong'), ['Chị Sương tặng quán chậu trầu bà']],
+    ['changed', gift(900, 'suong', 2), []],
+    ['spoken of', { type: 'named_guest_arrived', customerId: 900, guestId: 'suong', line: 'object', itemId: 'latte' } as GameEvent, []],
+  ])('an object %s and put away before the line ends: no line speaks of it', (_name, event, news) => {
+    const { game, s, said, toasts, wait } = boot();
+    game.handleEvents([event]);
+    game.update();
+    expect(said()).not.toBeNull();
+    wait(1000);
+    s.namedGuests!.suong!.away = true;
+    wait(0);
+    expect([said(), toasts()]).toEqual([null, news]);
+  });
+
   it('the end of the day drops a line not said yet: the report tells it', () => {
     const { game, s, said, toasts, wait } = boot();
     game.handleEvents([gift(900, 'suong'), { type: 'dayEnded', day: s.day }]);
@@ -177,6 +192,29 @@ describe('"Bạn của quán" in Việc', () => {
     expect($('[data-book="bac_hung"] [data-action="object-away"]')!.textContent).toBe('Bày ra');
     expect($('[data-book="bac_hung"]')!.classList.contains('is-open')).toBe(true);
     expect(document.activeElement).toBe($('[data-book="bac_hung"] [data-action="object-away"]'));
+  });
+});
+
+describe('a visit while the player is on a row', () => {
+  it.each([
+    ['the button of the object', '[data-book="chi_hoa"] [data-action="object-away"]'],
+    ['a milestone cell', '[data-book="chi_hoa"] [data-milestone="2"]'],
+    ['the name', '[data-book="chi_hoa"] .regular-head'],
+  ])('keeps the focus on %s', (_name, sel) => {
+    const s = createNewGame('Quán 257', 'normal', 42);
+    s.day = 20;
+    s.regulars = { chi_hoa: { visits: 20, firstDay: 2, lastDay: 19, keptMilestones: 0 }, bac_hung: { visits: 5, firstDay: 2, lastDay: 19, keptMilestones: 0 } };
+    const body = document.createElement('div');
+    document.body.append(body);
+    const handle = renderTasksPanel(body, { dispatch: (cmd) => dispatch(s, cmd), getState: () => s, close: () => {} });
+    body.querySelector<HTMLElement>('[data-fold="more"]')!.click();
+    body.querySelector<HTMLElement>('[data-book="chi_hoa"] .regular-head')!.click();
+    const old = body.querySelector<HTMLElement>(sel)!;
+    old.focus();
+    s.regulars.bac_hung!.visits += 1;
+    handle.update!(s);
+    expect(old.isConnected).toBe(false);
+    expect(document.activeElement).toBe(body.querySelector(sel));
   });
 });
 

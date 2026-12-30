@@ -603,7 +603,10 @@ function cleanNamedGuests(state: GameState): void {
   }
   // #257: a broken object or its broken state goes alone; the guest stays, and so does a regular.
   for (const seen of isObject(raw.namedGuests) ? Object.values(raw.namedGuests) : []) {
-    if (isObject(seen) && seen.gift !== undefined && seen.gift !== 1 && seen.gift !== 2) delete seen.gift;
+    if (!isObject(seen)) continue;
+    if (seen.gift !== undefined && seen.gift !== 1 && seen.gift !== 2) delete seen.gift;
+    // Without an object nothing is put away: the next one must come on show.
+    if (seen.gift === undefined) delete seen.away;
   }
   for (const group of [raw.namedGuests, raw.regulars]) {
     for (const seen of isObject(group) ? Object.values(group) : []) if (isObject(seen) && seen.away !== undefined && seen.away !== true) delete seen.away;
