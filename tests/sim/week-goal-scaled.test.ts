@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SAVE_VERSION, loadGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { SCALED_GOAL_MIN_LEVEL, SCALED_GOAL_RATIO, SCALED_GOAL_WEEKS, WEEK_LENGTH, scaledWeekGoal, sizeGoal, sizeGoalRowIndex, weekGoal } from '../../src/sim/data/week';
@@ -6,6 +6,9 @@ import { dispatch } from '../../src/sim/index';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { GameState, WeekSummary } from '../../src/sim/types';
 import { isWeekGoalScaled, nextWeekGoal, rollWeekPlan, totalUpgradeLevels } from '../../src/sim/week';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 const SEED = 1919;
 const round = (v: number) => Math.round(v / 100_000) * 100_000;

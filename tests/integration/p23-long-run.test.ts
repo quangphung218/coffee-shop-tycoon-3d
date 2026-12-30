@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UPGRADES } from '../../src/sim/data/upgrades';
 import { WEEK_LENGTH, dayUnlockDay, weekReward } from '../../src/sim/data/week';
 import { dailyRent, totalWages } from '../../src/sim/economy';
@@ -10,6 +10,9 @@ import { isUnlocked, weekIndex } from '../../src/sim/progression';
 import { createNewGame } from '../../src/sim/state';
 import type { Difficulty, GameState, UpgradeId } from '../../src/sim/types';
 import { playDay } from './helpers';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 /**
  * P23 long-run economy: plays 8 weeks (56 days) per difficulty × strategy ×

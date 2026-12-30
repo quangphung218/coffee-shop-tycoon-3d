@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // E-24 UX-301/303: the size goal's hint follows the shop (staff, price) and the
 // week-end summary shows the size line and that hint under "Mục tiêu:".
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { dispatch as simDispatch } from '../../src/sim';
@@ -25,6 +25,9 @@ import {
   weekGoalBlock,
   weekGoalView,
 } from '../../src/ui/weekGoal';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const SEED = 2424;

@@ -17,6 +17,7 @@ export const viStreet = {
   // The Monday box
   'street.pick': 'Chọn cách bán của tuần',
   'street.ads': 'Khi có quảng cáo',
+  'street.goalMoves': 'Mục tiêu tuần đổi theo thời tiết, hội chợ và giá nguyên liệu của từng ngày.',
   'street.change': 'Đổi',
   'street.changeSr': 'Đổi cách bán của tuần',
   'street.booked': 'Khách đoàn đã trả trước {item}, mai mới chọn được cách bán.',
@@ -53,13 +54,11 @@ export const viStreet = {
   'street.reason.wrong_other': 'Với {way}, nhiều khách thấy đắt nên bỏ sang quán khác.',
   'street.reason.stockout': 'Chọn đúng cách bán, nhưng quán hết hàng {n} lần.',
   'street.reason.underserved': 'Chọn đúng cách bán, nhưng quán chỉ phục vụ {served} khách mỗi ngày, dưới sức của quán là {capacity}.',
-  'street.reason.rain': 'Chọn đúng cách bán, nhưng {n} ngày mưa làm quán vắng.',
   'street.reason.profit_short': 'Chọn đúng cách bán, chỉ còn thiếu {short:money} lãi so với mục tiêu.',
   'street.reason.revenue_short': 'Chọn đúng cách bán, chỉ còn thiếu {short:money} doanh thu so với mục tiêu.',
-  // The same four for a player who picked no way
+  // The same for a player who picked no way
   'street.reason.stockout.noWay': 'Quán hết hàng {n} lần.',
   'street.reason.underserved.noWay': 'Quán chỉ phục vụ {served} khách mỗi ngày, dưới sức của quán là {capacity}.',
-  'street.reason.rain.noWay': '{n} ngày mưa làm quán vắng.',
   'street.reason.profit_short.noWay': 'Quán còn thiếu {short:money} lãi so với mục tiêu.',
   'street.reason.revenue_short.noWay': 'Quán còn thiếu {short:money} doanh thu so với mục tiêu.',
 } as const;

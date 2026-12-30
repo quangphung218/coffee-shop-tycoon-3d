@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startNextDay } from '../../src/sim/clock';
 import { WEEK_GOALS, WEEK_GOAL_BASE, WEEK_PROFIT_SHARE } from '../../src/sim/data/week';
 import { createNewGame } from '../../src/sim/state';
@@ -8,6 +8,9 @@ import { scoreWeek } from '../../src/sim/week';
 import { formatMoney, formatRating } from '../../src/ui/core/format';
 import { nextWeekGoalText, weekProfitRule } from '../../src/ui/screens/weekEnd';
 import { weekGoalBlock, weekGoalView } from '../../src/ui/weekGoal';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 /** The E-12 goal curve on WEEK_GOAL_BASE, written out (week 1 has WEEK_GOALS instead): weeks 1–4, then a fixed step a week with no cap. */
 const FACTORS: Record<Difficulty, { first: number[]; step: number }> = {

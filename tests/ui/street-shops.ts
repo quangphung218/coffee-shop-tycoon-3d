@@ -18,7 +18,7 @@ export interface ShopOpts {
 export function monday(index: number, opts: ShopOpts = {}): GameState {
   const { roles = ['barista', 'server'], levels = 0, rating = 4.6, difficulty = 'normal', on = true, seed = 7 } = opts;
   const s = createNewGame('Quán phố', difficulty, seed);
-  if (on) s.streetStories = true;
+  s.streetStories = on;
   s.money = 400_000_000;
   s.rating = rating;
   s.shopLevel = 10;

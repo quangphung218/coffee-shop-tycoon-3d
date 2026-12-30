@@ -1,5 +1,6 @@
 import { canSetSellWay, nextWeekStories, sellWayOptions, streetOf, type SellWayOption } from '../../sim';
 import { planSource, restockedFor } from '../../sim/inventory';
+import { isSandbox } from '../../sim/custom';
 import { WEEK_LENGTH } from '../../sim/data/week';
 import { bookedGroupItem, highPriceDaysLeft, highWageDaysLeft } from '../../sim/policies';
 import { weekDay } from '../../sim/progression';
@@ -32,22 +33,30 @@ export interface WayRow {
   inside: number;
   /** Gray heads past the door, up to the last column. */
   outside: number;
-  /** Coins under each head inside, 1 to WAY_COINS. */
+  /** Coins under each head inside, 0 to WAY_COINS, to a tenth: the last coin of a stack may be cut. */
   coins: number;
 }
 
+/**
+ * The heads are whole, so the stacks take up the rounding: a stack is the money
+ * of its way over the heads drawn, and heads times coins is that money on the
+ * scale all three share. With the profit of a guest rounded to a whole coin,
+ * a player who compared the blocks lost over 7% in one week of six in a small
+ * shop (docs/reports/street-stories.md).
+ */
 export function wayRows(options: readonly SellWayOption[]): WayRow[] {
   const head = Math.max(0, ...options.map((o) => o.capacity)) / WAY_DOOR_COLUMN;
   const heads = (guests: number): number => (head > 0 ? Math.round(guests / head) : 0);
   const inside = (o: SellWayOption): number => Math.min(heads(o.guests), heads(o.capacity));
-  // A way nobody comes in for must not set the height of the others.
-  const top = Math.max(0, ...options.filter((o) => inside(o) >= 1).map((o) => o.profitPerGuest));
+  // A way nobody comes in for has no stack, and must not set the height of the others.
+  const stack = (o: SellWayOption): number => (inside(o) >= 1 ? (Math.min(o.guests, o.capacity) * o.profitPerGuest) / inside(o) : 0);
+  const top = Math.max(0, ...options.map(stack));
   return options.map((o) => ({
     way: o.way as SellWay,
     door: heads(o.capacity),
     inside: inside(o),
     outside: Math.min(WAY_COLUMNS, heads(o.guests)) - inside(o),
-    coins: top > 0 ? Math.min(WAY_COINS, Math.max(1, Math.round((WAY_COINS * o.profitPerGuest) / top))) : 1,
+    coins: top > 0 ? Math.max(0, Math.round((10 * WAY_COINS * stack(o)) / top) / 10) : 0,
   }));
 }
 
@@ -142,6 +151,8 @@ export function streetBox(w: Watcher<GameState>, send: (cmd: Command) => boolean
       booked ? h('p', { class: 'reason', id: whyId }, ...withIcon('i-lock', t('street.booked', { item: itemName(booked) }))) : null,
       h('div', { class: 'way-list', attrs: { role: 'group', 'aria-label': t('street.pick') } }, ...rows),
       h('p', { class: 'item-meta street-ads' }, icon('i-marketing', { size: 16 }), h('span', { text: t('street.ads') })),
+      // Once a way is picked the Mục tiêu tuần block says it (weekGoalView); Chơi tự do has no week goal.
+      street.way === null && !isSandbox(s) ? h('p', { class: 'item-meta', attrs: { 'data-line': 'goal-moves' }, text: t('street.goalMoves') }) : null,
     );
     refocus();
   }
