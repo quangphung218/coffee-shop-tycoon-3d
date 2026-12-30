@@ -1,4 +1,4 @@
-import { Box3, Color, Mesh, type MeshLambertMaterial, Scene, ShaderChunk, ShaderLib, SkinnedMesh, Vector3, type Object3D } from 'three';
+import { Box3, Color, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, type MeshLambertMaterial, Scene, ShaderChunk, ShaderLib, SkinnedMesh, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActors } from '../../src/render/actors';
 import {
@@ -19,6 +19,7 @@ import {
   type Pose,
 } from '../../src/render/actors/animations';
 import { ACCESSORIES, HAIR_STYLES, MOODS, createCharacter, type Character, type CharacterOptions } from '../../src/render/actors/rig';
+import { shopModels } from '../../src/render/scene/models';
 import { SHARED_MATERIAL } from '../../src/render/scene/parts';
 import { CHAIR, TABLE } from '../../src/render/scene/shop';
 import { createStreet } from '../../src/render/street';
@@ -28,6 +29,7 @@ import { UNIFORMS } from '../../src/sim/data/uniforms';
 import { getUpgrade, upgradeTier } from '../../src/sim/data/upgrades';
 import { PERSONA_IDS } from '../../src/sim/data/personas';
 import type { Customer, GameState } from '../../src/sim/types';
+import { modelsFile } from './models-file';
 
 /** The private meshes these tests look at. */
 interface Slots {
@@ -65,7 +67,7 @@ function cost(ch: Character): { triangles: number; calls: number } {
 }
 
 function posed(ch: Character, pose: Pose, anim: AnimName = 'idle'): void {
-  ch.showProps(anim, SEATED_ANIMS.has(anim));
+  ch.showProps(anim, SEATED_ANIMS.has(anim) ? 1 : 0);
   ch.applyPose(pose);
   ch.root.updateMatrixWorld(true);
 }
@@ -235,6 +237,45 @@ describe('seated guests, chair and table', () => {
     }
   });
 
+  it('touches the seat of the Blender chair at every tier, not through it, and keeps off its back (#266)', () => {
+    const models = shopModels(modelsFile());
+    for (const tier of [1, 2, 3] as const) {
+      const cushion = tier >= 2 ? CUSHION : 0;
+      const chair = new Mesh(models.chair(tier), new MeshBasicMaterial({ side: DoubleSide }));
+      const ray = new Raycaster();
+      /** Height of the seat under (x, z), on a grid of 1 cm. */
+      const seen = new Map<string, number>();
+      const seatAt = (x: number, z: number): number => {
+        const key = `${Math.round(x * 100)},${Math.round(z * 100)}`;
+        let y = seen.get(key);
+        if (y === undefined) {
+          ray.set(new Vector3(Math.round(x * 100) / 100, 0.58, Math.round(z * 100) / 100), new Vector3(0, -1, 0));
+          seen.set(key, (y = ray.intersectObject(chair)[0]?.point.y ?? -1));
+        }
+        return y;
+      };
+      for (const [look, persona] of [[0, undefined], [1, 'student']] as const) {
+        const ch = createCharacter({ role: 'customer', look, persona });
+        for (const anim of ['sit', 'drink'] as const) {
+          for (const f of fractions(8)) {
+            posed(ch, fitSeat(poseFor(anim, f * ANIM_PERIOD[anim]), cushion, 0), anim);
+            let deepest = -1;
+            let back = 1;
+            eachVertex(ch, (p) => {
+              if (Math.abs(p.x) < 0.17 && Math.abs(p.z) < 0.15 && p.y > 0.35) deepest = Math.max(deepest, seatAt(p.x, p.z) - p.y);
+              if (p.y > 0.55 && p.y < BACK_TOP) back = Math.min(back, p.z);
+            });
+            const where = `${anim} at ${f.toFixed(2)}, tier ${tier}, ${persona ?? 'plain'}`;
+            expect(deepest, where).toBeGreaterThan(0);
+            expect(deepest, where).toBeLessThan(0.06);
+            // The front of the back is at CHAIR.backFront or behind it (models.test.ts); a backpack would reach through.
+            expect(back, where).toBeGreaterThan(BACK_Z);
+          }
+        }
+      }
+    }
+  });
+
   it('brings the hands over the edge of the table while sitting down and getting up', () => {
     const ch = createCharacter({ role: 'customer', look: 0 });
     const out = restPose();
@@ -250,21 +291,44 @@ describe('seated guests, chair and table', () => {
     }
   });
 
+  it('never has the backpack in the open back of the chair, on the way down and up too (#266)', () => {
+    const ch = createCharacter({ role: 'customer', look: 1, persona: 'student' });
+    const pack = slots(ch).accessory;
+    const back = new Box3(new Vector3(-0.22, SEAT.top, -0.27), new Vector3(0.22, BACK_TOP, BACK_Z));
+    const out = restPose();
+    let shown = 0;
+    for (const [from, to] of [['walk', 'sit'], ['idle', 'drink'], ['sit', 'walk'], ['drink', 'idle']] as const) {
+      for (const u of fractions(20)) {
+        const pose = changePose(poseFor(from, 0.3), poseFor(to, 0.1), u, out);
+        // Fully up, the guest walks in or away.
+        if (pose.sit === 0) continue;
+        shown++;
+        ch.showProps(to, pose.sit);
+        ch.applyPose(pose);
+        ch.root.updateMatrixWorld(true);
+        expect(pack.visible && new Box3().setFromObject(pack).intersectsBox(back), `${from} to ${to} at ${u}`).toBe(false);
+      }
+    }
+    expect(shown).toBeGreaterThan(60);
+    ch.showProps('walk', 0);
+    expect(pack.visible).toBe(true);
+  });
+
   it('puts the bags down on a chair, and picks them up again', () => {
     for (const persona of ['office', 'student', 'family'] as const) {
       const ch = createCharacter({ role: 'customer', look: 1, persona });
       const acc = slots(ch).accessory;
-      ch.showProps('walk', false);
+      ch.showProps('walk');
       expect(acc.visible).toBe(true);
-      ch.showProps('drink', true);
+      ch.showProps('drink', 1);
       expect(acc.visible).toBe(false);
-      ch.showProps('walk', false);
+      ch.showProps('walk');
       expect(acc.visible).toBe(true);
     }
     // What is worn stays on.
     for (const persona of ['regular', 'connoisseur'] as const) {
       const ch = createCharacter({ role: 'customer', look: 1, persona });
-      ch.showProps('drink', true);
+      ch.showProps('drink', 1);
       expect(slots(ch).accessory.visible).toBe(true);
     }
   });

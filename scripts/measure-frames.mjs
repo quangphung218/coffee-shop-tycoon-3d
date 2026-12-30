@@ -39,7 +39,8 @@
 // (12:00 sunny at shop level 8 with the cold brew tower and the oven at
 // level 2; a base without them gets the same save without them) or
 // 'gifts-dusk' (19:00 with the nine objects of the guests, #257; a base
-// before them loads the same save and draws none), from a
+// before them loads the same save and draws none) or 'full-shop' (12:00
+// with every table at its highest look tier, #266), from a
 // save each build's sim writes (scripts/lib/saves.mjs SCENES, sceneSaves). After cst:world it
 // presses Tiếp tục, waits SCENE_SETTLE_MS for the camera and the weather to
 // set in and records SCENE_WINDOW_MS of the running day.
@@ -72,6 +73,8 @@ const FX_ROW = '.panel:not([hidden]) li[data-upgrade="better_machine"]';
 /** --scene: wait after Tiếp tục, then the recorded window, ms. */
 const SCENE_SETTLE_MS = 1500;
 const SCENE_WINDOW_MS = 5000;
+/** --scene: longest wait for the Blender models (#266) before that, ms; a base before them never has the mark. */
+const MODELS_WAIT_MS = 8000;
 /** --skip: recorded after the overlay hides, and the longest a skip may take, ms. */
 const SKIP_AFTER_MS = 1500;
 const SKIP_MAX_MS = 60_000;
@@ -333,7 +336,7 @@ async function measureFx(browser, url, profile, kind, save) {
   }
 }
 
-/** --scene, one cold load of `url` with `save`: after cst:world, Tiếp tục, SCENE_SETTLE_MS, then SCENE_WINDOW_MS recorded. */
+/** --scene, one cold load of `url` with `save`: after cst:world, Tiếp tục, the models (or MODELS_WAIT_MS), SCENE_SETTLE_MS, then SCENE_WINDOW_MS recorded. */
 async function measureScene(browser, url, profile, save) {
   const { context, page } = await openPage(browser, profile, save);
   try {
@@ -343,6 +346,7 @@ async function measureScene(browser, url, profile, save) {
     await resume.waitFor({ timeout: TIMEOUT_MS });
     await resume.click();
     await page.locator('nav.dock').waitFor({ timeout: TIMEOUT_MS });
+    await page.waitForFunction(() => performance.getEntriesByName('cst:models').length > 0, null, { timeout: MODELS_WAIT_MS, polling: 100 }).catch(() => {});
     await sleep(SCENE_SETTLE_MS);
     const clock = await page.evaluate(() => document.querySelector('.hud [data-stat="clock"]')?.textContent?.trim() ?? '');
     const r = await page.evaluate((ms) => window.__record(ms), SCENE_WINDOW_MS);

@@ -129,6 +129,9 @@ export const ACCESSORIES: Readonly<Record<PersonaId, Accessory>> = {
 };
 /** Bags are put down when their owner sits: in the hand they would be on the lap, on the back in the backrest. */
 const BAGS: ReadonlySet<PersonaId> = new Set<PersonaId>(['office', 'student', 'family']);
+/** How far down (Pose.sit) the hands have put a bag away. A backpack goes at the first move: on the way down it is already where the open back of the chair is (#266). */
+const HAND_BAG_DOWN = 0.5;
+const BACKPACK_DOWN = 0;
 
 const materials = new Map<number, MeshLambertMaterial>();
 
@@ -688,14 +691,14 @@ export class Character {
     return this.angry;
   }
 
-  /** Shows what is in the hands during `anim`; `seated` puts the bag down. */
-  showProps(anim: AnimName, seated = false): void {
+  /** Shows what is in the hands during `anim`; `sit` (0 stands .. 1 on the chair) puts the bag down. */
+  showProps(anim: AnimName, sit = 0): void {
     const props = propsFor(anim);
     this.tray.visible = props.tray;
     this.cup.visible = props.cup;
     this.jug.visible = props.jug;
     this.rag.visible = props.rag;
-    if (this.persona) this.accessory.visible = !(seated && BAGS.has(this.persona));
+    if (this.persona) this.accessory.visible = !(BAGS.has(this.persona) && sit > (this.persona === 'student' ? BACKPACK_DOWN : HAND_BAG_DOWN));
   }
 
   /** Copies joint angles onto the rig, the soles on the floor unless the pose sits. */
