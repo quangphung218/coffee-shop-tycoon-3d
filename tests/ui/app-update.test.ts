@@ -26,8 +26,11 @@ class FakeWorker extends EventTarget {
   state = 'installing';
   /** Its answer to "does this page run your build?"; undefined: it never answers, as the kill switch. */
   runs: boolean | undefined = false;
+  /** Its answer to NOTES; undefined: an older worker. */
+  notes: unknown;
   postMessage = vi.fn((data: { type: string }, ports?: { postMessage(d: unknown): void }[]) => {
     if (data.type === 'RUNS' && this.runs !== undefined) ports![0]!.postMessage(this.runs);
+    if (data.type === 'NOTES' && this.notes !== undefined) ports![0]!.postMessage(this.notes);
   });
   /** What the page told it: what build it runs (CLEAN), and the rest; questions aside. */
   heard = () => this.postMessage.mock.calls.map(([data]) => data).filter((d) => d.type === 'CLEAN');
@@ -338,6 +341,41 @@ describe('workerContainer', () => {
   });
 });
 
+describe('notes() (#265)', () => {
+  it('asks the build that waits, not the one in charge', async () => {
+    const { reg, update } = returning();
+    await update.start();
+    reg.active!.notes = 'old';
+    const w = reg.found();
+    w.notes = ['new'];
+    reg.installed(w);
+    expect(await update.notes()).toEqual(['new']);
+  });
+
+  it('asks the worker in charge once another tab let the new build in', async () => {
+    const { reg, container, update } = returning();
+    await update.start();
+    const w = new FakeWorker();
+    w.notes = ['new'];
+    reg.active = w;
+    container.take(w);
+    expect(await update.notes()).toEqual(['new']);
+  });
+
+  it('gives up after ASK_MS when nobody answers, at once without a worker', async () => {
+    const { reg, update } = returning();
+    await update.start();
+    reg.installed(reg.found());
+    const got = vi.fn();
+    void update.notes().then(() => got('done'));
+    await vi.advanceTimersByTimeAsync(ASK_MS - 1);
+    expect(got).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(got).toHaveBeenCalledOnce();
+    expect(await page(undefined).update.notes()).toBeUndefined();
+  });
+});
+
 describe('"Có bản mới" in the UI', () => {
   let dispose: (() => void)[] = [];
   afterEach(() => {
@@ -354,14 +392,15 @@ describe('"Có bản mới" in the UI', () => {
     const reload = vi.fn();
     const onNewerSave = vi.fn();
     const keep = vi.fn();
-    const options = { root, storage, settings: { ...DEFAULT_SETTINGS }, seed: () => 7, applyUpdate, reload, onNewerSave, keepTransfer: keep };
+    const updateNotes = vi.fn((): Promise<unknown> => Promise.resolve(undefined));
+    const options = { root, storage, settings: { ...DEFAULT_SETTINGS }, seed: () => 7, applyUpdate, reload, onNewerSave, keepTransfer: keep, updateNotes };
     const menu = createMenuShell(options);
     const game = mountGame(menu, options);
     if (attach) menu.attachGame(game);
     dispose.push(() => menu.dispose());
     const line = () => root.querySelector<HTMLElement>('[data-menu-line="update"]')!;
     const toast = (text = vt('screens.update.ready')) => [...root.querySelectorAll<HTMLElement>('.toast')].find((t) => t.textContent!.includes(text)) ?? null;
-    return { root, storage, menu, game, applyUpdate, reload, onNewerSave, keep, line, toast };
+    return { root, storage, menu, game, applyUpdate, updateNotes, reload, onNewerSave, keep, line, toast };
   }
   /** A day in play, past opening. */
   function openDay(s: ReturnType<typeof setup>): void {
@@ -405,7 +444,7 @@ describe('"Có bản mới" in the UI', () => {
   });
 
   /** Plays until the day's report is up, then "Sang ngày mới". */
-  function nextDay(s: ReturnType<typeof setup>, each: () => void = () => undefined): void {
+  async function nextDay(s: ReturnType<typeof setup>, each: () => void = () => undefined): Promise<void> {
     for (let i = 0; s.game.state!.phase !== 'report'; i++) {
       if (i > 3000) throw new Error('the day does not end');
       run(s, 1);
@@ -413,8 +452,9 @@ describe('"Có bản mới" in the UI', () => {
     }
     each();
     expect(s.game.dispatch({ type: 'next_day' })).toBe(true);
-    run(s, 0);
     events(s);
+    // The toast waits for the notes of the new build.
+    await vi.advanceTimersByTimeAsync(0);
   }
   /** Hands the UI the events of a command, as the next frame does. */
   function events(s: ReturnType<typeof setup>): void {
@@ -424,12 +464,12 @@ describe('"Có bản mới" in the UI', () => {
   }
   const press = (el: HTMLElement | null, action: string): void => el!.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.click();
 
-  it.each([420, 600, 765, 1000, 1190, 'report'] as const)('a build that comes in at %s shows nothing until the day is over (#265)', (at) => {
+  it.each([420, 600, 765, 1000, 1190, 'report'] as const)('a build that comes in at %s shows nothing until the day is over (#265)', async (at) => {
     const s = setup();
     s.game.startGame(createNewGame('Quán Thử', 'normal', 7));
     expect(s.game.dispatch({ type: 'start_day' })).toBe(true);
     let told = false;
-    nextDay(s, () => {
+    await nextDay(s, () => {
       const { phase, minute } = s.game.state!;
       if (!told && (at === 'report' ? phase === 'report' : minute >= at)) {
         told = true;
@@ -446,15 +486,15 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.game.dispatch({ type: 'start_day' })).toBe(true);
     events(s);
     expect(s.toast()).toBeNull();
-    nextDay(s, () => expect(s.toast()).toBeNull());
+    await nextDay(s, () => expect(s.toast()).toBeNull());
     expect(s.toast()).not.toBeNull();
   });
 
-  it('a toast pushed aside by a newer one does not come back during the day', () => {
+  it('a toast pushed aside by a newer one does not come back during the day', async () => {
     const s = setup();
     openDay(s);
     s.menu.updateReady();
-    nextDay(s);
+    await nextDay(s);
     for (let i = 0; i < 4; i++) s.game.toasts.show({ level: 'warning', title: `W${i}` });
     expect(s.toast()).toBeNull();
     s.game.dispatch({ type: 'start_day' });
@@ -463,11 +503,11 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.toast()).toBeNull();
   });
 
-  it('Tải lại writes the save first, then moves to the new build, and answers the press at once', () => {
+  it('Tải lại writes the save first, then moves to the new build, and answers the press at once', async () => {
     const s = setup();
     openDay(s);
     s.menu.updateReady();
-    nextDay(s);
+    await nextDay(s);
     const order: string[] = [];
     const setItem = s.storage.setItem.bind(s.storage);
     s.storage.setItem = (key, value) => {
@@ -486,12 +526,12 @@ describe('"Có bản mới" in the UI', () => {
     expect(button.isConnected).toBe(true);
   });
 
-  it('a storage that fails: no reload, however often it is tried; the next try that saves goes on', () => {
+  it('a storage that fails: no reload, however often it is tried; the next try that saves goes on', async () => {
     const storage = createMemoryStorage();
     const s = setup(storage);
     openDay(s);
     s.menu.updateReady();
-    nextDay(s);
+    await nextDay(s);
     const setItem = storage.setItem;
     storage.setItem = () => {
       throw new DOMException('full', 'QuotaExceededError');
@@ -510,7 +550,7 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.applyUpdate).toHaveBeenCalledOnce();
   });
 
-  it('storage that does not last (#85) counts as a failed save', () => {
+  it('storage that does not last (#85) counts as a failed save', async () => {
     vi.stubGlobal('localStorage', undefined);
     const storage = defaultStorage();
     vi.unstubAllGlobals();
@@ -518,17 +558,17 @@ describe('"Có bản mới" in the UI', () => {
     const s = setup(storage);
     openDay(s);
     s.menu.updateReady();
-    nextDay(s);
+    await nextDay(s);
     press(s.toast(), 'update');
     expect(s.applyUpdate).toHaveBeenCalledTimes(0);
     expect(s.toast(vt('screens.update.notSaved'))).not.toBeNull();
   });
 
-  it('the morning toast leaves by itself; the Main Menu keeps its line', () => {
+  it('the morning toast leaves by itself; the Main Menu keeps its line', async () => {
     const s = setup();
     openDay(s);
     s.menu.updateReady();
-    nextDay(s);
+    await nextDay(s);
     vi.advanceTimersByTime(UPDATE_TOAST_MS);
     expect(s.toast()).toBeNull();
     s.game.openPause();
@@ -542,6 +582,41 @@ describe('"Có bản mới" in the UI', () => {
     const s = setup();
     s.menu.updateReady();
     s.game.startGame(createNewGame('Quán Thử', 'normal', 7));
+    expect(s.toast()).toBeNull();
+  });
+
+  it('the toast shows the notes of the new build, else one line in their place', async () => {
+    const s = setup();
+    openDay(s);
+    s.menu.updateReady();
+    s.updateNotes.mockResolvedValueOnce([{ version: '999.0.0', vi: ['Một', 'Hai'], en: ['One', 'Two'] }]);
+    await nextDay(s);
+    expect(s.toast()!.querySelector('.toast-text')!.textContent).toBe('Một\nHai');
+    for (const answer of [() => Promise.resolve(undefined), () => Promise.resolve([]), () => Promise.reject(new Error('x'))]) {
+      s.updateNotes.mockImplementationOnce(answer);
+      s.game.dispatch({ type: 'start_day' });
+      await nextDay(s);
+      expect(s.toast()!.querySelector('.toast-text')!.textContent).toBe('Quán chạy êm hơn.');
+    }
+  });
+
+  it('notes that come after the doors opened, or after the player left, show nothing', async () => {
+    const s = setup();
+    openDay(s);
+    s.menu.updateReady();
+    let answer: (v: unknown) => void = () => undefined;
+    s.updateNotes.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await nextDay(s);
+    expect(s.toast()).toBeNull();
+    s.game.dispatch({ type: 'start_day' });
+    events(s);
+    answer(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.toast()).toBeNull();
+    await nextDay(s);
+    s.game.showMenu();
+    answer(undefined);
+    await vi.advanceTimersByTimeAsync(0);
     expect(s.toast()).toBeNull();
   });
 
@@ -579,11 +654,11 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.keep.mock.invocationCallOrder[0]!).toBeLessThan(s.applyUpdate.mock.invocationCallOrder[0]!);
   });
 
-  it('a bankrupt game is not saved over its last playable day', () => {
+  it('a bankrupt game is not saved over its last playable day', async () => {
     const s = setup();
     openDay(s);
     s.menu.updateReady();
-    nextDay(s);
+    await nextDay(s);
     const before = saves(s.storage).map((x) => x.savedAt);
     s.game.state!.bankrupt = true;
     vi.advanceTimersByTime(1000);

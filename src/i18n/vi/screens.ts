@@ -257,7 +257,7 @@ export const viScreens = {
   'screens.pause.run': 'Seed {seed} · {label}',
 
   'screens.update.ready': 'Có bản mới',
-  'screens.update.text': 'Game tự lưu ván trước khi tải lại.',
+  'screens.update.noNotes': 'Quán chạy êm hơn.',
   'screens.update.reload': 'Tải lại',
   'screens.update.reloading': 'Đang mở bản mới…',
   'screens.update.notSaved': 'Chưa lưu được ván nên chưa tải lại',

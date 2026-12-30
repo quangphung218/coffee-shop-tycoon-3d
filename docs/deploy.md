@@ -66,16 +66,30 @@ Trang dành cho người bảo trì repo có quyền push `main`.
 
 1. Tìm tag `v*` gần nhất. Nếu không có tag, in hướng dẫn tạo tag gốc và không đổi gì.
 2. Tính version mới. Nếu bằng version cũ, in `release: none (...)` và dừng.
-3. Dừng với lỗi nếu `package.json`, `package-lock.json` hay `CHANGELOG.md` còn thay đổi chưa commit, hoặc tag mới đã có.
+3. Dừng với lỗi nếu `package.json`, `package-lock.json`, `CHANGELOG.md` hay `src/data/player-notes.json` còn thay đổi chưa commit, hoặc tag mới đã có.
 4. Ghi version mới bằng `npm version <x.y.z> --no-git-tag-version` (sửa `package.json` và `package-lock.json`).
 5. Thêm mục `## [x.y.z] - YYYY-MM-DD` lên đầu `CHANGELOG.md`.
-6. Commit đúng 3 file đó với message `chore(release): vX.Y.Z` và tạo tag có chú thích `vX.Y.Z`.
+6. Đổi `"next"` trong `src/data/player-notes.json` thành version mới.
+7. Commit đúng 4 file đó với message `chore(release): vX.Y.Z` và tạo tag có chú thích `vX.Y.Z`.
 
-Xem trước version kế tiếp, không sửa gì:
+Xem trước version kế tiếp và ghi chú cho người chơi, không sửa gì:
 
 ```sh
 node scripts/release.mjs --dry-run
 ```
+
+### Ghi chú cho người chơi
+
+Khi có bản mới, toast trong quán hiện tối đa 3 dòng từ `src/data/player-notes.json` ([cách chạy](architecture.md#ghi-chú-cho-người-chơi-265)). `CHANGELOG.md` lấy từ commit nên không dùng cho người chơi.
+
+Khi PR đổi một điều người chơi nhìn thấy được:
+
+1. Thêm một dòng vào `vi` và một dòng vào `en` của mục `"version": "next"`. Nếu chưa có mục đó, thêm vào đầu file.
+2. Giữ mỗi dòng tối đa 45 ký tự.
+3. Viết điều người chơi thấy, không viết dòng commit. Ví dụ: "Kho báo sẵn số tiền còn thiếu".
+4. Chạy `npx vitest run tests/data`.
+
+Nếu PR không đổi gì người chơi thấy, không thêm dòng nào.
 
 ### Tạo tag gốc lần đầu
 

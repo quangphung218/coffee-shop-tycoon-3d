@@ -255,7 +255,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.pause.run': 'Seed {seed} · {label}',
 
   'screens.update.ready': 'New version ready',
-  'screens.update.text': 'The game autosaves before it reloads.',
+  'screens.update.noNotes': 'The shop runs better.',
   'screens.update.reload': 'Reload',
   'screens.update.reloading': 'Opening the new version…',
   'screens.update.notSaved': 'Game not saved, so no reload yet',

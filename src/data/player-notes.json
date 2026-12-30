@@ -1,0 +1,82 @@
+[
+  {
+    "version": "next",
+    "vi": [
+      "Màn mở đầu có con phố và quán cà phê",
+      "Khách và nhân viên gập được tay và chân",
+      "Hết ngày game mới báo có bản mới"
+    ],
+    "en": [
+      "The first screen shows the street and shop",
+      "People bend their elbows and knees",
+      "A new version waits until the day is over"
+    ]
+  },
+  {
+    "version": "0.62.0",
+    "vi": [
+      "Khách thân tặng quán món đồ có câu chuyện",
+      "Quà của khách bày ngay trong quán 3D"
+    ],
+    "en": [
+      "Friends give the shop gifts with a story",
+      "Gifts from guests stand in the 3D shop"
+    ]
+  },
+  {
+    "version": "0.61.4",
+    "vi": [
+      "Cà phê trong tách trên bàn hiện đủ hình tròn"
+    ],
+    "en": [
+      "Coffee in the cups on tables shows whole"
+    ]
+  },
+  {
+    "version": "0.61.2",
+    "vi": [
+      "Kho báo sẵn số tiền còn thiếu"
+    ],
+    "en": [
+      "The stock page shows the money still needed"
+    ]
+  },
+  {
+    "version": "0.61.1",
+    "vi": [
+      "Gợi ý nhập hàng tính cả khách từ chiến dịch"
+    ],
+    "en": [
+      "Suggested stock counts guests from campaigns"
+    ]
+  },
+  {
+    "version": "0.61.0",
+    "vi": [
+      "Sáu vị khách nhớ lần ghé trước",
+      "Bài học ngày 1 theo đúng việc đang làm"
+    ],
+    "en": [
+      "Six guests remember their last visit",
+      "Day 1 lessons follow what you do"
+    ]
+  },
+  {
+    "version": "0.60.1",
+    "vi": [
+      "Nút Tuyển chọn sẵn vai quán đang cần"
+    ],
+    "en": [
+      "Hire picks the role the shop needs"
+    ]
+  },
+  {
+    "version": "0.60.0",
+    "vi": [
+      "Khách chờ lâu thì có gợi ý thuê thêm Pha chế"
+    ],
+    "en": [
+      "Long waits bring a tip to hire a new Barista"
+    ]
+  }
+]

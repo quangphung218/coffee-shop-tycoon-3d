@@ -12,6 +12,7 @@
 //   nonet     no room for a cache and the server gone before the press: the old
 //             build opens again on the same save
 //   later     the notice is closed: the day opens without it, in the old build
+//   notes     the notice shows what is new in the build that waits (#265)
 //   nosave    the storage takes no save: "Tải lại" says so and never reloads
 //   tabs      two tabs: one reloads, the other keeps its day, can still import
 //             its old lazy chunk, which the server no longer has, and says so the
@@ -47,10 +48,10 @@
 //   dropped   the network drops while the new build downloads, with room and
 //             without: no notice, the old build goes on; the next check gets it
 //   sandbox   the game in an iframe with `sandbox`, which may not use a worker
-//   kill      a build with the kill switch: no registration and no cache left,
+//   kill      a build with the kill switch, which answers no question about notes: no registration and no cache left,
 //             the next visit comes from the network and registers nothing
 // SW_ONLY=update,tabs runs those cases only. Exits 1 on any FAIL.
-import { cpSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -79,14 +80,14 @@ const NEW_ITEM = 'wall_check_sw';
  * `off` turns the kill switch on, `item` adds a wall style (NEW_ITEM) older builds
  * do not know and drop from a save.
  */
-async function buildAs(outDir, tag, { main = '', scene = '', oldSaves = false, off = false, item = false } = {}) {
+async function buildAs(outDir, tag, { version = tag, main = '', scene = '', oldSaves = false, off = false, item = false } = {}) {
   // Always set: SERVICE_WORKER in vite.config.ts may be 'off' in the repo.
   process.env.CST_SW = off ? 'off' : 'on';
   try {
     await build({
       root: ROOT,
       logLevel: 'error',
-      define: { __APP_VERSION__: JSON.stringify(tag) },
+      define: { __APP_VERSION__: JSON.stringify(version) },
       build: { outDir, emptyOutDir: true },
       plugins: [
         {
@@ -191,7 +192,8 @@ async function main() {
   let browser;
   const rows = [];
   try {
-    await buildAs(dirs.v1, 'v1');
+    // An older version than every player note, so the notes of v2 are news to it.
+    await buildAs(dirs.v1, 'v1', { version: '0.0.1' });
     await buildAs(dirs.v2, 'v2', { item: true });
     await buildAs(dirs.v3, 'v3', { item: true });
     await buildAs(dirs.off, 'off', { off: true });
@@ -460,6 +462,20 @@ async function main() {
       check((await buildOf(page)) === 'v1', 'the old build opens from its cache');
       await back(page);
       check(await page.locator('.hud [data-action="open"]').isVisible(), 'on the same morning');
+    }, { late: true });
+
+    runCase('notes', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning }) => {
+      const page = await firstVisit();
+      await resume(page);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await toMorning(page);
+      await toastOf(page).waitFor({ timeout: WAIT_MS });
+      const text = await toastOf(page).locator('.toast-text').textContent();
+      const want = JSON.parse(readFileSync(join(ROOT, 'src/data/player-notes.json'), 'utf8')).flatMap((n) => n.vi).slice(0, 3).join('\n');
+      check(text === want, `the notice shows the notes of the new build: ${JSON.stringify(text)}`);
+      check(!server.state.requests.some((r) => r.path.includes('player-notes')), 'with no download of their own');
     }, { late: true });
 
     runCase('later', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning }) => {
@@ -868,6 +884,8 @@ async function main() {
       check(true, 'one visit after the kill switch: 0 registrations, 0 caches');
       await resume(visit);
       await toMorning(visit);
+      const said = toastOf(visit).locator('.toast-text');
+      check((await said.textContent({ timeout: WAIT_MS })) === 'Quán chạy êm hơn.', 'a worker that does not answer: one line in place of the notes');
       await press(visit, toastOf(visit).locator('[data-action="update"]'));
       await world(visit);
       await back(visit);

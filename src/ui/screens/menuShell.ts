@@ -53,6 +53,8 @@ export interface ShellOptions {
   onTransferTaken?(): void;
   /** Moves to the newer build updateReady() told about and reloads the page (#193, appUpdate.ts); called once the running game is saved. */
   applyUpdate?(): void;
+  /** What the newer build says about itself, unchecked (#265, playerNotes.ts reads it). */
+  updateNotes?(): Promise<unknown>;
   /** That game was saved in `slot`: the page of the newer build should open it (#265, returnMark.ts). Called before applyUpdate(). */
   onLeaveForUpdate?(slot: LineSlot): void;
   /** The save that mark names: opens once the scene is ready, with no menu. The menu shows when it does not load or the scene fails. */

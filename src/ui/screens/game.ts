@@ -12,7 +12,8 @@ import type { Command, GameEvent, GameState, NamedGuestId } from '../../sim/type
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
 import { formatMessage } from '../../i18n/format';
 import { h, isTyping } from '../core/dom';
-import { t } from '../core/i18n';
+import { currentLocale, t } from '../core/i18n';
+import { newestLines } from '../core/playerNotes';
 import { namedGuestName } from '../core/guestNames';
 import { messageLine, runSetupName } from '../core/names';
 import { objectIcon } from '../core/objectIcons';
@@ -42,6 +43,7 @@ import { createNewGame } from './newGame';
 import { slotOverwrite } from '../core/overwrite';
 import { createPause, type Overwrite } from './pause';
 import { createWeekEnd } from './weekEnd';
+import { APP_VERSION } from '../../version';
 
 export interface Shell {
   /** Running game, or null on the main menu. */
@@ -119,9 +121,14 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   // #193: set once a newer build is ready. Its toast shows only between two days (#265):
   // after "Sang ngày mới", until the doors open.
   let updateReload: (() => void) | null = null;
-  function showUpdate(): void {
-    if (!updateReload) return;
-    toasts.show({ key: 'update', replace: true, level: 'info', icon: 'i-sparkle', title: t('screens.update.ready'), text: t('screens.update.text'), action: { label: t('screens.update.reload'), name: 'update', run: updateReload, busy: t('screens.update.reloading') }, visibleMs: UPDATE_TOAST_MS });
+  async function showUpdate(): Promise<void> {
+    const morning = state;
+    if (!updateReload || !morning) return;
+    const { day } = morning;
+    const notes = newestLines(await options.updateNotes?.().catch(() => undefined), APP_VERSION, currentLocale());
+    // The answer may take a second: the player may have opened the doors or left meanwhile.
+    if (state !== morning || morning.day !== day || morning.phase !== 'preparation') return;
+    toasts.show({ key: 'update', replace: true, level: 'info', icon: 'i-sparkle', title: t('screens.update.ready'), text: notes.length > 0 ? notes.join('\n') : t('screens.update.noNotes'), detail: true, action: { label: t('screens.update.reload'), name: 'update', run: updateReload, busy: t('screens.update.reloading') }, visibleMs: UPDATE_TOAST_MS });
   }
   /** The doors open: nothing about a newer build during the day. */
   function hideUpdate(): void {
@@ -878,7 +885,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         toasts.clear();
         for (const u of unlocked) toasts.show(u);
       }
-      if (morning && state.phase === 'preparation') showUpdate();
+      if (morning && state.phase === 'preparation') void showUpdate();
       if (opened) hideUpdate();
       // Should the sim's notifies move, the button still shows.
       for (const policy of expired) toasts.show(highExpiryToast(policy, dispatch));

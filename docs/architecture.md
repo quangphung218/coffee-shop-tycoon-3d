@@ -1019,6 +1019,17 @@ Khi có bản mới:
 5. Trang bản mới mở lại đúng save đó, không qua Main Menu (#265). Xem [Quay lại đúng chỗ](#quay-lại-đúng-chỗ-sau-khi-tải-lại-265).
 6. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
 
+#### Ghi chú cho người chơi (#265)
+
+Ghi chú cho người chơi là 1–3 dòng ngắn về điều người chơi nhìn thấy được trong một version. File nguồn là `src/data/player-notes.json`, người viết tay. Cách viết: [deploy.md](deploy.md#ghi-chú-cho-người-chơi).
+
+1. `vite build` chép ghi chú của 10 version mới nhất vào `sw.js`. Ghi chú không nằm trong chunk nào của game.
+2. Buổi sáng có bản mới, trang cũ gửi `NOTES` cho worker đang chờ (`appUpdate.notes()`).
+3. `newestLines` (`src/ui/core/playerNotes.ts`) chọn 3 dòng mới nhất của các version sau version của trang.
+4. Nếu worker không trả lời trong 1 giây hoặc không có dòng nào, toast ghi "Quán chạy êm hơn."
+
+Không `fetch` một file JSON để lấy ghi chú. Worker cũ có thể trả về file cũ.
+
 #### Quay lại đúng chỗ sau khi tải lại (#265)
 
 Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`).

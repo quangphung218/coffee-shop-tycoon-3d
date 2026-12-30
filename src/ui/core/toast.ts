@@ -34,6 +34,8 @@ export interface ToastInput {
   replace?: boolean;
   /** One button in the toast ("Chuyển 2x"): runs `run`, then closes the toast. */
   action?: ToastAction;
+  /** Shows the detail at once on a phone's one line (#162); it still hides by itself. */
+  detail?: boolean;
   /** Hides after this many ms, at any level (an error too); default TOAST_VISIBLE_MS for info and success only. */
   visibleMs?: number;
 }
@@ -80,6 +82,8 @@ interface Live {
   busy?: boolean;
   /** #162: the detail is shown under the title on the phone's one line (tap or ⌄). */
   open: boolean;
+  /** Opened by the player, or an error: no countdown. */
+  stay?: boolean;
   more: HTMLButtonElement;
   level: NotifyLevel;
   visibleMs?: number;
@@ -256,12 +260,14 @@ export class Toasts {
     this.el.append(el);
     // An error says how to fix it ("Xoá bớt bản trong Tải game"): its detail shows at once.
     if (this.oneLine?.matches && input.level === 'error' && text) this.setOpen(toast, true);
+    else if (this.oneLine?.matches && input.detail && text) this.setOpen(toast, true, false);
     this.arm(toast);
   }
 
-  /** Shows or hides the detail line of `t`; an open toast does not close by itself. */
-  private setOpen(t: Live, on: boolean): void {
+  /** Shows or hides the detail line of `t`; a toast the player opened (`stay`) does not close by itself. */
+  private setOpen(t: Live, on: boolean, stay = on): void {
     t.open = on;
+    t.stay = stay;
     t.el.classList.toggle('is-open', on);
     t.more.setAttribute('aria-expanded', String(on));
     this.arm(t);
@@ -290,7 +296,7 @@ export class Toasts {
   private arm(t: Live): void {
     if (t.timer) clearTimeout(t.timer);
     t.timer = null;
-    if (t.hold || t.busy || t.open || (t.visibleMs === undefined && (t.level === 'warning' || t.level === 'error'))) return;
+    if (t.hold || t.busy || t.stay || (t.visibleMs === undefined && (t.level === 'warning' || t.level === 'error'))) return;
     t.timer = setTimeout(() => this.close(t), t.visibleMs ?? TOAST_VISIBLE_MS);
   }
 

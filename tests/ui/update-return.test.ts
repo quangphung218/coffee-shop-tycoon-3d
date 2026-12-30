@@ -93,6 +93,7 @@ describe('Tải lại for a new build (#265)', () => {
       } else click(a, '.rpt-layer [data-action="next-day"]');
       flush(a);
     }
+    await vi.advanceTimersByTimeAsync(0);
     const before = shop(a.game.state!);
     expect(a.game.state!.day).toBe(days + 1);
     expect(a.game.state!.staff).toHaveLength(1);
@@ -113,7 +114,7 @@ describe('Tải lại for a new build (#265)', () => {
   });
 
   /** A save made by a running game, and its slot. */
-  function saved(): { storage: StorageLike; slot: SaveSlot } {
+  async function saved(): Promise<{ storage: StorageLike; slot: SaveSlot }> {
     const storage = createMemoryStorage();
     const a = load(storage);
     a.game.startGame(createGameState('Quán Thử', 'normal', 7));
@@ -121,6 +122,7 @@ describe('Tải lại for a new build (#265)', () => {
     playToReport(a);
     click(a, '.rpt-layer [data-action="next-day"]');
     flush(a);
+    await vi.advanceTimersByTimeAsync(0);
     click(a, '.toast [data-action="update"]');
     const slot = a.onLeaveForUpdate.mock.calls[0]![0] as SaveSlot;
     a.close();
@@ -130,7 +132,7 @@ describe('Tải lại for a new build (#265)', () => {
   const finish = (scene: SceneGate): void => scene.set({ components: scene.state.components.map((c) => ({ ...c, status: 'done' as const })) });
 
   it('waits for the game part and the scene, over no menu; whichever comes last', async () => {
-    const { storage, slot } = saved();
+    const { storage, slot } = await saved();
     const scene = loading();
     const b = load(storage, { returnTo: slot, scene, attach: false });
     expect(b.menu.screens.current).toBeNull();
@@ -152,7 +154,7 @@ describe('Tải lại for a new build (#265)', () => {
     ['fails', { components: initialComponents().map((c) => (c.id === 'world' ? { ...c, status: 'error' as const } : c)) }],
     ['is slow', { slow: true }],
   ])('a scene that %s shows the menu, with Tiếp tục for the same save', async (_name, change) => {
-    const { storage, slot } = saved();
+    const { storage, slot } = await saved();
     const scene = loading();
     const b = load(storage, { returnTo: slot, scene });
     scene.set(change);
@@ -182,7 +184,7 @@ describe('Tải lại for a new build (#265)', () => {
       },
     ],
   ])('%s: the menu opens as usual', async (_name, returnTo) => {
-    const { storage, slot } = saved();
+    const { storage, slot } = await saved();
     const b = load(storage, { returnTo: returnTo(storage, slot) });
     await Promise.resolve();
     expect(b.menu.screens.current).toBe('menu');
@@ -190,7 +192,7 @@ describe('Tải lại for a new build (#265)', () => {
   });
 
   it('a save link that came along waits for the Main Menu, and the shop says so', async () => {
-    const { storage, slot } = saved();
+    const { storage, slot } = await saved();
     const b = load(storage, { returnTo: slot, transfer: 'xyz' });
     await Promise.resolve();
     expect(b.menu.screens.current).toBeNull();
@@ -201,7 +203,7 @@ describe('Tải lại for a new build (#265)', () => {
     expect(b.menu.screens.current).toBe('load');
   });
 
-  it('from the Main Menu, or with a bankrupt game, there is nothing to go back to', () => {
+  it('from the Main Menu, or with a bankrupt game, there is nothing to go back to', async () => {
     const a = load(createMemoryStorage());
     a.menu.updateReady();
     click(a, '[data-menu-line="update"] button');
@@ -210,6 +212,7 @@ describe('Tải lại for a new build (#265)', () => {
     playToReport(a);
     click(a, '.rpt-layer [data-action="next-day"]');
     flush(a);
+    await vi.advanceTimersByTimeAsync(0);
     a.game.state!.bankrupt = true;
     click(a, '.toast [data-action="update"]');
     expect(a.applyUpdate).toHaveBeenCalledTimes(2);

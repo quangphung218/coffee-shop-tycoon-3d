@@ -2279,6 +2279,8 @@ legend {
 .toast-text {
   font-size: var(--font-size-sm);
   color: var(--text-muted);
+  /* One player note per line (#265). */
+  white-space: pre-line;
 }
 /* ⌄ shows the detail on a phone held upright only (#162); two classes, to win over .icon-btn. */
 .toast > .toast-more {
@@ -3427,7 +3429,7 @@ html:not(.has-keys) .ui-screen.is-menu .btn:focus-visible {
     height: auto;
     overflow: visible;
     clip: auto;
-    white-space: normal;
+    white-space: pre-line;
     font-size: var(--font-size-xs);
   }
   .toast-more:not([hidden]) {
