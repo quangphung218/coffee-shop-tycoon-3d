@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { skipState } from '../../scripts/lib/saves.mjs';
-import { createAudio, type Audio } from '../../src/audio';
+import { createAudio, type Audio, type ShopNow } from '../../src/audio';
+import { barSeconds } from '../../src/audio/music';
 import { shopNow } from '../../src/game';
 import * as sim from '../../src/sim/index';
 import * as orders from '../../src/sim/orders';
@@ -122,6 +123,8 @@ function notesOf(name: Parameters<Audio['play']>[0]): number[] {
   return ctx.starts;
 }
 
+/** An empty shop on a dry morning. */
+const SHOP: ShopNow = { guests: 0, skipping: false, phase: 'opening', minute: 480, rain: false, paused: false };
 const DOOR: GameEvent[] = [{ type: 'doorbell', customerId: 1 }];
 
 describe('the mix', () => {
@@ -154,7 +157,7 @@ describe('the mix', () => {
     const level = (guests: number): number => {
       const audio = ready();
       const { sfx } = buses(audio);
-      audio.handleEvents(DOOR, { guests, skipping: false });
+      audio.handleEvents(DOOR, { ...SHOP, guests });
       const nodes = route(ctx.sources[0]);
       return nodes.slice(0, nodes.indexOf(sfx)).reduce<number>((all, n) => all * ((n as { gain: FakeParam }).gain.value || 1), 1);
     };
@@ -169,6 +172,54 @@ describe('the shop that main.ts tells the audio of', () => {
     const states: Record<CustomerState, number> = { entering: 0, queueing: 1, ordering: 1, waiting: 1, drinking: 1, paying: 1, leaving: 0, angry_leave: 0 };
     expect(Object.fromEntries(Object.keys(states).map((s) => [s, count(s as CustomerState)]))).toEqual(states);
   });
+
+  it('has the hour, the phase, the rain and the pause of the state', () => {
+    const state = { ...stateMod.createNewGame('Quán', 'normal', 7), minute: 700, phase: 'peak', weather: 'rainy', paused: true } as GameState;
+    expect(shopNow(state, false)).toEqual({ guests: 0, skipping: false, phase: 'peak', minute: 700, rain: true, paused: true });
+    expect(shopNow({ ...state, weather: 'hot', paused: false }, true)).toMatchObject({ rain: false, paused: false, skipping: true });
+  });
+});
+
+describe('the music follows the shop', () => {
+  /** Plays `seconds` of real time in the ticks of the music's timer. */
+  function pass(seconds: number): void {
+    for (let i = 0; i < seconds * 4; i++) {
+      ctx.currentTime += 0.25;
+      vi.advanceTimersByTime(250);
+    }
+  }
+  /** The brush of the rush lasts 0.12 s; no other instrument does. */
+  const brushes = (): number[] => ctx.starts.filter((_, i) => Math.abs(ctx.lengths[i]! - 0.12) < 0.001);
+
+  it('changes at most one bar and 1 s after the shop does, whenever that is', () => {
+    for (let late = 0; late < 16; late++) {
+      const audio = ready();
+      audio.setMusic(true);
+      audio.handleEvents([], SHOP);
+      pass(10 + late / 4);
+      expect(brushes()).toEqual([]);
+      const at = ctx.currentTime;
+      audio.handleEvents([], { ...SHOP, phase: 'peak', minute: 660 });
+      pass(8);
+      // The brush starts on the second of the four beats of a bar.
+      const bar = Math.min(...brushes()) - barSeconds('rush') / 4;
+      expect(bar - at).toBeLessThanOrEqual(barSeconds('morning') + 1.01);
+      expect(bar).toBeGreaterThan(at);
+      audio.dispose();
+    }
+  });
+
+  it('writes nothing while its slider is at 0, and starts within a tick when it goes up', () => {
+    const audio = ready();
+    audio.setVolumes(0, 0.5);
+    audio.setMusic(true);
+    pass(10);
+    expect(ctx.starts).toEqual([]);
+    audio.setVolumes(0.5, 0.5);
+    const at = ctx.currentTime;
+    pass(0.25);
+    expect(Math.min(...ctx.starts) - at).toBeLessThan(0.4);
+  });
 });
 
 describe('gaps in real seconds', () => {
@@ -179,7 +230,7 @@ describe('gaps in real seconds', () => {
     for (let i = 0; i < 200; i++) {
       ctx.currentTime = i / 10;
       const before = ctx.starts.length;
-      audio.handleEvents(DOOR, { guests, skipping: false });
+      audio.handleEvents(DOOR, { ...SHOP, guests });
       if (ctx.starts.length > before) times.push(ctx.currentTime);
     }
     const gaps = times.slice(1).map((t, i) => t - times[i]!);
@@ -351,7 +402,7 @@ describe('the week cups', () => {
 
   it('a close sound that still waits for a level-up gives way to the cups', () => {
     const audio = ready();
-    audio.handleEvents([{ type: 'level_up', level: 2, unlocks: { menu: [], upgrades: [], tools: [] } }, { type: 'dayEnded', day: 7 }], { guests: 0, skipping: true });
+    audio.handleEvents([{ type: 'level_up', level: 2, unlocks: { menu: [], upgrades: [], tools: [] } }, { type: 'dayEnded', day: 7 }], { ...SHOP, skipping: true });
     const before = ctx.gains.map((g) => g.gain.setTargetAtTime.mock.calls.length);
     ctx.currentTime = 0.5;
     audio.play('week', 1);

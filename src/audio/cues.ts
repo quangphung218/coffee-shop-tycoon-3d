@@ -1,4 +1,4 @@
-import type { GameEvent } from '../sim/types';
+import type { GameEvent, Phase } from '../sim/types';
 
 /**
  * Which sounds the events of a frame ask for, and how often and how loud each
@@ -7,12 +7,17 @@ import type { GameEvent } from '../sim/types';
 
 export type SoundName = 'doorbell' | 'steam' | 'cup' | 'coin' | 'good' | 'angry' | 'notify' | 'open' | 'close' | 'gift' | 'levelup' | 'upgrade' | 'week';
 
-/** The shop as the sounds of a frame are chosen. */
+/** The shop in one frame, as its sounds and its music follow it. */
 export interface ShopNow {
   /** Guests inside, queue included. */
   guests: number;
   /** "Tua đến lúc đóng cửa" ran this frame (#132). */
   skipping: boolean;
+  phase: Phase;
+  /** Minutes from midnight. */
+  minute: number;
+  rain: boolean;
+  paused: boolean;
 }
 
 /** Shortest real time between two of the same sound, s: game speed does not change it. */

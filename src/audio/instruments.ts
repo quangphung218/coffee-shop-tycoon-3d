@@ -1,8 +1,8 @@
 /** Instruments of the shop, computed as short mono buffers. No files. */
-export type Instrument = 'mallet' | 'bell' | 'cup' | 'coin' | 'steam' | 'keys';
+export type Instrument = 'keys' | 'mallet' | 'bell' | 'cup' | 'coin' | 'steam' | 'tap';
 
-/** In the order the first sounds of a visit need them. */
-export const INSTRUMENTS: readonly Instrument[] = ['mallet', 'bell', 'cup', 'coin', 'steam', 'keys'];
+/** In the order a visit needs them: the music starts at the first tap. */
+export const INSTRUMENTS: readonly Instrument[] = ['keys', 'mallet', 'bell', 'cup', 'coin', 'steam', 'tap'];
 
 const TAU = Math.PI * 2;
 /** Samples a second, Hz: nothing above 12 kHz is needed, and it is half the memory of 48 kHz. */
@@ -88,6 +88,19 @@ const RECIPES: Record<Instrument, Recipe> = {
         high += (low - high) * 0.16;
         wobble += (Math.random() * 2 - 1 - wobble) * 0.004;
         out[i] = (low - high) * (1 + 5 * wobble) * Math.min(1, i / (0.12 * RATE)) * Math.pow(1 - k, 0.7);
+      }
+    },
+  },
+  // The brush of the rush music.
+  tap: {
+    seconds: 0.12,
+    peak: 0.7,
+    make(out) {
+      let low = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / RATE;
+        low += (Math.random() * 2 - 1 - low) * 0.35;
+        out[i] = low * Math.exp(-t / 0.025) * Math.min(1, t / 0.004);
       }
     },
   },

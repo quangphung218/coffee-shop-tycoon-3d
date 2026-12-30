@@ -30,9 +30,9 @@ export function createMenuScene(evening: boolean): GameState {
 
 const INSIDE: ReadonlySet<CustomerState> = new Set(['queueing', 'ordering', 'waiting', 'drinking', 'paying']);
 
-/** The shop as the sounds of a frame need it. Read from the state, not from the drawn world: a skip (#132) draws none. */
+/** The shop as the audio needs it in each frame. Read from the state, not from the drawn world: a skip (#132) draws none. */
 export function shopNow(state: GameState, skipping: boolean): ShopNow {
   let guests = 0;
   for (const c of state.customers) if (INSIDE.has(c.state)) guests += 1;
-  return { guests, skipping };
+  return { guests, skipping, phase: state.phase, minute: state.minute, rain: state.weather === 'rainy', paused: state.paused };
 }

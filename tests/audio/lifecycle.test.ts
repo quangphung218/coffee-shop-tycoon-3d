@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAudio } from '../../src/audio';
 import { INSTRUMENTS } from '../../src/audio/instruments';
+import { barSeconds } from '../../src/audio/music';
 
 /** Just enough of Web Audio for createAudio: records state changes and started notes. */
 class FakeParam {
@@ -26,6 +27,7 @@ class FakeNode {
   gain = new FakeParam();
   frequency = new FakeParam();
   Q = new FakeParam();
+  playbackRate = new FakeParam();
   type = '';
   buffer: unknown = null;
   loop = false;
@@ -127,15 +129,15 @@ describe('audio while the page is hidden (#80)', () => {
 
   it('does not stack notes on resume: the next bar starts where the last scheduled one ended', () => {
     const { audio, ctx } = unlocked();
-    // One bar is scheduled from 0.1 s; it plays until 0.1 + BAR_S (3.2 s).
-    const lastBar = Math.max(...ctx.starts);
+    // One bar is scheduled from 0.1 s, its first note at once.
+    const end = Math.min(...ctx.starts) + barSeconds('rest');
     const scheduled = ctx.starts.length;
-    ctx.currentTime = 2.5;
+    ctx.currentTime = 3;
     audio.setHidden(true);
     audio.setHidden(false);
     const added = ctx.starts.slice(scheduled);
     expect(added.length).toBeGreaterThan(0);
-    for (const t of added) expect(t).toBeGreaterThanOrEqual(lastBar + 3.2 - 1e-9);
+    for (const t of added) expect(t).toBeGreaterThanOrEqual(end - 1e-9);
     audio.dispose();
   });
 

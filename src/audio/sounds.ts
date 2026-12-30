@@ -6,14 +6,14 @@ import type { Instrument } from './instruments';
  * All are in C major, and three notes, G A C, are the shop's own.
  */
 
-/** One note or strike at `at` (context time, s), `semitones` from the instrument's own pitch. `pan` is -1 (left) to 1. */
-export type Hit = (id: Instrument, at: number, semitones: number, level: number, pan?: number) => void;
+/** One note or strike at `at` (context time, s), `semitones` from the instrument's own pitch. `pan` is -1 (left) to 1; `seconds` ends it early. */
+export type Hit = (id: Instrument, at: number, semitones: number, level: number, pan?: number, seconds?: number) => void;
 
 /** Plays a sound at `t`; returns how long the music stays down for it, s, or nothing. `cups` is for the week cup only. */
 type Sound = (hit: Hit, t: number, cups: number) => number | void;
 
 /** Notes as MIDI numbers: C5 is 72. */
-const C5 = 72;
+export const C5 = 72;
 /** The shop's own notes: G4 A4 C5. */
 const SHOP = [67, 69, 72] as const;
 /** Notes of the door: G5 A5 B5 D6, from the bell's C6. */
@@ -33,7 +33,7 @@ const WEEK_CUP_S = 0.75;
 /** A change of at most `amount` up or down. */
 const vary = (amount: number): number => (Math.random() * 2 - 1) * amount;
 /** A change of speed of at most `share`, in semitones. */
-const varySpeed = (share: number): number => 12 * Math.log2(1 + vary(share));
+export const varySpeed = (share: number): number => 12 * Math.log2(1 + vary(share));
 
 /** Notes one after the other, each a little louder and further to the right than the last. */
 function run(hit: Hit, notes: readonly number[], t: number, gap: number, level: number, id: Instrument = 'mallet'): void {

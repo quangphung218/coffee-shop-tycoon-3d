@@ -211,7 +211,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
       if (menuScene.phase === 'report') menuScene = sim.createMenuScene(evening);
       spinMenuCamera(world, dt);
       const scene = menuScene;
-      runEvents(scene.events, [() => world?.update(scene, scene.tickAccumulator)]);
+      // The shop behind the menu makes no sound: null is the music of the menu.
+      runEvents(scene.events, [() => world?.update(scene, scene.tickAccumulator), () => audio?.handleEvents([], null)]);
     }
   }, requestAnimationFrame);
   requestAnimationFrame(frame);

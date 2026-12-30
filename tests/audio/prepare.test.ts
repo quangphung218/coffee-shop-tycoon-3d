@@ -57,7 +57,7 @@ describe('prepare() then unlock()', () => {
       expect(made).toHaveLength(1);
       a.setMusic(true);
       a.play('coin');
-      a.handleEvents([{ type: 'doorbell' }] as never);
+      a.handleEvents([{ type: 'doorbell' }] as never, null);
       vi.advanceTimersByTime(5000);
       expect(starts).toBe(0);
       expect(made[0]!.resume).not.toHaveBeenCalled();

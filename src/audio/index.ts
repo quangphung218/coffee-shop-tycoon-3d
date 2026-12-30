@@ -1,11 +1,12 @@
 import type { GameEvent } from '../sim/types';
 import { loudness, minGap, soundsForEvents, type ShopNow, type SoundName } from './cues';
 import { INSTRUMENTS, makeInstrument, type Instrument } from './instruments';
-import { createSounds } from './sounds';
+import { barSeconds, beatSeconds, createComposer, moodOf } from './music';
+import { C5, createSounds, varySpeed } from './sounds';
 
 /**
  * The sound of the shop, made with Web Audio, no files: short sounds of events
- * and a soft looping chord pad. prepare() creates the AudioContext in idle
+ * and music that follows the hour, the rush and the rain. prepare() creates the AudioContext in idle
  * time after the 3D scene is up: the first one of a browser session blocks the
  * main thread for ~145 ms, which the first tap would wait for (#194). It then
  * computes the instruments one by one; a sound that comes before its
@@ -14,7 +15,8 @@ import { createSounds } from './sounds';
  * that), and again on any gesture while it is not running (iOS suspends it on
  * a call or the lock screen, #90). A hidden page is silent (#80):
  * setHidden(true) suspends the context and stops the timers. Which event makes
- * which sound, and how often, is in cues.ts; the notes are in sounds.ts.
+ * which sound, and how often, is in cues.ts; the notes are in sounds.ts and
+ * music.ts.
  */
 
 export { soundForEvent, soundsForEvents, type ShopNow, type SoundName } from './cues';
@@ -32,27 +34,24 @@ export interface Audio {
   setVolumes(music: number, sfx: number): void;
   /** Plays one sound now: 'doorbell' is the bell of the door, 'week' the cups of the week (`cups`, 0 to 3). */
   play(name: SoundName, cups?: number): void;
-  /** Plays the sounds for one frame of sim events; `shop` is the shop in that frame. */
-  handleEvents(events: readonly GameEvent[], shop?: ShopNow): void;
+  /** Plays the sounds for one frame of sim events. Call it each frame: `shop` is the shop in that frame, null on the main menu. */
+  handleEvents(events: readonly GameEvent[], shop: ShopNow | null): void;
   setMusic(on: boolean): void;
   dispose(): void;
 }
 
-const MUSIC_GAIN = 0.16;
+const MUSIC_GAIN = 0.4;
 const SFX_GAIN = 0.6;
 /** The music under a big moment, as a share of its level, and how fast it goes down and comes back, s. */
 const DUCKED = 0.25;
 const DUCK_DOWN_S = 0.08;
 const DUCK_BACK_S = 0.6;
-/** C – Am – F – G, each chord one bar. Frequencies in Hz. */
-const CHORDS: readonly (readonly number[])[] = [
-  [261.63, 329.63, 392.0],
-  [220.0, 261.63, 329.63],
-  [174.61, 220.0, 261.63],
-  [196.0, 246.94, 293.66],
-];
-const BAR_S = 3.2;
-const SCHEDULE_AHEAD_S = 1.0;
+/** Bars are written this long before they play, s: a new kind of music waits this long and one bar at most. */
+const SCHEDULE_AHEAD_S = 1;
+/** A low note of the music stops after this many beats: slowed down that much, the piano would ring for 8 s. */
+const LOW_NOTE_BEATS = 2.4;
+/** Notes under C4 are low. */
+const C4 = 60;
 /** A skip that ends with a level-up: the close sound waits until the level-up is over, s. */
 const AFTER_LEVELUP_S = 2.2;
 /** A sound asked for while the context resumes plays once it runs, unless that took longer than this, ms. */
@@ -84,7 +83,9 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
   let musicTimer: ReturnType<typeof setInterval> | null = null;
   let warmTimer: ReturnType<typeof setTimeout> | null = null;
   let nextBarAt = 0;
-  let bar = 0;
+  /** The shop of the last frame; null on the main menu. */
+  let shop: ShopNow | null = null;
+  const nextBar = createComposer(Math.random);
   const lastPlayed = new Map<SoundName, number>();
   /** The last sound asked for between a gesture and the context running. */
   let waiting: { name: SoundName; cups: number; guests: number; at: number } | null = null;
@@ -120,7 +121,7 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     }, WARM_GAP_MS);
   }
 
-  function hit(out: AudioNode, id: Instrument, at: number, semitones: number, level: number, pan = 0): void {
+  function hit(out: AudioNode, id: Instrument, at: number, semitones: number, level: number, pan = 0, seconds = 0): void {
     const c = ctx!;
     const src = c.createBufferSource();
     const gain = c.createGain();
@@ -135,6 +136,11 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
       gain.connect(panner).connect(out);
     } else gain.connect(out);
     src.start(at);
+    if (seconds) {
+      gain.gain.setValueAtTime(level, at + seconds * 0.7);
+      gain.gain.linearRampToValueAtTime(0, at + seconds);
+      src.stop(at + seconds);
+    }
   }
 
   function duckMusic(at: number, seconds: number): void {
@@ -145,36 +151,19 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
   }
 
   function scheduleMusic(): void {
-    if (!ctx || !duck || !musicOn) return;
+    if (!ctx || !duck || !musicOn || volumes.music <= 0) return;
     // Timers are throttled in background tabs: skip missed bars instead of stacking them.
     if (nextBarAt < ctx.currentTime) nextBarAt = ctx.currentTime + 0.05;
     while (nextBarAt < ctx.currentTime + SCHEDULE_AHEAD_S) {
-      const chord = CHORDS[bar % CHORDS.length]!;
-      for (const f of chord) {
-        const osc = ctx.createOscillator();
-        const env = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.value = f;
-        env.gain.setValueAtTime(0.0001, nextBarAt);
-        env.gain.linearRampToValueAtTime(0.25, nextBarAt + 0.6);
-        env.gain.linearRampToValueAtTime(0.18, nextBarAt + BAR_S - 0.6);
-        env.gain.linearRampToValueAtTime(0.0001, nextBarAt + BAR_S + 0.3);
-        osc.connect(env).connect(duck);
-        osc.start(nextBarAt);
-        osc.stop(nextBarAt + BAR_S + 0.4);
+      const mood = moodOf(shop);
+      const beat = beatSeconds(mood);
+      for (const { id, at, midi, level } of nextBar(mood)) {
+        const when = nextBarAt + at * beat;
+        if (id === 'tap') hit(duck, id, when, varySpeed(0.1), level, 0.3);
+        // Low notes to the left, high ones to the right, as at a piano.
+        else hit(duck, id, when, midi - C5, level, (midi - 64) / 60, midi < C4 ? beat * LOW_NOTE_BEATS : 0);
       }
-      // A soft bass root an octave down.
-      const bass = ctx.createOscillator();
-      const bassEnv = ctx.createGain();
-      bass.frequency.value = chord[0]! / 2;
-      bassEnv.gain.setValueAtTime(0.0001, nextBarAt);
-      bassEnv.gain.exponentialRampToValueAtTime(0.3, nextBarAt + 0.01);
-      bassEnv.gain.exponentialRampToValueAtTime(0.0001, nextBarAt + BAR_S);
-      bass.connect(bassEnv).connect(duck);
-      bass.start(nextBarAt);
-      bass.stop(nextBarAt + BAR_S + 0.05);
-      nextBarAt += BAR_S;
-      bar += 1;
+      nextBarAt += barSeconds(mood);
     }
   }
 
@@ -298,9 +287,10 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
       applyVolumes();
     },
     play: (name, cups) => play(name, cups),
-    handleEvents(events, shop = { guests: 0, skipping: false }) {
-      const names = soundsForEvents(events, shop.skipping);
-      for (const name of names) play(name, 0, shop.guests, name === 'close' && names.includes('levelup') ? AFTER_LEVELUP_S : 0);
+    handleEvents(events, now) {
+      shop = now;
+      const names = soundsForEvents(events, shop?.skipping);
+      for (const name of names) play(name, 0, shop?.guests, name === 'close' && names.includes('levelup') ? AFTER_LEVELUP_S : 0);
     },
     setMusic(on) {
       musicOn = on;
