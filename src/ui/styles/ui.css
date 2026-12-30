@@ -2378,6 +2378,10 @@ legend {
   .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) .toast-action {
     grid-area: 1 / 3;
   }
+  /* Three notes at Cỡ chữ Lớn reached the HUD: the size of the open toast on a phone held upright. */
+  .toast:has(.toast-action[data-action="update"]) .toast-text {
+    font-size: var(--font-size-xs);
+  }
 }
 
 /* Day-1 serving hint (serveHints.ts): a cream pill over what to tap next.

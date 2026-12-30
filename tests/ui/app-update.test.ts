@@ -10,6 +10,7 @@ import { step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import { ASK_MS, CHECK_EVERY_MS, createAppUpdate, TAKE_OVER_MS, workerContainer, type AppUpdate } from '../../src/ui/core/appUpdate';
 import { setLocale } from '../../src/ui/core/i18n';
+import { ONE_LINE_MEDIA } from '../../src/ui/core/toast';
 import { mountGame, UPDATE_TOAST_MS } from '../../src/ui/screens/game';
 import { createMenuShell } from '../../src/ui/screens/menuShell';
 
@@ -490,6 +491,20 @@ describe('"Có bản mới" in the UI', () => {
     expect(s.toast()).toBeNull();
     await nextDay(s, () => expect(s.toast()).toBeNull());
     expect(s.toast()).not.toBeNull();
+  });
+
+  it('a phone held upright shows the notes at once, and the toast still closes by itself', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === ONE_LINE_MEDIA, addEventListener() {}, removeEventListener() {} }));
+    dispose.push(() => vi.unstubAllGlobals());
+    const s = setup();
+    s.updateNotes.mockResolvedValue([{ version: 'next', vi: ['Dòng một', 'Dòng hai', 'Dòng ba'], en: ['One', 'Two', 'Three'] }]);
+    openDay(s);
+    s.menu.updateReady();
+    await nextDay(s);
+    expect(s.toast()!.classList.contains('is-open')).toBe(true);
+    expect(s.toast()!.querySelector('.toast-text')!.textContent).toBe('Dòng một\nDòng hai\nDòng ba');
+    await vi.advanceTimersByTimeAsync(UPDATE_TOAST_MS);
+    expect(s.toast()).toBeNull();
   });
 
   it('a toast pushed aside by a newer one does not come back during the day', async () => {
