@@ -20,6 +20,7 @@ export const viStreet = {
   'street.change': 'Đổi',
   'street.changeSr': 'Đổi cách bán của tuần',
   'street.booked': 'Khách đoàn đã trả trước {item}, mai mới chọn được cách bán.',
+  'street.groupFirst': 'Chọn cách bán của tuần trước. Nhận đoàn rồi thì mai mới chọn được.',
   // A way read out: name, effect, room, coins
   'street.room.none': 'Gần như không có khách vào',
   'street.room.free': '{n} nhóm khách vào, quán còn chỗ',

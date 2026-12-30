@@ -1,6 +1,8 @@
-import { canSetSellWay, sellWayOptions, streetOf, type SellWayOption } from '../../sim';
+import { canSetSellWay, nextWeekStories, sellWayOptions, streetOf, type SellWayOption } from '../../sim';
 import { planSource, restockedFor } from '../../sim/inventory';
-import { bookedGroupItem } from '../../sim/policies';
+import { WEEK_LENGTH } from '../../sim/data/week';
+import { bookedGroupItem, highPriceDaysLeft, highWageDaysLeft } from '../../sim/policies';
+import { weekDay } from '../../sim/progression';
 import type { Command, GameState, SellWay } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, type Watcher } from '../core/dom';
 import { AVATAR_CELLS, icon } from '../core/icons';
@@ -189,6 +191,19 @@ export function wayRow(w: Watcher<GameState>, policy: HTMLElement): HTMLElement 
   );
   return el;
 }
+
+/**
+ * Days of High left to show; null while it is not on. The Monday of a week
+ * with stories puts both back to Chuẩn, so in the week before it High never
+ * lasts past the Sunday.
+ */
+export function highDaysLeft(state: GameState, policy: 'price' | 'wage'): number | null {
+  const left = policy === 'price' ? highPriceDaysLeft(state) : highWageDaysLeft(state);
+  return left === null || nextWeekStories(state).length === 0 ? left : Math.min(left, WEEK_LENGTH + 1 - weekDay(state));
+}
+
+/** Before a group is accepted while the week has no way yet: the prepaid price would lock the pick for the day. Empty otherwise. */
+export const groupFirstText = (state: GameState): string => (canSetSellWay(state) && streetOf(state)?.way === null ? t('street.groupFirst') : '');
 
 /** What an empty restock suggestion covers (restockedFor); 'street' in a week with stories that plans by the guests of the way. */
 export function restockCovers(state: GameState): ReturnType<typeof restockedFor> | 'street' {

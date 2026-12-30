@@ -280,10 +280,9 @@ function streetRow(id: string, label: string, now: number, before: number | null
 /** The stories, the way the shop picked, the one reason of the result, and guests a day and profit a guest against last week. */
 function streetSection(r: WeekResult, street: StreetResult, c: WeekCompare | null): HTMLElement {
   const days = Math.max(1, r.days.length);
-  const last = (id: StatId): number | null => c?.rows.find((row) => row.id === id)?.previous ?? null;
-  const guests = last('customersServed');
-  const profit = last('profit');
-  const profitEach = guests && profit !== null ? profit / guests : null;
+  const guests = c?.previous.customersServed ?? null;
+  // The daily profits, before the upgrade charge of a week without stories: this week's figure has none either.
+  const profitEach = c && guests ? c.previous.profit / guests : null;
   const eachMoney = (dong: number): string => signed(Math.round(dong / 1000) * 1000);
   return section(
     'i-tip',

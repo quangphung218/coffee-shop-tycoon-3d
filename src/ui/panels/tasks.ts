@@ -36,7 +36,7 @@ import { highEndedNow } from '../highExpiry';
 import { suggestionText } from '../report/savedText';
 import { highPriceEndedText } from './menu';
 import { highWageEndedText } from './staff';
-import { currentWayName, restockCovers, streetBox } from './street';
+import { currentWayName, groupFirstText, restockCovers, streetBox } from './street';
 import { dotJoin, linkBtn, openOtherPanel, reasonLine, sender, setReason, withIcon } from './widgets';
 
 export interface DayTask {
@@ -679,7 +679,9 @@ function eventOffer(state: GameState, id: DayEventId): string {
     const item = groupOfferItem(state);
     if (!item) return t('panels.tasks.groupNoDrink');
     const unit = groupUnitPrice(state, item);
-    return t('panels.tasks.groupOffer', { size: GROUP_SIZE, item: itemName(item), prepaid: GROUP_SIZE * unit, from: GROUP_FROM_MINUTE, until: GROUP_UNTIL_MINUTE, refund: groupRefund(unit) });
+    const offer = t('panels.tasks.groupOffer', { size: GROUP_SIZE, item: itemName(item), prepaid: GROUP_SIZE * unit, from: GROUP_FROM_MINUTE, until: GROUP_UNTIL_MINUTE, refund: groupRefund(unit) });
+    const first = groupFirstText(state);
+    return first ? `${first} ${offer}` : offer;
   }
   if (id === 'street_festival_stall') {
     const item = stallOfferItem(state);

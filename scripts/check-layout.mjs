@@ -4164,8 +4164,10 @@ function weekEndSave(mods) {
   return saveText(mods.save, s, FIXED_NOW);
 }
 
-/** #268: phones, the tablet's side panel and desktop. */
+/** #268: the two smallest phones, phones, the tablet's side panel and desktop. */
 const STREET_VIEWPORTS = [
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
   { width: 360, height: 740 },
   { width: 390, height: 844 },
   { width: 768, height: 1024 },

@@ -1,7 +1,7 @@
 import { isOpen } from '../../sim/clock';
 import { baristaCrewSpeed, crewSpeedMult } from '../../sim/crew';
 import { totalWages } from '../../sim/economy';
-import { canChangePolicy, HIGH_WAGE_DAYS, highWageDaysLeft, highWageJustEnded, policyLevel, WAGE_POLICY, wageMult } from '../../sim/policies';
+import { canChangePolicy, HIGH_WAGE_DAYS, highWageJustEnded, policyLevel, WAGE_POLICY, wageMult } from '../../sim/policies';
 import { STAFF_TRAITS } from '../../sim/data/staffTraits';
 import { UNIFORMS, uniformOf, type Uniform } from '../../sim/data/uniforms';
 import { tipHireRole } from '../../sim/report';
@@ -18,7 +18,7 @@ import { avatarIcon, ROLE_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
 import { lockPolicyChoice, messageText } from './menu';
-import { wayRow } from './street';
+import { highDaysLeft, wayRow } from './street';
 import { dropdown, inlineConfirm, keepFocus, reasonLine, segmented, sender, setIconText, setReason, toggle, withIcon, type DropdownOption } from './widgets';
 
 export const ROLE_ORDER: readonly StaffRole[] = ['barista', 'server', 'cleaner', 'marketer', 'none'];
@@ -225,9 +225,9 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
   });
   const wageEnded = h('div', { class: 'reason', hidden: true, attrs: { 'data-notice': 'wage-ended', role: 'status' } }, h('p', { text: highWageEndedText() }), wageResetBtn);
   w.watch(
-    (s) => `${highWageDaysLeft(s) ?? ''}|${highWageJustEnded(s)}|${canChangePolicy(s)}`,
+    (s) => `${highDaysLeft(s, 'wage') ?? ''}|${highWageJustEnded(s)}|${canChangePolicy(s)}`,
     (_, s) => {
-      const left = highWageDaysLeft(s);
+      const left = highDaysLeft(s, 'wage');
       wageLeft.hidden = left === null;
       wageLeft.textContent = left === null ? '' : highWageLeftText(left);
       // Setting a wage only works while preparing, so the notice shows then.

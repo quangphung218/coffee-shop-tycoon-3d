@@ -6,7 +6,7 @@ import { itemCost } from '../../sim/insights';
 import { ITEM_PRICE_MAX_RATIO, ITEM_PRICE_MIN_RATIO, ITEM_PRICE_STEP, ITEM_WALKOUT_FROM_RATIO, itemPrice, itemPriceBand, itemPriceLock } from '../../sim/menuPrice';
 import { stockOf } from '../../sim/inventory';
 import { streetOf } from '../../sim';
-import { bookedGroupItem, canChangePolicy, HIGH_PRICE_DAYS, HIGH_PRICE_WALKOUT, highPriceDaysLeft, highPriceJustEnded, policyLevel, policyRefusal, PREMIUM_FROM_RATING, PRICE_POLICY } from '../../sim/policies';
+import { bookedGroupItem, canChangePolicy, HIGH_PRICE_DAYS, HIGH_PRICE_WALKOUT, highPriceJustEnded, policyLevel, policyRefusal, PREMIUM_FROM_RATING, PRICE_POLICY } from '../../sim/policies';
 import { isUnlocked, weekDay } from '../../sim/progression';
 import type { Command, GameState, MenuItemDef, MenuItemId, PolicyId, PolicyLevel, UpgradeId } from '../../sim/types';
 import { MENU_REQUIRES, menuBlockedMessage } from '../../sim/upgrades';
@@ -19,7 +19,7 @@ import { fresh } from '../core/fresh';
 import { MENU_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
-import { wayRow } from './street';
+import { highDaysLeft, wayRow } from './street';
 import { openOtherPanel, reasonLine, segmented, sender, setIconText, setReason, toggle, withIcon } from './widgets';
 
 const PRICE_LEVELS: readonly PolicyLevel[] = ['low', 'standard', 'high'];
@@ -285,9 +285,9 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
   });
   const priceEnded = h('div', { class: 'reason', hidden: true, attrs: { 'data-notice': 'price-ended', role: 'status' } }, h('p', { text: highPriceEndedText() }), resetBtn);
   w.watch(
-    (s) => `${highPriceDaysLeft(s) ?? ''}|${highPriceJustEnded(s)}|${policyRefusal(s, 'price') === null}`,
+    (s) => `${highDaysLeft(s, 'price') ?? ''}|${highPriceJustEnded(s)}|${policyRefusal(s, 'price') === null}`,
     (_, s) => {
-      const left = highPriceDaysLeft(s);
+      const left = highDaysLeft(s, 'price');
       priceLeft.hidden = left === null;
       priceLeft.textContent = left === null ? '' : highPriceLeftText(left);
       // The notice shows only while its button works.

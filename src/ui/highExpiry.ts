@@ -107,7 +107,8 @@ export function highEndedNow(state: GameState, policy: HighPolicy): boolean {
 export function highPolicyBadge(state: GameState, policy: HighPolicy): number {
   if (policyRefusal(state, policy) || streetOf(state)) return 0;
   const left = policy === 'price' ? highPriceDaysLeft(state) : highWageDaysLeft(state);
-  return left === 1 || highEndedNow(state, policy) ? 1 : 0;
+  // The Monday after ends High whatever is set today (#268): no last day to remind of.
+  return (left === 1 && nextWeekStories(state).length === 0) || highEndedNow(state, policy) ? 1 : 0;
 }
 
 export const menuBadge = (state: GameState): number => highPolicyBadge(state, 'price');

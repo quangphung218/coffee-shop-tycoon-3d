@@ -1926,13 +1926,24 @@
 .wk-street-table td > .ic {
   vertical-align: middle;
 }
-/* Sums of eight digits from the second month on: Tuần này against last week needs the width of a phone. */
-.rpt-body:has(.wk-street) .wk-compare :is(th, td) {
-  padding-inline: 2px;
-}
-.rpt-body:has(.wk-street) .wk-compare :is(td.is-num, .wk-delta) {
-  font-size: min(var(--font-size-value), 3.6vw);
-}
-.rpt-body:has(.wk-street) .wk-compare td:first-child {
-  overflow-wrap: normal;
+/* Sums of eight digits from the second month on: on a phone the change goes under this week's figure. */
+@media (max-width: 479px) {
+  .rpt-body:has(.wk-street) .wk-compare tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .rpt-body:has(.wk-street) .wk-compare :is(th, td):first-child {
+    grid-row: 1 / span 2;
+  }
+  .rpt-body:has(.wk-street) .wk-compare :is(th, td).is-num {
+    grid-column: 2;
+    border-bottom: 0;
+  }
+  .rpt-body:has(.wk-street) .wk-compare thead tr {
+    border-bottom: var(--size-frame-outline) solid var(--border-outline);
+  }
+  .rpt-body:has(.wk-street) .wk-compare thead th {
+    border-bottom: 0;
+  }
 }

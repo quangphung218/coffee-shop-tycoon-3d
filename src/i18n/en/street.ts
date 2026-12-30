@@ -16,6 +16,7 @@ export const enStreet: Record<keyof typeof viStreet, string> = {
   'street.change': 'Change',
   'street.changeSr': 'Change how to sell this week',
   'street.booked': 'A group prepaid {item}, so you can pick how to sell tomorrow.',
+  'street.groupFirst': 'Pick how to sell this week first. Once you accept the group, you can only pick tomorrow.',
   'street.room.none': 'Almost no guests come in',
   'street.room.free': '{n, plural, one {# group} other {# groups}} of guests come in, the shop has room',
   'street.room.full': '{n, plural, one {# group} other {# groups}} of guests come in, the shop is full',

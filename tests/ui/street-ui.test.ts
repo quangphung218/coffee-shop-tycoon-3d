@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
+import { loadGame, saveGame } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { bestSellWay, dispatch as simDispatch, nextWeekStories, sellWayOptions, step, type SellWayOption } from '../../src/sim';
@@ -15,8 +16,9 @@ import { renderInventoryPanel } from '../../src/ui/panels/inventory';
 import { renderMenuPanel } from '../../src/ui/panels/menu';
 import { renderStaffPanel } from '../../src/ui/panels/staff';
 import { WAY_COINS, WAY_COLUMNS, WAY_DOOR_COLUMN, wayRows, type WayRow } from '../../src/ui/panels/street';
-import { dayTasks, renderTasksPanel } from '../../src/ui/panels/tasks';
+import { dayTasks, eventDecisionView, renderTasksPanel } from '../../src/ui/panels/tasks';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { formatMoney } from '../../src/ui/core/format';
 import { weekGoalView } from '../../src/ui/weekGoal';
 import { monday, mondayWith } from './street-shops';
 
@@ -249,6 +251,58 @@ describe('the general price and wage in a week with stories', () => {
   });
 });
 
+describe('the week before the first stories', () => {
+  it('says High lasts to the Sunday at most, and does not ask to set it again', () => {
+    for (const [render, policy] of [[renderMenuPanel, 'price'], [renderStaffPanel, 'wage']] as const) {
+      const badge = policy === 'price' ? menuBadge : staffBadge;
+      for (const [weekday, since, on, off] of [[6, 6, 2, 7], [7, 6, 1, 6], [7, 1, 1, 1]] as const) {
+        for (const stories of [true, false]) {
+          const s = monday(2, { on: stories });
+          const start = s.week!.startedDay;
+          s.day = s.today.day = start + weekday - 1;
+          s.policies = { ...s.policies!, [policy]: 'high' };
+          if (policy === 'price') s.highPriceSinceDay = start + since - 1;
+          else s.highWageSinceDay = start + since - 1;
+          const { body } = mount(s, render);
+          expect(q(body, `[data-hint="${policy}-left"]`).textContent, `${policy} ${weekday} ${since} ${stories}`).toContain(`${stories ? on : off} ngày`);
+          expect(badge(s)).toBe(!stories && off === 1 ? 1 : 0);
+        }
+      }
+    }
+  });
+});
+
+describe('a group booking on Monday', () => {
+  const offer = (s: GameState): string => {
+    s.week!.plan.find((p) => p.day === 1)!.event = 'group_booking';
+    return eventDecisionView(s)!.offer;
+  };
+  it('says to pick the way first, only while there is one to pick', () => {
+    const s = mondayWith(['rush']);
+    expect(offer(s)).toMatch(/^Chọn cách bán của tuần trước\./);
+    simDispatch(s, { type: 'set_sell_way', way: 'soft' });
+    expect(offer(s)).not.toContain('Chọn cách bán');
+    expect(offer(monday(5, { on: false }))).not.toContain('Chọn cách bán');
+  });
+});
+
+describe('a save opened in the middle of a week', () => {
+  it('keeps the way that was picked, and an old save of week 3 keeps Mức giá', () => {
+    const s = mondayWith(['rival', 'rush']);
+    simDispatch(s, { type: 'set_sell_way', way: 'hands' });
+    const storage = createMemoryStorage();
+    expect(saveGame(s, '1', storage, 0).ok).toBe(true);
+    const back = loadGame('1', storage);
+    if (!back.ok) throw back.error;
+    expect(q(mount(back.value).body, '[data-chosen]').textContent).toBe('Thêm người phụ');
+    // Started its week before the stories were on: the block is not there, the switch is.
+    const old = monday(3, { on: false });
+    old.streetStories = true;
+    expect(box(mount(old).body).hidden).toBe(true);
+    expect(q(mount(old, renderMenuPanel).body, '[data-policy="price"]').hidden).toBe(false);
+  });
+});
+
 /** A played Monday, then the week scored that evening with `street` as its result. */
 function weekEnd(state: GameState): HTMLElement {
   const root = document.createElement('div');
@@ -301,6 +355,7 @@ describe('the week summary', () => {
 
   it('shows the reason, the two figures and next week’s stories, no upgrade line, and one main button', () => {
     const s = mondayWith(['rival', 'rush'], { roles: ['barista', 'server', 'cleaner'] });
+    s.week!.archive = [{ index: 4, startedDay: 22, revenue: 30_000_000, profit: 14_000_000, customersServed: 1000, stars: 4, score: 80, cups: 2, upgradeCharge: 9_000_000 }];
     simDispatch(s, { type: 'set_sell_way', way: 'soft' });
     playWeek(s);
     const r = s.week!.result!;
@@ -309,7 +364,9 @@ describe('the week summary', () => {
     expect(block.querySelectorAll('[data-story]')).toHaveLength(2);
     expect(q(block, '[data-line="reason"]').textContent).toBe(reasonText(r.street!, r));
     expect(q(block, '[data-stat="guests"] .rpt-strong').textContent).toBe(String(r.street!.served));
-    expect(q(block, '[data-stat="profit-each"]')).toBeTruthy();
+    // Last week's profit a guest is before its upgrade charge, as this week's.
+    const previous = s.week!.archive!.at(-2);
+    if (previous) expect(q(block, '[data-stat="profit-each"] .rpt-muted').textContent).toBe(formatMoney(Math.round(previous.profit / previous.customersServed / 1000) * 1000));
     expect([...el.querySelectorAll('[data-block="next-week"] [data-story]')].map((e) => e.getAttribute('data-story'))).toEqual(nextWeekStories(s));
     expect(el.querySelector('[data-block="profit-rule"], [data-line="profit-formula"], [data-next="size"], [data-next="size-hint"]')).toBeNull();
     expect(el.textContent).not.toMatch(/trừ dần|giá Cao/i);
