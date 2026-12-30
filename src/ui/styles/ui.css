@@ -3888,12 +3888,12 @@ html.reduce-motion .range::-moz-range-thumb {
 
 /* Small screens: room over the card for the bulbs (index.html, #263). Last, so
    it wins over the paddings above. */
-@media (max-width: 640px) and (orientation: landscape), (max-height: 700px) and (orientation: portrait) {
+@media (max-width: 640px) and (orientation: landscape), (max-height: 800px) and (orientation: portrait) {
   .ui-screen.is-menu {
     padding-top: 64px;
   }
 }
-@media (max-height: 900px) and (orientation: portrait) {
+@media (max-height: 1000px) and (orientation: portrait) {
   html[data-text-size] .ui-screen.is-menu {
     padding-top: 64px;
   }

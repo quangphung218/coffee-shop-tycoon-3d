@@ -106,7 +106,7 @@
       }
       /* Small screens, where the menu would cover them: at the top, over the
          card (ui.css keeps the room). */
-      @media (max-width: 640px) and (orientation: landscape), (max-height: 700px) and (orientation: portrait) {
+      @media (max-width: 640px) and (orientation: landscape), (max-height: 800px) and (orientation: portrait) {
         .bulbs {
           top: calc(env(safe-area-inset-top, 0px) + 10px);
           left: 50%;
@@ -114,7 +114,7 @@
         }
       }
       /* At a larger text size the card is taller and would cover them up to here. */
-      @media (max-height: 900px) and (orientation: portrait) {
+      @media (max-height: 1000px) and (orientation: portrait) {
         html[data-text-size] .bulbs {
           top: calc(env(safe-area-inset-top, 0px) + 10px);
           width: min(92vw, 400px);

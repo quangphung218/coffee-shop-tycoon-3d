@@ -2603,7 +2603,9 @@ async function checkContinueWaiting(browser, viewport, save, results) {
 }
 
 /** Phones held upright where the card once covered the bulbs (#263), between the heights of the CSS queries too. */
-const BULB_SIZES = [[360, 640], [360, 720], [390, 720], [412, 732], [390, 844], [412, 915]];
+const BULB_SIZES = [[360, 640], [360, 720], [390, 720], [412, 732], [360, 800], [390, 844], [412, 915]];
+/** Free pixels under the bulbs: another device's font can make the card a line or so taller. */
+const BULB_ROOM = 8;
 /** Widths of the no-wrap check on the Main Menu (UX-309). */
 const MENU_VIEWPORTS = [
   { width: 390, height: 844 },
@@ -2681,11 +2683,11 @@ async function checkBulbs(browser, save, results) {
     for (const [width, height] of BULB_SIZES) {
       await page.setViewportSize({ width, height });
       await settle(page);
-      const m = await page.evaluate(() => {
-        const top = document.querySelector('nav.w-menu').getBoundingClientRect().top;
+      const m = await page.evaluate((room) => {
+        const top = document.querySelector('nav.w-menu').getBoundingClientRect().top - room;
         const bulbs = [...document.querySelectorAll('#bulbs circle')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
         return { shown: bulbs.length, under: bulbs.filter((r) => r.bottom > top).length };
-      });
+      }, BULB_ROOM);
       if (m.shown !== 18 || m.under > 0) fails.push(`${width}×${height}: ${m.shown} bulbs, ${m.under} under the card`);
     }
     results.push({ viewport: '360–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: fails.length === 0, detail: `${BULB_SIZES.length} cỡ màn`, fails });
