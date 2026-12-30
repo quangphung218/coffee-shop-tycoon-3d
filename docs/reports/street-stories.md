@@ -6,7 +6,9 @@ Công tắc `STREET_STORIES` đang **tắt**. Khi tắt, mọi ván chạy đún
 
 ## Kết quả
 
-@@RESULT@@
+Trên seed 161–190, cả 19 tiêu chí đều đạt.
+
+Ba số nằm sát trần: tuần 3–6 (73 %, trần 75 %), tuần 8–12 (71 %, trần 75 %) và tuần 7 (80 %, trần 80 %). Trên seed 101–130, ba số này là 64 %, 60 % và 67 %. Hai nhóm 30 seed lệch nhau tới 13 điểm.
 
 Người chơi trong bảng là bot (`tests/longsim/street.ts`). Chưa có người thật nào chơi thử luật này.
 
@@ -30,15 +32,48 @@ Bot giỏi được chỉnh theo quán trong ảnh ngày 29 của issue, không 
 
 ## Tiêu chí
 
-@@CRITERIA@@
+| Tiêu chí | Giới hạn | Seed 161–190 | Đạt |
+| --- | --- | --- | --- |
+| Tuần 3–6, giỏi, 3 cúp | 50–75 % | 73 % | Có |
+| Tuần 3–6, giỏi, từ 2 cúp | ≥ 85 % | 100 % | Có |
+| Tuần 3–6, bình thường, từ 1 cúp | ≥ 80 % | 99 % | Có |
+| Tuần 8–12, giỏi, 3 cúp | 40–75 % | 71 % | Có |
+| Tuần 8, 10, 12 (một chuyện), giỏi, 3 cúp | 35–80 % | 71 % | Có |
+| Tuần 9, 11 (hai chuyện), giỏi, 3 cúp | 35–80 % | 70 % | Có |
+| Tuần 7, giỏi, 3 cúp | ≤ 80 % | 80 % | Có |
+| Tuần 8–12, bình thường, từ 1 cúp | ≥ 75 % | 100 % | Có |
+| Tuần hai chuyện, bình thường, từ 1 cúp | ≥ 80 % | 100 % | Có |
+| Tuần 3–6, cách bán hay nhất chiếm nhiều nhất | ≤ 60 % | 46 % | Có |
+| Tuần 4–6, lãi thêm so với cách hay nhất tuần trước (trung vị) | ≥ 5 % | 30 % | Có |
+| Hai chuyện, 6 quán, cách bán chiếm nhiều nhất | ≤ 60 % | 50 % | Có |
+| Hai chuyện, 6 quán, theo từng cặp chuyện | ≤ 80 % | 66 %; 59 %; 70 % | Có |
+| Hai chuyện, 3 cúp: đọc quán so với thuộc bảng | ≥ +10 điểm | 62 % / 48 % | Có |
+| Tuần 3–6, 3 cúp: giỏi so với cách bán cố định tốt nhất | ≥ +15 điểm | 73 % / 43 % | Có |
+| Số cúp trung bình: giỏi so với ngừng nâng cấp | không thấp hơn | 2,72 / 2,20 | Có |
+| Dễ: giỏi 3 cúp (tuần 3–6); bình thường từ 1 cúp | ≥ Thường; ≥ 90 % | 96 %; 100 % | Có |
+| Khó: giỏi 3 cúp (tuần 3–6) | < Thường | 38 % | Có |
+| Phá sản, mọi bot, 12 tuần | 0 | 0 | Có |
 
-Người chơi giỏi tính riêng thì có một cách bán hay nhất ở @@GOODPAIR@@ số tuần hai chuyện. Tiêu chí 60 % tính trên cả 6 quán.
+Tiêu chí "hai chuyện, ≤ 60 %" tính trên cả 6 quán. Tính riêng quán của người chơi giỏi thì con số là 78 %: hai trong ba cặp chuyện có `feast`, và quán lớn hợp với giá cao ở cả hai.
 
 ## Tắt và bật ở ba mức khó
 
 Cùng seed 161–190, 30 ván mỗi dòng. Cột cúp là tỉ lệ tuần.
 
-@@OFFON@@
+| Mức | Người chơi | Luật | Tuần 3–6: 3 cúp / từ 2 / từ 1 | Tuần 8–12: 3 cúp / từ 2 / từ 1 | Cúp trung bình | Tiền cuối tuần 12 (triệu) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dễ | Giỏi | Tắt | 100 % / 100 % / 100 % | 100 % / 100 % / 100 % | 3,00 | 4.480 |
+| Dễ | Giỏi | Bật | 96 % / 100 % / 100 % | 99 % / 100 % / 100 % | 2,98 | 4.352 |
+| Dễ | Bình thường | Tắt | 0 % / 25 % / 100 % | 0 % / 9 % / 100 % | 1,16 | 398 |
+| Dễ | Bình thường | Bật | 0 % / 1 % / 100 % | 0 % / 11 % / 100 % | 1,07 | 355 |
+| Thường | Giỏi | Tắt | 100 % / 100 % / 100 % | 100 % / 100 % / 100 % | 3,00 | 3.849 |
+| Thường | Giỏi | Bật | 73 % / 100 % / 100 % | 71 % / 100 % / 100 % | 2,72 | 3.616 |
+| Thường | Bình thường | Tắt | 0 % / 39 % / 100 % | 0 % / 35 % / 100 % | 1,36 | 337 |
+| Thường | Bình thường | Bật | 0 % / 0 % / 99 % | 0 % / 0 % / 100 % | 1,00 | 287 |
+| Khó | Giỏi | Tắt | 100 % / 100 % / 100 % | 100 % / 100 % / 100 % | 3,00 | 2.898 |
+| Khó | Giỏi | Bật | 38 % / 100 % / 100 % | 56 % / 100 % / 100 % | 2,51 | 2.864 |
+| Khó | Bình thường | Tắt | 0 % / 30 % / 100 % | 0 % / 53 % / 100 % | 1,42 | 253 |
+| Khó | Bình thường | Bật | 0 % / 0 % / 78 % | 0 % / 0 % / 97 % | 0,89 | 206 |
 
 Khi tắt, bot giỏi đạt 3 cúp ở mọi tuần 8–12. Bản thử trong issue đo 42 % ở mốc này. Bot ở đây chơi mạnh hơn, nên cột "tắt" chỉ dùng để so với cột "bật" cùng bảng.
 
@@ -46,13 +81,25 @@ Khi tắt, bot giỏi đạt 3 cúp ở mọi tuần 8–12. Bản thử trong i
 
 Số trong bảng là chênh lệch tỉ lệ 3 cúp so với người chơi giỏi, tính bằng điểm phần trăm. Giới hạn là +5.
 
-@@TRICKS@@
+| Mẹo | Tuần 3–6 | Tuần 8–12 | Tuần 3–12 |
+| --- | --- | --- | --- |
+| Cho nhân viên nghỉ rồi gọi lại | −40,0 | −42,7 | −41,3 |
+| Sa thải rồi thuê lại | −37,5 | −29,3 | −33,0 |
+| Để dành tiền tới thứ Hai | −0,8 | +2,0 | +0,7 |
+| Để dành tiền tới thứ Ba | −3,3 | −1,3 | −2,3 |
 
 ## Khách gặp món hết hàng
 
 "Nhập gợi ý" tính theo khách của ngày: chuyện, cách bán, thời tiết và sự kiện. Bảng ghi tỉ lệ khách gặp món hết hàng của người chơi giỏi, seed 161–190.
 
-@@STOCK@@
+| Chuyện | Trung bình | Tuần cao nhất |
+| --- | --- | --- |
+| `feast` | 0,05 % | 1,0 % |
+| `feast` + `rival` | 0,21 % | 1,2 % |
+| `feast` + `rush` | 0,12 % | 1,2 % |
+| `rival` | 0,08 % | 0,8 % |
+| `rival` + `rush` | 0,17 % | 1,2 % |
+| `rush` | 0,05 % | 0,8 % |
 
 Cách cũ nhập theo số bán của hôm qua. Với cách đó, vài tuần hai chuyện có tới 16,6 % khách gặp món hết hàng.
 
@@ -76,6 +123,7 @@ Hai luật không có trong issue:
 
 ## Giới hạn đã biết
 
+- Ở mức Khó, người chơi bình thường không có cúp nào ở 22 % số tuần 3–6. Khi tắt luật, tỉ lệ này là 0 %.
 - Loại chuyện quyết định nhiều tới độ khó. Người giỏi vượt mục tiêu dễ nhất ở tuần `feast`, khó nhất ở tuần `rush` và `rival` + `rush`.
 - Người chơi bình thường được ít cúp hơn trước, vì người này không chọn cách bán.
 - Giá riêng từng món không nằm trong mục tiêu.
