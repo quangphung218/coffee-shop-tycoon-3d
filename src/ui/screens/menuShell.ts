@@ -8,6 +8,7 @@ import { analytics as sharedAnalytics, type Analytics } from '../analytics';
 import { setAnalyticsConsent } from '../analyticsEvents';
 import { localeReady } from '../../i18n/format';
 import { currentLocale, setLocale } from '../core/i18n';
+import { nunitoInShop } from '../core/loadProgress';
 import { SceneGate } from '../core/sceneGate';
 import type { LocateGuest } from '../hud/guestTags';
 import type { LocateHint } from '../hud/serveHints';
@@ -390,6 +391,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       }, LEAVE_MS);
     }
     if (name === null) {
+      void nunitoInShop(html);
       tellTransfer();
       tellUpdate();
     } else

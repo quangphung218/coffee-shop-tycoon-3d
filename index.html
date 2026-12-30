@@ -113,6 +113,13 @@
           width: min(92vw, 400px);
         }
       }
+      /* At a larger text size the card is taller and would cover them up to here. */
+      @media (max-height: 900px) and (orientation: portrait) {
+        html[data-text-size] .bulbs {
+          top: calc(env(safe-area-inset-top, 0px) + 10px);
+          width: min(92vw, 400px);
+        }
+      }
       #scene {
         position: fixed;
         inset: 0;
@@ -338,6 +345,8 @@
         try {
           var saved = JSON.parse(localStorage.getItem('cst3d:settings') || 'null');
           if (saved && (saved.language === 'vi' || saved.language === 'en')) lang = saved.language;
+          // As applyTextSize (menuShell.ts), so the bulbs do not move when the menu comes.
+          if (saved && (saved.textSize === 'medium' || saved.textSize === 'large')) document.documentElement.setAttribute('data-text-size', saved.textSize);
         } catch (e) {}
         if (!lang) {
           var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).filter(function (l) {

@@ -3893,3 +3893,8 @@ html.reduce-motion .range::-moz-range-thumb {
     padding-top: 64px;
   }
 }
+@media (max-height: 900px) and (orientation: portrait) {
+  html[data-text-size] .ui-screen.is-menu {
+    padding-top: 64px;
+  }
+}

@@ -89,9 +89,10 @@ Font chữ:
 
 - Nunito từ `@fontsource/nunito` (SIL OFL 1.1, xem [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)), khai báo trong `src/ui/styles/fonts.css`.
 - Chỉ subset `latin` và `vietnamese`, weight 400 và 700; 600 và 800 hiển thị bằng 700.
-- `@font-face` của `Nunito` dùng `font-display: optional`. Lần đầu mở trang, chữ dùng font của máy với số đo của Nunito (`Nunito Fallback`). Font không đổi trong một lần mở.
+- `@font-face` của `Nunito` dùng `font-display: optional`. Lần đầu mở trang, chữ dùng font của máy với số đo của Nunito (`Nunito Fallback`). Font không đổi khi menu đang hiện.
 - Lần đầu mở trang không tải Nunito cho chữ: `--font-family-base` chỉ có `Nunito` khi `<html>` có class `has-nunito`.
 - Từ lần thứ hai, script inline thêm class đó, `preload` bốn file font từ cache của Service Worker, và chữ dùng Nunito. Không bỏ bước `preload` này: thiếu nó, Chrome dùng font của máy ở mọi lần mở.
+- Lần đầu mở trang, khi người chơi vào quán, `nunitoInShop()` tải `Nunito Canvas` 400 và 700 rồi thêm class `nunito-late`. Từ lúc đó chữ dùng Nunito. Mất mạng thì chữ giữ font của máy.
 - Canvas (biển tên, bong bóng, ảnh chia sẻ) dùng họ `Nunito Canvas`: cùng file, `font-display: swap`. Chờ `document.fonts.load()` rồi mới vẽ.
 - `#ui` nằm trong safe area (`env(safe-area-inset-*)` ở `index.html`); canvas phủ cả màn hình. Toạ độ từ `world.screenPoint` phải trừ `#ui.offsetLeft/offsetTop` (`inUi` trong `src/main.ts`).
 - Token `--font-family-base` nằm ở `src/ui/styles/tokens.css`.

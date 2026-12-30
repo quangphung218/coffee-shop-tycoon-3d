@@ -253,3 +253,9 @@ html.reduce-motion {
   --font-family-base: 'Nunito', 'Nunito Fallback', 'Nunito Fallback Android', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
 }
+/* A first visit, once the player is in the shop (nunitoInShop in loadProgress.ts). Chrome
+   does not use an `optional` face that comes late, so this is the `swap` family. */
+:root.nunito-late {
+  --font-family-base: 'Nunito Canvas', 'Nunito Fallback', 'Nunito Fallback Android', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
