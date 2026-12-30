@@ -361,8 +361,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     },
     // "Xem tổng kết tuần": the week summary, whose "Sang tuần N+1" starts the next week.
     onWeekEnd: () => {
-      if (!state?.week?.result) return;
+      const result = state?.week?.result;
+      if (!result) return;
       screens.show('weekEnd');
+      options.onWeekShown?.(result.cups);
       syncReport();
     },
   });

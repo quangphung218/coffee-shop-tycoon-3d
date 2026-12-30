@@ -33,13 +33,19 @@ const RATE = 48000;
 const VOLUMES = { music: 0.5, sfx: 0.8 };
 /** Rendered after the last frame, for the sounds that still ring, s. */
 const TAIL_S = 4;
+/**
+ * Played before a scene that starts mid-day and left out of every number, s:
+ * longer than the longest gap between two of a sound. Without it a short scene
+ * starts with every sound free to play, which no moment of a real day does.
+ */
+const LEAD_S = 6;
 /** Scenes rendered at the same time. */
 const PAGES = 3;
 /** Day 21: a shop that three weeks of play have filled. */
 const BUSY_DAY = 21;
 const BUSY_TEAM = ['cleaner', 'barista'];
 
-/** `from`, `to`: game minutes of day 21 to hear; `to` null: until the report. `skip`: Tua from `from`. `levelUp`: that day also levels up. */
+/** `from`, `to`: game minutes of day 21 to hear; `to` null: until the report. `skip`: Tua from `from`. `cups`: the week summary opens 3 s after the report, with that many. `levelUp`: that day also levels up. */
 const SCENES = {
   'day-8x': { title: 'Day 21, 8x', speed: 8, from: 420, to: null },
   'rush-8x': { title: 'Rush, 8x', speed: 8, from: 660, to: 780 },
@@ -49,6 +55,7 @@ const SCENES = {
   'evening-2x': { title: 'Rainy evening, 2x', speed: 2, from: 1110, to: 1200, weather: 'rainy' },
   'end-1x': { title: 'End of the day, 1x', speed: 1, from: 1200, to: null },
   'levelup-1x': { title: 'Level up, 1x', speed: 1, from: 1200, to: null, levelUp: true },
+  'week-1x': { title: 'End of the week, 3 cups', speed: 1, from: 1200, to: null, cups: 3 },
   skip: { title: 'Skip to the end', speed: 1, from: 720, to: null, skip: true },
   'skip-levelup': { title: 'Skip, level up', speed: 1, from: 720, to: null, skip: true, levelUp: true },
 };
@@ -73,7 +80,7 @@ function busyMorning(mods) {
   return s;
 }
 
-/** One entry per frame with an event: `{ at, events, guests, skipping }`, `at` in real seconds. */
+/** One entry per frame with an event: `{ at, events, guests, skipping }`, `at` in real seconds; `{ at, cups }` opens the week summary. */
 function playScene(mods, morning, scene) {
   const s = structuredClone(morning);
   if (scene.weather) s.weather = scene.weather;
@@ -89,7 +96,8 @@ function playScene(mods, morning, scene) {
     frame += 1;
   };
   if (!mods.sim.dispatch(s, { type: 'start_day' })) throw new Error('start_day refused');
-  while (s.minute < scene.from) {
+  const lead = scene.skip || scene.from <= 420 ? 0 : LEAD_S;
+  while (s.minute < scene.from - lead * MINUTES_PER_SECOND * scene.speed) {
     s.events = [];
     autoPlay(mods, s);
     mods.sim.step(s, 1);
@@ -102,7 +110,11 @@ function playScene(mods, morning, scene) {
     take();
   }
   take();
-  return { frames, seconds: frame / FPS };
+  if (scene.cups !== undefined) {
+    frame += 3 * FPS;
+    frames.push({ at: frame / FPS, cups: scene.cups });
+  }
+  return { frames, lead, seconds: frame / FPS };
 }
 
 /** src/audio of `root` as one script that sets window.audioCode. */
@@ -129,7 +141,7 @@ function exportRef(ref) {
 }
 
 /** In the page: plays `frames` through createAudio() and returns the sounds heard and the levels. */
-async function renderInPage({ frames, seconds, volumes, rate, tail, wav }) {
+async function renderInPage({ frames, lead, seconds, volumes, rate, tail, wav }) {
   const length = Math.ceil((seconds + tail) * rate);
   const offline = new OfflineAudioContext(2, length, rate);
   // The offline context says 'suspended' while it waits for a frame; to the game it runs.
@@ -176,6 +188,15 @@ async function renderInPage({ frames, seconds, volumes, rate, tail, wav }) {
   const jobs = frames.map((f) => ({
     at: f.at,
     run() {
+      if (f.cups !== undefined) {
+        // The audio of a base before #276 has no such sound.
+        const before = started;
+        try {
+          audio.play('week', f.cups);
+        } catch {}
+        if (started > before) sounds.push({ name: 'week', at: f.at });
+        return;
+      }
       const shop = { guests: f.guests, skipping: f.skipping };
       // Alone, each event tells which sound it made. The end of a day decides on its notices and its level-up together.
       const last = f.events.some((e) => e.type === 'dayEnded');
@@ -200,8 +221,8 @@ async function renderInPage({ frames, seconds, volumes, rate, tail, wav }) {
     });
   }
   const buffer = await offline.startRendering();
-  const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];
-  return { sounds, lufs: loudness(channels, rate), peakDb: truePeak(channels), wav: wav ? toWav(channels, rate) : null };
+  const channels = [0, 1].map((c) => buffer.getChannelData(c).subarray(lead * rate));
+  return { sounds: sounds.filter((s) => s.at >= lead), lufs: loudness(channels, rate), peakDb: truePeak(channels), wav: wav ? toWav(channels, rate) : null };
 
   /** Integrated loudness, ITU-R BS.1770-4: K-weighting, 400 ms blocks every 100 ms, gates at -70 LUFS and 10 LU under the mean. */
   function loudness(chs, fs) {
@@ -322,12 +343,12 @@ async function main(argv) {
       while (next < jobs.length) {
         const i = next++;
         const { id, scene, b } = jobs[i];
-        const { frames, seconds } = playScene(mods, morning, scene);
+        const { frames, lead, seconds } = playScene(mods, morning, scene);
         const page = await browser.newPage();
         await page.addScriptTag({ content: b.code });
-        const r = await page.evaluate(renderInPage, { frames, seconds, volumes: VOLUMES, rate: RATE, tail: TAIL_S, wav: wavDir !== null });
+        const r = await page.evaluate(renderInPage, { frames, lead, seconds, volumes: VOLUMES, rate: RATE, tail: TAIL_S, wav: wavDir !== null });
         await page.close();
-        const n = countSounds(r.sounds, seconds);
+        const n = countSounds(r.sounds, seconds - lead);
         rows[i] = `| ${scene.title} | ${b.name} | ${n.count} | ${n.perSecond.toFixed(2)} | ${n.most} | ${(n.repeated * 100).toFixed(1)}% | ${r.lufs.toFixed(1)} | ${r.peakDb.toFixed(1)} dB |`;
         if (r.wav) writeFileSync(join(wavDir, `${id}-${b.name.replace(/\W+/g, '-')}.wav`), Buffer.from(r.wav, 'base64'));
       }

@@ -131,6 +131,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     locateHint: (target) => inUi(world?.screenPoint(target)),
     locateGuest: (target) => inUi(world?.screenPoint(target)),
     previewStyle: (slot, id) => world?.setStylePreview(slot, id),
+    onWeekShown: (cups) => audio?.play('week', cups),
     onGameStart: () => {
       // "Mới" marks belong to the game that opened them.
       fresh.clear();

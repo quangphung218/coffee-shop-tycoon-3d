@@ -29,6 +29,8 @@ export interface ShellOptions {
   /** Applies changed settings outside the UI (audio, renderer, camera keys). */
   onSettingsChange?(settings: Settings): void;
   onResetCamera?(): void;
+  /** The week summary opened, with this many cups. */
+  onWeekShown?(cups: number): void;
   /** A game was started or loaded. */
   onGameStart?(state: GameState): void;
   /** Back on the main menu, no game running. */

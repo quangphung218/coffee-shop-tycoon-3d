@@ -193,7 +193,7 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 
 | GameEvent | Ai dùng |
 | --- | --- |
-| `doorbell`, `brew`, `cash`, `angry`, `served`, `cleaned` | Âm thanh, hiệu ứng trong cảnh; `served`/`angry` còn sinh review. |
+| `doorbell`, `brew`, `cash`, `angry`, `served`, `cleaned` | Âm thanh (trừ `cleaned`), hiệu ứng trong cảnh; `served`/`angry` còn sinh review. |
 | `named_guest_arrived` | Một khách có tên quay lại (#246). Kèm `customerId`, `guestId`, câu nói `line` (`good`, `wait`, `sold_out`, `friend`, `object`) và món `itemId`. `src/ui/hud/guestTags.ts` hiện câu đó ở cửa trong 4 giây. Lần tới đầu tiên không phát sự kiện. |
 | `named_guest_gift` | Khách có tên vừa được phục vụ thì tặng quán món đồ (`stage: 1`) hoặc đổi món đó một lần (`stage: 2`) (#257). Kèm `customerId`, `guestId`. `guestTags.ts` hiện câu nói 4 giây, rồi `game.ts` mới hiện toast có nút "Xem chuyện". Món đang cất thì đổi mà không phát sự kiện. |
 | `notify`, `low_stock`, `review` | Toast. `notify` mang `key` (khoá trong `src/i18n/vi.ts`) và `params`; toast hiện `t(key, params)` theo ngôn ngữ đang chọn. Trường `text` là cùng câu đó bằng tiếng Việt, giữ cho code cũ đọc trong lúc chuyển UI sang key (#134). Xem [Chuỗi hiển thị (#134)](#chuỗi-hiển-thị-134). |
@@ -901,7 +901,20 @@ Mọi tiếng đều tạo bằng Web Audio, không có file. `src/audio` không
 | File | Nội dung |
 | --- | --- |
 | `src/audio/cues.ts` | Sự kiện nào thành tiếng nào, khoảng cách và độ to theo số khách. Thuần, không gọi Web Audio. |
+| `src/audio/instruments.ts` | Sáu nhạc cụ, mỗi nhạc cụ là một buffer tính bằng code. |
+| `src/audio/sounds.ts` | Nốt của từng tiếng. Ba nốt Sol, La, Đô (`SHOP`) là ba nốt của quán. |
 | `src/audio/index.ts` | `AudioContext`, limiter, nhạc, `unlock`, `setHidden`. |
+
+| Tiếng | Khi nào |
+| --- | --- |
+| `doorbell`, `steam`, `cup`, `coin` | Khách vào, máy bắt đầu pha, món được phục vụ, khách trả tiền. |
+| `good`, `angry` | Đánh giá 5 sao, khách bỏ về. |
+| `notify` | `notify` khác mức `info`, hoặc `low_stock`. |
+| `open`, `close` | `notify` có khoá `shop.opened`, và `dayEnded`. Không dùng phase `opening`: phase này quay lại sau mỗi giờ cao điểm. |
+| `gift`, `levelup`, `upgrade` | `named_guest_gift` hoặc `regular_milestone`, `level_up`, mua nâng cấp. |
+| `week` | Mở Tổng kết tuần: `onWeekShown(cups)` của `ShellOptions`, mỗi cúp một cụm nốt. |
+
+`audio.play('doorbell')` phát tiếng chuông cửa từ ngoài vòng khung hình.
 
 Khoảng cách giữa hai tiếng cùng loại:
 
@@ -910,6 +923,10 @@ Khoảng cách giữa hai tiếng cùng loại:
 - `shopNow()` trong `src/game.ts` đếm khách từ state. Vì vậy, số khách vẫn đúng khi tua, lúc `drawWorld` không chạy.
 
 Khi tua (#132), chỉ có tiếng lên cấp và tiếng đóng cửa. Tiếng đóng cửa phát sau khi tiếng lên cấp hết.
+
+`prepare()` tính từng nhạc cụ lúc rảnh, cách nhau 40 ms, và dừng khi trang ẩn. Tiếng nào tới trước nhạc cụ của nó thì tính nhạc cụ đó ngay, nên lần chạm đầu vẫn có tiếng.
+
+Nhạc lùi còn 25 % khi có `close`, `levelup` hoặc `week`, rồi trở lại. Hàm của tiếng trả về số giây nhạc lùi.
 
 Nếu có tiếng trong lúc context đang resume, tiếng đó phát khi context chạy. Chờ quá 1 giây thì bỏ tiếng đó.
 
@@ -975,7 +992,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 
 `AudioContext` đầu tiên của trình duyệt chặn main thread khoảng 145 ms (#194). Vì vậy, `prepareAudioWhenIdle` gọi `audio.prepare()` lúc rảnh, sau `cst:world`:
 
-- `prepare()` chỉ tạo context và hai bus. Hàm không gọi `resume()` và không phát nhạc.
+- `prepare()` tạo context, các bus, rồi tính nhạc cụ lúc rảnh ([Âm thanh](#âm-thanh)). Hàm không gọi `resume()` và không phát nhạc.
 - Safari không có `requestIdleCallback`: `whenIdle` dùng `setTimeout` 500 ms.
 - Trang đang ẩn thì chưa tạo context; hàm chờ tới khi trang hiện.
 - Người chơi đã chạm trước khi có audio (nút chờ cảnh 3D, #263) thì hàm gọi luôn `unlock()`, để vào quán là có tiếng.
@@ -985,7 +1002,7 @@ Cử chỉ đầu tiên gọi `unlock()`: nhạc bắt đầu và context resume
 
 `watchAudioVisibility` gọi `audio.setHidden()` theo `visibilitychange`:
 
-- Trang ẩn thì `ctx.suspend()` và dừng timer nhạc.
+- Trang ẩn thì `ctx.suspend()`, dừng timer nhạc và timer tính nhạc cụ.
 - Trang hiện thì resume, kể cả khi đang Tạm dừng. Nhạc chạy tiếp sau ô nhịp đã xếp.
 - Cử chỉ lúc trang ẩn không resume (#80).
 

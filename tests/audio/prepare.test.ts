@@ -4,8 +4,8 @@ import { createAudio } from '../../src/audio';
 /** #194: prepare() pays for the AudioContext in idle time; only unlock() (a gesture) makes sound. */
 
 const node = (): Record<string, unknown> => {
-  const param = { value: 0, setValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() };
-  return { gain: param, frequency: param, threshold: param, knee: param, ratio: param, attack: param, release: param, connect: (n: unknown) => n, start: () => void starts++, stop: vi.fn() };
+  const param = { value: 0, setValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() };
+  return { gain: param, frequency: param, playbackRate: param, threshold: param, knee: param, ratio: param, attack: param, release: param, connect: (n: unknown) => n, start: () => void starts++, stop: vi.fn() };
 };
 let starts = 0;
 let made: FakeContext[] = [];
@@ -19,6 +19,8 @@ class FakeContext {
   createGain = node;
   createOscillator = node;
   createDynamicsCompressor = node;
+  createBufferSource = node;
+  createBuffer = (_c: number, n: number) => ({ getChannelData: () => new Float32Array(n) });
   resume = vi.fn(async () => void (this.state = 'running'));
   suspend = vi.fn(async () => void (this.state = 'suspended'));
   close = vi.fn(async () => undefined);
@@ -54,7 +56,7 @@ describe('prepare() then unlock()', () => {
       a.prepare();
       expect(made).toHaveLength(1);
       a.setMusic(true);
-      a.play('cash');
+      a.play('coin');
       a.handleEvents([{ type: 'doorbell' }] as never);
       vi.advanceTimersByTime(5000);
       expect(starts).toBe(0);

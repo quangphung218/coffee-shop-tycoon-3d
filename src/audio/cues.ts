@@ -5,7 +5,7 @@ import type { GameEvent } from '../sim/types';
  * may come. Pure: no Web Audio here, so the limits are tested without it.
  */
 
-export type SoundName = 'doorbell' | 'brew' | 'cash' | 'notify' | 'angry' | 'close' | 'levelup' | 'upgrade';
+export type SoundName = 'doorbell' | 'steam' | 'cup' | 'coin' | 'good' | 'angry' | 'notify' | 'open' | 'close' | 'gift' | 'levelup' | 'upgrade' | 'week';
 
 /** The shop as the sounds of a frame are chosen. */
 export interface ShopNow {
@@ -16,9 +16,23 @@ export interface ShopNow {
 }
 
 /** Shortest real time between two of the same sound, s: game speed does not change it. */
-const MIN_GAP_S: Record<SoundName, number> = { doorbell: 1.4, brew: 3.2, cash: 0.9, notify: 3, angry: 2.5, close: 2, levelup: 2, upgrade: 0.25 };
+const MIN_GAP_S: Record<SoundName, number> = {
+  doorbell: 1.4,
+  steam: 3.2,
+  cup: 1.1,
+  coin: 0.9,
+  good: 9,
+  angry: 2.5,
+  notify: 3,
+  open: 2,
+  close: 2,
+  gift: 2,
+  levelup: 2,
+  upgrade: 0.25,
+  week: 2,
+};
 /** Sounds that come with every guest: in a full shop the gap is this many times longer. */
-const CROWDED: Partial<Record<SoundName, number>> = { doorbell: 2.2, brew: 1.6, cash: 1.8 };
+const CROWDED: Partial<Record<SoundName, number>> = { doorbell: 2.2, steam: 1.6, cup: 2, coin: 1.8 };
 /** Guests inside from which the shop is full. */
 const FULL_SHOP = 16;
 /** How much softer the sounds of CROWDED are in a full shop. */
@@ -44,14 +58,24 @@ export function soundForEvent(event: GameEvent): SoundName | null {
     case 'doorbell':
       return 'doorbell';
     case 'brew':
-      return 'brew';
+      return 'steam';
+    case 'served':
+      return 'cup';
     case 'cash':
-      return 'cash';
+      return 'coin';
+    case 'review':
+      return event.review.stars >= 5 ? 'good' : null;
     case 'angry':
       return 'angry';
     case 'notify':
+      // Sent by openShop alone. The phase 'opening' also comes back after each rush.
+      if (event.key === 'shop.opened') return 'open';
+      return event.level === 'info' ? null : 'notify';
     case 'low_stock':
       return 'notify';
+    case 'named_guest_gift':
+    case 'regular_milestone':
+      return 'gift';
     case 'dayEnded':
       return 'close';
     default:

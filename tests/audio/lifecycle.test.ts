@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAudio } from '../../src/audio';
+import { INSTRUMENTS } from '../../src/audio/instruments';
 
 /** Just enough of Web Audio for createAudio: records state changes and started notes. */
 class FakeParam {
@@ -14,6 +15,9 @@ class FakeParam {
     return this;
   }
   exponentialRampToValueAtTime(): this {
+    return this;
+  }
+  cancelScheduledValues(): this {
     return this;
   }
 }
@@ -42,6 +46,8 @@ class FakeContext {
   sampleRate = 8000;
   destination = {};
   starts: number[] = [];
+  /** Instruments computed so far. */
+  buffers = 0;
   suspend = vi.fn(async () => {
     this.state = 'suspended';
   });
@@ -71,6 +77,7 @@ class FakeContext {
     return { threshold: param, knee: param, ratio: param, attack: param, release: param, connect: <T>(next: T): T => next };
   }
   createBuffer(): { getChannelData(): Float32Array } {
+    this.buffers += 1;
     return { getChannelData: () => new Float32Array(8) };
   }
 }
@@ -89,6 +96,8 @@ afterEach(() => {
 function unlocked(): { audio: ReturnType<typeof createAudio>; ctx: FakeContext } {
   const audio = createAudio({ music: 0.5, sfx: 0.5 });
   audio.unlock();
+  // The instruments are computed in idle time first, so the only timer left is that of the music.
+  vi.advanceTimersByTime(1000);
   audio.setMusic(true);
   return { audio, ctx: FakeContext.last! };
 }
@@ -148,6 +157,32 @@ describe('audio while the page is hidden (#80)', () => {
     audio.unlock();
     expect(FakeContext.last).not.toBeNull();
     audio.dispose();
+  });
+});
+
+describe('the instruments, computed one by one in idle time (#276)', () => {
+  it('stop while the page is hidden and go on when it shows', () => {
+    const audio = createAudio({ music: 0.5, sfx: 0.5 });
+    audio.prepare();
+    const ctx = FakeContext.last!;
+    vi.advanceTimersByTime(90);
+    expect(ctx.buffers).toBe(2);
+    audio.setHidden(true);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(5000);
+    expect(ctx.buffers).toBe(2);
+    audio.setHidden(false);
+    vi.advanceTimersByTime(5000);
+    expect(ctx.buffers).toBe(INSTRUMENTS.length);
+    expect(vi.getTimerCount()).toBe(0);
+    audio.dispose();
+  });
+
+  it('stop for good on dispose', () => {
+    const audio = createAudio({ music: 0.5, sfx: 0.5 });
+    audio.prepare();
+    audio.dispose();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
