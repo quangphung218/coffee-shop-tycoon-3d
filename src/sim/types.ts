@@ -861,7 +861,7 @@ export interface StreetWeek {
   peak?: StreetPart;
 }
 
-/** Why a week with stories ended as it did; the first case that applies, in this order (weekReason). */
+/** Why a week with stories ended as it did; the first case that applies, in this order (streetResult). */
 export type StreetReasonCode =
   | 'full_best'
   | 'full'

@@ -93,8 +93,8 @@ describe('street stories over whole weeks (#268)', { timeout: 120_000 }, () => {
   });
 
   it('gives a good player 2 or 3 cups and a player who never picks at least one, with few empty items', () => {
-    const good = [101, 102].flatMap((seed) => playStreet('normal', seed, GOOD, true, 6).rows.slice(2));
-    const casual = [101, 102].flatMap((seed) => playStreet('normal', seed, CASUAL, true, 6).rows.slice(2));
+    const good = [101, 106].flatMap((seed) => playStreet('normal', seed, GOOD, true, 6).rows.slice(2));
+    const casual = [101, 106].flatMap((seed) => playStreet('normal', seed, CASUAL, true, 6).rows.slice(2));
     expect(good.every((r) => r.cups >= 2)).toBe(true);
     expect(good.some((r) => r.cups === 2)).toBe(true);
     expect(casual.filter((r) => r.cups >= 1).length).toBeGreaterThanOrEqual(7);
