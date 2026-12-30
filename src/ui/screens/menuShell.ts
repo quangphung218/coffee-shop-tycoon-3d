@@ -70,15 +70,17 @@ export interface ShellOptions {
   updateKept?(): Promise<boolean | undefined>;
   /** Whether a reload would open the newer build now; always when omitted. */
   updateReachable?(): Promise<boolean>;
-  /** That game was saved in `slot`: the page of the newer build should open it (#265, returnMark.ts), on the next day with `morning`. Called before applyUpdate(). */
+  /** That game was saved in `slot`: the page of the newer build should open it (#265, returnMark.ts), on the next day with `morning`, in Tạm dừng without. Called before applyUpdate(). */
   onLeaveForUpdate?(slot: LineSlot, morning: Morning | null): void;
   /** The save that mark names: opens once the scene is ready, with no menu. The menu shows when it does not load or the scene fails. */
   returnTo?: SaveSlot | null;
   /** Set when that save is of a day that is over: the next one starts at once. */
   returnMorning?: Morning | null;
+  /** Set when the player took the delivery in Tạm dừng, or in Cài đặt over it: that save opens there. */
+  returnPaused?: boolean;
   /** The day is over and a newer build waits (#265): the street in the evening, with its box, until the next onGameStart or onMorning. */
   onNight?(): void;
-  /** Height of the card over that street, px. */
+  /** Height of what stands over that street, px: the card of the night, or the Main Menu with "Có hàng mới về" over it. */
   onNightCard?(px: number): void;
   /** "Để mai": from that street into the shop. */
   onMorning?(): void;
@@ -92,8 +94,8 @@ export interface ShellOptions {
 
 /** What the game part (game.ts) hands to the menu shell when it is attached. */
 export interface GameMount {
-  /** "Tiếp tục" on the Main Menu; with `morning` (#265) the day after the saved one starts at once. */
-  continueGame(slot: SaveSlot, morning?: Morning | null): void;
+  /** "Tiếp tục" on the Main Menu; with `morning` (#265) the day after the saved one starts at once, with `paused` Tạm dừng is open. */
+  continueGame(slot: SaveSlot, morning?: Morning | null, paused?: boolean): void;
   /** "Mở cửa" on the Main Menu (#263): a new game on Normal. */
   openShop(shopName: string): void;
   /** Ván mới goes on with the name typed on the Main Menu. */
@@ -243,6 +245,8 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     // The new worker may take seconds to come (TAKE_OVER_MS): what the player did meanwhile would be cut off.
     leaving = true;
     root.inert = true;
+    // Under an inert UI a tap would reach the scene, which takes orders.
+    root.ownerDocument.getElementById('scene')?.toggleAttribute('inert', true);
     options.applyUpdate?.();
     return null;
   }
@@ -271,7 +275,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     } else if (game && status === 'ready') {
       returnTo = null;
       // Apart from the scene's loading, as a tap that waited (sceneGate.ts).
-      queueMicrotask(() => game?.continueGame(slot, options.returnMorning));
+      queueMicrotask(() => game?.continueGame(slot, options.returnMorning, options.returnPaused));
     }
   }
 
@@ -342,6 +346,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       onLoad: () => openGameScreen('load'),
       onSettings: () => openSettings(),
       delivery,
+      onHeight: (px) => options.onNightCard?.(px),
     }, scene, { languageFailed: currentLocale() !== settings.language, name });
     menu.showUpdate();
     return menu;

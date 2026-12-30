@@ -165,12 +165,14 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   // The canvas fills the screen; #ui stays inside the safe area (index.html).
   const inUi = <P extends { x: number; y: number }>(p: P | null | undefined): P | null => (p ? { ...p, x: p.x - ui.offsetLeft, y: p.y - ui.offsetTop } : null);
 
-  /** Height of the card of the night (#265); the street above it goes back to its place with null. */
+  /** Height of the card of the night, or of the menu with its delivery line (#265); the street above it goes back to its place with null. */
   let nightCard: number | null = null;
   const setNightCard = (px: number | null): void => {
     nightCard = px;
     const street = document.getElementById('street');
-    if (px === null) street?.style.removeProperty('--night-card');
+    // The still picture of the menu has no box to make room for.
+    street?.classList.toggle('has-box', px !== null && world !== null);
+    if (px === null || !world) street?.style.removeProperty('--night-card');
     else street?.style.setProperty('--night-card', `${px}px`);
   };
   /** The menu shows instead of the shop after an update (#265): the picture stands at day, as the scene behind the menu, with no box. */
@@ -233,9 +235,10 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     updateNotes: () => appUpdate.notes(),
     updateKept: () => appUpdate.kept(),
     updateReachable: () => appUpdate.reachable(),
-    onLeaveForUpdate: (slot, morning) => leaveMark({ slot, from: APP_VERSION, ...(morning && { next: true, ...morning, name: game?.state?.shopName, card: nightCard ?? undefined }) }),
+    onLeaveForUpdate: (slot, morning) => leaveMark({ slot, from: APP_VERSION, ...(morning ? { next: true, ...morning, name: game?.state?.shopName, card: nightCard ?? undefined } : { paused: true }) }),
     returnTo: mark?.slot,
     returnMorning: mark?.next ? { panel: mark.panel } : null,
+    returnPaused: mark?.paused,
     onNewerSave: () => appUpdate.takeLatest(),
     keepTransfer: (payload) => keepTransfer(location, history, payload),
   };
@@ -375,6 +378,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
           throw err;
         }
         world = w;
+        // Told before the scene was there ("Thử lại").
+        if (nightCard !== null) setNightCard(nightCard);
         canvas.classList.add('is-ready');
         // Covered from here on, and not to show again when the WebGL context is lost.
         setTimeout(clearStreet, STREET_GONE_MS);

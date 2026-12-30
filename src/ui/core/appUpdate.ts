@@ -12,7 +12,7 @@ export const CHECK_EVERY_MS = 60 * 60_000;
 export const TAKE_OVER_MS = 3000;
 /** A worker that does not say in this long whether the page runs its build (an older one, the kill switch) is a newer build, ms. */
 export const ASK_MS = 1000;
-/** A build with no cache of its own is reloaded only when the site answers in this long (#265), ms. */
+/** "Nhận hàng" waits this long at most to know that the newer build would open (#265), ms. */
 export const REACH_MS = 3000;
 
 /**
@@ -60,7 +60,7 @@ export interface AppUpdate {
   notes(): Promise<unknown>;
   /** The newer build has its own cache, so it opens with no network (#235); undefined when its worker does not say. */
   kept(): Promise<boolean | undefined>;
-  /** A reload would open the newer build: from its cache, else the site answers within REACH_MS. */
+  /** A reload would open the newer build: from its cache, or the site answers; false after REACH_MS. */
   reachable(): Promise<boolean>;
   /** A build from the cache failed to load though the site answers: drops the worker, then reloads from the network. */
   recover(): Promise<void>;
@@ -201,22 +201,20 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
     },
     notes: () => ask(newest(), { type: 'NOTES' }),
     kept,
-    async reachable() {
-      if (await kept()) return true;
-      const stop = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => {
+    // Both are asked at once: one after the other took up to ASK_MS + REACH_MS.
+    reachable: () =>
+      new Promise((resolve) => {
+        const stop = new AbortController();
+        const end = (yes: boolean): void => {
+          clearTimeout(timer);
           stop.abort();
-          resolve(false);
-        }, REACH_MS);
-      });
-      try {
-        return await Promise.race([host.online(stop.signal), late]);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
+          resolve(yes);
+        };
+        const timer = setTimeout(end, REACH_MS, false);
+        const site = host.online(stop.signal);
+        void site.then((yes) => yes && end(true));
+        void kept().then((yes) => (yes ? end(true) : site.then(end)));
+      }),
     async recover() {
       try {
         if (container?.controller) await (await container.getRegistration())?.unregister();

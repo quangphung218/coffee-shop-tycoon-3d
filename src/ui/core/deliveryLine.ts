@@ -29,6 +29,13 @@ export function createDeliveryLine(delivery: Delivery): DeliveryLine {
   const button = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'update' } }, icon('i-inventory'), t('screens.update.take'));
   const el = h('div', { class: 'menu-update', attrs: { 'data-menu-line': 'update' } }, icon('i-sparkle'), text, button);
   el.hidden = true;
+  /** `failed`: the save was not kept, so it looks as on the card of the night (delivery.ts) and offers another try. */
+  const say = (words: string, failed: boolean): void => {
+    text.textContent = words;
+    el.classList.toggle('is-failed', failed);
+    el.firstElementChild!.replaceWith(icon(failed ? 'i-warning' : 'i-sparkle'));
+    button.replaceChildren(icon(failed ? 'i-retry' : 'i-inventory'), t(failed ? 'screens.update.retry' : 'screens.update.take'));
+  };
   let free: (() => void) | null = null;
   const release = (): void => {
     free?.();
@@ -39,7 +46,7 @@ export function createDeliveryLine(delivery: Delivery): DeliveryLine {
     void delivery.take().then((no) => {
       if (!no) return;
       release();
-      text.textContent = no.text || t('screens.update.ready');
+      say(no.text || t('screens.update.ready'), no.kind === 'save');
     });
   });
   return {
@@ -49,7 +56,7 @@ export function createDeliveryLine(delivery: Delivery): DeliveryLine {
       el.hidden = !ready;
       if (!ready) return;
       release();
-      text.textContent = t('screens.update.ready');
+      say(t('screens.update.ready'), false);
     },
   };
 }

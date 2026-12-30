@@ -150,6 +150,8 @@ export class OpeningView {
     this.backdrop.add(this.sky, this.stars, new Mesh(merge([...cloud(-6, 8.6), ...cloud(4.5, 9.6)]), SHARED_MATERIAL));
     this.roof.add(this.roofMesh, this.roofGlass);
     this.root.add(this.backdrop, this.trees, this.roof, this.bulbs, this.glow, this.box);
+    // check-layout.mjs measures how much of it shows.
+    this.box.name = 'delivery-box';
     this.root.visible = false;
     scene.add(this.root);
   }

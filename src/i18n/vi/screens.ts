@@ -271,6 +271,7 @@ export const viScreens = {
   'screens.update.retry': 'Thử lại',
   'screens.update.reloading': 'Đang mở bản mới…',
   'screens.update.notSaved': 'Chưa cất được sổ hôm nay',
+  'screens.update.quota': 'Bộ nhớ trình duyệt đầy. Bấm Để mai, về màn hình chính rồi xoá bớt bản trong Quán khác.',
   'screens.update.late': 'Hàng chưa tới, mai có lại.',
   'screens.update.full': 'Máy sắp đầy, lần tới cần có mạng để mở quán.',
 
@@ -357,7 +358,7 @@ export const viScreens = {
   'screens.game.angryHint': 'Chạm vào khách đang chờ, hoặc thuê pha chế.',
   'screens.game.angryHintDay1': 'Chạm vào khách đang chờ để nhận order.',
   'screens.game.invalidSave': 'Dữ liệu ván đang lỗi nên chưa lưu, bản lưu trước được giữ nguyên',
-  'screens.game.quotaSave': 'Bộ nhớ trình duyệt đầy, chưa tự lưu. Xoá bớt bản trong Tải game.',
+  'screens.game.quotaSave': 'Bộ nhớ trình duyệt đầy, chưa tự lưu. Về màn hình chính, xoá bớt bản trong Quán khác.',
   'screens.game.milestoneAction': 'Xem chuyện',
   'screens.game.storageFault': 'Bộ nhớ trình duyệt đầy hoặc bị chặn. Thử lưu tay trong Tạm dừng.',
   'screens.game.noGame': 'Chưa có ván nào đang chơi',
