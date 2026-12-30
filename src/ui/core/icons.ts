@@ -186,11 +186,28 @@ function atlasFile(scale: AtlasScale, priority: RequestPriority): Promise<AtlasF
 }
 
 let hdBitmap: Promise<ImageBitmap> | undefined;
+/** Set while the @2x atlas has to wait (holdHdAtlas). */
+let hdTurn: Promise<void> | undefined;
+
+/**
+ * Keeps the @2x atlas, nearly 300 kB, off the network until the returned
+ * function is called. The 3D labels ask for it while the scene is being
+ * built, when the game chunk, which the player waits for, is on its way.
+ */
+export function holdHdAtlas(): () => void {
+  let release = (): void => undefined;
+  hdTurn = new Promise((resolve) => (release = resolve));
+  return () => {
+    hdTurn = undefined;
+    release();
+  };
+}
 
 /** The @2x atlas decoded for canvas drawing; fetched once and shared with the DOM. A failed load can be retried. */
 export function loadIconAtlas(): Promise<ImageBitmap> {
   if (!hdBitmap) {
-    const pending = atlasFile(2, 'auto').then((file) => createImageBitmap(file.blob));
+    const file = hdTurn ? hdTurn.then(() => atlasFile(2, 'auto')) : atlasFile(2, 'auto');
+    const pending = file.then((f) => createImageBitmap(f.blob));
     pending.catch(() => (hdBitmap = undefined));
     hdBitmap = pending;
   }

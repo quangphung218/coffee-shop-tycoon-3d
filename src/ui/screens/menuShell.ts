@@ -86,6 +86,8 @@ export interface ShellOptions {
   onMorning?(): void;
   /** Tải game refused a save of a newer build (#193): that build should be the one the next reload opens. */
   onNewerSave?(): void;
+  /** The player asked for a screen of the game part before it was attached: load it now, ahead of its turn. */
+  onGameWanted?(): void;
   /** Puts a `#save=` payload Tải game took back on the address, so it is offered again after the reload (#193). */
   keepTransfer?(payload: string): void;
   /** Loads the page again ("Tải lại trang" while the 3D scene is gone); location.reload when omitted. */
@@ -198,7 +200,8 @@ export function createMenuShell(options: ShellOptions): MenuShell {
    * loading does not pull the player off a screen.
    */
   function offerTransfer(): void {
-    if (!game || transfer === null || (screens.current !== 'menu' && screens.current !== 'load')) return;
+    if (transfer === null || (screens.current !== 'menu' && screens.current !== 'load')) return;
+    if (!game) return options.onGameWanted?.();
     const link = transfer;
     transfer = null;
     untold = false;
@@ -314,6 +317,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   function openGameScreen(name: 'newGame' | 'load'): void {
     if (!game) {
       pending = name;
+      options.onGameWanted?.();
       return;
     }
     const typed = name === 'newGame' ? menu.draftName() : null;

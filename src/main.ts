@@ -12,8 +12,8 @@ import { createAppUpdate, workerContainer } from './ui/core/appUpdate';
 import { fresh } from './ui/core/fresh';
 import { t } from './ui/core/i18n';
 import { showOnBulbs } from './ui/core/bulbs';
-import { codeAssets, downloadedFraction, initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
-import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
+import { codeAssets, downloadedFraction, fetchAhead, initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
+import { enableHdIcons, holdHdAtlas, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
 import type { Opening } from './ui/core/opening';
 import { OPENING } from './ui/core/openingSwitch';
@@ -39,6 +39,7 @@ const SCENE_SLOW_MS = 8000;
 const SIGN_MS = 100;
 
 type WorldModule = typeof import('./render/scene');
+type ShopModule = typeof import('./shopScene');
 type GameModule = typeof import('./game');
 
 /** Resolves after the browser has painted the current DOM. */
@@ -88,11 +89,12 @@ function openMenu(canvas: HTMLCanvasElement, ui: HTMLElement): void {
 }
 
 function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike, settings: Settings): void {
-  // The game (sim, HUD, panels, report, audio) and three.js with the 3D world
-  // load as separate chunks, asked for once the menu has painted so their
-  // parse never lands in the menu's first frame.
+  // The shop to draw (sim, save) and three.js with the 3D world load as
+  // separate chunks, asked for once the menu has painted so their parse never
+  // lands in the menu's first frame. The rest of the game (HUD, panels,
+  // report, audio) comes behind them (loadGame).
   const painted = afterPaint();
-  const gameModule = painted.then(() => import('./game'));
+  const shopModule = painted.then(() => import('./shopScene'));
   const worldModule = painted.then(() => import('./render/scene'));
   // Menu icons use the small @1x atlas, asked for right after the scene
   // chunk at low priority: it must be in before the 3D scene starts drawing,
@@ -108,6 +110,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   scene.watch(showOnBulbs);
   onIconAtlas((state) => scene.setComponent('icons', { status: state }));
   void painted.then(() => watchIconAtlas());
+  const releaseHdAtlas = holdHdAtlas();
   const fetchFonts = (): void => {
     scene.setComponent('fonts', { status: 'loading' });
     loadFonts().then(
@@ -120,17 +123,17 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   };
   void painted.then(fetchFonts);
   let world: World | null = null;
-  // Set once the game chunk is in.
-  let sim: GameModule | null = null;
+  // Set once the shop chunk is in.
+  let sim: ShopModule | null = null;
   let audio: ReturnType<GameModule['createAudio']> | null = null;
   let game: ReturnType<GameModule['mountGame']> | null = null;
   /** The picture the boot script (index.html) chose; the live scene takes over at the same time of day. */
   const evening = document.getElementById('street')?.classList.contains('is-evening') ?? false;
   // #265: this load is the reload of an update, and the game was saved for it.
   const mark = takeMark();
-  let menuScene: ReturnType<GameModule['createMenuScene']> | null = null;
+  let menuScene: ReturnType<ShopModule['createMenuScene']> | null = null;
   /** The shop between two days, while a newer build waits (#265). */
-  let nightScene: ReturnType<GameModule['createNightScene']> | null = null;
+  let nightScene: ReturnType<ShopModule['createNightScene']> | null = null;
   /** A newer build waits: its box stands at the door of the street view. */
   let boxAtDoor = false;
 
@@ -138,15 +141,15 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   let signName = '';
   let signAt = 0;
 
-  const createMenuState = (m: GameModule): ReturnType<GameModule['createMenuScene']> => (OPENING ? m.createStreetScene(evening && !mark?.next, storage) : m.createMenuScene(evening));
+  const createMenuState = (m: ShopModule): ReturnType<ShopModule['createMenuScene']> => (OPENING ? m.createStreetScene(evening && !mark?.next, storage) : m.createMenuScene(evening));
   /** Where the page has the door on the street: the marker lies on the picture, so the live scene takes over at the same place. */
   const streetFrame = (): { x: number; y: number; perMetre: number } => {
     const r = document.getElementById('street-door')!.getBoundingClientRect();
     return { x: r.left, y: r.top, perMetre: r.width };
   };
-  /** Comes with the game chunk (useGame); null for good with the switch off. */
+  /** Comes with the shop chunk (useShop); null for good with the switch off. */
   let opening: Opening | null = null;
-  const createWayIn = (m: GameModule): Opening =>
+  const createWayIn = (m: ShopModule): Opening =>
     m.createOpening({
       html: document.documentElement,
       show: (pose) => world?.setOpening(pose && { ...pose, box: boxAtDoor, frame: streetFrame() }),
@@ -240,6 +243,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     returnMorning: mark?.next ? { panel: mark.panel } : null,
     returnPaused: mark?.paused,
     onNewerSave: () => appUpdate.takeLatest(),
+    // Ván mới, Tải game or a save link does not wait for the 3D scene.
+    onGameWanted: () => void loadGame().then(useGame).catch(() => undefined),
     keepTransfer: (payload) => keepTransfer(location, history, payload),
   };
   const shell = createMenuShell(options);
@@ -266,27 +271,40 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   // A hidden page is silent, on the menu and in game; it comes back when shown, paused or not.
   watchAudioVisibility(document, () => audio);
 
-  /** Plugs the game chunk into the menu, once; returns the game part. */
-  const useGame = once((m: GameModule): ReturnType<GameModule['mountGame']> => {
+  /** Plugs the shop chunk in, once: the shop behind the menu and the way in. */
+  const useShop = once((m: ShopModule): ShopModule => {
     sim = m;
-    m.registerPrepPanels();
-    m.registerReviewsPanel();
-    const s = shell.settings;
-    audio = m.createAudio({ music: s.musicVolume, sfx: s.sfxVolume });
-    audio.setHidden(document.hidden);
-    audio.setMusic(true);
     menuScene = createMenuState(m);
     if (OPENING) {
       opening = createWayIn(m);
       opening.street();
       m.watchSkip(window, opening);
     }
+    return m;
+  });
+  /** Plugs the game chunk into the menu, once; returns the game part. */
+  const useGame = once((m: GameModule): ReturnType<GameModule['mountGame']> => {
+    // Pressed Ván mới early: this chunk may be the first in. It holds the shop chunk.
+    useShop(m);
+    m.registerPrepPanels();
+    m.registerReviewsPanel();
+    const s = shell.settings;
+    audio = m.createAudio({ music: s.musicVolume, sfx: s.sfxVolume });
+    audio.setHidden(document.hidden);
+    audio.setMusic(true);
     game = m.mountGame(shell, options);
     shell.attachGame(game);
     return game;
   });
+  let gameModule: Promise<GameModule> | null = null;
+  /** The game chunk, asked for once; again after a failure. */
+  const loadGame = (load: () => Promise<GameModule> = () => import('./game')): Promise<GameModule> =>
+    (gameModule ??= load().catch((err: unknown) => {
+      gameModule = null;
+      throw err;
+    }));
   // Errors show on the loading list through loadWorld.
-  gameModule.then(useGame).catch(() => undefined);
+  shopModule.then(useShop).catch(() => undefined);
 
   // #205: with the WebGL context gone the frames below draw nothing, so the day waits under a notice.
   watchContextLoss(canvas, {
@@ -338,9 +356,50 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   }, requestAnimationFrame);
   requestAnimationFrame(frame);
 
-  // Build the scene only after the menu is on screen, then fade it in. The
-  // play buttons wait on `scene`, which follows the real downloads and steps.
-  const loadWorld = (modules: Promise<[GameModule, WorldModule]>, slowMs = SCENE_SLOW_MS): void => {
+  /** Builds the 3D scene, shows it over the picture and marks `cst:world`; `at` hears each step before it runs. */
+  const buildWorld = async (createWorld: WorldModule['createWorld'], at: (step: LoadComponentId) => void): Promise<World> => {
+    at('world');
+    scene.setComponent('world', { status: 'loading' });
+    const s = shell.settings;
+    const w = createWorld(canvas, {
+      quality: s.quality,
+      cameraKeys: s.cameraKeys,
+      cameraRotateSpeed: s.cameraRotateSpeed,
+      reducedMotion: s.reducedMotion === 'reduce',
+    });
+    // From the street at once: prepare() warms up what the menu shows.
+    if (opening) w.setOpening({ k: 0, door: 0, grow: 1, frame: streetFrame() });
+    scene.setComponent('world', { status: 'done' });
+    at('shaders');
+    // Clicks in the scene go through the same dispatch as the UI.
+    w.onCommand((cmd) => game?.dispatch(cmd));
+    try {
+      // useShop() has set menuScene.
+      await w.prepare(menuScene!, (id, fraction) => {
+        at(id);
+        // The last item is done in loadWorld, once the scene shows: a tap that waited enters then.
+        scene.setComponent(id, { status: fraction >= 1 && id !== 'labels' ? 'done' : 'loading', progress: fraction });
+      });
+    } catch (err) {
+      w.dispose();
+      throw err;
+    }
+    world = w;
+    // Told before the scene was there ("Thử lại").
+    if (nightCard !== null) setNightCard(nightCard);
+    canvas.classList.add('is-ready');
+    // Covered from here on, and not to show again when the WebGL context is lost.
+    setTimeout(clearStreet, STREET_GONE_MS);
+    performance.mark('cst:world');
+    return w;
+  };
+
+  // Build the scene only after the menu is on screen, then fade it in, then
+  // plug the game in. Its files download while the scene is being built, when
+  // the network is free, and run after it: the scene waits for none of them.
+  // The play buttons wait on `scene`, which follows the real downloads and
+  // steps and is ready only once both are in.
+  const loadWorld = (modules: Promise<[ShopModule, WorldModule]>, slowMs = SCENE_SLOW_MS, importGame?: () => Promise<GameModule>): void => {
     restartWorldLoad(scene);
     scene.setComponent('code', { progress: menuShare });
     const stopWatch = watchDownloads(code, (f) => scene.setComponent('code', { progress: f }));
@@ -349,47 +408,21 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     let step: LoadComponentId = 'code';
     void Promise.all([modules, afterPaint()])
       .then(async ([[m, { createWorld }]]) => {
-        const g = useGame(m);
+        useShop(m);
+        fetchAhead(document, assets.game);
+        // Built already when only the game chunk had failed ("Thử lại").
+        const w = world ?? (await buildWorld(createWorld, (at) => (step = at)));
+        step = 'code';
+        useGame(await loadGame(importGame));
         scene.setComponent('code', { status: 'done' });
-        step = 'world';
-        scene.setComponent('world', { status: 'loading' });
-        const s = shell.settings;
-        const w = createWorld(canvas, {
-          quality: s.quality,
-          cameraKeys: s.cameraKeys,
-          cameraRotateSpeed: s.cameraRotateSpeed,
-          reducedMotion: s.reducedMotion === 'reduce',
-        });
-        // From the street at once: prepare() warms up what the menu shows.
-        if (opening && !g.state) w.setOpening({ k: 0, door: 0, grow: 1, frame: streetFrame() });
-        scene.setComponent('world', { status: 'done' });
-        step = 'shaders';
-        // Clicks in the scene go through the same dispatch as the UI.
-        w.onCommand((cmd) => g.dispatch(cmd));
-        try {
-          // useGame() has set menuScene.
-          await w.prepare(g.state ?? menuScene!, (id, fraction) => {
-            step = id;
-            // The last item is done below, once the scene shows: a tap that waited enters then.
-            scene.setComponent(id, { status: fraction >= 1 && id !== 'labels' ? 'done' : 'loading', progress: fraction });
-          });
-        } catch (err) {
-          w.dispose();
-          throw err;
-        }
-        world = w;
-        // Told before the scene was there ("Thử lại").
-        if (nightCard !== null) setNightCard(nightCard);
-        canvas.classList.add('is-ready');
-        // Covered from here on, and not to show again when the WebGL context is lost.
-        setTimeout(clearStreet, STREET_GONE_MS);
-        performance.mark('cst:world');
         prepareAudioWhenIdle(document, () => audio);
+        releaseHdAtlas();
         void enableHdIcons();
         // Before the worker: it takes the file from the HTTP cache then.
         whenIdle(() => w.loadModels());
         whenIdle(() => void appUpdate.start());
         // prepare() has finished every step, including any it did not report. Last: a tap that waited enters the shop here.
+        scene.setComponent('world', { status: 'done' });
         scene.setComponent('shaders', { status: 'done' });
         scene.set({ slow: false });
         scene.setComponent('labels', { status: 'done' });
@@ -419,10 +452,15 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   scene.onRetry = (id) => {
     if (id === 'fonts') fetchFonts();
     else if (id === 'icons') retryIconAtlas();
-    else loadWorld(Promise.all([retryModule(() => import('./game'), online, recover), retryModule(() => import('./render/scene'), online, recover)]));
+    else
+      loadWorld(
+        Promise.all([retryModule(() => import('./shopScene'), online, recover), retryModule(() => import('./render/scene'), online, recover)]),
+        undefined,
+        () => retryModule(() => import('./game'), online, recover),
+      );
   };
   // From the start of the visit: the boot script counts the same 8 s until the menu is up.
-  loadWorld(Promise.all([gameModule, worldModule]), Math.max(0, SCENE_SLOW_MS - performance.now()));
+  loadWorld(Promise.all([shopModule, worldModule]), Math.max(0, SCENE_SLOW_MS - performance.now()));
 }
 
 const ui = document.getElementById('ui');

@@ -7,7 +7,7 @@
  * The code item follows the files the page really downloads. vite.config.ts
  * writes the build's file list with byte sizes into index.html as
  * window.__cstAssets: `boot` is what the Main Menu needs (entry chunk and
- * CSS), `scene` the lazy three.js world. Resource Timing reports each file
+ * CSS), `scene` the lazy three.js world and the game. Resource Timing reports each file
  * once it has arrived, so the code item is the share of bytes finished. In
  * dev the lists are empty and it goes straight from 0 to done.
  */
@@ -20,6 +20,8 @@ export type AssetList = readonly (readonly [string, number])[];
 export interface BuildAssets {
   boot: AssetList;
   scene: AssetList;
+  /** The files of `scene` that only the game chunk needs: fetchAhead() asks for them once the 3D scene has its own. */
+  game: AssetList;
 }
 
 /** Components loaded before the shop can open, in the order they are listed. */
@@ -83,7 +85,26 @@ export function componentsStatus(list: readonly LoadComponent[]): 'loading' | 'r
 /** The lists index.html put on window, or empty ones. */
 export function readAssets(): BuildAssets {
   const a = (globalThis as { __cstAssets?: Partial<BuildAssets> }).__cstAssets;
-  return { boot: Array.isArray(a?.boot) ? a.boot : [], scene: Array.isArray(a?.scene) ? a.scene : [] };
+  const list = (l: AssetList | undefined): AssetList => (Array.isArray(l) ? l : []);
+  return { boot: list(a?.boot), scene: list(a?.scene), game: list(a?.game) };
+}
+
+/**
+ * Downloads `files` without running them: the import() that comes later finds
+ * them in the cache. A file that fails is left to that import, which reports it.
+ */
+export function fetchAhead(doc: Document, files: AssetList): void {
+  for (const [file] of files) {
+    const css = file.endsWith('.css');
+    const link = doc.createElement('link');
+    link.rel = css ? 'preload' : 'modulepreload';
+    if (css) link.setAttribute('as', 'style');
+    // As the links of Vite's import(), or the browser downloads the file twice.
+    link.setAttribute('crossorigin', '');
+    link.setAttribute('data-optional', '');
+    link.href = `./${file}`;
+    doc.head.append(link);
+  }
 }
 
 /**

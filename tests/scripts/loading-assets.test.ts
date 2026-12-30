@@ -126,10 +126,26 @@ describe('loadingAssets (vite.config.ts)', () => {
       'assets/scene.js': chunk('assets/scene.js', 'scene', { facadeModuleId: '/repo/src/render/scene/index.ts' }),
       'assets/nunito-latin-400-normal-x.woff2': { type: 'asset', fileName: 'assets/nunito-latin-400-normal-x.woff2', source: 'font' },
     };
-    expect(loadingAssets(bundle as never)).toEqual({ boot: [['assets/main.js', 4]], scene: [['assets/scene.js', 5]], en: [['assets/en-1.js', 7]], fonts: ['assets/nunito-latin-400-normal-x.woff2'] });
+    expect(loadingAssets(bundle as never)).toEqual({ boot: [['assets/main.js', 4]], scene: [['assets/scene.js', 5]], game: [], en: [['assets/en-1.js', 7]], fonts: ['assets/nunito-latin-400-normal-x.woff2'] });
+  });
+
+  it('lists what only the game chunk needs, for main.ts to ask for behind the scene', () => {
+    const chunk = (fileName: string, code: string, extra: Record<string, unknown> = {}) => ({ type: 'chunk', fileName, code, isEntry: false, imports: [], dynamicImports: [], facadeModuleId: null, ...extra });
+    const bundle = {
+      'assets/main.js': chunk('assets/main.js', 'aaaa', { isEntry: true, dynamicImports: ['assets/shop.js', 'assets/scene.js', 'assets/game.js'] }),
+      'assets/shop.js': chunk('assets/shop.js', 'shop', { imports: ['assets/sim.js'], facadeModuleId: '/repo/src/shopScene.ts' }),
+      'assets/scene.js': chunk('assets/scene.js', 'scene', { imports: ['assets/sim.js'], facadeModuleId: '/repo/src/render/scene/index.ts' }),
+      'assets/sim.js': chunk('assets/sim.js', 'sim'),
+      'assets/game.js': chunk('assets/game.js', 'gamegame', { imports: ['assets/shop.js', 'assets/sim.js', 'assets/main.js'], facadeModuleId: '/repo/src/game.ts', viteMetadata: { importedCss: new Set(['assets/game.css']) } }),
+      'assets/game.css': { type: 'asset', fileName: 'assets/game.css', source: 'b{}' },
+    };
+    const lists = loadingAssets(bundle as never);
+    expect(lists.game.map(([f]) => f).sort()).toEqual(['assets/game.css', 'assets/game.js']);
+    // Still part of the progress, and of the files the Service Worker must hold.
+    expect(lists.scene.map(([f]) => f).sort()).toEqual(['assets/game.css', 'assets/game.js', 'assets/scene.js', 'assets/shop.js', 'assets/sim.js']);
   });
 
   it('gives empty lists without an entry chunk', () => {
-    expect(loadingAssets({} as never)).toEqual({ boot: [], scene: [], en: [], fonts: [] });
+    expect(loadingAssets({} as never)).toEqual({ boot: [], scene: [], game: [], en: [], fonts: [] });
   });
 });

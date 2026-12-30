@@ -12,7 +12,8 @@
 // turns: first visit, wait for the worker (if the build has one), repeat
 // visit, then the server is stopped and the page opened again. Prints the
 // median and range of the `cst:menu` and `cst:world` marks, ms since
-// navigation. Holds the machine's perf lock.
+// navigation, and of the moment the 18th bulb lights: from then on a tap on a
+// play button opens the shop. Holds the machine's perf lock.
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -42,7 +43,22 @@ if (!profile) throw new Error(`--profile must be one of ${Object.keys(PROFILES).
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const cell = (xs) => (xs.length === 0 ? 'does not open' : `${Math.round(median(xs))} (${Math.round(Math.min(...xs))}–${Math.round(Math.max(...xs))})`);
 
-/** Opens `url` in a new page of `context`; { menu, world } in ms, or null when the page does not load. */
+/** Marks `cst:ready` when the page lights every bulb; for builds of any age since #263. */
+function markReady() {
+  let show;
+  Object.defineProperty(window, '__cstBulbs', {
+    configurable: true,
+    get: () => show,
+    set: (fn) => {
+      show = (percent) => {
+        if (percent >= 100 && performance.getEntriesByName('cst:ready').length === 0) performance.mark('cst:ready');
+        fn(percent);
+      };
+    },
+  });
+}
+
+/** Opens `url` in a new page of `context`; { menu, world, ready } in ms, or null when the page does not load. */
 async function visit(context, url, after = async () => {}) {
   const page = await context.newPage();
   try {
@@ -53,8 +69,8 @@ async function visit(context, url, after = async () => {}) {
     } catch {
       return null;
     }
-    await page.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, { timeout: WAIT_MS });
-    const t = await page.evaluate(() => ({ menu: performance.getEntriesByName('cst:menu')[0].startTime, world: performance.getEntriesByName('cst:world')[0].startTime }));
+    await page.waitForFunction(() => ['cst:world', 'cst:ready'].every((m) => performance.getEntriesByName(m).length > 0), null, { timeout: WAIT_MS });
+    const t = await page.evaluate(() => Object.fromEntries(['menu', 'world', 'ready'].map((m) => [m, performance.getEntriesByName(`cst:${m}`)[0].startTime])));
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await after(page);
     return t;
@@ -90,7 +106,7 @@ try {
   }
   await build({ root: ROOT, logLevel: 'error', build: { outDir: join(tmp, 'now'), emptyOutDir: true } });
   builds.push({ label: base ? 'after' : 'working tree', dir: join(tmp, 'now') });
-  const times = builds.map(() => VISITS.map(() => ({ menu: [], world: [] })));
+  const times = builds.map(() => VISITS.map(() => ({ menu: [], world: [], ready: [] })));
 
   browser = await launchBrowser({ requireGpu: process.env.MEDIA_GPU !== 'any' });
   for (let run = 0; run < runs; run++) {
@@ -98,6 +114,7 @@ try {
     for (const b of run % 2 ? [...builds.keys()].reverse() : builds.keys()) {
       const server = await startPages({ dir: builds[b].dir, maxAge: 0, rtt: profile.rtt, mbps: profile.mbps });
       const context = await browser.newContext({ serviceWorkers: 'allow', ...profile.context });
+      await context.addInitScript(markReady);
       await context.addInitScript(() => {
         if (!localStorage.getItem('cst3d:settings')) localStorage.setItem('cst3d:settings', JSON.stringify({ musicVolume: 0, sfxVolume: 0, language: 'vi' }));
       });
@@ -109,6 +126,7 @@ try {
           if (!t) return;
           times[b][v].menu.push(t.menu);
           times[b][v].world.push(t.world);
+          times[b][v].ready.push(t.ready);
         });
       } finally {
         await context.close();
@@ -118,8 +136,8 @@ try {
     console.log(`run ${run + 1}/${runs} done`);
   }
   console.log(`\nProfile ${option('--profile', 'phone')}: ${profile.rtt} ms RTT, ${profile.mbps} Mbps, CPU ${profile.cpu}x. ${runs} runs, median (min–max), ms.\n`);
-  console.log('| Visit | Build | Main Menu | 3D scene |\n| --- | --- | --- | --- |');
-  VISITS.forEach((v, i) => builds.forEach((b, k) => console.log(`| ${v} | ${b.label} | ${cell(times[k][i].menu)} | ${cell(times[k][i].world)} |`)));
+  console.log('| Visit | Build | Main Menu | 3D scene | Ready to play |\n| --- | --- | --- | --- | --- |');
+  VISITS.forEach((v, i) => builds.forEach((b, k) => console.log(`| ${v} | ${b.label} | ${cell(times[k][i].menu)} | ${cell(times[k][i].world)} | ${cell(times[k][i].ready)} |`)));
 } finally {
   await browser?.close();
   lock.release();

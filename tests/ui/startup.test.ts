@@ -64,7 +64,11 @@ describe('openInLanguage (#191)', () => {
     const src = readFileSync('src/main.ts', 'utf8');
     expect(src).toMatch(/openInLanguage\(localeReady\(settings\.language\), \(\) => loadLocale\(settings\.language\), \(\) => start\(/);
     expect(src.match(/\bstart\(canvas/g)).toHaveLength(2); // its declaration and the call above
-    expect(src).toMatch(/performance\.mark\('cst:world'\);\s*prepareAudioWhenIdle\(document, \(\) => audio\);/);
+    // Behind useGame(), which makes the audio: before it there is none to prepare.
+    const [mark, made, asked] = ["performance.mark('cst:world')", 'useGame(await loadGame(importGame))', 'prepareAudioWhenIdle(document, () => audio)'].map((s) => src.indexOf(s));
+    expect(mark).toBeGreaterThan(0);
+    expect(made).toBeGreaterThan(mark!);
+    expect(asked).toBeGreaterThan(made!);
   });
 
   // #193: npm run sw checks these in a real browser, but not in CI: without a GPU its update checks take 20 s and more.
@@ -84,7 +88,7 @@ describe('openInLanguage (#191)', () => {
     expect(src).toMatch(/^ *returnTo: mark\?\.slot,$/m);
     expect(src).toMatch(/^ *returnMorning: mark\?\.next \? \{ panel: mark\.panel \} : null,$/m);
     expect(src).toMatch(/^ *onLeaveForUpdate: \(slot, morning\) => leaveMark\(\{ slot, from: APP_VERSION, \.\.\.\(morning \? \{ next: true, \.\.\.morning, name: game\?\.state\?\.shopName, card: nightCard \?\? undefined \} : \{ paused: true \}\) \}\),$/m);
-    expect(src.match(/retryModule\(\(\) => import\('[^']+'\), online, recover\)/g)).toHaveLength(2);
+    expect(src.match(/retryModule\(\(\) => import\('[^']+'\), online, recover\)/g)).toHaveLength(3);
     const html = readFileSync('index.html', 'utf8');
     expect(html).toMatch(/if \(!sw \|\| !sw\.controller\) return reload\(\);[\s\S]*?fetch\('\.\/', \{ method: 'HEAD', cache: 'no-store' \}\)[\s\S]*?\.unregister\(\)/);
   });

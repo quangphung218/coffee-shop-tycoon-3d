@@ -151,8 +151,8 @@ describe('bulbs (#263, slice 3)', () => {
 
   it('go from the boot script to the gate at the same count, and say the percent', () => {
     document.body.append(document.importNode(page.getElementById('street')!, true), document.importNode(page.getElementById('boot')!, true));
-    const files = { boot: [['assets/index.js', 300], ['assets/index.css', 100]], scene: [['assets/three.js', 400]] } as const;
-    const script = [...page.querySelectorAll('script:not([src])')][0]!.textContent!.replace('/*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] }', JSON.stringify({ ...files, en: [] }));
+    const files = { boot: [['assets/index.js', 300], ['assets/index.css', 100]], scene: [['assets/three.js', 400]], game: [] } as const;
+    const script = [...page.querySelectorAll('script:not([src])')][0]!.textContent!.replace('/*CST_ASSETS*/ { boot: [], scene: [], game: [], en: [], fonts: [] }', JSON.stringify({ ...files, en: [] }));
     let entries: (list: { getEntries(): { name: string }[] }) => void = () => undefined;
     const win: Record<string, unknown> = { addEventListener: () => undefined, PerformanceObserver: true };
     class Observer {
