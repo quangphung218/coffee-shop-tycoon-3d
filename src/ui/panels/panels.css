@@ -2005,3 +2005,146 @@ html[data-text-size] .style-opt > .badge {
     padding: var(--space-2) var(--space-3);
   }
 }
+
+/* The street's stories and the three ways to sell on Việc (#268). Each way is
+   one button: its name and number, then a picture on 16 columns: the light
+   floor up to the door, a head on a stack of coins per column inside, gray
+   heads outside. */
+.street-box {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-panel-solid);
+  border: var(--size-frame-outline) solid var(--border-outline);
+  border-radius: var(--radius-lg);
+}
+.street-box[hidden] {
+  display: none;
+}
+.street-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.street-sum > .link-btn {
+  flex: none;
+  justify-content: center;
+  min-width: var(--size-target);
+  margin-left: 0;
+}
+/* A story keeps to one line: in a narrow box (.street-box, .wk-street) the text shrinks with it. */
+.street-story {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: min(1em, calc((100cqi - 40px) / 15));
+  font-weight: var(--font-weight-heavy);
+  line-height: var(--line-height-tight);
+}
+.street-ads {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.street-story > .ic {
+  flex: none;
+}
+.street-story > span:last-child {
+  min-width: 0;
+}
+.way-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.way-btn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--size-target);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  font: inherit;
+  line-height: var(--line-height-tight);
+  color: var(--text-primary);
+  text-align: left;
+  background: var(--surface-panel-solid);
+  border: var(--size-frame-outline) solid var(--border-outline);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.way-btn[aria-pressed='true'] {
+  background: var(--surface-selected);
+}
+.way-btn[aria-disabled='true'] {
+  color: var(--text-muted);
+  border-color: var(--border-disabled);
+  cursor: not-allowed;
+}
+.way-btn:focus-visible {
+  outline: var(--size-focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-width));
+}
+@media (hover: hover) {
+  .way-btn:not([aria-disabled='true']):hover {
+    background: var(--surface-selected);
+  }
+}
+.way-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+.way-name {
+  font-weight: var(--font-weight-heavy);
+}
+.way-effect {
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+/* One coin is 3 px high; the tallest stack is 10 coins, and a head stands on it. */
+.way-pic {
+  --col: calc(100% / 16);
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 56px;
+  border-bottom: 2px solid var(--border-outline);
+}
+.way-floor {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--door) * var(--col));
+  background: var(--surface-sunken);
+  border-right: 3px solid var(--border-outline);
+  border-top-left-radius: var(--radius-sm);
+}
+.way-head {
+  position: relative;
+  flex: 0 0 var(--col);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.way-head > .ic {
+  width: 24px;
+  height: 24px;
+  margin-inline: -4px;
+}
+.way-head.is-out {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.way-coins {
+  align-self: stretch;
+  height: calc(var(--coins) * 3px);
+  margin-right: 1px;
+  background: repeating-linear-gradient(to top, var(--accent-primary) 0 2px, var(--color-coffee-500) 2px 3px);
+}

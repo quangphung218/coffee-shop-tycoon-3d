@@ -4,6 +4,7 @@
 // day and the day it ran out, a Việc line the day it ran out, and a week-end
 // line when it runs out on the first day of next week. Read-only on the state.
 import { HIGH_PRICE_DAYS, HIGH_WAGE_DAYS, highPriceDaysLeft, highPriceJustEnded, highWageDaysLeft, highWageJustEnded, policyRefusal } from '../sim/policies';
+import { nextWeekStories, streetOf } from '../sim';
 import type { Command, GameEvent, GameState } from '../sim/types';
 import { formatMessage } from '../i18n/format';
 import { t } from './core/i18n';
@@ -41,7 +42,8 @@ const endedDay = (state: GameState, policy: HighPolicy): number | undefined =>
   policy === 'price' ? state.highPriceEndedDay : state.highWageEndedDay;
 
 const justEnded = (state: GameState, policy: HighPolicy): boolean =>
-  policy === 'price' ? highPriceJustEnded(state) : highWageJustEnded(state);
+  // A week with stories has no High to set again: its way to sell replaces both (#268).
+  streetOf(state) === null && (policy === 'price' ? highPriceJustEnded(state) : highWageJustEnded(state));
 
 export function createHighExpiryWatch(): HighExpiryWatch {
   const seen: Record<HighPolicy, number | undefined> = { price: undefined, wage: undefined };
@@ -98,13 +100,12 @@ export function highExpiryToast(policy: HighPolicy, send: (cmd: Command) => unkn
 
 /** High ran out today and can be set again now (policyRefusal: preparation, and no group prepaid for the price). */
 export function highEndedNow(state: GameState, policy: HighPolicy): boolean {
-  if (policyRefusal(state, policy)) return false;
-  return policy === 'price' ? highPriceJustEnded(state) : highWageJustEnded(state);
+  return !policyRefusal(state, policy) && justEnded(state, policy);
 }
 
 /** Dock badge count (0 or 1) for Menu / Nhân viên: while it can be set, on High's last day and the day it ran out. */
 export function highPolicyBadge(state: GameState, policy: HighPolicy): number {
-  if (policyRefusal(state, policy)) return 0;
+  if (policyRefusal(state, policy) || streetOf(state)) return 0;
   const left = policy === 'price' ? highPriceDaysLeft(state) : highWageDaysLeft(state);
   return left === 1 || highEndedNow(state, policy) ? 1 : 0;
 }
@@ -112,9 +113,10 @@ export function highPolicyBadge(state: GameState, policy: HighPolicy): number {
 export const menuBadge = (state: GameState): number => highPolicyBadge(state, 'price');
 export const staffBadge = (state: GameState): number => highPolicyBadge(state, 'wage');
 
-/** "Giá Cao hết vào ngày đầu tuần N." for each High with one day left (the week's last day); empty otherwise. */
+/** "Giá Cao hết vào ngày đầu tuần N." for each High with one day left (the week's last day); empty otherwise, and before a week with stories (#268), where neither can be set again. */
 export function highEndsNextWeekLines(state: GameState, nextWeek: number): { policy: HighPolicy; text: string }[] {
   const lines: { policy: HighPolicy; text: string }[] = [];
+  if (nextWeekStories(state).length > 0) return lines;
   if (highPriceDaysLeft(state) === 1) lines.push({ policy: 'price', text: t('screens.high.priceNextWeek', { week: nextWeek }) });
   if (highWageDaysLeft(state) === 1) lines.push({ policy: 'wage', text: t('screens.high.wageNextWeek', { week: nextWeek }) });
   return lines;

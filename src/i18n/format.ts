@@ -1,5 +1,5 @@
 import { formatClock, formatMoney } from '../ui/core/format';
-import { vi, type MessageKey } from './vi';
+import { vi, type MessageKey, type ViStrings } from './vi';
 
 /**
  * Fills catalogue strings (#134). Pure: no DOM and no state, so the sim can
@@ -30,10 +30,10 @@ export type PlaceholderNames<S extends string> = S extends `${string}{${infer In
  * The params `key` takes: exactly the placeholders of its Vietnamese string
  * (#152 review 🟠1). A misspelt or missing name is a type error at msg().
  */
-export type ParamsOf<K extends MessageKey> = { readonly [P in PlaceholderNames<(typeof vi)[K]>]: number | string };
+export type ParamsOf<K extends MessageKey> = { readonly [P in PlaceholderNames<ViStrings[K]>]: number | string };
 
 /** msg()'s rest argument: none for a string with no placeholder, else its ParamsOf. */
-export type ParamsArg<K extends MessageKey> = [PlaceholderNames<(typeof vi)[K]>] extends [never] ? [] : [params: ParamsOf<K>];
+export type ParamsArg<K extends MessageKey> = [PlaceholderNames<ViStrings[K]>] extends [never] ? [] : [params: ParamsOf<K>];
 
 /** A catalogue key and its values; what the sim sends instead of prose. */
 export interface Message {
@@ -43,7 +43,7 @@ export interface Message {
 
 type Catalogue = Readonly<Record<MessageKey, string>>;
 
-const catalogues: { vi: Catalogue } & Partial<Record<Locale, Catalogue>> = { vi };
+const catalogues: { vi: Catalogue } & Partial<Record<Locale, Catalogue>> = { vi: vi as unknown as Catalogue };
 
 /** The catalogues in memory: `vi` always, `en` once loadLocale('en') is done (#191). */
 export const CATALOGUES: Readonly<typeof catalogues> = catalogues;
@@ -174,7 +174,7 @@ function fill(locale: Locale, template: string, params: MessageParams): string {
  */
 export function formatMessage(locale: Locale, key: MessageKey, params: MessageParams = {}): string {
   const catalogue = catalogues[locale];
-  return catalogue ? fill(locale, catalogue[key], params) : fill('vi', vi[key], params);
+  return catalogue ? fill(locale, catalogue[key], params) : fill('vi', catalogues.vi[key], params);
 }
 
 /**

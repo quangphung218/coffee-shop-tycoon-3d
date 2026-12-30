@@ -3,6 +3,7 @@ import { WEEK_CHALLENGES } from '../sim/data/challenges';
 import { styleById } from '../sim/data/styles';
 import { highPriceDaysLeft } from '../sim/policies';
 import { MISSIONS_PER_DAY, weekIndex } from '../sim/progression';
+import { streetOf } from '../sim';
 import type { GameState, WeekChallenge } from '../sim/types';
 import { WEEK_REWARD_MIN_CUPS } from '../sim/data/week';
 import { isWeekGoalScaled, scoreWeek, totalUpgradeLevels, weekCups, weekUpgradeCharge } from '../sim/week';
@@ -139,7 +140,8 @@ export function weekGoalView(state: GameState): WeekGoalView | null {
   const goal = state.week?.goal;
   const size =
     // Week 1 has a profit target of its own too (WEEK_GOALS), but no shop size to speak of.
-    goal && weekIndex(state) > 1 && typeof goal.profit === 'number' && Number.isFinite(goal.profit)
+    // Neither has a week with stories (#268): its goal follows the best way to sell, and High is not for sale there.
+    goal && !streetOf(state) && weekIndex(state) > 1 && typeof goal.profit === 'number' && Number.isFinite(goal.profit)
       ? { levels: goal.levels ?? totalUpgradeLevels(state), profit: goal.profit, hint: sizeGoalHint(state) }
       : undefined;
   return {

@@ -1,7 +1,7 @@
 import { isSandbox } from '../../sim/custom';
 import { isDecisionEvent, weekUnlockDay } from '../../sim/data/week';
 import { GROUP_FROM_MINUTE, GROUP_SIZE, GROUP_UNTIL_MINUTE, RECENT_DAYS, STALL_FEE_SHARE, bulkOfferIngredient, bulkOfferPrice, bulkOfferServings, groupOfferItem, groupRefund, groupUnitPrice, stallCups, stallFee, stallOfferItem, stallWorker } from '../../sim/dayEvents';
-import { autoRestockSuggestion, canMake, restockPlan, restockedFor } from '../../sim/inventory';
+import { autoRestockSuggestion, canMake, restockPlan } from '../../sim/inventory';
 import { sellPrice } from '../../sim/customers';
 import { getMenuItem } from '../../sim/data/menu';
 import { newItemOffer, newItemToday } from '../../sim/newItem';
@@ -36,6 +36,7 @@ import { highEndedNow } from '../highExpiry';
 import { suggestionText } from '../report/savedText';
 import { highPriceEndedText } from './menu';
 import { highWageEndedText } from './staff';
+import { currentWayName, restockCovers, streetBox } from './street';
 import { dotJoin, linkBtn, openOtherPanel, reasonLine, sender, setReason, withIcon } from './widgets';
 
 export interface DayTask {
@@ -63,6 +64,7 @@ const RESTOCK_DONE = {
   campaign: 'panels.tasks.restockDoneCampaign',
   crew_campaign: 'panels.tasks.restockDoneCrewCampaign',
   sales: 'panels.tasks.restockDoneSales',
+  street: 'street.restockDone',
 } as const;
 
 /** Today's checklist, read from the state. Unfinished tasks never block opening. */
@@ -114,7 +116,7 @@ export function dayTasks(state: GameState): DayTask[] {
       warn: locked.length > 0,
       detail:
         restock.length === 0
-          ? t(RESTOCK_DONE[restockedFor(state)])
+          ? t(RESTOCK_DONE[restockCovers(state)], { way: currentWayName(state) })
           : sentence(t('panels.tasks.restockNeed', { names: names(restock.map((l) => ingredientName(l.id))) })),
       panel: 'inventory',
       link: t('panels.tasks.openInventory'),
@@ -815,7 +817,8 @@ function fold(id: string, ic: IconId, body: HTMLElement, extra: HTMLElement | nu
 
 /**
  * Task Board, "Chuẩn bị ngày N" during preparation (#163), "Việc" after:
- * today's weather and event in one line, the required tasks as numbered
+ * today's weather and event in one line, the stories of the week and the way
+ * to sell (#268, only in a week with stories), the required tasks as numbered
  * steps with one action each (the first one not done is marked), today's
  * decision event, the missions as tiles that open their card, then folded
  * rows with a summary on the right (daily gift with its Nhận, the week goal,
@@ -847,6 +850,9 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       setChildren(todayText, ...dotJoin(prepTodayParts(s)));
     },
   );
+
+  // The street's stories and the way to sell (#268); hidden in a week without them.
+  const street = streetBox(w, send);
 
   // ---- Daily gift: a folded row with Nhận beside it; the 7-day card inside.
   const giftDays = h('div', { class: 'gift-days', attrs: { role: 'list', 'aria-label': t('panels.tasks.giftStreak') } });
@@ -1352,6 +1358,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     { class: 'prep tasks-prep' },
     today,
     sandboxNote,
+    street,
     list,
     decisionBox,
     missionTitle,

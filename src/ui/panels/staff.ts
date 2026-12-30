@@ -18,6 +18,7 @@ import { avatarIcon, ROLE_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
 import { lockPolicyChoice, messageText } from './menu';
+import { wayRow } from './street';
 import { dropdown, inlineConfirm, keepFocus, reasonLine, segmented, sender, setIconText, setReason, toggle, withIcon, type DropdownOption } from './widgets';
 
 export const ROLE_ORDER: readonly StaffRole[] = ['barista', 'server', 'cleaner', 'marketer', 'none'];
@@ -244,6 +245,12 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       wageSeg.set(level);
       wageHint.textContent = wagePolicyHint(s, level);
     },
+  );
+  const wageRow = h(
+    'div',
+    { class: 'setting', attrs: { 'data-policy': 'wage' } },
+    h('div', { class: 'setting-text' }, h('p', { class: 'item-title', id: wageTitleId }, ...withIcon('i-coin', t('panels.staff.wageTitle'), 24)), wageHint, wageLeft, wageEnded, wageWhy),
+    wageSeg.el,
   );
   const teamCount = h('span');
   w.text(teamCount, (s) => t('panels.staff.team', { n: s.staff.length, max: maxStaff(s) }));
@@ -478,12 +485,8 @@ export function renderStaffPanel(body: HTMLElement, ctx: PanelContext): PanelHan
         h('div', { class: 'setting-text' }, h('p', { class: 'item-title', id: autoId }, ...withIcon('i-auto', t('panels.staff.autoAssign'), 24)), h('p', { class: 'item-meta', text: t('panels.staff.autoHint') })),
         auto.el,
       ),
-      h(
-        'div',
-        { class: 'setting', attrs: { 'data-policy': 'wage' } },
-        h('div', { class: 'setting-text' }, h('p', { class: 'item-title', id: wageTitleId }, ...withIcon('i-coin', t('panels.staff.wageTitle'), 24)), wageHint, wageLeft, wageEnded, wageWhy),
-        wageSeg.el,
-      ),
+      wageRow,
+      wayRow(w, wageRow),
       h('p', { class: 'intro intro-icon' }, icon('i-people', { size: 16 }), teamCount),
       staffList,
       h('h3', { class: 'section-title', attrs: { 'data-section': 'candidates' }, text: t('panels.staff.candidates') }),

@@ -1900,3 +1900,39 @@
     opacity: 0;
   }
 }
+
+/* The stories of the week (#268) on Tổng kết tuần: one line each, the reason, two figures. */
+.wk-street {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.rpt-margins.wk-street-table {
+  max-width: 420px;
+}
+.wk-street-table :is(th, td) {
+  padding-inline: var(--space-1);
+}
+.wk-street-table :is(th, td):first-child {
+  padding-left: 0;
+}
+.wk-street-table thead :is(th, td) {
+  border-bottom: 0;
+}
+.wk-street-table td.is-down {
+  color: var(--text-danger);
+}
+.wk-street-table td > .ic {
+  vertical-align: middle;
+}
+/* Sums of eight digits from the second month on: Tuần này against last week needs the width of a phone. */
+.rpt-body:has(.wk-street) .wk-compare :is(th, td) {
+  padding-inline: 2px;
+}
+.rpt-body:has(.wk-street) .wk-compare :is(td.is-num, .wk-delta) {
+  font-size: min(var(--font-size-value), 3.6vw);
+}
+.rpt-body:has(.wk-street) .wk-compare td:first-child {
+  overflow-wrap: normal;
+}

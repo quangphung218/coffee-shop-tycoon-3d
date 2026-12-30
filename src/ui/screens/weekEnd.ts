@@ -5,10 +5,11 @@ import { UPGRADES } from '../../sim/data/upgrades';
 import { goalProfitTarget, upgradeAmortizeWeeks, WEEK_REWARD_MIN_CUPS, weekGoal, weekReward } from '../../sim/data/week';
 import { profit as dayProfit } from '../../sim/economy';
 import { isUnlocked, levelUnlocks, weekIndex } from '../../sim/progression';
+import { nextWeekStories } from '../../sim';
 import { bestDay, weekCompare, type StatId, type WeekCompare } from '../../sim/stats';
 import { nextUpgradeCost, nextUpgradeTicketCost, upgradeBlockedReason } from '../../sim/upgrades';
 import { nextWeekGoal, SCORE_PROFIT, SCORE_REVENUE, SCORE_STARS, weekCups } from '../../sim/week';
-import type { Difficulty, GameState, UpgradeId, WeekResult } from '../../sim/types';
+import type { Difficulty, GameState, StreetResult, UpgradeId, WeekResult } from '../../sim/types';
 import type { MessageKey } from '../../i18n/vi';
 import { assistMark } from '../core/assist';
 import { downloadBlob, slug } from '../core/download';
@@ -20,6 +21,7 @@ import { levelName, runName, sandboxRulesText, upgradeName } from '../core/names
 import { DAY_EVENT_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
 import { screenLayer, type Screen } from '../core/screens';
+import { reasonText, storyLine, wayName } from '../core/streetText';
 import { challengeStyleName, unlockNames } from '../hud/events';
 import { DAY_EVENT_LABELS, WEATHER_LABELS } from '../hud/hud';
 import type { SaveStatus } from '../report';
@@ -144,7 +146,8 @@ function scoreDetail(state: GameState, r: WeekResult): HTMLElement | null {
       ),
       h('tfoot', {}, h('tr', {}, h('td', { class: 'rpt-strong', text: t('report.wk.total') }), h('td', { class: 'is-num rpt-strong', text: `${r.score}/100` }))),
     ),
-    days !== null
+    // A week with stories takes no upgrades off its profit (#268): nothing to explain.
+    days !== null && !r.street
       ? h('p', {
           attrs: { 'data-line': 'profit-formula' },
           text: t('report.wk.profitFormula', { days: signed(days), charge: lowerFirst(t('screens.weekGoal.charge')), amount: formatMoney(days - r.profit!), profit: signed(r.profit!) }),
@@ -242,7 +245,7 @@ function profitBlock(r: WeekResult, difficulty: Difficulty): HTMLElement | null 
       h('p', { class: 'wk-goal-num' }, h('b', { text: signed(r.profit) }), h('span', { class: 'rpt-muted', text: t('report.wk.ofGoal', { target: formatMoney(r.profitTarget) }) })),
       bar,
       h('p', { class: 'wk-goal-foot' }, goalBadge(r.profit >= r.profitTarget), h('span', { class: 'rpt-muted', text: t('report.wk.goalPct', { pct }) })),
-      h('p', { class: 'rpt-muted', attrs: { 'data-block': 'profit-rule' }, text: weekProfitRule(difficulty) }),
+      r.street ? null : h('p', { class: 'rpt-muted', attrs: { 'data-block': 'profit-rule' }, text: weekProfitRule(difficulty) }),
     ),
   );
 }
@@ -256,6 +259,52 @@ function starsBlock(r: WeekResult): HTMLElement {
       { class: 'wk-goal', attrs: { 'data-block': 'stars' } },
       h('p', { class: 'wk-goal-num' }, starsEl(r.stars, false, t('report.wk.starsPrefix')), h('span', { class: 'rpt-muted', text: t('report.wk.ofGoalStars', { stars: formatRating(r.starsTarget) }) })),
       h('p', { class: 'wk-goal-foot' }, goalBadge(r.stars >= r.starsTarget)),
+    ),
+  );
+}
+
+// ── The stories of the week (#268) ──────────────────────────────────────────
+
+/** A figure of the story table: this week's, red with its arrow when it fell, and last week's. */
+function streetRow(id: string, label: string, now: number, before: number | null, text: (n: number) => string): HTMLElement {
+  const fell = before !== null && Math.round(now) < Math.round(before);
+  return h(
+    'tr',
+    { attrs: { 'data-stat': id } },
+    h('td', { text: label }),
+    h('td', { class: `is-num rpt-strong${fell ? ' is-down' : ''}` }, fell ? icon('i-trend-down', { size: 16 }) : null, text(now)),
+    before === null ? null : h('td', { class: 'is-num rpt-muted', text: text(before) }),
+  );
+}
+
+/** The stories, the way the shop picked, the one reason of the result, and guests a day and profit a guest against last week. */
+function streetSection(r: WeekResult, street: StreetResult, c: WeekCompare | null): HTMLElement {
+  const days = Math.max(1, r.days.length);
+  const last = (id: StatId): number | null => c?.rows.find((row) => row.id === id)?.previous ?? null;
+  const guests = last('customersServed');
+  const profit = last('profit');
+  const profitEach = guests && profit !== null ? profit / guests : null;
+  const eachMoney = (dong: number): string => signed(Math.round(dong / 1000) * 1000);
+  return section(
+    'i-tip',
+    t('street.report.title'),
+    h(
+      'div',
+      { class: 'wk-street', attrs: { 'data-block': 'street' } },
+      ...street.stories.map((id) => storyLine(id)),
+      h('p', { class: 'rpt-muted', attrs: { 'data-line': 'way' }, text: street.way ? t('street.report.way', { way: wayName(street.way) }) : t('street.report.noWay') }),
+      h('p', { attrs: { 'data-line': 'reason', 'data-reason': street.reason }, text: reasonText(street, r) }),
+      h(
+        'table',
+        { class: 'rpt-margins wk-street-table' },
+        h('thead', {}, h('tr', {}, h('td'), h('th', { class: 'is-num', text: t('street.report.now') }), guests === null ? null : h('th', { class: 'is-num', text: t('street.report.before') }))),
+        h(
+          'tbody',
+          {},
+          streetRow('guests', t('street.report.guests'), street.served, guests === null ? null : guests / days, (n) => String(Math.round(n))),
+          streetRow('profit-each', t('street.report.profit'), street.profitPerGuest, profitEach, eachMoney),
+        ),
+      ),
     ),
   );
 }
@@ -459,8 +508,9 @@ export function nextWeekGoalText(state: GameState): string {
  * Each sentence is the last span of its line, so it wraps beside the icon.
  */
 function nextSizeGoalLines(state: GameState): HTMLElement[] {
-  const { goal } = nextWeekGoal(state);
-  if (typeof goal.profit !== 'number' || !Number.isFinite(goal.profit)) return [];
+  const { goal, street } = nextWeekGoal(state);
+  // The goal of a week with stories follows the best way to sell, and High price is not on offer there (#268).
+  if (street || typeof goal.profit !== 'number' || !Number.isFinite(goal.profit)) return [];
   const sized = sizeGoalHint(state);
   const hint = sized?.panel === 'staff' ? null : sized;
   return [
@@ -476,6 +526,7 @@ function nextWeekBlock(state: GameState, index: number): HTMLElement {
     h(
       'div',
       { class: 'wk-next', attrs: { 'data-block': 'next-week' } },
+      ...nextWeekStories(state).map((id) => storyLine(id, 16)),
       // One text node, so the line's flex gap never puts a space before the period.
       h('p', { attrs: { 'data-next': 'goal' } }, icon('i-trophy', { size: 16 }), h('span', { text: nextWeekGoalText(state) })),
       ...nextSizeGoalLines(state),
@@ -894,6 +945,7 @@ export function createWeekEnd(actions: WeekEndActions): WeekEndScreen {
           body,
           // Only what closeDay actually paid; v2 weeks have no reward and show none.
           scoreBlock(result, result.reward ?? 0, share),
+          result.street ? streetSection(result, result.street, compare && compare.current.index === index ? compare : null) : null,
           scoreDetail(state, result),
           h('div', { class: 'rpt-grid wk-grid' }, revenueBlock(result), profitBlock(result, state.difficulty), starsBlock(result)),
           compare && compare.current.index === index ? compareBlock(compare) : null,

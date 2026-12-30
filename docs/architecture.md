@@ -378,6 +378,14 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 | `nextWeekStories(state)` | Chuyện của tuần sau. |
 | `week.result.street` | `StreetResult`: mã lý do (`reason`) và các số của câu báo cáo, không có câu chữ. |
 
+**Giao diện.** `src/ui/panels/street.ts` vẽ hộp chọn. `src/ui/core/streetText.ts` giữ tên chuyện, tên cách bán và câu lý do.
+
+- **Bảng Việc sáng thứ Hai:** `streetBox` hiện chuyện của tuần và ba nút, mỗi nút một cách bán. Chọn xong, hộp chỉ còn chuyện và tên cách bán. Nút **Đổi** còn tới lúc mở cửa. Hộp không đánh dấu cách nào lời nhất.
+- **Hình của mỗi cách:** `wayRows` đổi `sellWayOptions` ra 16 cột. Sức làm lớn nhất nằm ở cột 13. Mỗi khách bên trong đứng trên chồng xu cao 1 đến 10 xu, tỉ lệ với lãi mỗi khách. Khách màu xám là khách đứng ngoài. Diện tích phần xu tỉ lệ với lãi một ngày.
+- **Menu và Nhân viên:** `wayRow` thay hàng Mức giá và Mức lương. `highExpiry.ts` và `weekGoal.ts` không mời đặt mức Cao trong tuần có chuyện.
+- **Tổng kết tuần:** `streetSection` ghi chuyện, cách bán, một câu lý do (`reasonText`) và hai dòng số. Khối tuần sau ghi chuyện của tuần sau.
+- **Chữ:** `src/i18n/vi/street.ts` không nằm trong `vi.ts`. `streetText.ts` thêm các chuỗi này lúc chunk game nạp, nên chunk menu không nặng thêm.
+
 Số đo và lý do chọn số: [reports/street-stories.md](reports/street-stories.md).
 
 ### Nâng cấp và dụng cụ

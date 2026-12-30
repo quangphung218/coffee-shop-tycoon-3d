@@ -5,6 +5,7 @@ import { sellPrice } from '../../sim/customers';
 import { itemCost } from '../../sim/insights';
 import { ITEM_PRICE_MAX_RATIO, ITEM_PRICE_MIN_RATIO, ITEM_PRICE_STEP, ITEM_WALKOUT_FROM_RATIO, itemPrice, itemPriceBand, itemPriceLock } from '../../sim/menuPrice';
 import { stockOf } from '../../sim/inventory';
+import { streetOf } from '../../sim';
 import { bookedGroupItem, canChangePolicy, HIGH_PRICE_DAYS, HIGH_PRICE_WALKOUT, highPriceDaysLeft, highPriceJustEnded, policyLevel, policyRefusal, PREMIUM_FROM_RATING, PRICE_POLICY } from '../../sim/policies';
 import { isUnlocked, weekDay } from '../../sim/progression';
 import type { Command, GameState, MenuItemDef, MenuItemId, PolicyId, PolicyLevel, UpgradeId } from '../../sim/types';
@@ -18,6 +19,7 @@ import { fresh } from '../core/fresh';
 import { MENU_ICONS } from '../core/iconMap';
 import { icon } from '../core/icons';
 import type { PanelContext, PanelHandle } from '../hud/panels';
+import { wayRow } from './street';
 import { openOtherPanel, reasonLine, segmented, sender, setIconText, setReason, toggle, withIcon } from './widgets';
 
 const PRICE_LEVELS: readonly PolicyLevel[] = ['low', 'standard', 'high'];
@@ -134,6 +136,10 @@ export function missingLabel(state: GameState, item: MenuItemDef): string | null
 export const itemPriceIntro = (): string =>
   t('panels.menu.itemPriceIntro', { min: Math.round(ITEM_PRICE_MIN_RATIO * 100), max: Math.round(ITEM_PRICE_MAX_RATIO * 100), walkout: Math.round(ITEM_WALKOUT_FROM_RATIO * 100) });
 
+/** The same in a week with stories (#268): the week's way applies on top, and a guest who finds an item dear does not come in. */
+const streetItemPriceIntro = (): string =>
+  t('street.itemPriceIntro', { min: Math.round(ITEM_PRICE_MIN_RATIO * 100), max: Math.round(ITEM_PRICE_MAX_RATIO * 100), walkout: Math.round(ITEM_WALKOUT_FROM_RATIO * 100) });
+
 /** Reason under Giá từng món outside preparation (Vietnamese, for tests; the panel calls t()). */
 export const ITEM_PRICE_LOCKED_HINT = formatMessage('vi', 'panels.menu.itemPriceLocked');
 
@@ -216,6 +222,8 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
     return li;
   });
   list.append(...rows);
+  const intro = h('p', { class: 'item-meta', attrs: { 'data-hint': 'item-price' } });
+  w.text(intro, (s) => (streetOf(s) ? streetItemPriceIntro() : itemPriceIntro()));
   const empty = h('p', { class: 'item-meta', hidden: true, attrs: { 'data-hint': 'item-price-empty' }, text: t('panels.menu.itemPriceEmpty') });
   w.watch(
     (s) => `${canChangePolicy(s)}|${bookedGroupItem(s) ?? ''}|${s.menu.some((m) => m.enabled)}`,
@@ -231,7 +239,7 @@ function itemPriceSection(w: Watcher<GameState>, send: (cmd: Command) => boolean
     'section',
     { class: 'stack', attrs: { 'aria-label': t('panels.menu.itemPrices'), 'data-section': 'item-prices' } },
     h('h3', { class: 'section-title' }, ...withIcon('i-coin', t('panels.menu.itemPrices'), 24)),
-    h('p', { class: 'item-meta', attrs: { 'data-hint': 'item-price' }, text: itemPriceIntro() }),
+    intro,
     why,
     empty,
     list,
@@ -399,7 +407,7 @@ export function renderMenuPanel(body: HTMLElement, ctx: PanelContext): PanelHand
     return li;
   });
 
-  body.append(h('div', { class: 'prep' }, intro, priceRow, h('ul', { class: 'stack' }, ...rows), itemPriceSection(w, send, () => ctx.getState())));
+  body.append(h('div', { class: 'prep' }, intro, priceRow, wayRow(w, priceRow), h('ul', { class: 'stack' }, ...rows), itemPriceSection(w, send, () => ctx.getState())));
   const state = ctx.getState();
   if (state) w.run(state);
   return { update: (s) => w.run(s) };

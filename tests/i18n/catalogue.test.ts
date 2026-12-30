@@ -117,7 +117,7 @@ describe('#134 catalogue', () => {
 
   it('gives en the same keys as vi, and the same placeholders per key', () => {
     expect(Object.keys(en).sort()).toEqual([...KEYS].sort());
-    for (const key of KEYS) expect(placeholders(en[key]), key).toEqual(placeholders(vi[key]));
+    for (const key of KEYS) expect(placeholders(en[key]), key).toEqual(placeholders(CATALOGUES.vi[key]));
   });
 
   it('leaves no placeholder unfilled', () => {
