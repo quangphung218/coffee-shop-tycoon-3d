@@ -2279,6 +2279,8 @@ legend {
 .toast-text {
   font-size: var(--font-size-sm);
   color: var(--text-muted);
+  /* One player note per line (#265). */
+  white-space: pre-line;
 }
 /* ⌄ shows the detail on a phone held upright only (#162); two classes, to win over .icon-btn. */
 .toast > .toast-more {
@@ -2289,7 +2291,7 @@ legend {
   margin-top: var(--space-2);
 }
 /* UX-410: "Đặt lại giá Cao" / "Đặt lại lương Cao" stay on one line (scripts/check-layout.mjs reset). */
-.toast-action:where([data-action="toast-price-high-again"], [data-action="toast-wage-high-again"], [data-action="update"], [data-action="update-anyway"], [data-action="hire-tip"], [data-action="hire-stock"], [data-action="guest-story"]) {
+.toast-action:where([data-action="toast-price-high-again"], [data-action="toast-wage-high-again"], [data-action="update"], [data-action="update-retry"], [data-action="hire-tip"], [data-action="hire-stock"], [data-action="guest-story"]) {
   white-space: nowrap;
 }
 /* #239 the day-1 hire tip and the toast after the hire: on a screen up to
@@ -2342,39 +2344,43 @@ legend {
    tall the button also moves up beside the title, so the card stays between
    the HUD and the dock. */
 @media (min-width: 641px), (max-height: 500px) {
-  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) {
     display: grid;
     grid-template-columns: auto 1fr auto;
     gap: var(--space-1) var(--space-3);
     align-items: center;
   }
-  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-body {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) .toast-body {
     display: contents;
   }
-  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-close {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) .toast-close {
     grid-area: 1 / 3;
   }
-  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-text {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) .toast-text {
     grid-area: 2 / 1 / auto / -1;
   }
-  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-action {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) .toast-action {
     grid-area: 3 / 1 / auto / -1;
     justify-self: start;
     margin-top: 0;
   }
 }
 @media (max-height: 500px) {
-  #ui > .toasts:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) {
+  #ui > .toasts:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) {
     width: min(544px, calc(100% - var(--space-6)));
   }
-  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) {
     grid-template-columns: auto 1fr auto auto;
   }
-  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-close {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) .toast-close {
     grid-area: 1 / 4;
   }
-  .toast:has(.toast-action:is([data-action="update"], [data-action="update-anyway"])) .toast-action {
+  .toast:has(.toast-action:is([data-action="update"], [data-action="update-retry"])) .toast-action {
     grid-area: 1 / 3;
+  }
+  /* Three notes at Cỡ chữ Lớn reached the HUD: the size of the open toast on a phone held upright. */
+  .toast:has(.toast-action[data-action="update"]) .toast-text {
+    font-size: var(--font-size-xs);
   }
 }
 
@@ -3431,7 +3437,7 @@ html:not(.has-keys) .ui-screen.is-menu .btn:focus-visible {
     height: auto;
     overflow: visible;
     clip: auto;
-    white-space: normal;
+    white-space: pre-line;
     font-size: var(--font-size-xs);
   }
   .toast-more:not([hidden]) {

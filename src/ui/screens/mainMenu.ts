@@ -1,6 +1,7 @@
 import { listSlotSummaries, slotMoment, type SaveSlot, type SlotInfo } from '../../save/slots';
 import { isPersistentStorage, type StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
+import { showBusy } from '../core/busy';
 import { h, uid } from '../core/dom';
 import { formatClock } from '../core/format';
 import { t } from '../core/i18n';
@@ -231,8 +232,12 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     { class: 'menu-update', attrs: { 'data-menu-line': 'update' } },
     icon('i-sparkle'),
     updateText,
-    h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'update' }, on: { click: () => actions.onUpdate?.() } }, icon('i-retry'), t('screens.update.reload')),
+    h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'update' }, on: { click: onUpdate } }, icon('i-retry'), t('screens.update.reload')),
   );
+  function onUpdate(this: HTMLButtonElement): void {
+    showBusy(this, t('screens.update.reloading'));
+    actions.onUpdate?.();
+  }
   updateLine.hidden = true;
 
   // Saves live in memory only: say so above the foot (#85).

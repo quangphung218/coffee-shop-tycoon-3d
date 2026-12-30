@@ -1,6 +1,6 @@
 import { TEXT_SCALES, loadSettings, type Language, type Settings } from '../../save/settings';
 import { migrateLayout } from '../../save/lines';
-import type { SaveSlot } from '../../save/slots';
+import { listSlotSummaries, type LineSlot, type SaveSlot } from '../../save/slots';
 import { defaultStorage, type StorageLike } from '../../save/storage';
 import { readTransfer } from '../../save/transferLink';
 import type { GameState, StyleSlot } from '../../sim/types';
@@ -29,6 +29,8 @@ export interface ShellOptions {
   /** Applies changed settings outside the UI (audio, renderer, camera keys). */
   onSettingsChange?(settings: Settings): void;
   onResetCamera?(): void;
+  /** The week summary opened, with this many cups. */
+  onWeekShown?(cups: number): void;
   /** A game was started (`loaded` false) or opened from a save. */
   onGameStart?(state: GameState, loaded: boolean): void;
   /** Back on the main menu, no game running. */
@@ -55,6 +57,12 @@ export interface ShellOptions {
   onTransferTaken?(): void;
   /** Moves to the newer build updateReady() told about and reloads the page (#193, appUpdate.ts); called once the running game is saved. */
   applyUpdate?(): void;
+  /** What the newer build says about itself, unchecked (#265, playerNotes.ts reads it). */
+  updateNotes?(): Promise<unknown>;
+  /** That game was saved in `slot`: the page of the newer build should open it (#265, returnMark.ts). Called before applyUpdate(). */
+  onLeaveForUpdate?(slot: LineSlot): void;
+  /** The save that mark names: opens once the scene is ready, with no menu. The menu shows when it does not load or the scene fails. */
+  returnTo?: SaveSlot | null;
   /** Tải game refused a save of a newer build (#193): that build should be the one the next reload opens. */
   onNewerSave?(): void;
   /** Puts a `#save=` payload Tải game took back on the address, so it is offered again after the reload (#193). */
@@ -81,16 +89,18 @@ export interface GameMount {
   transferWaiting(): void;
   /** The payload Tải game still offers: no slot picked yet, not cancelled. */
   linkPending(): string | null;
-  /** A newer build is ready (#193): says so on the shop now and each later morning, with a button that runs `reload`. */
+  /** A newer build is ready (#193): says so on the shop each morning after a day, never during one (#265), with a button that runs `reload`. */
   updateReady(reload: () => void): void;
-  /** The autosave before that reload failed with `error`: the page stays, and `reload` runs only if the player still wants it. */
-  updateNotSaved(error: string, reload: () => void): void;
+  /** The autosave before that reload failed with `error`: the page stays, and `retry` tries both again. */
+  updateNotSaved(error: string, retry: () => void): void;
   /** Settings is opening: pauses a running game and returns where Back goes. */
   beforeSettings(): ShellScreen;
   /** The WebGL context is gone (#205): opens Tạm dừng over a day in play, as a hidden tab does; any other screen stays. */
   beforeSceneLost(): void;
   /** A game is running that saveForReload() would autosave. */
   savesOnReload(): boolean;
+  /** The slot saveForReload() writes the running game to; null when there is none to save. */
+  savedSlot(): LineSlot | null;
   /** Autosaves the running game before the page reloads; null when it is kept (or there is none), else why not. */
   saveForReload(): string | null;
   /** A changed setting, before it is applied outside the UI. */
@@ -137,7 +147,7 @@ export interface MenuShell {
   sceneLost(): void;
   /** The context is back: the notice gives way to the screen it covered, as the player left it. */
   sceneRestored(): void;
-  /** A newer build is ready (#193): the Main Menu shows it from now on, the shop once and each later morning. Never reloads by itself. */
+  /** A newer build is ready (#193): the Main Menu shows it from now on, the shop only between two days (#265). Never reloads by itself. */
   updateReady(): void;
   dispose(): void;
 }
@@ -176,38 +186,53 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   }
   /** Tells a player in the shop, once per link, that it waits; under an open screen the notice waits too, as that covers it. */
   function tellTransfer(): void {
-    if (!game || !untold || screens.current !== null) return;
+    if (!game || !untold || screens.current !== null || returnTo !== null) return;
     untold = false;
     game.transferWaiting();
   }
-  // #193: a newer build is ready, and the player in the shop was not told yet.
+  // #193: a newer build is ready.
   let update = false;
-  let updateUntold = false;
   function updateReady(): void {
     if (update) return;
-    update = updateUntold = true;
+    update = true;
     menu.showUpdate();
-    tellUpdate();
+    game?.updateReady(reloadForUpdate);
   }
-  /** As tellTransfer: an open screen covers the notice, so it waits for the shop. */
-  function tellUpdate(): void {
-    if (!game || !updateUntold || screens.current !== null) return;
-    updateUntold = false;
-    game.updateReady(() => reloadForUpdate());
-  }
-  /** "Tải lại": autosaves the running game first, as "Tải lại trang" does (#205); a failed save asks before going on. */
-  function reloadForUpdate(force = false): void {
-    const error = force ? null : (game?.saveForReload() ?? null);
+  /** "Tải lại": autosaves the running game first; without a save that is kept, nothing reloads (#265). */
+  function reloadForUpdate(): void {
+    const error = game?.saveForReload() ?? null;
     if (error !== null) {
-      game?.updateNotSaved(error, () => reloadForUpdate(true));
+      game?.updateNotSaved(error, reloadForUpdate);
       return;
     }
     const link = game?.linkPending() ?? null;
     if (link !== null) options.keepTransfer?.(link);
+    const slot = game?.savedSlot() ?? null;
+    if (slot !== null) options.onLeaveForUpdate?.(slot);
     options.applyUpdate?.();
   }
   const root = options.root;
   const scene = options.scene ?? new SceneGate();
+  // #265: the save to go back to after a reload for an update, until it opens or the menu takes over.
+  const returnSave = listSlotSummaries(storage).find((s) => s.slot === options.returnTo && !s.empty && !s.error);
+  let returnTo = returnSave?.slot ?? null;
+  // A link that comes along was offered before the reload: it waits for the Main Menu again.
+  if (returnTo !== null) untold = transfer !== null;
+  /** Opens it once the game part is in and the scene is ready; a scene that fails or is slow shows the menu, which says so. */
+  function goBack(): void {
+    if (returnTo === null) return;
+    const slot = returnTo;
+    const { status, slow } = scene.state;
+    if (status === 'error' || (status === 'loading' && slow)) {
+      returnTo = null;
+      screens.show('menu');
+      options.onMenu?.();
+    } else if (game && status === 'ready') {
+      returnTo = null;
+      // Apart from the scene's loading, as a tap that waited (sceneGate.ts).
+      queueMicrotask(() => game?.continueGame(slot));
+    }
+  }
 
   const screens = new ScreenManager<ShellScreen>(root);
 
@@ -443,7 +468,6 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       // After the fade: the menu keeps its font to the end.
       setTimeout(() => void nunitoInShop(html, () => screens.current === null), LEAVE_MS);
       tellTransfer();
-      tellUpdate();
     } else
       queueMicrotask(() => {
         syncLanguage();
@@ -453,8 +477,14 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   // Scroll areas show their thin bar while scrolling (scrollbar.css).
   const stopScrollActivity = trackScrollActivity(root.ownerDocument);
 
-  screens.show('menu');
-  options.onMenu?.();
+  if (returnTo === null) {
+    screens.show('menu');
+    options.onMenu?.();
+  } else {
+    // No menu to tell it: the street shows until the save opens.
+    options.onShopName?.(returnSave?.shopName ?? '');
+    scene.watch(goBack);
+  }
 
   return {
     root,
@@ -474,11 +504,13 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     changeSettings: (patch) => settingsScreen.apply(patch),
     attachGame(next) {
       game = next;
+      if (update) next.updateReady(reloadForUpdate);
       const open = pending;
       pending = null;
       // The link the player opened wins over a button pressed while loading.
       if (transfer !== null) offerTransfer();
       else if (open && screens.current === 'menu') openGameScreen(open);
+      goBack();
     },
     dispose() {
       window.removeEventListener('keydown', onAnyKey, true);

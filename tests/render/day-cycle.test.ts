@@ -1,8 +1,9 @@
-import { Color, DirectionalLight, HemisphereLight, Scene } from 'three';
+import { type BufferAttribute, Color, DirectionalLight, HemisphereLight, type Mesh, SRGBColorSpace, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Quality } from '../../src/save/settings';
-import { SUN_DISTANCE, createDayCycle, scaleLighting } from '../../src/render/scene/dayCycle';
+import { EVENING_HEMI, SUN_DISTANCE, createDayCycle, scaleLighting } from '../../src/render/scene/dayCycle';
 import { LIGHT_BUDGET, lightingFor, totalLightOf, type SceneLighting } from '../../src/render/scene/renderer';
+import { ShopView } from '../../src/render/scene/shop';
 import { createLighting, lightingAt, type Lighting } from '../../src/render/street/layout';
 import { DAY_END_MINUTE, DAY_START_MINUTE, createNewGame } from '../../src/sim/state';
 import type { GameState, Weather } from '../../src/sim/types';
@@ -126,6 +127,58 @@ describe('createDayCycle', () => {
     expect(hemi.intensity).toBeCloseTo(lightingFor('low').hemi);
   });
 
+  it('gives the fill of a new quality its own share of the evening violet', () => {
+    const { scene, sun, hemi } = newScene();
+    const cycle = createDayCycle(scene, sun, 'medium');
+    cycle.update(newState(20 * 60), 0, 0, 0);
+    const medium = hemi.color.clone();
+    cycle.setQuality('low');
+    cycle.update(newState(20 * 60), 0, 0, 0);
+    const low = hemi.color.clone();
+    expect(low.equals(medium)).toBe(false);
+    const fresh = newScene();
+    createDayCycle(fresh.scene, fresh.sun, 'low').update(newState(20 * 60), 0, 0, 0);
+    expect(low.getHex()).toBe(fresh.hemi.color.getHex());
+  });
+
+  /** sRGB 0..1 of the sky and ground colours of the fill at `minute`, and its strength over the rig scaled by the clock. */
+  function fillAt(minute: number, weather: Weather = 'sunny', quality: Quality = 'medium'): { sky: number[]; ground: number[]; boost: number } {
+    const { scene, sun, hemi } = newScene();
+    createDayCycle(scene, sun, quality).update(newState(minute, weather), 0, 0, 0);
+    const srgb = (c: Color): number[] => Object.values(c.getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace));
+    return { sky: srgb(hemi.color), ground: srgb(hemi.groundColor), boost: hemi.intensity / (lightingFor(quality).hemi * lightingAt(minute, weather).fillScale) };
+  }
+  const close = (list: number[], want: number[]): void => list.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 5));
+
+  it('turns the fill from cream over sand to violet over warm by 19:30, and stronger (#264)', () => {
+    const noon = fillAt(12 * 60);
+    close(noon.sky, [1, 0.957, 0.9]);
+    close(noon.ground, [0.94, 0.82, 0.67]);
+    expect(noon.boost).toBeCloseTo(1);
+    const half = fillAt(18 * 60);
+    close(half.sky, [0.85, 0.822, 0.95]);
+    expect(half.boost).toBeCloseTo(1 + EVENING_HEMI / 2);
+    for (const minute of [19 * 60 + 30, 21 * 60]) {
+      const evening = fillAt(minute);
+      close(evening.sky, [0.7, 0.687, 1]);
+      close(evening.ground, [0.94, 0.65, 0.65]);
+      expect(evening.boost).toBeCloseTo(1 + EVENING_HEMI);
+    }
+  });
+
+  it('keeps the day colours at a rainy noon, though the street lamps are on', () => {
+    expect(lightingAt(12 * 60, 'rainy').lamps).toBeGreaterThan(0);
+    expect(fillAt(12 * 60, 'rainy')).toEqual(fillAt(12 * 60));
+    close(fillAt(21 * 60, 'rainy').sky, [0.7, 0.687, 1]);
+  });
+
+  it('takes less violet at Thấp, which has no warm light on the floor against it', () => {
+    const { sky } = fillAt(21 * 60, 'sunny', 'low');
+    const blueOverRed = (c: number[]): number => c[2]! / c[0]!;
+    expect(blueOverRed(sky)).toBeLessThan(1.05);
+    expect(blueOverRed(sky)).toBeGreaterThan(blueOverRed(fillAt(12 * 60, 'sunny', 'low').sky));
+  });
+
   it('writes into the same objects every frame', () => {
     const { scene, sun } = newScene();
     const cycle = createDayCycle(scene, sun, 'high');
@@ -146,5 +199,23 @@ describe('createDayCycle', () => {
     const sunDir = out.sunDir;
     expect(lightingAt(9 * 60, 'hot', out)).toBe(out);
     expect(out.sunDir).toBe(sunDir);
+  });
+});
+
+describe('the lawn', () => {
+  it('cools for the evening and is back by day, on the shared material', () => {
+    const shop = new ShopView(new Scene(), 'medium');
+    const lawn = shop.root.children[0] as Mesh;
+    const color = lawn.geometry.getAttribute('color');
+    const rgb = (i: number): number[] => [color.getX(i), color.getY(i), color.getZ(i)];
+    const day = rgb(0);
+    const version = (color as BufferAttribute).version;
+    shop.tintLawn(0);
+    expect((color as BufferAttribute).version, 'nothing to send by day').toBe(version);
+    shop.tintLawn(1);
+    for (let i = 0; i < color.count; i++) rgb(i).forEach((v, c) => expect(v).toBeCloseTo(day[c]! * [0.58, 0.8, 1.35][c]!, 5));
+    expect((color as BufferAttribute).version).toBe(version + 1);
+    shop.tintLawn(0);
+    rgb(0).forEach((v, c) => expect(v).toBeCloseTo(day[c]!, 5));
   });
 });

@@ -8,10 +8,12 @@ import { AmbientView } from './ambient';
 import { CameraController, type StreetFrame } from './camera';
 import { createDayCycle } from './dayCycle';
 import { BACK_COUNTER_HEIGHT } from './equipment';
+import type { GroundShadows } from './ground';
 import { OpeningView, roofProgress, smooth, type OpeningPose } from './opening';
 import { Picker } from './picking';
 import { RenderGate } from './renderGate';
-import { createRenderer } from './renderer';
+import { SHADOWS, createRenderer } from './renderer';
+import { SHADOW_FADE, ShadowClock, contactsFor, shadowFade, withoutCasters } from './shadows';
 import { ShopView } from './shop';
 import { UpgradeFx } from './upgradeFx';
 
@@ -101,6 +103,20 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   const dayCycle = createDayCycle(view.scene, view.sun, options.quality ?? 'medium');
   const ambient = new AmbientView(view.scene, shop, { quality: options.quality ?? 'medium', reducedMotion });
   const upgradeFx = new UpgradeFx(view.scene, shop, { quality: options.quality ?? 'medium', reducedMotion });
+  /** The contact shadows, once loadGround() has them. */
+  let ground: GroundShadows | null = null;
+  let groundAsked = false;
+  /** False until the contact shadows are in (or did not load): no still shadow map before it, then both fade in together. */
+  let shadowsReady = false;
+  let shadowSeconds = 0;
+  let fading = false;
+  let wallsStopped = false;
+  let disposed = false;
+  const shadowClock = new ShadowClock();
+  const actorsRoot = view.scene.getObjectByName('actors');
+  const uncast = actorsRoot ? [actorsRoot, ...street.uncast] : street.uncast;
+  let quality = options.quality ?? 'medium';
+  let shadowRig = SHADOWS[quality];
   const ray = new Raycaster();
   const projected = new Vector3();
   const handlers = new Set<(cmd: Command) => void>();
@@ -148,7 +164,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     gate.invalidate();
   });
   // A lost and restored WebGL context comes back blank; createRenderer builds the environment map again.
-  canvas.addEventListener('webglcontextrestored', () => gate.invalidate());
+  canvas.addEventListener('webglcontextrestored', () => {
+    shadowClock.mark();
+    gate.invalidate();
+  });
 
   function sync(state: GameState, alpha: number): void {
     lastState = state;
@@ -181,6 +200,34 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     street.setOpening(opening?.k ?? null);
     street.update(lit, alpha, dt);
     dayCycle.update(lit, alpha, shop.center.x, shop.center.z);
+    shop.tintLawn(dayCycle.light.evening);
+    ground?.update(actors, dayCycle.light.sunDir);
+    if (relaid || shop.giftsChanged) shadowClock.mark();
+    // On the way in the roof, the walls and the sun move, all under the still map.
+    wallsStopped = shadowClock.walls(shop.wallsMoving || (opening !== null && opening.k > 0));
+    fading = shadowsReady && shadowSeconds < SHADOW_FADE;
+    if (fading) shadowSeconds += dt;
+    const fade = shadowFade(shadowSeconds);
+    ground?.setFade(fade);
+    // The live map of high quality is there from the first frame.
+    if (shadowRig) view.sun.shadow.intensity = shadowRig.live ? shadowRig.intensity : shadowRig.intensity * fade;
+  }
+
+  /** Loads and compiles the contact shadows while the scene already shows. Without them (a failed download) the shop only looks flatter. */
+  async function loadGround(): Promise<void> {
+    groundAsked = true;
+    try {
+      const { GroundShadows } = await import('./ground');
+      const made = new GroundShadows(view.scene, shop, quality);
+      await view.renderer.compileAsync(made.mesh, camera.camera, view.scene);
+      if (disposed) return made.dispose();
+      // The setting may have changed in the meantime.
+      made.setQuality(quality);
+      ground = made;
+    } catch (err) {
+      console.warn('contact shadows did not load', err);
+    }
+    shadowsReady = true;
   }
 
   /** Draws the scene; under the roof without the sprites that would show through it. */
@@ -193,9 +240,18 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       hidden.length = 0;
     }
   }
+  /** Draws the scene; when the still shadow map is due, that too, without what moves or stands across the street. */
+  function render(state: GameState): void {
+    const clock = state.day * 1440 + state.minute;
+    if (!shadowRig || shadowRig.live || !shadowsReady || !shadowClock.due(clock)) return draw();
+    view.renderer.shadowMap.needsUpdate = true;
+    withoutCasters(uncast, draw);
+    shadowClock.drawn(clock);
+  }
 
   return {
     update(state: GameState, alpha: number): void {
+      if (!groundAsked && contactsFor(quality)) void loadGround();
       sync(state, alpha);
       const cam = camera.camera;
       pose.set(cam.projectionMatrix.elements, 0);
@@ -206,8 +262,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       pose[20] = cam.quaternion.y;
       pose[21] = cam.quaternion.z;
       pose[22] = cam.quaternion.w;
-      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active;
-      if (gate.shouldDraw({ frozen: state.paused, pose, moving: moving || opening !== null })) draw();
+      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active || wallsStopped || fading || opening !== null;
+      if (gate.shouldDraw({ frozen: state.paused, pose, moving })) render(state);
     },
     async prepare(state: GameState, onStep?: (id: PrepareStep, fraction: number) => void): Promise<void> {
       sync(state, state.tickAccumulator);
@@ -223,8 +279,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
         onStep?.('labels', (i + 1) / (textures.length + 1));
       });
       // One frame on the still hidden canvas uploads the geometry, the
-      // remaining textures and the shadow-pass shaders compile() skips.
-      actors.drawWarm(() => view.renderer.render(view.scene, camera.camera));
+      // remaining textures and, at high quality, the shadow-pass shaders
+      // compile() skips. The shadows of medium quality wait for update().
+      actors.drawWarm(() => render(state));
       shop.gifts.warm(false);
       onStep?.('labels', 1);
     },
@@ -237,6 +294,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       upgradeFx.setQuality(q);
       street.setQuality(q);
       actors.setQuality(q);
+      ground?.setQuality(q);
+      quality = q;
+      shadowRig = SHADOWS[q];
+      shadowClock.mark();
     },
     setCameraKeys: (mode) => camera.setCameraKeys(mode),
     setCameraRotateSpeed: (speed) => camera.setRotateSpeed(speed),
@@ -286,6 +347,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       openingView?.hide();
       camera.setOpening(null);
       recentre = true;
+      shadowClock.mark();
     },
     rotateCamera: (dYaw) => camera.rotate(dYaw),
     reducedMotion,
@@ -301,6 +363,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       ambient.dispose();
       openingView?.dispose();
       upgradeFx.dispose();
+      disposed = true;
+      ground?.dispose();
       shop.dispose();
       view.dispose();
     },

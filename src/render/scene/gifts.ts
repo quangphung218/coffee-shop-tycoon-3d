@@ -503,6 +503,8 @@ export class GiftsView {
 
   /** Stage of each object the shop was given, put away or not (0: not given), in SHOP_OBJECT_IDS order. */
   readonly stages = new Uint8Array(SHOP_OBJECT_IDS.length);
+  /** Foot of each object that stands on the counter: its middle and radius, for the contact shadows (ground.ts). What hangs has none. */
+  readonly contacts: { x: number; z: number; r: number }[] = [];
   /** The fields of the state the objects come from, as last read. */
   private readonly seen: number[] = new Array<number>(NAMED_GUESTS.length * 2 + GIVING_REGULARS.length * 3).fill(-1);
   private shown: ShopObject[] = [];
@@ -658,6 +660,8 @@ export class GiftsView {
   private build(layout: ShopLayout): void {
     this.builds++;
     this.clear();
+    this.contacts.length = 0;
+    const stands = (x: number, z: number, r: number): void => void this.contacts.push({ x, z, r });
     const counter: BufferGeometry[] = [];
     const wall: BufferGeometry[] = [];
     let letters: BufferGeometry | null = null;
@@ -670,6 +674,7 @@ export class GiftsView {
       switch (id) {
         case 'suong':
           counter.push(...placed(plantParts(stage, VINE_Z - (s.z - cz)), s.x, s.y, s.z));
+          stands(s.x, s.z, 0.1);
           break;
         case 'thinh':
           counter.push(...placed(signParts(stage), s.x, s.y, s.z));
@@ -678,17 +683,26 @@ export class GiftsView {
           counter.push(...placed(lampParts(), s.x, s.y, s.z));
           this.add(this.counter, merge(placed([lampLens()], s.x, s.y, s.z)), GLASS_MATERIAL);
           pool = poolGeometry(s.x, s.y + 0.006, s.z);
-          if (stage === 2) counter.push(...placed(photoParts(), cx + at.photo, s.y, s.z + 0.08, TO_CAMERA));
+          stands(s.x, s.z, 0.15);
+          if (stage === 2) {
+            counter.push(...placed(photoParts(), cx + at.photo, s.y, s.z + 0.08, TO_CAMERA));
+            stands(cx + at.photo, s.z + 0.08, 0.08);
+          }
           break;
         case 'nguyet':
           at.drawings.slice(0, stage === 2 ? 3 : 1).forEach((x, k) => counter.push(...placed(drawingParts(k), cx + x, s.y, s.z)));
           break;
         case 'triet':
           counter.push(...placed(catParts(PALETTE.glaze, PALETTE.coral), s.x, s.y, s.z, TO_CAMERA));
-          if (stage === 2) counter.push(...placed(catParts(PALETTE.floor, PALETTE.coral), cx + at.kitten, s.y, s.z + 0.08, TO_CAMERA, 0.58));
+          stands(s.x, s.z, 0.16);
+          if (stage === 2) {
+            counter.push(...placed(catParts(PALETTE.floor, PALETTE.coral), cx + at.kitten, s.y, s.z + 0.08, TO_CAMERA, 0.58));
+            stands(cx + at.kitten, s.z + 0.08, 0.09);
+          }
           break;
         case 'chi_hoa':
           counter.push(...placed(daisyParts(stage), s.x, s.y, s.z));
+          stands(s.x, s.z, 0.07);
           break;
         case 'bac_hung':
           wall.push(...placed(clockParts(), s.x, s.y, s.z));

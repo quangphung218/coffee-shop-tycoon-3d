@@ -20,6 +20,7 @@ Mỗi lệnh dưới đây có một mục riêng:
 | `npm run media -- --scenario p31` | Bảng trước/sau Tháp cold brew và Lò nướng. | [Ảnh P31](#ảnh-p31) |
 | `npm run media -- --scenario e17` | Ảnh Phong cách quán. | [Ảnh E-17 (Phong cách quán)](#ảnh-e-17-phong-cách-quán) |
 | `npm run media -- --scenario gifts --out <thư mục>` | Ảnh đồ khách tặng. | [Ảnh đồ khách tặng](#ảnh-đồ-khách-tặng) |
+| `npm run media -- --scenario light --base <commit> --out <thư mục>` | Bảng trước/sau bóng và ánh sáng của quán. | [Ảnh #264: bóng và ánh sáng](#ảnh-264-bóng-và-ánh-sáng) |
 | `npm run media:loading` | Ảnh màn tải qua mạng chậm và lúc lỗi. | [Ảnh màn tải](#ảnh-màn-tải) |
 | `npm run media:street` | Hai ảnh phố sau Main Menu: `public/street-day.webp`, `public/street-evening.webp`. | [Ảnh phố sau menu](#ảnh-phố-sau-menu) |
 | `npm run layout` | Kiểm tràn ngang và CLS. | [Kiểm lề và CLS](#kiểm-lề-và-cls) |
@@ -697,6 +698,20 @@ Kịch bản: `scripts/scenarios/r264.mjs`. Bảng so bản gốc `f5a903a` (v0.
 - `near`: khung gần ở bàn và ở quầy, chỉ ở 1440×900.
 
 Mỗi bản chạy save của chính nó nên vị trí khách khác nhau. Ảnh không nằm trong repo.
+
+## Ảnh #264: bóng và ánh sáng
+
+```sh
+npm run media -- --scenario light --base a34d898 --out /tmp/light-shots
+```
+
+Kịch bản: `scripts/scenarios/light.mjs`. Lệnh chụp bản gốc và bản hiện tại ở 390×844 và 1440×900, mức Vừa, Thấp và Cao.
+
+- `whole`: cả quán. `close`: khung gần ở bàn và quầy.
+- Giờ chụp: 12:00, 18:45, 21:00 trời nắng; 12:00 và 17:00 trời mưa.
+- Để chụp ít hơn, thêm `--only` với một nhãn, ví dụ `--only medium`.
+
+Tên file: `<khung>-<giờ>-<thời tiết>-<mức>-<màn>-<before|after>.jpg`. Ảnh không nằm trong repo.
 
 ## Ảnh P29
 

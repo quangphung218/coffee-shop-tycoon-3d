@@ -263,9 +263,10 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.pause.run': 'Seed {seed} · {label}',
 
   'screens.update.ready': 'New version ready',
-  'screens.update.text': 'The game autosaves before it reloads.',
+  'screens.update.noNotes': 'The shop runs better.',
   'screens.update.reload': 'Reload',
-  'screens.update.notSaved': 'Reloading now loses progress',
+  'screens.update.reloading': 'Opening the new version…',
+  'screens.update.notSaved': 'Game not saved, so no reload yet',
 
   'screens.sceneLost.title': 'The 3D scene stopped',
   'screens.sceneLost.text': 'The browser stopped the 3D scene. If it does not come back in a few seconds, press Reload page.',
@@ -300,7 +301,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.settings.sfx': 'Sound effects',
   'screens.settings.sfxHint': 'Door bell, coffee machine, cash.',
   'screens.settings.quality': 'Graphics quality',
-  'screens.settings.qualityHint': 'Low: no shadows, a quiet street. High: shadows, a busy street with cars and people.',
+  'screens.settings.qualityHint': 'Low: no shadows, a quiet street. Medium: soft shadows. High: people and cars cast shadows too, a busy street.',
   'screens.settings.motion': 'Reduce motion',
   'screens.settings.motionHint': 'Turns off some animations. "Device" follows the operating system setting.',
   'screens.settings.textSize': 'Text size',

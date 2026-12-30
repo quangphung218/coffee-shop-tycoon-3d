@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import INDEX_HTML from '../../index.html?raw';
 import type { StreetPose } from '../../src/ui/core/opening';
 import type { World } from '../../src/render/scene';
+import { leaveMark } from '../../src/save/returnMark';
 import { saveGame } from '../../src/save/save';
+import { lineSlot } from '../../src/save/slots';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
 
@@ -71,6 +73,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
   html.className = '';
   document.body.replaceChildren();
 });
@@ -82,7 +85,7 @@ function openDay(): GameState {
 }
 
 describe('main.ts on the way in', () => {
-  it('a saved day waits for the camera, which takes 1.2 s; then it runs and the HUD has the focus', async () => {
+  it('a saved day waits for the camera, which takes 1.2 s; then it runs', async () => {
     await openPage(openDay());
     button('continue').click();
     expect(moving()).toBe(true);
@@ -146,5 +149,19 @@ describe('main.ts on the way in', () => {
     await run(5);
     expect(focused()?.closest('.hud') ?? null).toBeNull();
     expect(focused()?.textContent).toContain('Sang ngày mới');
+  });
+
+  it('after a reload for an update the save opens by itself, with its name on the sign and the way in (#265)', async () => {
+    const s = openDay();
+    s.branchId = 'abc12345';
+    saveGame(s, lineSlot('abc12345'), localStorage);
+    leaveMark({ slot: lineSlot('abc12345'), from: '0.0.1' }, sessionStorage);
+    await openPage();
+    expect(world.states[0]!.shopName).toBe('Quán Mây');
+    expect(world.states.every((x) => x.shopName === 'Quán Mây')).toBe(true);
+    expect(moving()).toBe(true);
+    await run(80);
+    expect(moving()).toBe(false);
+    expect(world.states.at(-1)!.shopName).toBe('Quán Mây');
   });
 });

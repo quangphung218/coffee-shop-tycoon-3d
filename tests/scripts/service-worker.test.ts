@@ -3,7 +3,7 @@
 // rules in a stand-in for its global scope. `npm run sw` runs the same worker
 // in a real Chrome.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { precacheList, readPrecache, workerSource, writeServiceWorker, type PrecacheFile } from '../../scripts/lib/service-worker.mjs';
+import { NOTES_VERSIONS, precacheList, readPrecache, workerSource, writeServiceWorker, type PrecacheFile } from '../../scripts/lib/service-worker.mjs';
 
 const load = <T>(name: string): Promise<T> => import(/* @vite-ignore */ name) as Promise<T>;
 const fs = await load<{
@@ -47,6 +47,14 @@ describe('dist/sw.js of a real build', () => {
     expect(names).not.toContain('sw.js');
     expect(source).not.toMatch(/__CST_CACHE__|CST_FILES/);
     expect(source).toMatch(/^const CACHE = 'cst3d-[0-9a-f]{12}';$/m);
+  });
+
+  it('carries the player notes, which are in no chunk of the game (#265)', () => {
+    const notes = JSON.parse(fs.readFileSync('src/data/player-notes.json', 'utf8')) as { version: string; vi: string[] }[];
+    expect(source).toContain(`const NOTES = ${JSON.stringify(notes.slice(0, NOTES_VERSIONS))};`);
+    const chunks = files.map(([f]) => f).filter((f) => f.endsWith('.js'));
+    expect(chunks.length).toBeGreaterThan(3);
+    for (const f of chunks) expect(fs.readFileSync(`${dist}/${f}`, 'utf8'), f).not.toContain(notes.at(-1)!.vi[0]);
   });
 
   it("the page's CSP lets the worker in", () => {
@@ -280,6 +288,16 @@ describe('src/sw/sw.js', () => {
     expect(await caches.keys()).toEqual(['cst3d-old', w.cache]);
     await w.fire('message', { data, source: { id: 'b' } });
     expect(await caches.keys()).toEqual([w.cache]);
+  });
+
+  it('tells a page the notes of the last ten versions (NOTES)', async () => {
+    const notes = Array.from({ length: 12 }, (_, i) => ({ version: `0.${20 - i}.0`, vi: [`v${i}`], en: [`e${i}`] }));
+    const w = run(workerSource(template, FILES, notes), new FakeCaches(), network());
+    const port = { postMessage: vi.fn() };
+    await w.fire('message', { data: { type: 'NOTES' }, ports: [port] });
+    expect(port.postMessage).toHaveBeenCalledExactlyOnceWith(notes.slice(0, 10));
+    // Other notes make another cache name: the worker is another one.
+    expect(w.cache).not.toBe(run(source, new FakeCaches(), network()).cache);
   });
 
   it('takes over only when the page asks (SKIP_WAITING)', async () => {

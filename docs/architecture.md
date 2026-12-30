@@ -119,7 +119,7 @@ Khi người chơi mở một ván từ menu, camera đi từ phố vào quán (
 2. Sim chạy tick cố định 1 phút game; tối đa `MAX_TICKS_PER_STEP` = 240 tick mỗi lần gọi. Phần lẻ còn lại nằm trong `state.tickAccumulator`.
 3. `world.update(game, game.tickAccumulator)`: render nội suy vị trí giữa hai tick bằng `alpha`.
 4. `shell.update()`: HUD, bảng đang mở và Daily Report cập nhật DOM qua `Watcher` (chỉ chạm DOM khi giá trị đổi).
-5. `audio.handleEvents(events)`, `fresh.handleEvents(events)` rồi `shell.handleEvents(events)`; sau đó xóa `game.events`. `fresh` giữ id món và nâng cấp vừa mở ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
+5. `audio.handleEvents(events, shopNow(game, skipping))`, `fresh.handleEvents(events)` rồi `shell.handleEvents(events)`; sau đó xóa `game.events`. `fresh` giữ id món và nâng cấp vừa mở ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
 
 Thân khung bọc trong `guardFrame` (`src/ui/core/startup.ts`). Nếu một bước throw, console ghi lỗi đầu tiên của chuỗi khung lỗi. Khung sau vẫn được hẹn, nên game không đứng hình.
 
@@ -207,7 +207,7 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 
 | GameEvent | Ai dùng |
 | --- | --- |
-| `doorbell`, `brew`, `cash`, `angry`, `served`, `cleaned` | Âm thanh, hiệu ứng trong cảnh; `served`/`angry` còn sinh review. |
+| `doorbell`, `brew`, `cash`, `angry`, `served`, `cleaned` | Âm thanh (trừ `cleaned`), hiệu ứng trong cảnh; `served`/`angry` còn sinh review. |
 | `named_guest_arrived` | Một khách có tên quay lại (#246). Kèm `customerId`, `guestId`, câu nói `line` (`good`, `wait`, `sold_out`, `friend`, `object`) và món `itemId`. `src/ui/hud/guestTags.ts` hiện câu đó ở cửa trong 4 giây. Lần tới đầu tiên không phát sự kiện. |
 | `named_guest_gift` | Khách có tên vừa được phục vụ thì tặng quán món đồ (`stage: 1`) hoặc đổi món đó một lần (`stage: 2`) (#257). Kèm `customerId`, `guestId`. `guestTags.ts` hiện câu nói 4 giây, rồi `game.ts` mới hiện toast có nút "Xem chuyện". Món đang cất thì đổi mà không phát sự kiện. |
 | `notify`, `low_stock`, `review` | Toast. `notify` mang `key` (khoá trong `src/i18n/vi.ts`) và `params`; toast hiện `t(key, params)` theo ngôn ngữ đang chọn. Trường `text` là cùng câu đó bằng tiếng Việt, giữ cho code cũ đọc trong lúc chuyển UI sang key (#134). Xem [Chuỗi hiển thị (#134)](#chuỗi-hiển-thị-134). |
@@ -473,7 +473,7 @@ Phản hồi khi quán tiến bộ nằm ở render và UI; sim không đổi. S
 | Thẻ Ngày mai | `src/ui/report/report.ts` | `suggestions` vẽ theo thứ tự: chip Mở khoá, dòng thời tiết và sự kiện (`dayPlanText`), một gợi ý, nút mở bảng. `reportTomorrow` đọc `tomorrowUnlocks` và `tomorrowPlan` từ state, không lưu vào `DailyReport`. Báo cáo trong save cũ vì thế cũng có hai dòng này. Ngày không mở gì thì không có dòng Mở khoá. |
 | Confetti | `src/ui/fx/confetti.ts` | Báo cáo có `levelUp` thì Daily Report nạp module bằng `import('../fx/confetti')` ở lần đầu cần (chunk riêng), rồi `burst(el)` một lần cho mỗi báo cáo. Canvas 2D phủ lên, `pointer-events: none`, `aria-hidden`; tối đa `CONFETTI_MAX` (90) mảnh trong một buffer cấp sẵn, `CONFETTI_MS` (1,4 s) rồi tự gỡ; đóng báo cáo thì dừng ngay. Trong lúc bắn, canvas đo lại theo cỡ host (`ResizeObserver`, không có thì `resize` của window) và ngắt nghe khi gỡ. Giảm chuyển động thì không nạp, không bắn. |
 | Mục "Mới" | `src/ui/core/fresh.ts` | Store `fresh` gom id món, nâng cấp và công cụ (vào bảng Nâng cấp) trong `unlocks` của `level_up` và `week_unlocks`. Dock hiện chấm "Mới" (`.dock-new`) trên Menu/Nâng cấp khi bảng đó có id mới và đang đóng; hàng có id mới hiện nhãn "Mới" (`freshBadge`, `setFresh`) khi ô nhãn còn trống. Đóng hay chuyển khỏi bảng thì xóa id của bảng đó (`clearTab`); bắt đầu hay tải ván thì xóa hết (`onGameStart`). Chỉ sống trong phiên. |
-| Âm thanh | `src/audio/index.ts` | `level_up` → `levelup` (arpeggio Đô–Mi–Sol–Đô), `spend` có `kind: 'upgrade'` → `upgrade` (hai tiếng chuông); tổng hợp Web Audio, không có file. `soundsForEvents` bỏ `notify` cùng khung với `levelup`. Khoảng lặp tối thiểu (`MIN_GAP_S`): `levelup` 1 s, `upgrade` 0,2 s. |
+| Âm thanh | `src/audio/` | `level_up` → `levelup`, `spend` có `kind: 'upgrade'` → `upgrade`. `levelup` thay tiếng báo và tiếng đóng cửa cùng khung; `close` thay tiếng báo cùng khung. Xem [Âm thanh](#âm-thanh). |
 | Công tắc Menu gọn | `src/ui/panels/widgets.ts`, `menu.ts` | `toggle(..., { compact: true })` (class `toggle-compact`) bỏ chữ Bán/Không, vẽ track 40 × 24 và núm 14 px nằm trong dải vòng focus, trong vùng chạm 44 × 44; trình đọc màn hình đọc trạng thái từ `aria-checked`, tên từ `aria-label` "Bán <món>". Chỉ bảng Menu dùng bản gọn: mỗi món một hàng `.menu-row` với công tắc ở dòng đầu bên phải; tên và dòng "Giá … · lãi …%" xuống dòng được, không cắt chữ; nhãn trạng thái nằm dưới dòng giá. Nhãn "Thiếu <nguyên liệu>" là nút mở Kho (viền, bóng đáy, mũi tên); dòng đủ (giá, lãi mỗi ly, nóng/lạnh, phổ biến) nằm trong `title` của hàng và là mô tả của công tắc khi không có lý do khóa hay thiếu hàng. Công tắc ở bảng khác giữ bản có chữ. |
 
 ### Quyết định giá và lương
@@ -908,6 +908,46 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 - **Xuất file**: tải file `playlog-<YYYYMMDD>.json` từ `exportPlayLog`. File có `version`, `exportedAt`, `entries` và `lastStops` (dòng cuối của mỗi `run`).
 - **Xoá** (bấm hai lần).
 
+## Âm thanh
+
+Mọi tiếng đều tạo bằng Web Audio, không có file. `src/audio` không đọc state: mỗi khung, `main.ts` đưa cho nó sự kiện và `ShopNow`.
+
+| File | Nội dung |
+| --- | --- |
+| `src/audio/cues.ts` | Sự kiện nào thành tiếng nào, khoảng cách và độ to theo số khách. Thuần, không gọi Web Audio. |
+| `src/audio/instruments.ts` | Sáu nhạc cụ, mỗi nhạc cụ là một buffer tính bằng code. |
+| `src/audio/sounds.ts` | Nốt của từng tiếng. Ba nốt Sol, La, Đô (`SHOP`) là ba nốt của quán. |
+| `src/audio/index.ts` | `AudioContext`, limiter, nhạc, `unlock`, `setHidden`. |
+
+| Tiếng | Khi nào |
+| --- | --- |
+| `doorbell`, `steam`, `cup`, `coin` | Khách vào, máy bắt đầu pha, món được phục vụ, khách trả tiền. |
+| `good`, `angry` | Đánh giá 5 sao, khách bỏ về. |
+| `notify` | `notify` khác mức `info`, hoặc `low_stock`. |
+| `open`, `close` | `notify` có khoá `shop.opened`, và `dayEnded`. Không dùng phase `opening`: phase này quay lại sau mỗi giờ cao điểm. |
+| `gift`, `levelup`, `upgrade` | `named_guest_gift` hoặc `regular_milestone`, `level_up`, mua nâng cấp. |
+| `week` | Mở Tổng kết tuần: `onWeekShown(cups)` của `ShellOptions`, mỗi cúp một cụm nốt. |
+
+`audio.play('doorbell')` phát tiếng chuông cửa từ ngoài vòng khung hình.
+
+Khoảng cách giữa hai tiếng cùng loại:
+
+- `MIN_GAP_S` tính bằng giây thật, nên tốc độ game không đổi khoảng cách.
+- Tiếng đi theo từng khách (`CROWDED`) thưa dần khi quán đông, và nhỏ đi tối đa 30 %. Quán đầy là 16 khách.
+- `shopNow()` trong `src/game.ts` đếm khách từ state. Vì vậy, số khách vẫn đúng khi tua, lúc `drawWorld` không chạy.
+
+Khi tua (#132), chỉ có tiếng lên cấp và tiếng đóng cửa. Tiếng đóng cửa phát sau khi tiếng lên cấp hết.
+
+`prepare()` tính từng nhạc cụ lúc rảnh, cách nhau 40 ms, và dừng khi trang ẩn. Tiếng nào tới trước nhạc cụ của nó thì tính nhạc cụ đó ngay, nên lần chạm đầu vẫn có tiếng.
+
+Nhạc lùi còn 25 % khi có `close`, `levelup` hoặc `week`, rồi trở lại. Hàm của tiếng trả về số giây nhạc lùi.
+
+Nếu có tiếng trong lúc context đang resume, tiếng đó phát khi context chạy. Chờ quá 1 giây thì bỏ tiếng đó.
+
+Mọi tiếng đi qua một limiter (`DynamicsCompressorNode`) trước khi ra loa, để nhiều tiếng cùng lúc không vỡ. Node này tự tăng khoảng 4 dB cho tiếng dưới ngưỡng và không tắt được. Đổi thông số thì đo lại LUFS của mọi cảnh.
+
+Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS và true peak từ code thật. Thêm `-- --base <commit>` để so với bản cũ, `-- --wav <thư mục>` để nghe.
+
 ## Mẹo hiệu năng
 
 ### Khởi động
@@ -937,7 +977,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
    2. `world.prepare()` làm sẵn nhãn của mọi icon (`LABEL_BUBBLES`, `LABEL_FACES`, gồm ngôi sao `VIP_ICON` trên đầu khách `vip`).
    3. `world.prepare()` đưa `WARM_BODIES` nhân vật và `WARM_COINS` popup xu vào pool.
    4. `world.prepare()` biên dịch shader bằng `compileAsync` và nạp texture nhãn bằng `renderer.initTexture`.
-   5. `world.prepare()` vẽ một khung warm-up trên canvas còn ẩn, để nạp geometry và shader bóng đổ lên GPU. Khung này có nhân vật đủ kiểu khách và tâm trạng, kèm nhãn, hơi, xu.
+   5. `world.prepare()` vẽ một khung warm-up trên canvas còn ẩn, để nạp geometry lên GPU. Khung này có nhân vật đủ kiểu khách và tâm trạng, kèm nhãn, hơi, xu. Ở mức Cao, khung này nạp cả shader bóng đổ. Ở mức Vừa, bóng vào cảnh sau `cst:world` ([Khi chơi](#khi-chơi)).
 
    Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy sim, chỉ bỏ qua phần vẽ.
 5. Sau `cst:world`, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)).
@@ -967,7 +1007,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 
 `AudioContext` đầu tiên của trình duyệt chặn main thread khoảng 145 ms (#194). Vì vậy, `prepareAudioWhenIdle` gọi `audio.prepare()` lúc rảnh, sau `cst:world`:
 
-- `prepare()` chỉ tạo context và hai bus. Hàm không gọi `resume()` và không phát nhạc.
+- `prepare()` tạo context, các bus, rồi tính nhạc cụ lúc rảnh ([Âm thanh](#âm-thanh)). Hàm không gọi `resume()` và không phát nhạc.
 - Safari không có `requestIdleCallback`: `whenIdle` dùng `setTimeout` 500 ms.
 - Trang đang ẩn thì chưa tạo context; hàm chờ tới khi trang hiện.
 - Người chơi đã chạm trước khi có audio (nút chờ cảnh 3D, #263) thì hàm gọi luôn `unlock()`, để vào quán là có tiếng.
@@ -977,7 +1017,7 @@ Cử chỉ đầu tiên gọi `unlock()`: nhạc bắt đầu và context resume
 
 `watchAudioVisibility` gọi `audio.setHidden()` theo `visibilitychange`:
 
-- Trang ẩn thì `ctx.suspend()` và dừng timer nhạc.
+- Trang ẩn thì `ctx.suspend()`, dừng timer nhạc và timer tính nhạc cụ.
 - Trang hiện thì resume, kể cả khi đang Tạm dừng. Nhạc chạy tiếp sau ô nhịp đã xếp.
 - Cử chỉ lúc trang ẩn không resume (#80).
 
@@ -1081,9 +1121,31 @@ Khi có bản mới:
 
 1. Trình duyệt tải `sw.js` mỗi lần mở trang. Tab đang mở hỏi lại mỗi giờ.
 2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại. Lượt cài đó không hiện thông báo.
-3. Worker mới chờ. Trang hiện "Có bản mới" kèm nút **Tải lại**: một dòng ở Main Menu và một toast trong quán.
-4. Người chơi bấm **Tải lại**. Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang giữ nguyên và hỏi trước.
-5. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
+3. Worker mới chờ. Main Menu hiện dòng "Có bản mới" kèm nút **Tải lại**. Trong quán, toast "Có bản mới" chỉ hiện sau **Sang ngày mới** và đóng khi quán mở cửa (#265).
+4. Người chơi bấm **Tải lại**. Nút chuyển ngay sang trạng thái bận (`showBusy`). Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang không tải lại: toast ghi lý do và có nút **Thử lại**.
+5. Trang bản mới mở lại đúng save đó, không qua Main Menu (#265). Xem [Quay lại đúng chỗ](#quay-lại-đúng-chỗ-sau-khi-tải-lại-265).
+6. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
+
+#### Ghi chú cho người chơi (#265)
+
+Ghi chú cho người chơi là 1–3 dòng ngắn về điều người chơi nhìn thấy được trong một version. File nguồn là `src/data/player-notes.json`, người viết tay. Cách viết: [deploy.md](deploy.md#ghi-chú-cho-người-chơi).
+
+1. `vite build` chép ghi chú của 10 version mới nhất vào `sw.js`. Ghi chú không nằm trong chunk nào của game.
+2. Buổi sáng có bản mới, trang cũ gửi `NOTES` cho worker đang chờ (`appUpdate.notes()`).
+3. `newestLines` (`src/ui/core/playerNotes.ts`) chọn 3 dòng mới nhất của các version sau version của trang.
+4. Nếu worker không trả lời trong 1 giây hoặc không có dòng nào, toast ghi "Quán chạy êm hơn."
+
+Không `fetch` một file JSON để lấy ghi chú. Worker cũ có thể trả về file cũ.
+
+#### Quay lại đúng chỗ sau khi tải lại (#265)
+
+Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`).
+
+1. Lưu xong, trang cũ ghi dấu, rồi gọi `apply()`. Khi không có ván đang chạy hoặc quán đã phá sản, trang không ghi dấu.
+2. Trang mới đọc dấu và xoá ngay (`takeMark`). Dấu chỉ dùng được một lần.
+3. Menu shell nhận slot qua `returnTo`. Màn hình giữ ảnh phố và dây đèn cho tới khi cảnh 3D xong, rồi mở save.
+4. Nếu không có dấu, dấu hỏng, hoặc save không mở được, Main Menu mở như thường.
+5. Nếu cảnh 3D lỗi hoặc tải quá 8 giây, Main Menu hiện ra cùng dòng báo. **Tiếp tục** mở đúng save đó. Khi **Thử lại** phải tải lại cả trang, `recover` ghi lại dấu.
 
 Các luật khác:
 
@@ -1103,14 +1165,14 @@ Các luật khác:
   - `index.html` được ghi cuối cùng, nên cache có `index.html` là cache đủ file. Khi sửa `keep()`, giữ thứ tự này.
   - Chỉ đọc cache của bản này qua `own()`. `caches.open()` tạo một cache rỗng.
 - Trước khi báo "Có bản mới", trang gửi `RUNS` để hỏi worker mới: trang có đang chạy đúng bản đó không. Nếu đúng, trang không báo. Worker không trả lời trong 1 giây (bản cũ, bản gỡ) thì trang báo như thường.
-- Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và hiện thông báo.
+- Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và báo vào sáng hôm sau.
 - Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi mọi tab đang mở đều đã gửi.
 - Worker không trả lời `HEAD`. `main.ts` dùng `HEAD` để biết server có trả lời không.
 - Tải lại trang bằng trình duyệt vẫn mở bản trong cache, vì worker mới còn chờ. Khi viết chữ bảo người chơi tải lại trang để có bản mới, kiểm lại luồng này.
 - Hai nút **Thử lại** (màn chờ `#boot` và danh sách tải cảnh 3D) gỡ worker rồi tải lại khi server trả lời. Nhờ vậy, một bản hỏng trong cache không giữ người chơi lại. Khi mất mạng, worker còn nguyên. Lượt cài sau so hash của file lấy từ cache cũ; file hỏng thì tải lại từ server.
 - Trong iframe có `sandbox` mà không có `allow-same-origin`, đọc `navigator.serviceWorker` ném `SecurityError`. Dùng `workerContainer()` của `appUpdate.ts`, không đọc trực tiếp.
 - Bản lưu hoặc link `#save=` đến từ bản mới hơn: `takeLatest()` cho bản mới nhận quyền ngay khi cài xong. Payload của link trở lại địa chỉ. Khi người chơi tải lại trang, bản mới mở đúng link đó.
-- Toast trong quán hiện một lần khi có bản mới, rồi hiện lại mỗi sáng. Dòng ở Main Menu còn tới khi tải lại.
+- Từ lúc mở cửa tới lúc hết ngày, game không báo gì về bản mới (#265). Toast hiện lại mỗi sáng. Dòng ở Main Menu còn tới khi tải lại.
 - Danh sách có mọi file của `dist/`, trừ `sw.js` và `og.jpg`. `scripts/check-dist.mjs` so danh sách với `dist/`; thiếu một file thì `npm run check` lỗi.
 - `npm run dev` không có worker. Script đo và script chụp chặn worker (`serviceWorkers: 'block'` trong `scripts/lib/browser.mjs`), nên số đo so được với báo cáo cũ.
 
@@ -1140,7 +1202,7 @@ Số đo trước/sau: [reports/service-worker.md](reports/service-worker.md).
   - Cốc, khay, ca sữa, khăn và túi là mesh rời gắn vào cẳng tay. `applyPose` xoay chúng về phương đứng sau mỗi lần đổi dáng.
   - Dáng (`poseFor` trong `animations.ts`) viết bằng code. Đổi dáng đi từ dáng đang hiện: ngồi xuống 0,7 giây (`SIT_SECONDS`), đứng lên 0,45 giây (`STAND_SECONDS`), còn lại 0,18 giây.
   - `fitSeat` nâng hông và tay theo nệm ghế cấp 2–3 và mặt bàn đá. Đổi chiều cao ghế hay bàn trong `scene/shop.ts` thì sửa `CUSHION`, `MARBLE` trong `actors/index.ts`.
-- Âm thanh cùng loại lặp lại trong khoảng ngắn bị bỏ qua, nên tốc độ 4x không chồng hàng chục tiếng chuông.
+- Âm thanh cùng loại có khoảng cách tối thiểu tính bằng giây thật, nên tốc độ 8x không chồng tiếng. Xem [Âm thanh](#âm-thanh).
 - Khi `state.paused` (màn Tạm dừng, Cài đặt mở từ Tạm dừng), `world.update` vẫn chạy mỗi khung. Hàm chỉ gọi `renderer.render` khi khung hình đổi (`RenderGate` trong `src/render/scene/renderGate.ts`, #111). Khung hình đổi trong các trường hợp sau:
 
   - Khung tạm dừng đầu tiên.
@@ -1164,8 +1226,8 @@ Chất lượng đồ họa:
 | Mức | `pixelRatio` tối đa | Bóng đổ | Ánh sáng môi trường | Mật độ phố | Chi tiết quán | Chuyển động nhẹ | Đèn điểm trong quán |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Thấp | 1 | Tắt | Tắt | Thấp | Bỏ lọ hạt, đèn thả, diềm mái hiên, song cửa sổ | Tắt | 0 |
-| Vừa | 1,5 | Tắt | Bật | Vừa | Đủ, trừ hộp hoa dưới cửa sổ | Bật | 0 |
-| Cao | 2 | Bật | Bật | Cao | Đủ | Bật | 2 |
+| Vừa | 1,5 | Một shadow map tĩnh, bóng tiếp xúc | Bật | Vừa | Đủ, trừ hộp hoa dưới cửa sổ | Bật | 2 |
+| Cao | 2 | Shadow map vẽ mỗi khung, bóng tiếp xúc | Bật | Cao | Đủ | Bật | 2 |
 
 Hiệu ứng theo mức:
 
@@ -1181,12 +1243,35 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 
 - Chiếu sáng gồm `HemisphereLight` + `DirectionalLight` tông ấm, cộng `scene.environment` lấy từ `RoomEnvironment` của three qua `PMREMGenerator` (0 byte tải). Env map dựng một lần, dùng lại qua các lần đổi mức; mức Thấp tắt env để bớt một lần lấy mẫu mỗi điểm ảnh.
 - Mỗi mức có một bộ đèn trong `LIGHTING` (Thấp hemi 1,6 + sun 1,8; Vừa và Cao hemi 1 + sun 1,8 + env 0,1). Tổng `totalLightOf` không vượt `LIGHT_BUDGET` (3,4), env tính bằng `ENV_AS_HEMI` (6) lần hemi.
-- Ánh sáng theo giờ (`createDayCycle` trong `dayCycle.ts`, gọi mỗi khung sau `street.update`): `lightingAt(minute, weather)` (`src/render/street/layout.ts`) nội suy 7 mốc 06:00–21:00. Kết quả là hệ số tương đối so với trưa nắng (`sunScale`, `fillScale`; trưa nắng là 1), màu nắng, màu trời và `lamps`. `scaleLighting` nhân hệ số với `LIGHTING` của mức: sun × `sunScale`, hemi và env × `fillScale`, nên không giờ nào vượt `LIGHT_BUDGET`.
+- Ánh sáng theo giờ (`createDayCycle` trong `dayCycle.ts`, gọi mỗi khung sau `street.update`): `lightingAt(minute, weather)` (`src/render/street/layout.ts`) nội suy 7 mốc 06:00–21:00. Kết quả là hệ số tương đối so với trưa nắng (`sunScale`, `fillScale`; trưa nắng là 1), màu nắng, màu trời, `lamps` và `evening`. `scaleLighting` nhân hệ số với `LIGHTING` của mức: sun × `sunScale`, hemi và env × `fillScale`, nên không giờ nào vượt `LIGHT_BUDGET`.
 - Mưa: nắng × 0,72, fill × 0,9, trời pha xám, `lamps` tối thiểu 0,4. Nóng: nắng × 1,08 nhưng fill × 0,9 (tương phản gắt hơn, tổng vẫn trong ngân sách) và tông nắng ấm hơn.
-- Hướng nắng `sunDir`: mặt trời mọc ở đông (+x) lúc 06:00, cao nhất 62° lúc trưa, lặn ở tây (−x) lúc 21:00. Góc thấp nhất là 22°. Nắng luôn nghiêng về phía phố (+z) để mặt tiền có nắng. `DirectionalLight` đặt cách tâm quán `SUN_DISTANCE` (20) theo hướng đó, nên bóng đổ (mức Cao) đổi theo giờ; shadow camera giữ nguyên.
+- Màu buổi tối (#264) theo `evening`: 0 ban ngày, 0,5 lúc 18:00, 1 từ 19:30. `evening` chỉ theo giờ, còn `lamps` giữ tối thiểu 0,4 khi mưa. Màu nào chỉ dành cho buổi tối thì dùng `evening`.
+- `tintHemisphere` đổi màu fill từ kem trên nền cát sang tím nhạt trên nền ấm. `scaleLighting` tăng hemi thêm tối đa `EVENING_HEMI` (35%). Mức Thấp chỉ nhận 35% phần tím, vì nó không có vùng sáng ấm trên sàn.
+- `ShopView.tintLawn` làm bãi cỏ lạnh và tối hơn vào buổi tối. Hàm này ghi lại màu đỉnh của cỏ, nên cỏ vẫn dùng vật liệu chung.
+- Hướng nắng `sunDir`: mặt trời mọc ở đông (+x) lúc 06:00, cao nhất 62° lúc trưa, lặn ở tây (−x) lúc 21:00. Góc thấp nhất là 22°. Nắng luôn nghiêng về phía phố (+z) để mặt tiền có nắng. `DirectionalLight` đặt cách tâm quán `SUN_DISTANCE` (20) theo hướng đó, nên bóng đổ đổi theo giờ; shadow camera giữ nguyên.
 - Đồ trong quán và ngoài phố dùng chung một `MeshStandardMaterial` phẳng (flatShading, roughness cao). Vật liệu này bắt ánh sáng môi trường mà vẫn giữ nét hoạt hình. Một `CanvasTexture` vân nhỏ (≤ 128 px) vẽ lúc chạy, lát lên mọi mặt làm map màu.
 - Mỗi máy và dụng cụ (`espresso`, `fast`, `grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`) là một mesh gộp (`machineGeometry` trong `equipment.ts`), một draw call. Quầy (`counterGeometry`) cũng vậy.
 - Máy và quầy đổi hình theo bậc `upgradeTier` (0..3, `getShopLayout` ghi vào `tier`). Bậc 0 và 1 là hình gốc. Bậc 2 thêm chi tiết chức năng và đế thép. Bậc 3 có đế vàng và huy hiệu sao vàng. Số tam giác bậc 3 không quá 1,6 lần bậc 1. Bàn ghế, dù và trang trí cũng đổi hình theo bậc ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
+
+Bóng đổ (`src/render/scene/shadows.ts`, `ground.ts`, `SHADOWS` trong `renderer.ts`, #264):
+
+- Mức Vừa dùng một shadow map tĩnh 1536 px (`shadowMap.autoUpdate = false`). `ShadowClock` cho vẽ lại khi bố cục, đồ khách tặng, mức đồ họa hoặc WebGL context đổi, và sau mỗi `SHADOW_MINUTES` (6) phút game.
+- Khi tường đang nâng hoặc hạ, map chỉ vẽ lại mỗi `WALL_FRAMES` (4) khung. Khi tường dừng, map vẽ thêm một lần. Khung đó luôn được vẽ, kể cả lúc tạm dừng.
+- Bóng ở mức Vừa không làm game mở chậm hơn, vì chúng vào cảnh sau `cst:world`. Thứ tự:
+  1. Lần `update()` đầu tiên gọi `import('./ground')`. File này là một chunk riêng.
+  2. `compileAsync` biên dịch shader của bóng tiếp xúc.
+  3. Shadow map được vẽ lần đầu, lúc độ đậm còn là 0.
+  4. Hai loại bóng cùng đậm dần trong `SHADOW_FADE` (0,9) giây.
+
+  Nếu chunk không tải được, quán chỉ thiếu bóng tiếp xúc.
+- Yêu cầu vẽ lại giữ nguyên tới khi có một khung được vẽ, vì `RenderGate` có thể bỏ khung lúc tạm dừng.
+- Người, xe và toà nhà không vào map tĩnh. `withoutCasters` tắt `castShadow` của chúng trong đúng khung vẽ map, rồi bật lại. Thêm vật biết đi trên phố thì thêm nó vào `Street.uncast`.
+- Mức Cao vẽ map 2048 px mỗi khung, có cả người và xe.
+- `GroundShadows` vẽ mọi bóng tiếp xúc bằng một mesh instanced, một draw call, tối đa `MAX_CONTACTS` (160). Mỗi bàn và các ghế của nó là một bản (`chairs`). Đồ đạc được ghi trước, rồi tới bóng chân của mọi người, sau cùng là bóng ngược nắng. Quán lớn nhất đủ 56 khách ngồi và 15 người đứng vẫn vừa giới hạn này.
+- Phần đứng yên (tường, bàn, ghế, chậu cây, quầy, máy, đồ khách tặng) chỉ ghi lại khi nó đổi. Khi tường chạy, chỉ phần tường được ghi lại. Phần người ghi mỗi khung từ `Actors.eachPerson`. Hàm này cho biết mỗi người ngồi tới đâu (0 đứng, 1 đã ngồi). Nhờ vậy, bóng chân trượt theo chân lúc ngồi xuống và đứng dậy.
+- Người đứng có thêm một bóng mềm ngược hướng nắng ở mức Vừa. Mức Cao đã có bóng thật nên không vẽ bóng này.
+- Bóng tiếp xúc vẽ trước mọi vật trong suốt (`renderOrder` −1), nên không làm tối nhãn, bong bóng hay vùng sáng dưới đèn.
+- Mức Thấp không có shadow map và không có mesh bóng tiếp xúc trong cảnh.
 
 Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 
@@ -1214,7 +1299,7 @@ Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 - `warmGlow(minute, weather)`: 0 trước lúc bật, tăng mượt lên 1 trong `LIGHTS_ON_RAMP` (20 phút game) sau lúc bật. Trời mưa giữ tối thiểu 0,4 cả ngày.
 - Hệ số này làm kính cửa sổ, cửa và ống biển neon phát sáng (`GLASS_MATERIAL` emissive), bóng đèn sáng hơn và biển hiệu ấm lên.
 - Mức Vừa và Cao thêm 2 vùng sáng ấm trên sàn: quầy dưới đèn thả và khu ghế ngồi. Mỗi vùng là mesh phẳng blending cộng, chỉ đổi opacity theo hệ số. Ban ngày opacity là 0. Mesh luôn `visible` để `compileAsync` trong `world.prepare()` biên dịch sẵn shader. Mức Thấp không có.
-- Mức Cao thêm 2 `PointLight` ấm không đổ bóng. Đèn và vùng sáng tạo theo mức đồ họa chứ không theo giờ.
+- Mức Vừa và Cao thêm 2 `PointLight` ấm không đổ bóng. Đèn và vùng sáng tạo theo mức đồ họa chứ không theo giờ.
 - Chuyển động chỉ xoay mesh có sẵn. Chuyển động gồm quạt trần quay, chậu cây và cây cửa rung lệch pha, diềm mái hiên phấp phới. Hơi nước trên máy pha khi có đơn `brewing` cũng là chuyển động.
 - Chuyển động dừng khi game tạm dừng. Chuyển động tắt ở mức Thấp và khi Giảm chuyển động bật. Giảm chuyển động bật khi cài đặt `reducedMotion` là `reduce` (`world.setReducedMotion`) hay trình duyệt bật `prefers-reduced-motion`.
 - Hơi nước máy pha và cốc nóng dùng chung `Steam` của `src/render/actors/fx.ts`. Mỗi cột dựng sẵn `STEAM_PUFFS` (5) sprite. `setSteamQuality` chọn số sprite hiện theo mức (Vừa 3, Cao 5).

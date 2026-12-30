@@ -6,6 +6,7 @@ import {
   Matrix4,
   Mesh,
   MeshLambertMaterial,
+  type Object3D,
   type Scene,
   Vector3,
 } from 'three';
@@ -61,6 +62,8 @@ export interface Street {
   setQuality(quality: Quality): void;
   /** The way in from the street (#263): the houses across the road, which stand before the camera, grow in its second half, and no traffic passes the door. Null in play. */
   setOpening(k: number | null): void;
+  /** What must stay out of the still shadow map of medium quality (scene/ground.ts): the traffic, the people and the buildings. */
+  readonly uncast: readonly Object3D[];
   /** Visible counts (tests, debugging). */
   stats(): StreetStats;
   dispose(): void;
@@ -271,6 +274,8 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
   placeWalkers();
 
   return {
+    uncast: [buildingBody, buildingDetail, walkerRoot, ...VEHICLE_KINDS.flatMap((kind) => [vehicles[kind].body, vehicles[kind].detail])],
+
     update(state: GameState, alpha: number, dt: number): void {
       if (!state.paused && Number.isFinite(dt) && dt > 0) time += dt;
       // Keep the clock small so float precision holds over a long session; every motion repeats well within this.

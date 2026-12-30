@@ -96,6 +96,8 @@ esac`,
   writeFileSync(join(repo, 'package-lock.json'), '{}\n');
   copyFileSync(join(repo, 'package-lock.json'), join(repo, 'node_modules', '.package-lock.json'));
   writeFileSync(join(repo, 'CHANGELOG.md'), '# Changelog\n');
+  mkdirSync(join(repo, 'src', 'data'), { recursive: true });
+  writeFileSync(join(repo, 'src', 'data', 'player-notes.json'), '[{ "version": "next", "vi": ["A"], "en": ["B"] }]\n');
   writeFileSync(join(repo, '.gitignore'), 'node_modules/\ndist/\n');
 
   git(base, bin, 'init', '-q', '--bare', '-b', 'main', origin);
@@ -234,6 +236,8 @@ describe('deploy-pages.sh', { timeout: 20_000 }, () => {
     expect(git(origin, bin, 'rev-parse', 'v0.1.1^{commit}')).toBe(head);
     expect(git(origin, bin, 'log', '-1', '--format=%s', 'gh-pages')).toMatch(/^deploy: build from /);
     expect(r.stdout).toContain('Pushed main and v0.1.1.');
+    // #265: the release commit names the version of the player notes, before the build reads them.
+    expect(JSON.parse(git(repo, bin, 'show', 'v0.1.1:src/data/player-notes.json'))).toEqual([{ version: '0.1.1', vi: ['A'], en: ['B'] }]);
   });
 
   it('does not push main or a tag when there is nothing to release', () => {

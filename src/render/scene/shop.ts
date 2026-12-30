@@ -1,6 +1,7 @@
 import {
   type BufferGeometry,
   CircleGeometry,
+  Color,
   ConeGeometry,
   CylinderGeometry,
   Group,
@@ -48,6 +49,7 @@ import { DEFAULT_YAW } from './camera';
 import { BACK_COUNTER_HEIGHT, COLD_BREW_TOWER_HEIGHT, COUNTER_HEIGHT, counterGeometry, machineGeometry } from './equipment';
 import { GiftsView } from './gifts';
 import { smooth, wallDrop, type OpeningPose } from './opening';
+import { lawnFactor } from './palette';
 import { FacadeView, DOOR_HINGE, doorGeometry, doorGlassGeometry, doorLeafGeometry, facadeColors } from './facade';
 import { GLASS_MATERIAL, GLOW_MATERIAL, PALETTE, SHARED_MATERIAL, WALL_HEIGHT, WALL_LOW, WOOD_MATERIAL, box, cyl, merge, part, recolor } from './parts';
 
@@ -696,6 +698,9 @@ export class ShopView {
   /** Geometry per tiered piece and look tier, kept for the life of the view (tiers 2 and 3 built when first shown). */
   private readonly tierGeo = new Map<string, BufferGeometry>();
 
+  private readonly lawn: Mesh;
+  private readonly lawnColor = new Color(PALETTE.ground);
+  private lawnEvening = 0;
   private readonly indoorFloor: Mesh;
   private readonly expansionFloor: Mesh;
   private readonly patioFloor: Mesh;
@@ -752,9 +757,11 @@ export class ShopView {
 
   constructor(scene: Scene, quality: Quality = 'medium') {
     const ground = new Mesh(part(new PlaneGeometry(160, 160), PALETTE.ground, 0, 0, 0, 0, -Math.PI / 2), SHARED_MATERIAL);
+    ground.name = 'lawn';
     ground.position.y = -0.06;
     ground.receiveShadow = true;
     this.root.add(ground);
+    this.lawn = ground;
 
     this.indoorFloor = this.floorMesh(this.geo.unit, WOOD_MATERIAL);
     this.expansionFloor = this.floorMesh(this.geo.unit, WOOD_MATERIAL);
@@ -859,6 +866,29 @@ export class ShopView {
   /** True when the last update() built the guests' objects again (one given, put away or out, a new shop name). */
   get giftsChanged(): boolean {
     return this.giftsBuilt;
+  }
+
+  /**
+   * Cools the lawn for the evening: `evening` 0 (day) .. 1 (from 19:30), from the
+   * day cycle. Rewrites its few vertex colours, so it keeps the shared material.
+   */
+  tintLawn(evening: number): void {
+    if (evening === this.lawnEvening) return;
+    this.lawnEvening = evening;
+    const color = this.lawn.geometry.getAttribute('color');
+    const { r, g, b } = this.lawnColor;
+    for (let i = 0; i < color.count; i++) color.setXYZ(i, r * lawnFactor(0, evening), g * lawnFactor(1, evening), b * lawnFactor(2, evening));
+    color.needsUpdate = true;
+  }
+
+  /** Height of wall `index` (wallSpans() order) now, between WALL_LOW and WALL_HEIGHT. */
+  wallHeight(index: number): number {
+    return this.walls[index]?.height ?? WALL_HEIGHT;
+  }
+
+  /** Scale of the counter now: 1, or off it while a purchase makes it bounce (UpgradeFx). */
+  get counterScale(): number {
+    return this.counter?.scale.x ?? 1;
   }
 
   /** Layout of the current build (a new object after every rebuild), or null before the first update. */

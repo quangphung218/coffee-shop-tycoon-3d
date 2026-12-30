@@ -25,8 +25,8 @@ import type { ShopView } from './shop';
  * (lightingAt().lamps) pass a threshold, and they come up to full over
  * LIGHTS_ON_RAMP game minutes. The window and door glass, the lamp bulbs and
  * the name sign follow that glow as emissive / unlit colour; medium and high
- * quality add warm additive pools on the floor under the lamps, and high
- * quality up to two warm PointLights inside the shop. Lights and pools are
+ * quality add warm additive pools on the floor under the lamps and two warm
+ * PointLights inside the shop. Lights and pools are
  * created per quality and layout, never per hour, so shaders do not
  * recompile as the day goes by; the clock only changes intensity and opacity.
  *
@@ -47,7 +47,7 @@ export interface AmbientConfig {
 
 const AMBIENT: Readonly<Record<Quality, Readonly<AmbientConfig>>> = {
   low: { motion: false, pointLights: 0, pools: false },
-  medium: { motion: true, pointLights: 0, pools: true },
+  medium: { motion: true, pointLights: 2, pools: true },
   high: { motion: true, pointLights: 2, pools: true },
 };
 
@@ -122,12 +122,12 @@ export const GLASS_GLOW = 0.85;
 export const BULB_DAY = 0.8;
 export const BULB_GLOW = 0.55;
 /** Intensity of each warm PointLight at full glow (physical units, decay 2). */
-export const POINT_INTENSITY = 6;
+export const POINT_INTENSITY = 9;
 const POINT_COLOR = 0xffc27a;
 const POINT_DISTANCE = 9;
 const POINT_Y = 2.1;
 /** Opacity of a floor light pool at full glow, and its size: the counter's under the pendants, a round one in the seating. */
-export const POOL_OPACITY = 0.38;
+export const POOL_OPACITY = 0.5;
 const POOL_COLOR = 0xffc988;
 const POOL_Y = 0.015;
 const POOL_COUNTER_DEPTH = 2.4;

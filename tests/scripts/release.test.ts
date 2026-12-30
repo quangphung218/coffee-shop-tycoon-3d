@@ -3,9 +3,11 @@ import {
   CHANGELOG_HEADER,
   bumpLevel,
   changelogSection,
+  describeNotes,
   insertChangelog,
   nextVersion,
   parseCommit,
+  releaseNotes,
 } from '../../scripts/release.mjs';
 
 const commits = (...messages: string[]) => messages.map((m, i) => parseCommit(m, `${i}abcdef0123`));
@@ -90,5 +92,23 @@ describe('changelog', () => {
     const second = insertChangelog(first, '## [0.3.0] - d\n');
     expect(second.indexOf('[0.3.0]')).toBeLessThan(second.indexOf('[0.2.0]'));
     expect(second.startsWith(CHANGELOG_HEADER)).toBe(true);
+  });
+});
+
+describe('player notes (#265)', () => {
+  const text = `${JSON.stringify([{ version: 'next', vi: ['Mới'], en: ['New'] }, { version: '0.1.0', vi: ['Cũ'], en: ['Old'] }], null, 2)}\n`;
+
+  it('gives "next" the version of the release and leaves the rest as it was', () => {
+    expect(releaseNotes(text, '0.2.0')).toBe(text.replace('"next"', '"0.2.0"'));
+  });
+
+  it('changes nothing when no note waits', () => {
+    const done = releaseNotes(text, '0.2.0');
+    expect(releaseNotes(done, '0.3.0')).toBe(done);
+    expect(describeNotes(done).join()).toContain('none');
+  });
+
+  it('--dry-run prints the waiting lines in both languages', () => {
+    expect(describeNotes(text)).toEqual(['player notes:', '  - Mới / New']);
   });
 });

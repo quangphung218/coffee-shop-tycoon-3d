@@ -1,5 +1,6 @@
-import { DirectionalLight, Scene } from 'three';
+import { BufferGeometry, DirectionalLight, Scene, type InstancedBufferGeometry, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Quality } from '../../src/save/settings';
 import { POSE_EPSILON, RenderGate, type GateFrame } from '../../src/render/scene/renderGate';
 import { dispatch, step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
@@ -88,6 +89,15 @@ function target<T extends object>(extra: T): T & { send(type: string, e?: object
   });
 }
 
+/** Trees and lamps (street/index.ts `uncast` leaves them out). */
+const STREET_STILL = 2;
+
+/** The contact shadows load after the first frame. */
+async function groundLoaded(): Promise<void> {
+  await vi.dynamicImportSettled();
+  await Promise.resolve();
+}
+
 describe('World.update with the game paused (#111)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -95,17 +105,39 @@ describe('World.update with the game paused (#111)', () => {
     vi.resetModules();
   });
 
-  async function world(width = 800, height = 600) {
-    const render = vi.fn();
+  async function world(width = 800, height = 600, quality: Quality = 'medium') {
+    const shadowMap = { needsUpdate: false };
+    const sun = new DirectionalLight();
+    let scene!: Scene;
+    let shadowDraws = 0;
+    /** Meshes of the people, and of the people, cars and buildings outside, that cast into the still shadow map. */
+    let peopleCast = 0;
+    let streetCast = 0;
+    // As three does: a draw takes the request for the still shadow map.
+    const render = vi.fn((..._args: unknown[]) => {
+      if (shadowMap.needsUpdate) {
+        shadowDraws++;
+        const count = (name: string): number => {
+          let n = 0;
+          scene.getObjectByName(name)!.traverseVisible((o) => void (n += o.castShadow ? 1 : 0));
+          return n;
+        };
+        peopleCast += count('actors');
+        // The trees and the lamps stand still, so they stay.
+        streetCast += count('street') - STREET_STILL;
+      }
+      shadowMap.needsUpdate = false;
+    });
+    const compileAsync = vi.fn(() => Promise.resolve());
     let onResize: ((w: number, h: number) => void) | null = null;
     const setQuality = vi.fn();
     vi.resetModules();
     vi.doMock('../../src/render/scene/renderer', async (importOriginal) => ({
       ...(await importOriginal<typeof import('../../src/render/scene/renderer')>()),
       createRenderer: () => ({
-        scene: new Scene(),
-        sun: new DirectionalLight(),
-        renderer: { render },
+        scene: (scene = new Scene()),
+        sun,
+        renderer: { render, shadowMap, compileAsync },
         quality: 'medium',
         setQuality,
         onResize: (fn: (w: number, h: number) => void) => {
@@ -121,8 +153,8 @@ describe('World.update with the game paused (#111)', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const canvas = target({ clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left: 0, top: 0, width, height }) });
     const { createWorld } = await import('../../src/render/scene');
-    const w = createWorld(canvas as unknown as HTMLCanvasElement, { quality: 'medium' });
-    return { w, render, canvas, win, resize: (width: number, height: number) => onResize?.(width, height) };
+    const w = createWorld(canvas as unknown as HTMLCanvasElement, { quality });
+    return { w, render, scene, sun, compileAsync, shadowDraws: () => shadowDraws, peopleCast: () => peopleCast, streetCast: () => streetCast, canvas, win, resize: (width: number, height: number) => onResize?.(width, height) };
   }
 
   function game(): GameState {
@@ -165,9 +197,9 @@ describe('World.update with the game paused (#111)', () => {
       const { w, render } = await world();
       const state = game();
       let sprites = 0;
-      render.mockImplementation((scene: Scene) => {
+      render.mockImplementation((scene) => {
         sprites = 0;
-        scene.traverseVisible((o) => void ('isSprite' in o && sprites++));
+        (scene as Scene).traverseVisible((o) => void ('isSprite' in o && sprites++));
       });
       for (let i = 0; i < 780 && !state.customers.some((c) => c.state === 'queueing'); i++) step(state, 1);
       frames(w, render, state, 2);
@@ -189,12 +221,12 @@ describe('World.update with the game paused (#111)', () => {
     try {
       const { w, render } = await world();
       const eyes: number[] = [];
-      render.mockImplementation((_: Scene, camera: { position: { x: number } }) => void eyes.push(camera.position.x));
+      render.mockImplementation((_, camera) => void eyes.push((camera as { position: { x: number } }).position.x));
       const small = game();
       frames(w, render, small, 2);
       const right = eyes.at(-1)!;
       const { w: other, render: draw } = await world();
-      draw.mockImplementation((_: Scene, camera: { position: { x: number } }) => void eyes.push(camera.position.x));
+      draw.mockImplementation((_, camera) => void eyes.push((camera as { position: { x: number } }).position.x));
       const big = game();
       Object.assign(big.upgrades, { expand_area: 2, outdoor_seating: 1 });
       other.setOpening({ k: 0, door: 0, grow: 1, frame: { x: 400, y: 300, perMetre: 60 } });
@@ -279,6 +311,231 @@ describe('World.update with the game paused (#111)', () => {
       frames(w, render, state, 10);
       expect(buyUpgrade(state, 'tables').ok).toBe(true);
       expect(frames(w, render, state, 1)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws the still shadow map only when the shop, a wall, the quality or the context changes, or six game minutes pass (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, canvas, shadowDraws, peopleCast, streetCast } = await world();
+      const state = game();
+      state.money = 1_000_000_000;
+      w.setReducedMotion(true);
+      frames(w, render, state, 1);
+      await groundLoaded();
+      frames(w, render, state, 120);
+      const during = (n: number, change: () => void): number => {
+        const before = shadowDraws();
+        change();
+        frames(w, render, state, n);
+        return shadowDraws() - before;
+      };
+      expect(during(300, () => undefined), 'nothing changed').toBe(0);
+      expect(during(60, () => (state.minute += 5.9))).toBe(0);
+      expect(during(60, () => (state.minute += 0.2)), 'six minutes').toBe(1);
+      expect(during(60, () => expect(buyUpgrade(state, 'tables').ok).toBe(true)), 'layout').toBe(1);
+      expect(during(60, () => (state.namedGuests = { suong: { visits: 3, good: 3, last: 'good', item: 'latte', lastDay: 1, nextDay: 5, gift: 1 } })), 'an object of a guest').toBe(1);
+      expect(during(60, () => w.setStylePreview('wall', 'wall_brick')), 'a colour').toBe(0);
+      expect(during(60, () => canvas.send('webglcontextrestored')), 'context').toBe(1);
+      expect(during(60, () => w.rotateCamera(0.05)), 'camera, no wall').toBe(0);
+      expect(during(60, () => w.setQuality('low')), 'low').toBe(0);
+      expect(during(60, () => (state.minute += 30)), 'low, later').toBe(0);
+      expect(during(60, () => w.setQuality('medium')), 'medium').toBe(1);
+      // Paused, half a turn: drawn with each step of the walls, then no more.
+      dispatch(state, { type: 'set_paused', paused: true });
+      const drawn = render.mock.calls.length;
+      const walls = during(300, () => w.rotateCamera(Math.PI));
+      expect(walls, 'walls').toBeGreaterThan(10);
+      expect(walls, 'not with every frame of the turn').toBeLessThan((render.mock.calls.length - drawn) / 3);
+      expect(during(300, () => undefined), 'walls at rest').toBe(0);
+      expect(peopleCast()).toBe(0);
+      expect(streetCast()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws the map of a wall that has just stopped while paused, not at the next change (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, shadowDraws, resize } = await world();
+      const state = game();
+      frames(w, render, state, 1);
+      await groundLoaded();
+      frames(w, render, state, 120);
+      dispatch(state, { type: 'set_paused', paused: true });
+      frames(w, render, state, 10);
+      // As above: the camera is at rest before the wall is.
+      w.rotateCamera(Math.asin(0.25) - 1e-8 - Math.PI / 4);
+      frames(w, render, state, 400);
+      const maps = shadowDraws();
+      resize(640, 480);
+      expect(frames(w, render, state, 10)).toBe(1);
+      expect(shadowDraws()).toBe(maps);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens without the shadows of Vừa, then lets them come in slowly, also while paused (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, scene, sun, shadowDraws } = await world();
+      const state = game();
+      const contacts = () => scene.getObjectByName('contact-shadows') as Mesh<InstancedBufferGeometry, MeshBasicMaterial> | undefined;
+      frames(w, render, state, 3);
+      expect(contacts()).toBeUndefined();
+      expect(shadowDraws()).toBe(0);
+      expect(sun.shadow.intensity).toBe(0);
+      await groundLoaded();
+      dispatch(state, { type: 'set_paused', paused: true });
+      const seen: number[] = [];
+      for (let i = 0; i < 80; i++) {
+        const drawn = frames(w, render, state, 1);
+        // Each step of the fade is on screen, though the game is paused.
+        if ((seen.at(-1) ?? 0) < 1) expect(drawn, `frame ${i}`).toBe(1);
+        expect(sun.shadow.intensity).toBeCloseTo(0.62 * contacts()!.material.opacity, 6);
+        seen.push(contacts()!.material.opacity);
+      }
+      expect(shadowDraws()).toBe(1);
+      expect(seen[0]).toBeLessThan(0.01);
+      seen.slice(1).forEach((v, i) => expect(v - seen[i]!).toBeLessThan(0.04));
+      expect(seen.at(-1)).toBe(1);
+      expect((render.mock.calls.at(-1)![0] as Scene).getObjectByName('contact-shadows')).toBeDefined();
+      expect(frames(w, render, state, 60), 'done').toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('has a contact shadow under everyone who walks, and takes them out and in with the quality (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, scene } = await world();
+      const state = game();
+      const contacts = () => scene.getObjectByName('contact-shadows') as Mesh<InstancedBufferGeometry> | undefined;
+      frames(w, render, state, 1);
+      await groundLoaded();
+      frames(w, render, state, 2);
+      const place = contacts()!.geometry.getAttribute('place');
+      const sent = (): number => (place as InterleavedBufferAttribute).data.version;
+      const version = sent();
+      expect(contacts()!.geometry.instanceCount).toBeGreaterThan(10);
+      frames(w, render, state, 2);
+      expect(sent(), 'sent to the GPU each frame').toBe(version + 2);
+      w.setQuality('low');
+      frames(w, render, state, 2);
+      expect(contacts()).toBeUndefined();
+      w.setQuality('medium');
+      frames(w, render, state, 2);
+      expect(contacts()!.geometry.instanceCount).toBeGreaterThan(10);
+      w.dispose();
+      expect(contacts()).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not load them at Thấp, and follows a quality chosen, or a world closed, before they are in (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const loaded = vi.fn();
+    vi.doMock('../../src/render/scene/ground', async (importOriginal) => {
+      loaded();
+      return importOriginal();
+    });
+    try {
+      const state = game();
+      const low = await world(800, 600, 'low');
+      frames(low.w, low.render, state, 5);
+      await groundLoaded();
+      expect(loaded).not.toHaveBeenCalled();
+      low.w.setQuality('medium');
+      frames(low.w, low.render, state, 1);
+      low.w.setQuality('high');
+      await groundLoaded();
+      expect(loaded).toHaveBeenCalledTimes(1);
+      frames(low.w, low.render, state, 1);
+      expect(low.scene.getObjectByName('contact-shadows')).toBeDefined();
+      // Cao draws the real shadows of the people from its first frame.
+      expect(low.sun.shadow.intensity).toBe(1);
+      const people = state.customers.length + state.staff.length + 1;
+      const mesh = low.scene.getObjectByName('contact-shadows') as Mesh<InstancedBufferGeometry>;
+      const high = mesh.geometry.instanceCount;
+      low.w.setQuality('medium');
+      frames(low.w, low.render, state, 1);
+      expect(mesh.geometry.instanceCount, 'a second one for each who stands').toBe(high + people);
+
+      // Thấp chosen while their shader compiles.
+      const late = await world();
+      late.compileAsync.mockImplementationOnce(() => {
+        late.w.setQuality('low');
+        return Promise.resolve();
+      });
+      frames(late.w, late.render, state, 1);
+      await groundLoaded();
+      expect(late.compileAsync).toHaveBeenCalledTimes(1);
+      frames(late.w, late.render, state, 2);
+      expect(late.scene.getObjectByName('contact-shadows')).toBeUndefined();
+
+      const gone = await world();
+      const disposed = vi.spyOn(BufferGeometry.prototype, 'dispose');
+      frames(gone.w, gone.render, state, 1);
+      gone.w.dispose();
+      disposed.mockClear();
+      await groundLoaded();
+      expect(disposed).toHaveBeenCalledTimes(1);
+      disposed.mockRestore();
+    } finally {
+      vi.doUnmock('../../src/render/scene/ground');
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the shadow map when the contact shadows do not load (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.doMock('../../src/render/scene/ground', () => {
+      throw new Error('offline');
+    });
+    try {
+      const { w, render, scene, sun, shadowDraws } = await world();
+      const state = game();
+      frames(w, render, state, 1);
+      await groundLoaded();
+      frames(w, render, state, 80);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(scene.getObjectByName('contact-shadows')).toBeUndefined();
+      expect(shadowDraws()).toBeGreaterThan(0);
+      expect(sun.shadow.intensity).toBeCloseTo(0.62);
+    } finally {
+      warn.mockRestore();
+      vi.doUnmock('../../src/render/scene/ground');
+      vi.useRealTimers();
+    }
+  });
+
+  it('turns the lawn to its evening colour (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, scene } = await world();
+      const state = game();
+      const colors = (): number[] => {
+        const all: number[] = [];
+        scene.traverse((o) => {
+          const mesh = o as Mesh;
+          if (mesh.isMesh && mesh.name === 'lawn') all.push(...Array.from(mesh.geometry.getAttribute('color').array).slice(0, 3));
+        });
+        return all;
+      };
+      state.minute = 720;
+      frames(w, render, state, 2);
+      const noon = colors();
+      expect(noon.length).toBeGreaterThan(0);
+      state.minute = 1200;
+      frames(w, render, state, 2);
+      expect(colors()).not.toEqual(noon);
     } finally {
       vi.useRealTimers();
     }

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Bumps the game version from the Conventional Commits since the latest v*
-// tag: updates package.json, package-lock.json and CHANGELOG.md, commits
+// tag: updates package.json, package-lock.json and CHANGELOG.md, gives the
+// "next" player notes (src/data/player-notes.json) the new version, commits
 // "chore(release): vX.Y.Z" and tags vX.Y.Z. Never pushes.
 //
 //   node scripts/release.mjs            release if there is something to release
-//   node scripts/release.mjs --dry-run  only print the next version
+//   node scripts/release.mjs --dry-run  only print the next version and its player notes
 //
 // Exit 0 with "release: none" when nothing needs a release (or there is no v*
 // tag yet), so deploy-pages.sh can call it on every run.
@@ -102,6 +103,22 @@ export function insertChangelog(existing, section) {
   return `${text.slice(0, at)}${section}\n${text.slice(at)}`;
 }
 
+/** The player notes with "next" named `version`; the same text when nothing is waiting. `text` is the JSON file, newest first. */
+export function releaseNotes(text, version) {
+  const notes = JSON.parse(text);
+  const next = notes.find((n) => n.version === 'next');
+  if (!next) return text;
+  next.version = version;
+  return `${JSON.stringify(notes, null, 2)}\n`;
+}
+
+/** Lines for the terminal: what players will read about the next version. */
+export function describeNotes(text) {
+  const next = JSON.parse(text).find((n) => n.version === 'next');
+  if (!next) return ['player notes: none ("Quán chạy êm hơn.")'];
+  return ['player notes:', ...next.vi.map((line, i) => `  - ${line} / ${next.en[i]}`)];
+}
+
 function git(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
@@ -135,12 +152,16 @@ function main(argv) {
     console.log(`release: none (no feat/fix/perf since ${tag}, version ${current})`);
     return;
   }
+  const notesPath = join(root, 'src', 'data', 'player-notes.json');
+  const notes = existsSync(notesPath) ? readFileSync(notesPath, 'utf8') : null;
   if (dryRun) {
     console.log(`release: ${current} -> ${next} (since ${tag}, dry run)`);
+    if (notes !== null) for (const line of describeNotes(notes)) console.log(line);
     return;
   }
 
   const files = ['package.json', 'package-lock.json', 'CHANGELOG.md'];
+  if (notes !== null) files.push('src/data/player-notes.json');
   const dirty = git(['status', '--porcelain', '--', ...files], root);
   if (dirty) throw new Error(`commit or discard changes first:\n${dirty}`);
   if (git(['tag', '--list', `v${next}`], root)) throw new Error(`tag v${next} already exists`);
@@ -150,6 +171,7 @@ function main(argv) {
   const existing = existsSync(changelogPath) ? readFileSync(changelogPath, 'utf8') : '';
   const date = new Date().toISOString().slice(0, 10);
   writeFileSync(changelogPath, insertChangelog(existing, changelogSection(next, date, commits)));
+  if (notes !== null) writeFileSync(notesPath, releaseNotes(notes, next));
 
   git(['add', '--', ...files], root);
   git(['commit', '-q', '-m', `chore(release): v${next}`, '--', ...files], root);

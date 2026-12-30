@@ -639,13 +639,15 @@ describe('CameraController touch (#77)', () => {
 });
 
 describe('renderer quality', () => {
-  it('caps the pixel ratio per quality and shadows only on high', () => {
+  it('caps the pixel ratio per quality and has no shadows on low', () => {
     expect(pixelRatioFor('low', 3)).toBe(1);
     expect(pixelRatioFor('medium', 3)).toBe(1.5);
     expect(pixelRatioFor('high', 3)).toBe(2);
     expect(pixelRatioFor('high', 1)).toBe(1);
     expect(shadowsFor('high')).toBe(true);
-    expect(shadowsFor('medium')).toBe(false);
+    // #264: a still map at medium (tests/render/ground.test.ts).
+    expect(shadowsFor('medium')).toBe(true);
+    expect(shadowsFor('low')).toBe(false);
   });
 });
 

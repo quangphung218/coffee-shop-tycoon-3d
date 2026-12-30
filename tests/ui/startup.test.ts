@@ -77,7 +77,11 @@ describe('openInLanguage (#191)', () => {
     expect(src).toMatch(/^ *container: import\.meta\.env\.PROD && __SERVICE_WORKER__ \? workerContainer\(\) : undefined,$/m);
     expect(src).toMatch(/^ *whenIdle\(\(\) => void appUpdate\.start\(\)\);$/m);
     expect(src).toMatch(/^ *if \(workerContainer\(\)\?\.controller\) void appUpdate\.start\(\);$/m);
-    expect(src).toMatch(/^ *const recover = \(\): void => void appUpdate\.recover\(\);$/m);
+    expect(src).toMatch(/const recover = \(\): void => \{[^}]*if \(mark && !game\?\.state\) leaveMark\(mark\);\s*void appUpdate\.recover\(\);\s*\};/);
+    // #265: the mark of an update is taken once, and handed to the menu shell.
+    expect(src.match(/takeMark\(/g)).toHaveLength(1);
+    expect(src).toMatch(/^ *returnTo: mark\?\.slot,$/m);
+    expect(src).toMatch(/^ *onLeaveForUpdate: \(slot\) => leaveMark\(\{ slot, from: APP_VERSION \}\),$/m);
     expect(src.match(/retryModule\(\(\) => import\('[^']+'\), online, recover\)/g)).toHaveLength(2);
     const html = readFileSync('index.html', 'utf8');
     expect(html).toMatch(/if \(!sw \|\| !sw\.controller\) return reload\(\);[\s\S]*?fetch\('\.\/', \{ method: 'HEAD', cache: 'no-store' \}\)[\s\S]*?\.unregister\(\)/);
@@ -443,5 +447,29 @@ describe('gameFrame (#132): one in-game frame of main.ts', () => {
     const src = readFileSync('src/main.ts', 'utf8');
     expect(src).toMatch(/gameFrame\(\{\s*state,\s*game,/);
     expect(src).not.toMatch(/skipFrame/);
+  });
+
+  it('main.ts gives the audio the guests of the state in the frame, and the cups of the week (#276)', () => {
+    const src = readFileSync('src/main.ts', 'utf8');
+    expect(src).toContain('(events, skipping) => audio?.handleEvents(events, s.shopNow(state, skipping))');
+    expect(src).toMatch(/^ *onWeekShown: \(cups\) => audio\?\.play\('week', cups\),$/m);
+  });
+
+  it('tells each handler whether this frame was a skip', () => {
+    const seen: boolean[] = [];
+    let skipping = true;
+    const game = {
+      get skipping() {
+        return skipping;
+      },
+      skipFrame: () => void (skipping = false),
+      update: () => undefined,
+      handleEvents: () => undefined,
+    };
+    const run = (): void => gameFrame<string>({ state: { events: [] }, game, step: () => undefined, drawWorld: () => undefined, handlers: [(_e, skip) => void seen.push(skip)] });
+    // The frame that ends the skip still counts as one.
+    run();
+    run();
+    expect(seen).toEqual([true, false]);
   });
 });

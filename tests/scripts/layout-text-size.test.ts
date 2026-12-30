@@ -32,7 +32,8 @@ describe('check-layout text size', () => {
     }
     // #134: LAYOUT_LOCALE too, so a context never falls back to the browser's language.
     expect(SCRIPT).toMatch(/const QUIET_SETTINGS = \{[^}]*textSize: TEXT_SIZE, language: LOCALE \}/);
-    expect(SCRIPT).toMatch(/const TEXT_SIZE_SETTINGS = \{ textSize: TEXT_SIZE, language: LOCALE \}/);
+    // Low quality: a CI runner draws WebGL on the CPU, and a slow page moves while it is measured.
+    expect(SCRIPT).toMatch(/const TEXT_SIZE_SETTINGS = \{ quality: 'low', textSize: TEXT_SIZE, language: LOCALE \}/);
     // No settings literal left that would skip the text size.
     expect(SCRIPT).not.toMatch(/settings: \{ musicVolume/);
   });

@@ -226,8 +226,8 @@ const TEXT_SIZE_LABEL = { small: 'Nhỏ 100 %', medium: 'Vừa 115 %', large: 'L
 const TEXT_SCALE = { small: 1, medium: 1.15, large: 1.3 }[TEXT_SIZE];
 /** Settings for the measured runs: no sound, low quality, LAYOUT_TEXT_SIZE. */
 const QUIET_SETTINGS = { musicVolume: 0, sfxVolume: 0, quality: 'low', gameSpeed: 1, cameraKeys: 'qe-wasd', textSize: TEXT_SIZE, language: LOCALE };
-/** Settings written by the contexts that otherwise keep the defaults: only the text size. */
-const TEXT_SIZE_SETTINGS = { textSize: TEXT_SIZE, language: LOCALE };
+/** Settings written by the contexts that otherwise keep the defaults: the text size, and low quality, as a CI runner draws WebGL on the CPU. */
+const TEXT_SIZE_SETTINGS = { quality: 'low', textSize: TEXT_SIZE, language: LOCALE };
 
 /** Saves `page` as <SHOTS>/<name>.png when LAYOUT_SHOTS is set. */
 async function shot(page, name) {
@@ -3815,14 +3815,29 @@ function noticeProbe({ sel, texts, clear, target, eps }) {
   return fails;
 }
 
+/** The most the waiting build can say (#265): three notes of 45 characters, the limit of tests/data/player-notes.test.ts. */
+const LONGEST_NOTES = [
+  {
+    version: 'next',
+    vi: ['Khách quen ngồi lâu hơn khi quán có thêm hoa.', 'Nhân viên pha chế nhanh hơn vào mỗi buổi sáng', 'Mưa to thì khách vào quán nhiều hơn mọi hôm ạ'],
+    en: ['Regular guests stay longer when flowers grow.', 'Your baristas make drinks faster at mornings.', 'More people walk into the shop when it rains.'],
+  },
+];
+if (LONGEST_NOTES.some((n) => [...n.vi, ...n.en].some((line) => line.length !== 45))) throw new Error('LONGEST_NOTES: every line must have 45 characters');
+
 /** #193: "Có bản mới" on the Main Menu, in the shop, and the question of a failed save. */
 async function checkUpdateNotice(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addInitScript(
-    ({ now, save, settings }) => {
+    ({ now, save, settings, notes }) => {
       // A Service Worker is active and a newer build waits; nothing is really registered.
-      const worker = (state) => Object.assign(new EventTarget(), { state, postMessage() {} });
+      const worker = (state) => Object.assign(new EventTarget(), {
+        state,
+        postMessage(message, ports) {
+          if (message.type === 'NOTES') ports[0].postMessage(notes);
+        },
+      });
       const registration = Object.assign(new EventTarget(), { active: worker('activated'), waiting: worker('installed'), installing: null, update: async () => undefined });
       const container = Object.assign(new EventTarget(), { controller: registration.active, register: async () => registration, getRegistration: async () => registration });
       Object.defineProperty(navigator, 'serviceWorker', { value: container, configurable: true });
@@ -3830,7 +3845,7 @@ async function checkUpdateNotice(browser, viewport, save, results) {
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
     },
-    { now: FIXED_NOW, save, settings: QUIET_SETTINGS },
+    { now: FIXED_NOW, save, settings: QUIET_SETTINGS, notes: LONGEST_NOTES },
   );
   try {
     const page = await context.newPage();
@@ -3851,21 +3866,25 @@ async function checkUpdateNotice(browser, viewport, save, results) {
     await checkScreen(page, results, size, 'Bản mới: menu', { frame: 'nav.w-menu', scrollers: ['nav.w-menu'] });
     await page.locator(menuButton('continue')).click();
     await inShop(page);
+    // The shop says it only the morning after a day (#265).
+    await page.locator('.rpt-layer:not([hidden]) [data-action="next-day"]').click();
     const toast = page.locator('.toast', { has: page.locator('[data-action="update"]') });
     await toast.waitFor();
     // Hold it while measuring (it closes by itself).
     await toast.dispatchEvent('pointerenter');
     await settle(page);
-    await probe('Bản mới: trong quán', '.toast:has([data-action="update"])', ['.toast-title'], '.hud > .hud-cluster, nav.dock');
+    const shown = await toast.locator('.toast-text').textContent();
+    if (shown !== LONGEST_NOTES[0][LOCALE].join('\n')) throw new Error(`the toast says "${shown}", not the three notes`);
+    await probe('Bản mới: trong quán', '.toast:has([data-action="update"])', ['.toast-title', '.toast-text'], '.hud > .hud-cluster, nav.dock');
     await page.evaluate(() => {
       Storage.prototype.setItem = () => {
         throw new DOMException('full', 'QuotaExceededError');
       };
     });
     await toast.locator('[data-action="update"]').click();
-    await page.locator('.toast [data-action="update-anyway"]').waitFor();
+    await page.locator('.toast [data-action="update-retry"]').waitFor();
     await settle(page);
-    await probe('Bản mới: chưa lưu được', '.toast:has([data-action="update-anyway"])', ['.toast-title', '.toast-text'], '.hud > .hud-cluster, nav.dock');
+    await probe('Bản mới: chưa lưu được', '.toast:has([data-action="update-retry"])', ['.toast-title', '.toast-text'], '.hud > .hud-cluster, nav.dock');
   } finally {
     await context.close();
   }
@@ -4446,7 +4465,8 @@ const JOBS = [
     }
   }),
   job('update', async ({ browser, mods, overflow, out }) => {
-    const updateSave = menuSave(mods);
+    // One tick before the report of day 1: the shop shows the notice after it.
+    const updateSave = saveText(mods.save, playFirstDay(mods, { shopName: 'Cà Phê Gió Mùa Sài Gòn 1', difficulty: 'easy', seed: FIXED_NOW >>> 0, hires: HIRES }), FIXED_NOW);
     for (const viewport of LOAD_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
