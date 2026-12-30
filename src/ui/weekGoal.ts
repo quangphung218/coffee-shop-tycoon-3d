@@ -1,7 +1,6 @@
 import { challengeProgress, nextChallengeStyle } from '../sim/challenges';
 import { WEEK_CHALLENGES } from '../sim/data/challenges';
 import { styleById } from '../sim/data/styles';
-import { highPriceDaysLeft } from '../sim/policies';
 import { MISSIONS_PER_DAY, weekIndex } from '../sim/progression';
 import { streetOf } from '../sim';
 import type { GameState, WeekChallenge } from '../sim/types';
@@ -14,6 +13,7 @@ import { t } from './core/i18n';
 import { challengeText, styleName } from './core/names';
 import { icon, type IconId } from './core/icons';
 import { money, rating } from './core/l10n';
+import { highDaysLeft } from './panels/street';
 
 export type WeekGoalId = 'revenue' | 'profit' | 'stars';
 
@@ -111,7 +111,7 @@ export function sizeGoalHint(state: GameState): SizeGoalHint | null {
   const cups = state.week?.result?.cups ?? scoreWeek(state)?.cups ?? 0;
   if (cups >= MAX_CUPS) return null;
   if (cups < SIZE_GOAL_HIRE_MAX_CUPS && state.staff.length < SIZE_GOAL_HIRE_MIN_STAFF) return { text: sizeGoalHireText(state), panel: 'staff' };
-  const left = highPriceDaysLeft(state);
+  const left = highDaysLeft(state, 'price');
   if (left !== null) return { text: sizeGoalHighLeftText(left) };
   return { text: `${t('screens.weekGoal.priceHint')}.`, panel: 'menu' };
 }

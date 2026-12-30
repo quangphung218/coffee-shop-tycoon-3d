@@ -36,7 +36,7 @@ import { highEndedNow } from '../highExpiry';
 import { suggestionText } from '../report/savedText';
 import { highPriceEndedText } from './menu';
 import { highWageEndedText } from './staff';
-import { currentWayName, groupFirstText, restockCovers, streetBox } from './street';
+import { currentWayName, groupFirstText, restockCovers, streetBox, wayMissing } from './street';
 import { dotJoin, linkBtn, openOtherPanel, reasonLine, sender, setReason, withIcon } from './widgets';
 
 export interface DayTask {
@@ -1018,7 +1018,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     (s) => {
       const r = restockAction(s);
       const state = `${r.locked}|${r.short > 0}|${r.cost > s.money}`;
-      return `${s.phase}|${JSON.stringify(dayTasks(s))}|${state}${s.phase === 'preparation' ? `|${s.money}|${JSON.stringify(r)}` : ''}`;
+      return `${s.phase}|${wayMissing(s)}|${JSON.stringify(dayTasks(s))}|${state}${s.phase === 'preparation' ? `|${s.money}|${JSON.stringify(r)}` : ''}`;
     },
     (_, s) => {
       const tasks = dayTasks(s);
@@ -1061,7 +1061,10 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
       const left = stepsLeft(tasks);
       setAriaDisabled(openBtn, !open);
       if (!open) setReason(why, openBtn, t('panels.tasks.alreadyOpen'));
-      else if (left.length > 0) setReason(why, openBtn, t(left.length === 1 ? 'panels.tasks.leftStep' : 'panels.tasks.leftSteps', { steps: left.join(', ') }), 'i-info');
+      else if (left.length > 0) {
+        const steps = t(left.length === 1 ? 'panels.tasks.leftStep' : 'panels.tasks.leftSteps', { steps: left.join(', ') });
+        setReason(why, openBtn, wayMissing(s) ? `${t('street.notPicked')} ${steps}` : steps, 'i-info');
+      } else if (wayMissing(s)) setReason(why, openBtn, t('street.notPickedOpen'), 'i-info');
       else setReason(why, openBtn, t('panels.tasks.allDone'), 'i-ok');
     },
   );

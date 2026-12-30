@@ -119,6 +119,12 @@ export interface StreetRow {
   ways?: StreetPart['ways'];
   /** Profit of the way the Monday numbers point at, over that of the model's best way, at Monday's size. */
   readShare?: number;
+  /** The way the Monday numbers point at, whatever the bot picks. */
+  read?: SellWay;
+  /** The way the picture of those numbers points at (drawnWay). */
+  drawn?: SellWay;
+  /** Profit of the same week played from the same evening with each way (playWays). */
+  real?: Record<SellWay, number>;
 }
 
 export interface StreetRun {
@@ -155,6 +161,27 @@ export function readWay(state: GameState): SellWay {
   return value.reduce((a, b) => (b.money > a.money ? b : a)).way;
 }
 
+/** Columns up to the door of the largest way, and coins of the tallest stack, as the Monday screen draws them (issue #268, Scale). */
+const DOOR_COLUMN = 13;
+const COINS = 10;
+
+/**
+ * The way a player takes who only looks at the Monday picture: whole heads on
+ * whole coins, the largest block wins and the higher stack breaks a tie. It
+ * rounds as src/ui draws, so it can miss a way the numbers get right.
+ */
+export function drawnWay(state: GameState): SellWay {
+  const options = sellWayOptions(state);
+  const head = Math.max(...options.map((o) => o.capacity)) / DOOR_COLUMN;
+  const heads = options.map((o) => Math.min(Math.round(o.guests / head), Math.round(o.capacity / head)));
+  const top = Math.max(0, ...options.filter((_, i) => heads[i]! >= 1).map((o) => o.profitPerGuest));
+  const rows = options.map((o, i) => {
+    const coins = top > 0 ? Math.min(COINS, Math.max(1, Math.round((COINS * o.profitPerGuest) / top))) : 1;
+    return { way: o.way as SellWay, block: heads[i]! * coins, coins };
+  });
+  return rows.reduce((a, b) => (b.block > a.block || (b.block === a.block && b.coins > a.coins) ? b : a)).way;
+}
+
 function hire(state: GameState, roles: readonly StaffRole[], perDay: number): void {
   for (let i = 0; i < perDay && state.staff.length < Math.min(roles.length, maxStaff(state)); i++) {
     const pick = [...state.candidates].sort((a, b) => a.wagePerDay - b.wagePerDay || a.id - b.id)[0];
@@ -179,14 +206,29 @@ function restockFor(state: GameState, crew: readonly Staff[]): void {
   }
 }
 
-export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot, stories: boolean, weeks = 12): StreetRun {
-  const state = createNewGame('Quán phố', difficulty, seed);
+export interface StreetOptions {
+  /** Plays on from this evening (phase 'report') instead of from day 1; the state given is not changed. */
+  from?: GameState;
+  /** Called on the evening before each week, before a trick or next_day touches the state. */
+  onEve?: (state: GameState, week: number) => void;
+  /** Called each morning, once the shop is bought and staffed, before the doors open. */
+  onOpen?: (state: GameState) => void;
+  /** Called each evening, once the day is booked. */
+  onClose?: (state: GameState) => void;
+}
+
+/** Plays to the end of week `weeks`: one row for each week that ends on the way. */
+export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot, stories: boolean, weeks = 12, options: StreetOptions = {}): StreetRun {
+  const state = options.from ? structuredClone(options.from) : createNewGame('Quán phố', difficulty, seed);
   if (stories) state.streetStories = true;
   const run: StreetRun = { rows: [] };
   let readShare: number | undefined;
+  let read: SellWay | undefined;
+  let drawn: SellWay | undefined;
   /** The staff before a trick sent them off, until the shop has as many again. */
   let crew: Staff[] = [];
-  for (let day = 1; day <= weeks * WEEK_LENGTH; day++) {
+  for (let day = options.from ? state.day + 1 : 1; day <= weeks * WEEK_LENGTH; day++) {
+    if (day > 1 && day % WEEK_LENGTH === 1) options.onEve?.(state, (day - 1) / WEEK_LENGTH + 1);
     const trick = weekIndex(state) + (day % WEEK_LENGTH === 1 && day > 1 ? 1 : 0) >= 3 ? bot.trick : undefined;
     // Sent off on the evening before the goal is set, called back once the doors are open.
     const monday = day > 1 && day % WEEK_LENGTH === 1;
@@ -203,7 +245,8 @@ export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot,
     if (street && today === 1) {
       // A player who sent the staff off still knows what the shop is worth with them.
       const shop = crew.length ? staffedBy(state, crew) : state;
-      const read = readWay(shop);
+      read = readWay(shop);
+      drawn = drawnWay(shop);
       const best = bestSellWay(shop)!;
       const options = Object.fromEntries(sellWayOptions(shop).map((o) => [o.way, o.profit]));
       readShare = options[read]! / options[best]!;
@@ -228,10 +271,12 @@ export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot,
       if (!bot.slowBuyer) buyCheapest(state, 100);
       else if (day % 3 === 0) buyCheapest(state, 1);
     }
+    options.onOpen?.(state);
     dispatch(state, { type: 'start_day' });
     if (trick === 'leave') for (const m of crew) dispatch(state, { type: 'assign_role', staffId: m.id, role: m.role });
     if (trick === 'leave' || state.staff.length >= crew.length) crew = [];
     runOpenDay(state, { playEvery: bot.tapEvery });
+    options.onClose?.(state);
     if (state.bankrupt) {
       run.bankruptDay = state.day;
       break;
@@ -262,9 +307,30 @@ export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot,
             stockoutShare: r.street.stockoutShare,
             ways: state.week!.street!.booked.ways,
             readShare,
+            read,
+            drawn,
           }
         : {}),
     });
+  }
+  return run;
+}
+
+/** What a way counts as when the shop goes bankrupt before its week ends: less than any other. */
+const BANKRUPT_PROFIT = -1_000_000_000;
+
+/**
+ * playStreet, then every week with stories again from the same evening with
+ * the two ways the bot did not pick: `real` is what each way earns in play,
+ * not what the model says it would.
+ */
+export function playWays(difficulty: Difficulty, seed: number, bot: StreetBot, weeks = 12): StreetRun {
+  const eves = new Map<number, GameState>();
+  const run = playStreet(difficulty, seed, bot, true, weeks, { onEve: (s, week) => void eves.set(week, structuredClone(s)) });
+  for (const row of run.rows) {
+    if (row.key === undefined) continue;
+    const profitOf = (way: SellWay) => playStreet(difficulty, seed, { ...bot, pick: way }, true, row.week, { from: eves.get(row.week)! }).rows[0]?.profit ?? BANKRUPT_PROFIT;
+    row.real = Object.fromEntries(SELL_WAYS.map((way) => [way, way === row.way ? row.profit : profitOf(way)])) as Record<SellWay, number>;
   }
   return run;
 }

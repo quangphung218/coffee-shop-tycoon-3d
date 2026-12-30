@@ -540,6 +540,7 @@ npm run perf:frames -- --skip
 - `noon-sunny`: 12:00 trời nắng.
 - `tools-p31`: 12:00 trời nắng ở cấp quán 8 với Tháp cold brew và Lò nướng cấp 2. Bản không có hai công cụ này nhận cùng save và không mua gì.
 - `gifts-dusk`: 19:00 trời nắng, quầy 6 m, đủ 9 món đồ khách tặng ở dạng 2 (#257). Bản chưa có phần này nhận cùng save và không vẽ món nào.
+- `full-shop`: 12:00 trời nắng, cấp quán 10, mua đủ bàn, bàn ghế ở bậc 3 (#266).
 
 Sau `cst:world`, lệnh bấm **Tiếp tục**, chờ 1,5 s rồi đo 5 s ngày đang chạy. Không dùng `--scene` chung với `--fx`.
 
