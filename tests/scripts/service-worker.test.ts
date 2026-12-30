@@ -366,7 +366,7 @@ describe('src/sw/sw.js', () => {
     };
     afterEach(() => vi.restoreAllMocks());
 
-    it('installs all the same, so the page says "Có bản mới", and keeps the older cache whole', async () => {
+    it('installs all the same, so the page offers it, and keeps the older cache whole', async () => {
       const { caches } = await cramped();
       expect(await caches.keys()).toEqual(['cst3d-old']);
       expect(caches.all.get('cst3d-old')!.size).toBe(OLD.length);

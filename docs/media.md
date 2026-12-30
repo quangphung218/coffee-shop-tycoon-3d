@@ -117,6 +117,7 @@ Lệnh làm các bước sau:
 
 1. Build game và mở quán ở ngày 2, trời nắng, lúc 10:00 rồi 19:00.
 2. Chụp cảnh phố sau menu của một save, đặt cửa quán đúng chỗ của `#street-door`. Các số nằm ở `FRAME` trong `scripts/capture-street.mjs`.
+   Ảnh không có người và xe. Nếu có, xe đứng khác chỗ ở mỗi ảnh và hiện hai lần khi trời sáng dần (#265).
 3. Ghi `public/street-day.webp` và `public/street-evening.webp`, khổ 900×1200.
 
 Mỗi ảnh nặng tối đa 20 KB. Lệnh chọn chất lượng cao nhất còn vừa mức này. Nếu không có mức nào vừa, lệnh báo lỗi.

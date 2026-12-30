@@ -197,7 +197,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     upgradeFx.update(state, now);
     ambient.update(lit, alpha, dt);
     actors.update(state, alpha);
-    street.setOpening(opening?.k ?? null);
+    street.setOpening(opening?.k ?? null, opening?.still);
     street.update(lit, alpha, dt);
     dayCycle.update(lit, alpha, shop.center.x, shop.center.z);
     shop.tintLawn(dayCycle.light.evening);
@@ -262,7 +262,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       pose[20] = cam.quaternion.y;
       pose[21] = cam.quaternion.z;
       pose[22] = cam.quaternion.w;
-      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active || wallsStopped || fading || opening !== null;
+      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active || wallsStopped || fading;
       if (gate.shouldDraw({ frozen: state.paused, pose, moving })) render(state);
     },
     async prepare(state: GameState, onStep?: (id: PrepareStep, fraction: number) => void): Promise<void> {
@@ -341,6 +341,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     },
     resetCamera: () => camera.reset(),
     setOpening: (pose) => {
+      // Handed over every frame: the still street of the night is drawn again only for a new view.
+      if (pose && opening && sameOpening(pose, opening)) return;
       gate.invalidate();
       opening = pose;
       if (pose) return;
@@ -369,6 +371,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     },
   };
 }
+
+type StreetPose = OpeningPose & { frame: StreetFrame };
+const sameOpening = (a: StreetPose, b: StreetPose): boolean =>
+  a.k === b.k && a.door === b.door && a.grow === b.grow && a.box === b.box && a.still === b.still && a.frame.x === b.frame.x && a.frame.y === b.frame.y && a.frame.perMetre === b.frame.perMetre;
 
 export type { SceneHit } from './shop';
 export { commandForHit } from './picking';

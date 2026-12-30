@@ -1,140 +1,125 @@
 // @vitest-environment jsdom
-// #265: the way back after "Tải lại" for a new build: the same save, without the menu.
+// #265: the way back after "Nhận hàng": the same save, without the menu, on the next day.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatMessage } from '../../src/i18n/format';
 import { SAVE_VERSION, saveKey, type SaveSlot } from '../../src/save/save';
-import { DEFAULT_SETTINGS } from '../../src/save/settings';
-import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
-import { step } from '../../src/sim';
+import type { StorageLike } from '../../src/save/storage';
+import { encodeTransfer } from '../../src/save/transfer';
 import { createNewGame as createGameState } from '../../src/sim/state';
+import { CHALLENGE_FIRST_WEEK } from '../../src/sim/data/challenges';
 import type { GameState } from '../../src/sim/types';
 import { initialComponents } from '../../src/ui/core/loadProgress';
+import { createOpening, watchSkip } from '../../src/ui/core/opening';
 import { SceneGate } from '../../src/ui/core/sceneGate';
-import { mountGame } from '../../src/ui/screens/game';
-import { createMenuShell } from '../../src/ui/screens/menuShell';
+import { registerPrepPanels } from '../../src/ui/panels';
+import { openPage, shopOf, type Page } from './deliveryPage';
 
 const vt = (key: Parameters<typeof formatMessage>[1]): string => formatMessage('vi', key);
 
-let dispose: (() => void)[] = [];
+let pages: Page[] = [];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 });
 afterEach(() => {
-  for (const fn of dispose.splice(0)) fn();
-  dispose = [];
+  for (const p of pages.splice(0)) p.close();
+  pages = [];
   document.body.replaceChildren();
+  sessionStorage.clear();
   vi.useRealTimers();
 });
-
 /** One load of the page. `scene` starts ready unless given. */
-function load(storage: StorageLike, extra: { returnTo?: SaveSlot | null; scene?: SceneGate; transfer?: string; attach?: boolean } = {}) {
-  const root = document.createElement('div');
-  document.body.append(root);
-  const { attach = true, ...rest } = extra;
-  const applyUpdate = vi.fn();
-  const onLeaveForUpdate = vi.fn();
-  const options = { root, storage, settings: { ...DEFAULT_SETTINGS }, seed: () => 7, applyUpdate, onLeaveForUpdate, ...rest };
-  const menu = createMenuShell(options);
-  const seen: (string | null)[] = [menu.screens.current];
-  menu.screens.onChange((name) => seen.push(name));
-  const game = mountGame(menu, options);
-  if (attach) menu.attachGame(game);
-  const close = (): void => {
-    menu.dispose();
-    root.remove();
-  };
-  dispose.push(close);
-  return { root, menu, game, applyUpdate, onLeaveForUpdate, seen, close };
-}
-type Page = ReturnType<typeof load>;
-
-function flush(p: Page): void {
-  const state = p.game.state!;
-  p.game.handleEvents(state.events);
-  state.events = [];
-  p.game.update();
-}
-function playToReport(p: Page): void {
-  expect(p.game.dispatch({ type: 'start_day' })).toBe(true);
-  for (let i = 0; p.game.state!.phase !== 'report'; i++) {
-    if (i > 3000) throw new Error('the day does not end');
-    step(p.game.state!, 1);
-    flush(p);
-  }
-}
-const click = (p: Page, sel: string): void => p.root.querySelector<HTMLButtonElement>(sel)!.click();
-/** What the player has; without the line's own id and the page's own clock. */
-function shop(state: GameState): unknown {
-  const { branchId: _b, speed: _s, paused: _p, events: _e, tickAccumulator: _t, ...rest } = JSON.parse(JSON.stringify(state)) as GameState;
-  return rest;
+function load(...args: Parameters<typeof openPage>): Page {
+  const p = openPage(...args);
+  pages.push(p);
+  return p;
 }
 
+const WEEK_BEFORE_CHALLENGE = (CHALLENGE_FIRST_WEEK - 1) * 7;
 const CUSTOM = { startMoney: 7_000_000, customerMult: 1.25 };
 const games: [string, () => GameState, number][] = [
   ['a normal game', () => createGameState('Quán Thử', 'normal', 7), 1],
   ['Chơi tự do', () => createGameState('Quán Thử', 'normal', 7, { sandbox: true }), 1],
   ['a custom game', () => createGameState('Quán Thử', 'normal', 7, { custom: CUSTOM }), 1],
   ['day 7, over the week summary', () => createGameState('Quán Thử', 'easy', 7), 7],
+  ['the week summary before the first challenge', () => createGameState('Quán Thử', 'easy', 7), WEEK_BEFORE_CHALLENGE],
 ];
+/** The shop at the end of its `days`-th day: rich, with a barista. */
+async function played(create: () => GameState, days: number, update: boolean): Promise<Page> {
+  const p = load();
+  p.game.startGame(create());
+  p.game.state!.money += 40_000_000;
+  p.game.dispatch({ type: 'hire_staff', candidateId: p.game.state!.candidates[0]!.id, role: 'barista' });
+  for (let day = 1; day <= days; day++) {
+    if (update && day === days) p.menu.updateReady();
+    p.toReport();
+    await p.endDay();
+  }
+  return p;
+}
 
-describe('Tải lại for a new build (#265)', () => {
-  it.each(games)('%s: opens again as it was, without the menu', async (_name, create, days) => {
-    const storage = createMemoryStorage();
-    const a = load(storage);
-    a.game.startGame(create());
-    a.game.state!.money += 40_000_000;
-    a.game.dispatch({ type: 'hire_staff', candidateId: a.game.state!.candidates[0]!.id, role: 'barista' });
-    a.menu.updateReady();
-    for (let day = 1; day <= days; day++) {
-      playToReport(a);
-      if (day === 7) {
-        click(a, '.rpt-layer [data-action="week-end"]');
-        click(a, '[data-action="next-week"]');
-      } else click(a, '.rpt-layer [data-action="next-day"]');
-      flush(a);
-    }
-    await vi.advanceTimersByTimeAsync(0);
-    const before = shop(a.game.state!);
-    expect(a.game.state!.day).toBe(days + 1);
-    expect(a.game.state!.staff).toHaveLength(1);
-    click(a, '.toast [data-action="update"]');
+describe('Nhận hàng, then the page of the new build (#265)', () => {
+  it.each(games)('%s: the next day is the one "Sang ngày mới" gives with no newer build, without the menu', async (_name, create, days) => {
+    const plain = await played(create, days, false);
+    const before = shopOf(plain.game.state!);
+    expect(plain.game.state).toMatchObject({ day: days + 1, phase: 'preparation' });
+    expect(plain.game.state!.staff).toHaveLength(1);
+    const toasts = plain.root.querySelector('.toasts')!.textContent;
+
+    const a = await played(create, days, true);
+    expect(a.game.state!.day).toBe(days);
+    await a.press('update');
     expect(a.applyUpdate).toHaveBeenCalledOnce();
-    expect(a.onLeaveForUpdate).toHaveBeenCalledOnce();
-    expect(a.onLeaveForUpdate.mock.invocationCallOrder[0]!).toBeLessThan(a.applyUpdate.mock.invocationCallOrder[0]!);
-    const slot = a.onLeaveForUpdate.mock.calls[0]![0] as SaveSlot;
-    expect(storage.getItem(saveKey(slot))).not.toBeNull();
+    const [slot, morning] = a.onLeaveForUpdate.mock.calls[0]! as [SaveSlot, object];
+    expect(morning).toEqual({});
     a.close();
 
-    const b = load(storage, { returnTo: slot });
+    const b = load(a.storage, { returnTo: slot, returnMorning: morning });
     await Promise.resolve();
+    b.frame();
     expect(b.seen).not.toContain('menu');
+    expect(b.seen).not.toContain('weekEnd');
     expect(b.menu.screens.current).toBeNull();
-    expect(b.game.state!.phase).toBe('preparation');
-    expect(shop(b.game.state!)).toEqual(before);
+    expect(b.find('.rpt-layer')!.hidden).toBe(true);
+    expect(shopOf(b.game.state!)).toEqual(before);
+    // The challenge of the new week is told as well.
+    if (days === WEEK_BEFORE_CHALLENGE) expect(toasts).not.toBe('');
+    if (days >= 7) expect(b.root.querySelector('.toasts')!.textContent).toBe(toasts);
   });
 
-  /** A save made by a running game, and its slot. */
+  /** A save left by "Nhận hàng" at the end of day 1, and its slot. */
   async function saved(): Promise<{ storage: StorageLike; slot: SaveSlot }> {
-    const storage = createMemoryStorage();
-    const a = load(storage);
-    a.game.startGame(createGameState('Quán Thử', 'normal', 7));
-    a.menu.updateReady();
-    playToReport(a);
-    click(a, '.rpt-layer [data-action="next-day"]');
-    flush(a);
-    await vi.advanceTimersByTimeAsync(0);
-    click(a, '.toast [data-action="update"]');
+    const a = await played(() => createGameState('Quán Thử', 'normal', 7), 1, true);
+    await a.press('update');
     const slot = a.onLeaveForUpdate.mock.calls[0]![0] as SaveSlot;
     a.close();
-    return { storage, slot };
+    return { storage: a.storage, slot };
   }
+  const NEXT = { returnMorning: {} };
+
+  it.each([false, true])('a panel asked for in the report is open in the morning, also with the camera on its way in (less motion: %s)', async (still) => {
+    registerPrepPanels();
+    const { storage, slot } = await saved();
+    let html!: HTMLElement;
+    const opening = createOpening({ html: (html = document.createElement('html')), show: () => undefined, still: () => still, fade: () => undefined, ring: () => true, arrived: () => undefined });
+    opening.street();
+    const off = watchSkip(window, opening);
+    const b = load(storage, { returnTo: slot, returnMorning: { panel: 'staff' }, onGameStart: (_s, loaded) => void opening.enter(loaded) });
+    await Promise.resolve();
+    expect(b.game.state!.day).toBe(2);
+    expect(opening.moving).toBe(!still);
+    expect(html.classList.contains('is-opening')).toBe(!still);
+    expect(b.find('#ui > .panel, .panel')!.hidden).toBe(false);
+    expect(b.find('.dock [data-panel="staff"]')!.getAttribute('aria-pressed') ?? b.find('.dock [data-panel="staff"]')!.getAttribute('aria-expanded')).toBe('true');
+    off();
+  });
+
   const loading = (): SceneGate => new SceneGate({ status: 'loading', progress: 0, slow: false, components: initialComponents() });
   const finish = (scene: SceneGate): void => scene.set({ components: scene.state.components.map((c) => ({ ...c, status: 'done' as const })) });
 
   it('waits for the game part and the scene, over no menu; whichever comes last', async () => {
     const { storage, slot } = await saved();
     const scene = loading();
-    const b = load(storage, { returnTo: slot, scene, attach: false });
+    const b = load(storage, { returnTo: slot, ...NEXT, scene, attach: false });
     expect(b.menu.screens.current).toBeNull();
     expect(b.root.querySelector<HTMLElement>('nav.w-menu')!.closest('[hidden]')).not.toBeNull();
     finish(scene);
@@ -156,14 +141,15 @@ describe('Tải lại for a new build (#265)', () => {
   ])('a scene that %s shows the menu, with Tiếp tục for the same save', async (_name, change) => {
     const { storage, slot } = await saved();
     const scene = loading();
-    const b = load(storage, { returnTo: slot, scene });
+    const b = load(storage, { returnTo: slot, ...NEXT, scene });
     scene.set(change);
     expect(b.menu.screens.current).toBe('menu');
     finish(scene);
     await Promise.resolve();
     expect(b.game.state).toBeNull();
-    click(b, 'nav.w-menu .btn-primary');
-    expect(b.game.state!.day).toBe(2);
+    b.click('nav.w-menu .btn-primary');
+    // As for any save of a day that is over: its report.
+    expect(b.game.state).toMatchObject({ day: 1, phase: 'report' });
   });
 
   it.each([
@@ -185,7 +171,7 @@ describe('Tải lại for a new build (#265)', () => {
     ],
   ])('%s: the menu opens as usual', async (_name, returnTo) => {
     const { storage, slot } = await saved();
-    const b = load(storage, { returnTo: returnTo(storage, slot) });
+    const b = load(storage, { returnTo: returnTo(storage, slot), ...NEXT });
     await Promise.resolve();
     expect(b.menu.screens.current).toBe('menu');
     expect(b.game.state).toBeNull();
@@ -193,7 +179,7 @@ describe('Tải lại for a new build (#265)', () => {
 
   it('a save link that came along waits for the Main Menu, and the shop says so', async () => {
     const { storage, slot } = await saved();
-    const b = load(storage, { returnTo: slot, transfer: 'xyz' });
+    const b = load(storage, { returnTo: slot, ...NEXT, transfer: 'xyz' });
     await Promise.resolve();
     expect(b.menu.screens.current).toBeNull();
     expect(b.game.state!.day).toBe(2);
@@ -203,19 +189,30 @@ describe('Tải lại for a new build (#265)', () => {
     expect(b.menu.screens.current).toBe('load');
   });
 
-  it('from the Main Menu, or with a bankrupt game, there is nothing to go back to', async () => {
-    const a = load(createMemoryStorage());
+  it('a save link pasted while the scene is still loading waits too: nothing opens over the way back', async () => {
+    const { storage, slot } = await saved();
+    const link = await encodeTransfer(JSON.stringify({ version: SAVE_VERSION, savedAt: 1, state: createGameState('Quán Link', 'normal', 7) }));
+    const scene = loading();
+    const b = load(storage, { returnTo: slot, ...NEXT, scene });
+    location.hash = `#save=${link}`;
+    window.dispatchEvent(new Event('hashchange'));
+    await Promise.resolve();
+    expect(b.menu.screens.current).toBeNull();
+    // Not yet: it would be under the picture, and gone by the time the shop is up.
+    expect(b.root.querySelector('.toasts')!.textContent).not.toContain(vt('loadGame.link.waiting'));
+    finish(scene);
+    await Promise.resolve();
+    expect(b.game.state!.day).toBe(2);
+    expect(b.root.querySelector('.toasts')!.textContent).toContain(vt('loadGame.link.waiting'));
+    history.replaceState(null, '', location.pathname);
+  });
+
+  it('from the Main Menu there is nothing to go back to', async () => {
+    const a = load();
     a.menu.updateReady();
-    click(a, '[data-menu-line="update"] button');
-    expect(a.applyUpdate).toHaveBeenCalledOnce();
-    a.game.startGame(createGameState('Quán Thử', 'normal', 7));
-    playToReport(a);
-    click(a, '.rpt-layer [data-action="next-day"]');
-    flush(a);
+    a.click('nav.w-menu [data-menu-line="update"] button');
     await vi.advanceTimersByTimeAsync(0);
-    a.game.state!.bankrupt = true;
-    click(a, '.toast [data-action="update"]');
-    expect(a.applyUpdate).toHaveBeenCalledTimes(2);
+    expect(a.applyUpdate).toHaveBeenCalledOnce();
     expect(a.onLeaveForUpdate).not.toHaveBeenCalled();
   });
 });

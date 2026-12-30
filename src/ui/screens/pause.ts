@@ -2,6 +2,7 @@ import { MANUAL_SLOTS, type ManualSlot } from '../../save/slots';
 import { SANDBOX_MONEY } from '../../sim/custom';
 import { assistRow } from '../core/assist';
 import { copyText, seedCopyText } from '../core/clipboard';
+import { createDeliveryLine, type Delivery } from '../core/deliveryLine';
 import { h, setChildren, uid } from '../core/dom';
 import { formatMessage } from '../../i18n/format';
 import { t } from '../core/i18n';
@@ -49,13 +50,20 @@ export interface PauseActions {
   onSkip?(): void;
   /** Brings the camera back to its home view (the HUD's camera menu on a wider screen). */
   onResetCamera?(): void;
+  /** A newer build that waits: one quiet line, for a player who never ends a day (#265). */
+  delivery?: Delivery;
+}
+
+export interface PauseScreen extends Screen {
+  /** A newer build came in while the screen is up. */
+  showUpdate(): void;
 }
 
 /** Label of the Chơi tự do money button, in Vietnamese for tests; the button calls t(). */
 export const SANDBOX_MONEY_LABEL = formatMessage('vi', 'screens.pause.addMoney', { m: SANDBOX_MONEY / 1_000_000 });
 
 /** Pause overlay: resume, save into slot 1–3 in place, settings, the patience assist, back to the main menu. */
-export function createPause(actions: PauseActions): Screen {
+export function createPause(actions: PauseActions): PauseScreen {
   const titleId = uid('pause-t');
   const sub = h('p', { class: 'card-sub' });
   const status = h('p', { class: 'status-line', attrs: { role: 'status', style: 'margin-top:var(--space-3)' } });
@@ -207,6 +215,7 @@ export function createPause(actions: PauseActions): Screen {
     setChildren(menuRow, box);
     cancel.focus();
   }
+  const update = createDeliveryLine(actions.delivery ?? { ready: () => false, take: () => Promise.resolve(null) });
   const card = h(
     'div',
     { class: 'card w-pause' },
@@ -223,6 +232,7 @@ export function createPause(actions: PauseActions): Screen {
       phoneRow,
       h('button', { class: 'btn btn-secondary btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } }, icon('i-settings'), t('screens.menu.settings')),
       assist.row,
+      update.el,
       // Leaving the game sits on its own below a rule, away from the rest.
       h('hr', { class: 'stack-rule' }),
       menuRow,
@@ -234,7 +244,9 @@ export function createPause(actions: PauseActions): Screen {
   el.removeAttribute('aria-label');
   return {
     el,
+    showUpdate: () => update.sync(),
     onShow: () => {
+      update.sync();
       sub.textContent = actions.subtitle();
       const run = actions.run?.() ?? null;
       runSeed = run?.seed ?? null;

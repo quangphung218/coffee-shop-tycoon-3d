@@ -72,16 +72,18 @@ describe('openInLanguage (#191)', () => {
     const src = readFileSync('src/main.ts', 'utf8');
     expect(src).toMatch(/^ *applyUpdate: \(\) => appUpdate\.apply\(\),$/m);
     expect(src).toMatch(/^ *onNewerSave: \(\) => appUpdate\.takeLatest\(\),$/m);
-    expect(src).toMatch(/^ *onReady: \(\) => shell\.updateReady\(\),$/m);
+    expect(src).toMatch(/^ *online,\s*onReady: \(\) => \{\s*boxAtDoor = true;\s*shell\.updateReady\(\);\s*\},$/m);
+    expect(src).toMatch(/^ *updateKept: \(\) => appUpdate\.kept\(\),\s*updateReachable: \(\) => appUpdate\.reachable\(\),$/m);
     expect(src).toMatch(/^ *ran: \(\) => performance\.getEntriesByName\('cst:world'\)\.length > 0,$/m);
     expect(src).toMatch(/^ *container: import\.meta\.env\.PROD && __SERVICE_WORKER__ \? workerContainer\(\) : undefined,$/m);
     expect(src).toMatch(/^ *whenIdle\(\(\) => void appUpdate\.start\(\)\);$/m);
     expect(src).toMatch(/^ *if \(workerContainer\(\)\?\.controller\) void appUpdate\.start\(\);$/m);
-    expect(src).toMatch(/const recover = \(\): void => \{[^}]*if \(mark && !game\?\.state\) leaveMark\(mark\);\s*void appUpdate\.recover\(\);\s*\};/);
+    expect(src).toMatch(/const recover = \(\): void => \{[^}]*if \(mark && !game\?\.state\) leaveMark\(mark\);\s*shell\.keepDraft\(\);\s*void appUpdate\.recover\(\);\s*\};/);
     // #265: the mark of an update is taken once, and handed to the menu shell.
     expect(src.match(/takeMark\(/g)).toHaveLength(1);
     expect(src).toMatch(/^ *returnTo: mark\?\.slot,$/m);
-    expect(src).toMatch(/^ *onLeaveForUpdate: \(slot\) => leaveMark\(\{ slot, from: APP_VERSION \}\),$/m);
+    expect(src).toMatch(/^ *returnMorning: mark\?\.next \? \{ panel: mark\.panel \} : null,$/m);
+    expect(src).toMatch(/^ *onLeaveForUpdate: \(slot, morning\) => leaveMark\(\{ slot, from: APP_VERSION, \.\.\.\(morning && \{ next: true, \.\.\.morning, name: game\?\.state\?\.shopName, card: nightCard \?\? undefined \}\) \}\),$/m);
     expect(src.match(/retryModule\(\(\) => import\('[^']+'\), online, recover\)/g)).toHaveLength(2);
     const html = readFileSync('index.html', 'utf8');
     expect(html).toMatch(/if \(!sw \|\| !sw\.controller\) return reload\(\);[\s\S]*?fetch\('\.\/', \{ method: 'HEAD', cache: 'no-store' \}\)[\s\S]*?\.unregister\(\)/);

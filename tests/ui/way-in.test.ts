@@ -59,6 +59,30 @@ describe('the camera goes in', () => {
     expect(document.documentElement.className).toBe('');
   });
 
+  it('stands still at night, with no HUD, and goes in from there as from the menu (#265)', () => {
+    const { opening, poses, run } = setup();
+    opening.night();
+    expect(opening.nightly).toBe(true);
+    expect(opening.moving).toBe(false);
+    expect(document.documentElement.classList.contains('is-opening')).toBe(true);
+    run(3);
+    expect(new Set(poses.map((p) => JSON.stringify(p)))).toEqual(new Set([JSON.stringify({ k: 0, door: 0, grow: 1, still: true })]));
+    expect(opening.enter(true)).toBe(true);
+    expect([opening.nightly, opening.moving]).toEqual([false, true]);
+    run(RETURN.wait + RETURN.move + 0.1);
+    expect(opening.moving).toBe(false);
+    expect(document.documentElement.classList.contains('is-opening')).toBe(false);
+  });
+
+  it('with less motion the shop fades in after the night, and the HUD is back', () => {
+    const { opening, poses, parts } = setup({ still: () => true });
+    opening.night();
+    opening.enter(true);
+    expect(poses.at(-1)).toBeNull();
+    expect(parts.fade).toHaveBeenCalledExactlyOnceWith(STILL_FADE_MS);
+    expect(document.documentElement.className).toBe('');
+  });
+
   it('does not run for a game that starts in the shop (Chơi lại); back on the menu it is ready again', () => {
     const { opening } = setup();
     expect(opening.enter(false)).toBe(false);

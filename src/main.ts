@@ -58,13 +58,13 @@ function clearStreet(): void {
   const street = document.getElementById('street');
   if (!street) return;
   street.style.background = 'none';
-  for (const id of ['street-pic', 'street-name', 'bulbs']) document.getElementById(id)?.remove();
+  for (const id of ['street-pic', 'street-name', 'street-dawn', 'door-box', 'bulbs']) document.getElementById(id)?.remove();
 }
 
 /** True when the site answers, i.e. the network is back. */
-async function online(): Promise<boolean> {
+async function online(signal?: AbortSignal): Promise<boolean> {
   try {
-    return (await fetch(location.href, { method: 'HEAD', cache: 'no-store' })).ok;
+    return (await fetch(location.href, { method: 'HEAD', cache: 'no-store', signal })).ok;
   } catch {
     return false;
   }
@@ -126,13 +126,19 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   let game: ReturnType<GameModule['mountGame']> | null = null;
   /** The picture the boot script (index.html) chose; the live scene takes over at the same time of day. */
   const evening = document.getElementById('street')?.classList.contains('is-evening') ?? false;
+  // #265: this load is the reload of an update, and the game was saved for it.
+  const mark = takeMark();
   let menuScene: ReturnType<GameModule['createMenuScene']> | null = null;
+  /** The shop between two days, while a newer build waits (#265). */
+  let nightScene: ReturnType<GameModule['createNightScene']> | null = null;
+  /** A newer build waits: its box stands at the door of the street view. */
+  let boxAtDoor = false;
 
   /** The name for the sign of the shop behind the menu, and when it last went on it. */
   let signName = '';
   let signAt = 0;
 
-  const createMenuState = (m: GameModule): ReturnType<GameModule['createMenuScene']> => (OPENING ? m.createStreetScene(evening, storage) : m.createMenuScene(evening));
+  const createMenuState = (m: GameModule): ReturnType<GameModule['createMenuScene']> => (OPENING ? m.createStreetScene(evening && !mark?.next, storage) : m.createMenuScene(evening));
   /** Where the page has the door on the street: the marker lies on the picture, so the live scene takes over at the same place. */
   const streetFrame = (): { x: number; y: number; perMetre: number } => {
     const r = document.getElementById('street-door')!.getBoundingClientRect();
@@ -143,7 +149,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const createWayIn = (m: GameModule): Opening =>
     m.createOpening({
       html: document.documentElement,
-      show: (pose) => world?.setOpening(pose && { ...pose, frame: streetFrame() }),
+      show: (pose) => world?.setOpening(pose && { ...pose, box: boxAtDoor, frame: streetFrame() }),
       still: () => world?.reducedMotion() ?? false,
       // Not CSS: ui.css cuts its animations to 1 ms with less motion.
       fade: (ms) => void canvas.animate([{ opacity: 0 }, { opacity: 1 }], ms),
@@ -159,8 +165,22 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   // The canvas fills the screen; #ui stays inside the safe area (index.html).
   const inUi = <P extends { x: number; y: number }>(p: P | null | undefined): P | null => (p ? { ...p, x: p.x - ui.offsetLeft, y: p.y - ui.offsetTop } : null);
 
-  // #265: this load is the reload of an update, and the game was saved for it.
-  const mark = takeMark();
+  /** Height of the card of the night (#265); the street above it goes back to its place with null. */
+  let nightCard: number | null = null;
+  const setNightCard = (px: number | null): void => {
+    nightCard = px;
+    const street = document.getElementById('street');
+    if (px === null) street?.style.removeProperty('--night-card');
+    else street?.style.setProperty('--night-card', `${px}px`);
+  };
+  /** The menu shows instead of the shop after an update (#265): the picture stands at day, as the scene behind the menu, with no box. */
+  const endDawn = (): void => {
+    const street = document.getElementById('street');
+    if (!street?.classList.contains('is-dawn')) return;
+    street.classList.remove('is-dawn', 'is-evening');
+    street.classList.add('is-day');
+    setNightCard(null);
+  };
   const options: ShellOptions = {
     root: ui,
     storage,
@@ -183,11 +203,22 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
       if (!opening?.enter(loaded)) world?.resetCamera();
       // The day report covers the shop: nothing to see on the way in.
       else if (state.phase === 'report') opening.finish();
+      setNightCard(null);
     },
     onMenu: () => {
       if (!opening) return;
       if (sim) menuScene = createMenuState(sim);
       opening.street();
+    },
+    onNight: () => {
+      if (!opening || !sim || !game?.state) return;
+      nightScene = sim.createNightScene(game.state);
+      opening.night();
+    },
+    onNightCard: setNightCard,
+    onMorning: () => {
+      opening?.enter(true);
+      setNightCard(null);
     },
     onShopName: (name) => {
       signName = name;
@@ -200,20 +231,29 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     reload,
     applyUpdate: () => appUpdate.apply(),
     updateNotes: () => appUpdate.notes(),
-    onLeaveForUpdate: (slot) => leaveMark({ slot, from: APP_VERSION }),
+    updateKept: () => appUpdate.kept(),
+    updateReachable: () => appUpdate.reachable(),
+    onLeaveForUpdate: (slot, morning) => leaveMark({ slot, from: APP_VERSION, ...(morning && { next: true, ...morning, name: game?.state?.shopName, card: nightCard ?? undefined }) }),
     returnTo: mark?.slot,
+    returnMorning: mark?.next ? { panel: mark.panel } : null,
     onNewerSave: () => appUpdate.takeLatest(),
     keepTransfer: (payload) => keepTransfer(location, history, payload),
   };
   const shell = createMenuShell(options);
   // #193: the Service Worker. Started once the scene is up, so a first visit loads as fast as without it.
+  if (shell.screens.current === 'menu') endDawn();
+  shell.screens.onChange((name) => name === 'menu' && endDawn());
   const appUpdate = createAppUpdate({
     container: import.meta.env.PROD && __SERVICE_WORKER__ ? workerContainer() : undefined,
     doc: document,
     entry: import.meta.url,
     ran: () => performance.getEntriesByName('cst:world').length > 0,
     reload,
-    onReady: () => shell.updateReady(),
+    online,
+    onReady: () => {
+      boxAtDoor = true;
+      shell.updateReady();
+    },
   });
   hideBoot();
   performance.mark('cst:menu');
@@ -272,7 +312,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
           state,
           game,
           step: () => s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed),
-          drawWorld: () => world?.update(state, state.tickAccumulator),
+          drawWorld: () => (opening?.nightly && nightScene ? world?.update(nightScene, 0) : world?.update(state, state.tickAccumulator)),
           handlers: [(events, skipping) => audio?.handleEvents(events, s.shopNow(state, skipping)), (events) => fresh.handleEvents(events)],
         });
       },
@@ -366,6 +406,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const recover = (): void => {
     // The game did not open yet: the mark holds for this one more load (#265).
     if (mark && !game?.state) leaveMark(mark);
+    shell.keepDraft();
     void appUpdate.recover();
   };
   scene.onRetry = (id) => {

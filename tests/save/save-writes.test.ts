@@ -61,6 +61,8 @@ const ALLOWED: Record<string, [count: number, why: string]> = {
   'src/save/returnMark.ts#<top>#removeItem': [1, 'the type of sessionStorage'],
   'src/save/returnMark.ts#leaveMark#setItem': [1, 'cst3d:return in sessionStorage only'],
   'src/save/returnMark.ts#takeMark#removeItem': [1, 'cst3d:return in sessionStorage only'],
+  'src/save/returnMark.ts#leaveDraft#setItem': [1, 'cst3d:draft in sessionStorage only'],
+  'src/save/returnMark.ts#takeDraft#removeItem': [1, 'cst3d:draft in sessionStorage only'],
   'src/save/playlog.ts#appendPlayLog#setItem': [1, 'cst3d:playlog only'],
   'src/save/playlog.ts#clearPlayLog#removeItem': [1, 'cst3d:playlog only'],
   'src/ui/screens/game.ts#hintSpeed#setItem': [1, 'cst3d:hint:speed only'],

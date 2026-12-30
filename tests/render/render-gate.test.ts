@@ -2,6 +2,7 @@ import { BufferGeometry, DirectionalLight, InstancedBufferGeometry, Scene, type 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import { POSE_EPSILON, RenderGate, type GateFrame } from '../../src/render/scene/renderGate';
+import { createNightScene } from '../../src/game';
 import { dispatch, step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade } from '../../src/sim/upgrades';
@@ -211,6 +212,35 @@ describe('World.update with the game paused (#111)', () => {
       w.setOpening({ k: 1, door: 1, grow: 1, frame });
       frames(w, render, state, 2);
       expect(sprites).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('at night, with a box at the door (#265), the street is drawn once, and once more for a new view', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, scene } = await world();
+      const night = createNightScene(game());
+      const pose = (x: number, box = true): Parameters<typeof w.setOpening>[0] => ({ k: 0, door: 0, grow: 1, still: true, box, frame: { x, y: 300, perMetre: 60 } });
+      /** main.ts hands the pose over every frame. */
+      const stand = (n: number, x: number): number => {
+        const before = render.mock.calls.length;
+        for (let i = 0; i < n; i++) {
+          w.setOpening(pose(x));
+          frames(w, render, night, 1);
+        }
+        return render.mock.calls.length - before;
+      };
+      // The street has just come up: shadows and walls take their places.
+      stand(120, 400);
+      expect(stand(600, 400)).toBe(0);
+      // The phone was turned.
+      expect(stand(600, 500)).toBeGreaterThanOrEqual(1);
+      expect(stand(600, 500)).toBe(0);
+      let vehicles = 0;
+      scene.traverseVisible((o) => void (/car|bike|vehicle|motor/i.test(o.name) && vehicles++));
+      expect(vehicles).toBe(0);
     } finally {
       vi.useRealTimers();
     }

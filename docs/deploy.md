@@ -80,7 +80,7 @@ node scripts/release.mjs --dry-run
 
 ### Ghi chú cho người chơi
 
-Khi có bản mới, toast trong quán hiện tối đa 3 dòng từ `src/data/player-notes.json` ([cách chạy](architecture.md#ghi-chú-cho-người-chơi-265)). `CHANGELOG.md` lấy từ commit nên không dùng cho người chơi.
+Khi có bản mới, thẻ "Có hàng mới về" ở cuối ngày hiện tối đa 3 dòng từ `src/data/player-notes.json` ([cách chạy](architecture.md#ghi-chú-cho-người-chơi-265)). `CHANGELOG.md` lấy từ commit nên không dùng cho người chơi.
 
 Khi PR đổi một điều người chơi nhìn thấy được:
 
@@ -133,7 +133,7 @@ Sau khi deploy:
 
 ### Service Worker sau khi deploy
 
-- Người chơi đã từng mở game thấy bản cũ ở lần mở kế tiếp, kèm thông báo "Có bản mới". Bấm **Tải lại** để sang bản mới.
+- Người chơi đã từng mở game thấy bản cũ ở lần mở kế tiếp, kèm dòng "Có hàng mới về". Bấm **Nhận hàng** để sang bản mới.
 - Để xem đúng bản trên server, dùng `curl` hoặc cửa sổ ẩn danh. `curl` không qua worker.
 - Rollback cũng là một bản mới với worker: người chơi nhận bản cũ hơn theo cùng cách. Nếu rollback về bản trước #193, bản đó không có `sw.js`. Khi đó, [deploy bản gỡ](#gỡ-service-worker) trước.
 
@@ -163,8 +163,8 @@ Sau khi deploy:
 - Lần mở trang đầu tiên vẫn hiện bản trong cache. Trong lần mở đó, trình duyệt tải `sw.js` mới, rồi worker và cache bị xoá.
 - Trên máy vẽ 3D rất chậm, bản gỡ có thể tới sau khoảng một phút hoặc ở lần mở sau.
 - Khi bản gỡ đã chạy xong, lần mở sau tải mọi file từ server và không đăng ký worker.
-- Tab đang mở không bị tải lại. Tab đó hiện "Có bản mới".
-- Nếu worker cũ vừa được cài ngay trước lúc deploy, Chrome có lúc giữ bản gỡ ở trạng thái chờ. Bấm **Tải lại** ở "Có bản mới", hoặc đóng mọi tab của game rồi mở lại.
+- Tab đang mở không bị tải lại. Tab đó hiện "Có hàng mới về" ở Main Menu, Tạm dừng, Cài đặt và cuối ngày.
+- Nếu worker cũ vừa được cài ngay trước lúc deploy, Chrome có lúc giữ bản gỡ ở trạng thái chờ. Bấm **Nhận hàng**, hoặc đóng mọi tab của game rồi mở lại.
 
 > **Chú ý:** giữ `'off'` tới khi bản worker đã sửa sẵn sàng. Không xoá `sw.js` khỏi bản build. Khi `sw.js` trả 404, trình duyệt có thể giữ worker cũ.
 
@@ -200,5 +200,5 @@ Khi máy không có `gh`:
 | Push bị từ chối | Kiểm tra quyền push và `git remote get-url origin`. |
 | `gh api` trả 404 hoặc 403 khi bật Pages | Chạy `gh auth status`; tài khoản cần quyền admin trên repo. |
 | Trang trắng sau deploy | Đợi 1–2 phút cho Pages build xong. Sau đó tải lại trang, không dùng cache. |
-| Máy mình vẫn thấy bản cũ sau deploy | Bấm **Tải lại** ở thông báo "Có bản mới", hoặc đóng mọi tab của game rồi mở lại. |
+| Máy mình vẫn thấy bản cũ sau deploy | Bấm **Nhận hàng** ở dòng "Có hàng mới về", hoặc đóng mọi tab của game rồi mở lại. |
 | `check-dist: … sw.js does not precache <file>` | File có trong `dist/` nhưng không có trong danh sách của worker. Build lại; nếu vẫn lỗi, xem `scripts/lib/service-worker.mjs`. |

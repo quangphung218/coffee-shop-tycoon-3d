@@ -21,6 +21,9 @@ export { registerPrepPanels } from './ui/panels';
 export { registerReviewsPanel } from './ui/report';
 export { mountGame } from './ui/screens/game';
 
+/** The hour of the evening picture (street-evening.webp). */
+const EVENING = 18 * 60 + 30;
+
 /**
  * A busy shop that plays itself behind the main menu: at lunchtime, or at
  * 18:30 after the evening picture (#263), so the sky does not jump to noon.
@@ -29,7 +32,7 @@ export function createMenuScene(evening: boolean): GameState {
   const state = createNewGame('Coffee Shop', 'normal', Date.now() >>> 0);
   state.rating = 4.5;
   dispatch(state, { type: 'start_day' });
-  state.minute = evening ? 18 * 60 + 30 : 11 * 60;
+  state.minute = evening ? EVENING : 11 * 60;
   state.events.length = 0;
   return state;
 }
@@ -46,10 +49,15 @@ export function createStreetScene(evening: boolean, storage: StorageLike): GameS
   const state = saved?.ok ? saved.value.state : createNewGame('', 'normal', 1);
   // Not the name an empty one gets: main.ts writes what the player types.
   if (!saved?.ok) state.shopName = '';
-  if (!isOpen(state)) state.minute = evening ? 18 * 60 + 30 : 11 * 60;
+  if (!isOpen(state)) state.minute = evening ? EVENING : 11 * 60;
   state.paused = false;
   state.events = [];
   return state;
+}
+
+/** The shop of a day that is over, seen from the street in the evening while a newer build waits (#265); it stands still. */
+export function createNightScene(state: GameState): GameState {
+  return { ...state, minute: EVENING, paused: true, events: [] };
 }
 
 const INSIDE: ReadonlySet<CustomerState> = new Set(['queueing', 'ordering', 'waiting', 'drinking', 'paying']);

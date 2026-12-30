@@ -12,6 +12,8 @@ export const CHECK_EVERY_MS = 60 * 60_000;
 export const TAKE_OVER_MS = 3000;
 /** A worker that does not say in this long whether the page runs its build (an older one, the kill switch) is a newer build, ms. */
 export const ASK_MS = 1000;
+/** A build with no cache of its own is reloaded only when the site answers in this long (#265), ms. */
+export const REACH_MS = 3000;
 
 /**
  * navigator.serviceWorker, or undefined where the page may not use it: reading
@@ -34,6 +36,8 @@ export interface UpdateHost {
   /** The 3D scene came up: this build runs, so the worker may give up an older one for it (#235). */
   ran(): boolean;
   reload(): void;
+  /** Whether the site answers for the page; stops asking at `signal`. */
+  online(signal: AbortSignal): Promise<boolean>;
   /** A newer build is ready; called again for each later one. */
   onReady(): void;
 }
@@ -54,6 +58,10 @@ export interface AppUpdate {
    * came; undefined with no answer in ASK_MS (an older worker, the kill switch).
    */
   notes(): Promise<unknown>;
+  /** The newer build has its own cache, so it opens with no network (#235); undefined when its worker does not say. */
+  kept(): Promise<boolean | undefined>;
+  /** A reload would open the newer build: from its cache, else the site answers within REACH_MS. */
+  reachable(): Promise<boolean>;
   /** A build from the cache failed to load though the site answers: drops the worker, then reloads from the network. */
   recover(): Promise<void>;
 }
@@ -117,6 +125,13 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
       void tell(worker);
       if (takingLatest) letIn(worker);
     });
+  }
+
+  // No worker waits when another tab let it in: it is in charge then.
+  const newest = (): ServiceWorker | null | undefined => registration?.waiting ?? container?.controller;
+  async function kept(): Promise<boolean | undefined> {
+    const answer = await ask(newest(), { type: 'KEPT' });
+    return typeof answer === 'boolean' ? answer : undefined;
   }
 
   const letIn = (worker: ServiceWorker): void => worker.postMessage({ type: 'SKIP_WAITING' });
@@ -184,8 +199,24 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
       if (registration?.waiting && registration.active) letIn(registration.waiting);
       check();
     },
-    // No worker waits when another tab let it in: it is in charge then.
-    notes: () => ask(registration?.waiting ?? container?.controller, { type: 'NOTES' }),
+    notes: () => ask(newest(), { type: 'NOTES' }),
+    kept,
+    async reachable() {
+      if (await kept()) return true;
+      const stop = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => {
+          stop.abort();
+          resolve(false);
+        }, REACH_MS);
+      });
+      try {
+        return await Promise.race([host.online(stop.signal), late]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     async recover() {
       try {
         if (container?.controller) await (await container.getRegistration())?.unregister();

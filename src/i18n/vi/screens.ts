@@ -264,11 +264,15 @@ export const viScreens = {
   'screens.pause.title': 'Đang tạm dừng',
   'screens.pause.run': 'Seed {seed} · {label}',
 
-  'screens.update.ready': 'Có bản mới',
+  'screens.update.ready': 'Có hàng mới về',
   'screens.update.noNotes': 'Quán chạy êm hơn.',
-  'screens.update.reload': 'Tải lại',
+  'screens.update.take': 'Nhận hàng',
+  'screens.update.later': 'Để mai',
+  'screens.update.retry': 'Thử lại',
   'screens.update.reloading': 'Đang mở bản mới…',
-  'screens.update.notSaved': 'Chưa lưu được ván',
+  'screens.update.notSaved': 'Chưa cất được sổ hôm nay',
+  'screens.update.late': 'Hàng chưa tới, mai có lại.',
+  'screens.update.full': 'Máy sắp đầy, lần tới cần có mạng để mở quán.',
 
   'screens.sceneLost.title': 'Cảnh 3D đã dừng',
   'screens.sceneLost.text': 'Trình duyệt vừa ngắt cảnh 3D. Nếu vài giây nữa cảnh chưa hiện lại, bấm Tải lại trang.',
