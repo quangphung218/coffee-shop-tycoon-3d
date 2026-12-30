@@ -23,6 +23,13 @@ export const FAR_WALK = { minZ: 19.6, maxZ: 22.6 } as const;
 export const FAR_BUILDINGS_Z = 23.4;
 /** Buildings on the shop's side stand beyond this |x| so they never cover a grown shop (the level 4 side room's wall ends at x = 13.7). */
 export const NEAR_BUILDINGS_MIN_X = 15;
+/**
+ * On the right the row starts farther out and low. The default camera looks along (-1, -1, -1), so a building hides the
+ * floor behind it as far as it is tall (#274): the last chairs of the level 4 side room end at x = 13.2.
+ */
+export const RIGHT_BUILDINGS_MIN_X = 18;
+/** Tallest building there; each metre farther out allows one more. */
+export const RIGHT_BUILDINGS_MAX_HEIGHT = 4.5;
 export const CENTER_LINE_Z = (ROAD.minZ + ROAD.maxZ) / 2;
 
 export type VehicleKind = 'car' | 'bike' | 'bus';
@@ -401,13 +408,15 @@ function fillRow(lots: BuildingLot[], fromX: number, toX: number, frontZ: number
   }
 }
 
-/** Buildings across the road for the whole street, and beside the shop beyond NEAR_BUILDINGS_MIN_X. */
+/** Buildings across the road for the whole street, and beside the shop beyond NEAR_BUILDINGS_MIN_X (left) and RIGHT_BUILDINGS_MIN_X. */
 export function buildingLots(): BuildingLot[] {
   const lots: BuildingLot[] = [];
   fillRow(lots, -STREET_HALF, STREET_HALF, FAR_BUILDINGS_Z, false, 11);
   const nearFront = NEAR_WALK.minZ - 0.6;
   fillRow(lots, -STREET_HALF, -NEAR_BUILDINGS_MIN_X, nearFront, true, 101);
-  fillRow(lots, NEAR_BUILDINGS_MIN_X, STREET_HALF, nearFront, true, 211);
+  const right = lots.length;
+  fillRow(lots, RIGHT_BUILDINGS_MIN_X, STREET_HALF, nearFront, true, 211);
+  for (const lot of lots.slice(right)) lot.height = Math.min(lot.height, RIGHT_BUILDINGS_MAX_HEIGHT + lot.x - lot.width / 2 - RIGHT_BUILDINGS_MIN_X);
   return lots;
 }
 
