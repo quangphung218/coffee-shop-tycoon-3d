@@ -2570,6 +2570,14 @@ function waitingProbe({ eps, before }) {
   return { fails, detail: `nút cao ${r.height.toFixed(0)} px; "${note?.textContent ?? ''}" ${lines} dòng` };
 }
 
+/** Longest wait for the lift of :hover, ms. */
+const HOVER_MS = 10_000;
+
+/** Runs in the page: the button is lifted by :hover, and its transitions are over. */
+function hoverSettled(el) {
+  return getComputedStyle(el).transform !== 'none' && el.getAnimations().length === 0;
+}
+
 /** #140: Tiếp tục tapped while three.js is held back, at each of WAITING_VIEWPORTS. */
 async function checkContinueWaiting(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
@@ -2597,15 +2605,15 @@ async function checkContinueWaiting(browser, viewport, save, results) {
     await btn.evaluate((el) => el.setAttribute('data-tapped', ''));
     // Before the tap the save line is on show.
     const dots = await page.evaluate(dotLineStarts, { root: 'nav.w-menu .menu-list [data-tapped] > .btn-sm-text' });
-    // Under the mouse already, so the lift of :hover is over.
+    // Under the mouse already, so the lift of :hover is over. A fixed wait is too short on a CI runner, which draws on the CPU.
     await btn.hover();
-    await sleep(300);
+    const lifted = await page.waitForFunction(hoverSettled, await btn.elementHandle(), { timeout: HOVER_MS }).then(() => true, () => false);
     const before = await btn.evaluate((el) => el.getBoundingClientRect().toJSON());
     await btn.click();
     await page.locator('nav.w-menu .menu-list [data-tapped] > .btn-prep').waitFor();
     await sleep(300);
     const m = await page.evaluate(waitingProbe, { eps: EPS, before });
-    const fails = [...m.fails, ...dots];
+    const fails = [...m.fails, ...dots, ...(lifted ? [] : [`the :hover lift was not over after ${HOVER_MS / 1000} s`])];
     results.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục chờ cảnh 3D', pass: fails.length === 0, detail: m.detail, fails });
   } finally {
     release();
