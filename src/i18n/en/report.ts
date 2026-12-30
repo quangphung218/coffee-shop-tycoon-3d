@@ -115,6 +115,8 @@ export const enReport: Record<keyof typeof viReport, string> = {
   'report.guests.soon': '{name} liked {item}, back soon.',
   'report.guests.wait': '{name} had a long wait, back in a few days.',
   'report.guests.sold_out': '{name} found no {item} left, back in a few days.',
+  'report.guests.gift': '{name} gave the shop {gift}. {name} will bring someone soon.',
+  'report.guests.gift_only': '{name} gave the shop {gift}.',
   'report.guests.friend': '{name} is now a friend of the shop. {name} will bring someone soon.',
   'report.milestones.label': 'Regulars book: ',
   'report.milestones.item': '{name} milestone {n} ',

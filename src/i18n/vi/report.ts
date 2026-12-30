@@ -131,6 +131,8 @@ export const viReport = {
   'report.guests.soon': '{name} thích {item}, sẽ quay lại.',
   'report.guests.wait': '{name} chờ hơi lâu, vài hôm nữa sẽ ghé lại.',
   'report.guests.sold_out': '{name} tới lúc quán hết {item}, vài hôm nữa sẽ ghé lại.',
+  'report.guests.gift': '{name} tặng quán {gift}. Sắp tới sẽ dẫn thêm một người.',
+  'report.guests.gift_only': '{name} tặng quán {gift}.',
   'report.guests.friend': '{name} đã thành bạn của quán. Sắp tới sẽ dẫn thêm một người.',
   'report.milestones.label': 'Sổ khách quen: ',
   'report.milestones.item': '{name} mốc {n} ',

@@ -9,8 +9,10 @@ import { ACHIEVEMENTS } from '../../sim/data/retention';
 import { missionProgress } from '../../sim/progression';
 import { achievementProgress, giftPreview, parseDateKey, type AchievementProgress } from '../../sim/retention';
 import { isVipDay, SPECIAL_ORDER_FROM_DAY } from '../../sim/specialOrders';
+import { shopObjects, type ShopObject } from '../../sim/data/shopObjects';
+import { namedGuestById } from '../../sim/data/namedGuests';
 import { bookRegulars, movedInRegulars, regularBook, type RegularBookPage } from '../../sim/data/regularMilestones';
-import type { DayEventDecision, DayEventId, GameState, MenuItemId, Mission, MissionId, SpecialOrder, SuggestionKind } from '../../sim/types';
+import type { DayEventDecision, DayEventId, GameState, MenuItemId, Mission, MissionId, NamedGuestId, SpecialOrder, SuggestionKind } from '../../sim/types';
 import { todayPlan } from '../../sim/week';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, Watcher } from '../core/dom';
 import { currentLocale, t } from '../core/i18n';
@@ -19,6 +21,9 @@ import type { MessageKey } from '../../i18n/vi';
 import { money, moneyShort, rating } from '../core/l10n';
 import { DAY_EVENT_ICONS, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
 import { icon, type IconId } from '../core/icons';
+import { namedGuestName } from '../core/guestNames';
+import { objectIcon } from '../core/objectIcons';
+import { objectAction, objectName, objectStory } from '../core/objectNames';
 import { personName } from '../core/personName';
 import { regularDish, regularName, regularStory } from '../core/regularNames';
 import { localDateKey } from '../core/today';
@@ -443,9 +448,26 @@ export function revealRegular(regularId: string | null, milestone = 0): void {
   pendingMilestone = regularId ? milestone : 0;
 }
 
+/** Named guest whose story the next Việc panel render opens (#257); taken by that render. */
+let pendingFriend: NamedGuestId | null = null;
+
+/** The next render of the Việc panel opens this guest's row under "Bạn của quán" (the gift toast's "Xem chuyện"). */
+export function revealFriend(guest: NamedGuestId | null): void {
+  pendingFriend = guest;
+}
+
 /** Focuses (and so scrolls to) a regular's row head in a rendered Việc panel; false when it is not there. */
 export function focusRegular(container: ParentNode, regularId: string): boolean {
-  const head = container.querySelector<HTMLElement>(`[data-book="${regularId}"] .regular-head`);
+  return focusRow(container, `[data-book="${regularId}"]`);
+}
+
+/** The same for a row of "Bạn của quán" (#257). */
+export function focusFriend(container: ParentNode, guest: NamedGuestId): boolean {
+  return focusRow(container, `[data-friend="${guest}"]`);
+}
+
+function focusRow(container: ParentNode, row: string): boolean {
+  const head = container.querySelector<HTMLElement>(`${row} .regular-head`);
   // The list sits in the folded "Marketing, khách quen" row (#163): open it first, or the row cannot take focus.
   const fold = head?.closest<HTMLElement>('.fold-body');
   if (fold?.hidden) openFold(fold);
@@ -461,14 +483,45 @@ export function focusRestock(container: ParentNode): void {
   apply?.focus({ preventScroll: true });
 }
 
+/** The button of an object: "Cất đi" while it is on show, "Bày ra" while it is put away (#257). */
+function objectButton(object: ShopObject, onToggle: (object: ShopObject) => void): HTMLElement {
+  const label = objectAction(object.away);
+  const btn = h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'object-away', 'aria-label': `${label}: ${objectName(object)}` }, text: label });
+  btn.addEventListener('click', () => onToggle(object));
+  return btn;
+}
+
+/** "Chậu trầu bà", and "Đang cất" while the object is put away. */
+const objectLine = (object: ShopObject): string[] => [objectName(object), ...(object.away ? [t('panels.tasks.objectAway')] : [])];
+
+/** One row of "Bạn của quán" (#257): the object | who gave it and what it is; a tap opens its story and button in place, as in Khách quen. */
+function friendRow(object: ShopObject, guest: NamedGuestId, open: boolean, onOpen: () => void, onToggle: (object: ShopObject) => void): HTMLElement {
+  const pageId = uid('friend');
+  const head = h(
+    'button',
+    { class: 'regular-head', attrs: { type: 'button', 'data-action': 'friend-page', 'aria-expanded': String(open), 'aria-controls': pageId } },
+    namedGuestName(guest),
+    icon('i-chevron-down', { size: 16, class: 'regular-chevron' }),
+  );
+  head.addEventListener('click', onOpen);
+  return h(
+    'li',
+    { class: `item item-row regular-row friend-row${open ? ' is-open' : ''}${object.away ? ' is-away' : ''}`, attrs: { 'data-friend': guest } },
+    h('span', { class: 'item-icon' }, objectIcon(guest)),
+    h('div', { class: 'item-text' }, h('p', { class: 'item-title' }, head), h('p', { class: 'item-meta' }, ...dotJoin(objectLine(object)))),
+    h('div', { id: pageId, class: 'item-actions book-page', hidden: !open }, h('p', { class: 'friend-story', text: objectStory(guest) }), objectButton(object, onToggle)),
+  );
+}
+
 /**
  * One row of the merged Khách quen list (UX-207/213): favourite drink | name +
  * "Ghé 3 lần · Hay gọi Latte" | four milestone dots. The row is a disclosure;
  * tapping it opens the regular's book page in place under it (no modal): the
  * progress line, four milestone cells and the line the open cell fills in:
  * story and favourite dish once reached, the visits still needed if not.
+ * `object` closes the page of a regular who gave the shop something (#257).
  */
-function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | null, onPage: () => void, toggle: (index: number) => void, fresh = false): HTMLElement {
+function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | null, onPage: () => void, toggle: (index: number) => void, fresh = false, object: HTMLElement | null = null): HTMLElement {
   const name = regularName(page.regular.id);
   const pageId = uid('book');
   const detailId = uid('book');
@@ -542,6 +595,7 @@ function regularRow(page: RegularBookPage, pageOpen: boolean, open: BookOpen | n
       h('p', { class: 'item-meta book-progress', text: progress }),
       h('div', { class: 'book-cells', attrs: { role: 'group', 'aria-label': t('panels.tasks.regularCells', { name }) } }, ...cells),
       detail,
+      object,
     ),
   );
 }
@@ -1111,11 +1165,44 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     olderBtn.setAttribute('aria-expanded', String(open));
     olderList.hidden = !open;
   });
+  // #257: "Bạn của quán", one row per object a named guest gave; the whole section is absent before the first.
+  let friendOpen: NamedGuestId | null = pendingFriend;
+  const friendRevealed = pendingFriend !== null;
+  pendingFriend = null;
+  const friendList = h('ul', { class: 'stack', attrs: { 'aria-label': t('panels.tasks.friends') } });
+  const friendBox = h('div', { class: 'stack', hidden: true, attrs: { 'data-friends': '' } }, h('h3', { class: 'section-title' }, ...withIcon('i-face-happy', t('panels.tasks.friends'), 24)), friendList);
+  /** Puts the object away or out; the row is drawn again, so the focus goes back to its button. */
+  const toggleObject = (object: ShopObject): void => {
+    send({ type: 'set_object_away', objectId: object.id, away: !object.away });
+    moreFold.body.querySelector<HTMLElement>(`:is([data-friend="${object.id}"], [data-book="${object.id}"]) [data-action="object-away"]`)?.focus();
+  };
+  const drawFriends = (objects: readonly ShopObject[], focus?: string): void => {
+    setChildren(
+      friendList,
+      ...objects.flatMap((o) => {
+        const guest = namedGuestById(o.id)?.id;
+        if (!guest) return [];
+        const onOpen = (): void => {
+          friendOpen = friendOpen === guest ? null : guest;
+          drawFriends(objects, `[data-friend="${guest}"] .regular-head`);
+        };
+        return [friendRow(o, guest, friendOpen === guest, onOpen, toggleObject)];
+      }),
+    );
+    friendBox.hidden = friendList.childElementCount === 0;
+    if (focus) friendList.querySelector<HTMLElement>(focus)?.focus();
+  };
   const regularBox = h('div', { class: 'stack', attrs: { 'data-regulars': '' } }, regularTitle, regularIntro, regularList, olderBtn, olderList);
-  const moreFold = fold('more', 'i-marketing', h('div', { class: 'stack' }, marketingList, regularBox));
+  const moreFold = fold('more', 'i-marketing', h('div', { class: 'stack' }, marketingList, friendBox, regularBox));
   moreFold.title.textContent = t('panels.tasks.moreTitle');
   // A milestone toast's regular (UX-310): the row opens with the list.
-  if (revealed) openFold(moreFold.body);
+  if (revealed || friendRevealed) openFold(moreFold.body);
+  let objects: readonly ShopObject[] = [];
+  /** Name, state and button of what this regular gave, for the end of the open page. */
+  const regularObject = (id: string): HTMLElement | null => {
+    const object = objects.find((o) => o.id === id);
+    return object ? h('div', { class: 'book-object', attrs: { 'data-object': id } }, h('p', { class: 'item-meta' }, ...dotJoin(objectLine(object))), objectButton(object, toggleObject)) : null;
+  };
   const drawRegulars = (pages: RegularBookPage[], focus?: string): void => {
     const reached = pages.reduce((n, p) => n + p.reached, 0);
     const total = pages.reduce((n, p) => n + p.milestones.length, 0);
@@ -1145,6 +1232,7 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
             drawRegulars(pages, `[data-book="${p.regular.id}"] [data-milestone="${index + 1}"]`);
           },
           fresh.has(p.regular.id),
+          regularObject(p.regular.id),
         ),
       );
     setChildren(regularList, ...rows(shown));
@@ -1152,8 +1240,13 @@ export function renderTasksPanel(body: HTMLElement, ctx: PanelContext): PanelHan
     if (focus) (regularList.querySelector<HTMLElement>(focus) ?? olderList.querySelector<HTMLElement>(focus))?.focus();
   };
   w.watch(
-    (s) => JSON.stringify(regularListPages(s).map((p) => [p.regular.id, p.visits, p.reached, isNewRegular(s, p.regular.id)])),
+    (s) => JSON.stringify(shopObjects(s).filter((o) => namedGuestById(o.id))),
+    (_, s) => drawFriends(shopObjects(s)),
+  );
+  w.watch(
+    (s) => JSON.stringify([regularListPages(s).map((p) => [p.regular.id, p.visits, p.reached, isNewRegular(s, p.regular.id)]), shopObjects(s).filter((o) => !namedGuestById(o.id))]),
     (_, s) => {
+      objects = shopObjects(s);
       const pages = regularListPages(s);
       fresh = new Set(pages.filter((p) => isNewRegular(s, p.regular.id)).map((p) => p.regular.id));
       drawRegulars(pages);

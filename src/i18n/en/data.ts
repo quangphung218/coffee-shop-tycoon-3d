@@ -246,4 +246,28 @@ export const enData: Record<keyof typeof viData, string> = {
 
   'data.run.sandbox': 'Free play',
   'data.run.custom': 'Custom game',
+
+  // shopObjects.ts (#257): what guests gave the shop; `inText` stands inside a sentence
+  'data.object.suong.name': 'Pothos plant',
+  'data.object.suong.inText': 'a pothos plant',
+  'data.object.suong.story': 'Suong grew it from a cutting of the plant on her desk at work.',
+  'data.object.thinh.name': 'Old cafe sign',
+  'data.object.thinh.inText': 'an old cafe sign',
+  'data.object.thinh.story': "Thinh's coffee shop closed long ago. The sign is all that is left.",
+  'data.object.khue.name': 'Name garland',
+  'data.object.khue.inText': 'a name garland',
+  'data.object.khue.story': 'Khue cut each letter between classes and used two packs of coloured paper.',
+  'data.object.luan.name': 'Green desk lamp',
+  'data.object.luan.inText': 'a green desk lamp',
+  'data.object.luan.story': 'Luan changed jobs, and the lamp from three years of late nights had no desk.',
+  'data.object.nguyet.name': "Na's drawings",
+  'data.object.nguyet.inText': "Na's drawings",
+  'data.object.nguyet.story': "Na, Nguyet's little girl, drew the shop. The striped awning took three tries.",
+  'data.object.triet.name': 'Clay cat',
+  'data.object.triet.inText': 'a clay cat',
+  'data.object.triet.story': 'Triet is learning pottery. This is the first cat that did not crack in the kiln.',
+  'data.object.chi_hoa.name': 'Daisies in a glass',
+  'data.object.chi_hoa.name2': 'Vase of fresh flowers',
+  'data.object.bac_hung.name': 'Pendulum clock',
+  'data.object.co_lan.name': 'Card from the students',
 };

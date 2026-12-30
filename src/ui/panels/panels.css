@@ -1128,6 +1128,35 @@ html[data-text-size] .item.menu-row {
   align-items: center;
   gap: var(--space-1);
 }
+/* #257 "Bạn của quán": a row has no status, so no empty column or row is kept
+   for one at any width; the open page takes the icon column too, and the
+   drawing fades while the object is put away. */
+.tasks-prep .item.item-row.regular-row.friend-row {
+  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-areas: 'icon text';
+}
+.tasks-prep .item.item-row.regular-row.friend-row.is-open {
+  grid-template-areas:
+    'icon text'
+    'more more';
+}
+.friend-story,
+.book-page > .btn,
+.book-object {
+  flex: 1 1 100%;
+}
+.friend-story {
+  font-size: var(--font-size-sm);
+}
+.friend-row.is-away .object-icon {
+  opacity: 0.45;
+}
+/* What a regular gave, at the end of the open page. */
+.book-object {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
 /* UX-411: at 390 px a quarter of the text column is about 66 px, less than
    lock + "53 lần" + padding; the open page takes the icon column too and the
    cells pad less, so each cell is about 76 px with room for the label. */

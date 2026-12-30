@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_VERSION, loadGame, migrate, openSave, saveGame } from '../../src/save/save';
 import { decodeTransfer, encodeTransfer, importSave, readImport } from '../../src/save/transfer';
+import { shopObjects } from '../../src/sim/data/shopObjects';
 import { dispatch } from '../../src/sim/index';
 import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
@@ -81,6 +82,55 @@ describe('named guests in a save (#246)', () => {
     ['broughtFriend', 'yes'],
   ])('drops only the guest whose %s is %j', (key, value) => {
     expect(load({ namedGuests: { suong: { ...good, [key]: value }, thinh: good, ai_do: good } }).namedGuests).toEqual({ thinh: good });
+  });
+
+  it('keeps the object and its state (#257), and a save from before it has none', () => {
+    const seen = { ...good, gift: 2, away: true };
+    expect(load({ namedGuests: { suong: seen, thinh: good } }).namedGuests).toEqual({ suong: seen, thinh: good });
+    expect(SAVE_VERSION).toBe(9);
+  });
+
+  it.each([
+    ['gift', 0],
+    ['gift', 3],
+    ['gift', '1'],
+    ['gift', null],
+    ['away', false],
+    ['away', 'yes'],
+    ['away', 1],
+  ])('drops only the value when %s is %j, and keeps the guest', (key, value) => {
+    const other = key === 'gift' ? { away: true } : { gift: 1 };
+    expect(load({ namedGuests: { suong: { ...good, ...other, [key]: value } } }).namedGuests).toEqual({ suong: { ...good, ...other } });
+  });
+
+  it('does the same for the object of a regular and for the gift of the day', () => {
+    const hoa = { visits: 15, firstDay: 2, lastDay: 16, keptMilestones: 0 };
+    expect(load({ regulars: { chi_hoa: { ...hoa, away: true } } }).regulars).toEqual({ chi_hoa: { ...hoa, away: true } });
+    expect(load({ regulars: { chi_hoa: { ...hoa, away: 'x' } } }).regulars).toEqual({ chi_hoa: hoa });
+    const { today } = createNewGame('Quán 246', 'normal', 42);
+    expect(load({ today: { ...today, guestGift: 'suong' } }).today.guestGift).toBe('suong');
+    for (const guestGift of ['ai_do', 3, null]) expect('guestGift' in load({ today: { ...today, guestGift } }).today).toBe(false);
+  });
+
+  it('save, reload and the link to another device keep every object', async () => {
+    const s = createNewGame('Quán 246', 'normal', 42);
+    s.namedGuests = { suong: { ...good, last: 'good', item: 'latte', gift: 1, away: true }, thinh: { ...good, last: 'good', item: 'espresso', gift: 2 } };
+    s.regulars = { chi_hoa: { visits: 15, firstDay: 2, lastDay: 16, keptMilestones: 0, away: true } };
+    const here = createMemoryStorage();
+    expect(saveGame(s, '1', here).ok).toBe(true);
+    const opened = openSave('1', here);
+    if (!opened.ok) throw new Error(opened.error.message);
+    const link = await decodeTransfer(await encodeTransfer(opened.value.text));
+    if (!link.ok) throw new Error(link.kind);
+    const read = readImport(link.text);
+    if (!read.ok) throw new Error('not read');
+    const there = createMemoryStorage();
+    expect(importSave(read.value, '2', there).ok).toBe(true);
+    for (const r of [loadGame('1', here), loadGame('2', there)]) {
+      if (!r.ok) throw new Error(r.error.message);
+      expect(shopObjects(r.value)).toEqual(shopObjects(s));
+      expect(shopObjects(r.value).map((o) => o.away)).toEqual([true, false, true]);
+    }
   });
 
   it('takes an unknown name off a customer in the shop', () => {
