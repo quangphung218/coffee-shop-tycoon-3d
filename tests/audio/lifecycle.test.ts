@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAudio } from '../../src/audio';
 import { INSTRUMENTS } from '../../src/audio/instruments';
+import { barSeconds } from '../../src/audio/music';
 
 /** Just enough of Web Audio for createAudio: records state changes and started notes. */
 class FakeParam {
@@ -26,6 +27,7 @@ class FakeNode {
   gain = new FakeParam();
   frequency = new FakeParam();
   Q = new FakeParam();
+  playbackRate = new FakeParam();
   type = '';
   buffer: unknown = null;
   loop = false;
@@ -127,15 +129,15 @@ describe('audio while the page is hidden (#80)', () => {
 
   it('does not stack notes on resume: the next bar starts where the last scheduled one ended', () => {
     const { audio, ctx } = unlocked();
-    // One bar is scheduled from 0.1 s; it plays until 0.1 + BAR_S (3.2 s).
-    const lastBar = Math.max(...ctx.starts);
+    // One bar is scheduled from 0.1 s, its first note at once.
+    const end = Math.min(...ctx.starts) + barSeconds('rest');
     const scheduled = ctx.starts.length;
-    ctx.currentTime = 2.5;
+    ctx.currentTime = 3;
     audio.setHidden(true);
     audio.setHidden(false);
     const added = ctx.starts.slice(scheduled);
     expect(added.length).toBeGreaterThan(0);
-    for (const t of added) expect(t).toBeGreaterThanOrEqual(lastBar + 3.2 - 1e-9);
+    for (const t of added) expect(t).toBeGreaterThanOrEqual(end - 1e-9);
     audio.dispose();
   });
 
@@ -173,8 +175,25 @@ describe('the instruments, computed one by one in idle time (#276)', () => {
     expect(ctx.buffers).toBe(2);
     audio.setHidden(false);
     vi.advanceTimersByTime(5000);
+    // None was begun twice: the one that the page left goes on.
     expect(ctx.buffers).toBe(INSTRUMENTS.length);
     expect(vi.getTimerCount()).toBe(0);
+    audio.dispose();
+  });
+
+  it('go on in the middle of a long one, part by part', () => {
+    const audio = createAudio({ music: 0.5, sfx: 0.5 });
+    audio.prepare();
+    const ctx = FakeContext.last!;
+    // Seven short instruments, then two of the voices of the talk.
+    vi.advanceTimersByTime(9 * 40);
+    expect(ctx.buffers).toBe(8);
+    audio.setHidden(true);
+    audio.setHidden(false);
+    vi.advanceTimersByTime(5 * 40);
+    expect(ctx.buffers).toBe(8);
+    vi.advanceTimersByTime(5000);
+    expect(ctx.buffers).toBe(INSTRUMENTS.length);
     audio.dispose();
   });
 

@@ -20,6 +20,7 @@ class FakeContext {
   createOscillator = node;
   createDynamicsCompressor = node;
   createBufferSource = node;
+  createBiquadFilter = node;
   createBuffer = (_c: number, n: number) => ({ getChannelData: () => new Float32Array(n) });
   resume = vi.fn(async () => void (this.state = 'running'));
   suspend = vi.fn(async () => void (this.state = 'suspended'));
@@ -57,7 +58,7 @@ describe('prepare() then unlock()', () => {
       expect(made).toHaveLength(1);
       a.setMusic(true);
       a.play('coin');
-      a.handleEvents([{ type: 'doorbell' }] as never);
+      a.handleEvents([{ type: 'doorbell' }] as never, null);
       vi.advanceTimersByTime(5000);
       expect(starts).toBe(0);
       expect(made[0]!.resume).not.toHaveBeenCalled();

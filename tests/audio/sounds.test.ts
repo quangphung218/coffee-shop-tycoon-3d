@@ -86,7 +86,13 @@ describe('the notes (#276)', () => {
     expect(semitones('coin', 3, 5)).toEqual([-5, -5, -5]);
   });
 
-  it('every instrument stays under its level, starts and ends in silence', () => {
+  it('five stars play the notes of the shop, an angry guest falls from E flat to C', () => {
+    // From C5 (72): G4 A4 C5, then Eb4 C4.
+    expect(semitones('good', 1)).toEqual([-5, -3, 0]);
+    expect(semitones('angry', 1)).toEqual([-9, -12]);
+  });
+
+  it('every instrument stays under its level, starts and ends in silence; a loop has no click at its seam', () => {
     for (const id of INSTRUMENTS) {
       let out = new Float32Array(0);
       const ctx = { createBuffer: (_c: number, n: number) => ({ getChannelData: () => (out = out.length ? out : new Float32Array(n)) }) };
@@ -94,7 +100,10 @@ describe('the notes (#276)', () => {
       const peak = out.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
       expect(peak, id).toBeGreaterThan(0.69);
       expect(peak, id).toBeLessThan(0.81);
-      expect([Math.abs(out[0]!), Math.abs(out.at(-1)!)], id).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2)]);
+      const step = (i: number): number => Math.abs(out[i]! - out.at(i - 1)!);
+      // A loop goes from its end to its start with no larger step than it has inside.
+      if (id === 'talk' || id === 'rain') expect(step(0), id).toBeLessThan(out.reduce((m, _, i) => (i ? Math.max(m, step(i)) : m), 0));
+      else expect([Math.abs(out[0]!), Math.abs(out.at(-1)!)], id).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2)]);
     }
   });
 });
@@ -143,18 +152,30 @@ describe('a skip to the end of the day (#276)', () => {
 });
 
 describe('gap and loudness by the number of guests (#276)', () => {
-  it('the sounds of every guest get rarer up to 16 guests', () => {
-    expect([0, 8, 16, 40].map((n) => minGap('doorbell', n))).toEqual([1.4, expect.closeTo(2.24), expect.closeTo(3.08), expect.closeTo(3.08)]);
-    expect(minGap('steam', 16)).toBeCloseTo(5.12);
-    expect(minGap('coin', 16)).toBeCloseTo(1.62);
-  });
+  /** [gap in an empty shop, gap at 16 guests, loudness at 16 guests]. The cup and the coin are rarer than in #276, so that no measured seed is over 2.2 sounds a second. */
+  const TABLE: Record<SoundName, [number, number, number]> = {
+    doorbell: [1.4, 3.08, 0.7],
+    steam: [3.2, 5.12, 0.7],
+    cup: [1.3, 2.6, 0.7],
+    coin: [1.3, 2.21, 0.7],
+    good: [9, 9, 1],
+    angry: [2.5, 2.5, 1],
+    notify: [3, 3, 1],
+    open: [2, 2, 1],
+    close: [2, 2, 1],
+    gift: [2, 2, 1],
+    levelup: [2, 2, 1],
+    upgrade: [0.25, 0.25, 1],
+    week: [2, 2, 1],
+  };
+  for (const [name, [empty, full, soft]] of Object.entries(TABLE) as [SoundName, [number, number, number]][]) {
+    it(`${name}: ${empty} s to ${full} s, loudness 1 to ${soft}`, () => {
+      expect([minGap(name, 0), minGap(name, 16), loudness(name, 0), loudness(name, 16)]).toEqual([empty, full, 1, soft].map((n) => expect.closeTo(n, 5)));
+    });
+  }
 
-  it('and 30% softer', () => {
-    expect([0, 8, 16, 40].map((n) => loudness('coin', n))).toEqual([1, 0.85, 0.7, 0.7]);
-  });
-
-  it('the rare sounds do not change', () => {
-    expect([minGap('levelup', 0), minGap('levelup', 16)]).toEqual([2, 2]);
-    expect(loudness('close', 16)).toBe(1);
+  it('grows step by step, and no more past 16 guests', () => {
+    expect([8, 40].map((n) => minGap('doorbell', n))).toEqual([expect.closeTo(2.24), expect.closeTo(3.08)]);
+    expect([8, 40].map((n) => loudness('coin', n))).toEqual([0.85, 0.7]);
   });
 });

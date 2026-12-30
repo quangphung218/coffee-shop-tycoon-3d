@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Measures what the player hears, from the real audio code, in one command:
 //
-//   npm run audio [-- --base <git-ref>] [--wav <folder>] [--only <scene,scene>]
+//   npm run audio [-- --base <git-ref>] [--wav <folder>] [--only <scene,scene>] [--seed <n>]
 //
 // The sim of this checkout plays each scene of SCENES and its events are kept
-// frame by frame, at 60 frames a second and the scene's game speed. The page
+// frame by frame, at 60 frames a second and the scene's game speed, with the
+// shop of that frame (shopNow() in src/game.ts). The page
 // then runs createAudio() of src/audio on an OfflineAudioContext that stops at
 // each of those frames, as main.ts does live, so the result does not depend on
 // how fast this machine is. --base also renders the src/audio of <git-ref> with the same
@@ -14,6 +15,7 @@
 // Per scene: sounds a second (one event that makes a sound counts as one), the
 // most in any one second, the share that repeats the same sound within 1 s,
 // loudness (integrated LUFS, ITU-R BS.1770-4) and true peak (4x oversampled).
+// The music and the room are in the levels, not in the number of sounds.
 // --wav writes each render as a 16-bit WAV file to listen to.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,7 +33,7 @@ const MINUTES_PER_SECOND = 2;
 const RATE = 48000;
 /** Default sliders (DEFAULT_SETTINGS in src/save/settings.ts). */
 const VOLUMES = { music: 0.5, sfx: 0.8 };
-/** Rendered after the last frame, for the sounds that still ring, s. */
+/** Measured after the last frame of a scene that ends with the day, for the sounds that still ring, s. */
 const TAIL_S = 4;
 /**
  * Played before a scene that starts mid-day and left out of every number, s:
@@ -60,12 +62,12 @@ const SCENES = {
   'skip-levelup': { title: 'Skip, level up', speed: 1, from: 720, to: null, skip: true, levelUp: true },
 };
 
-/** Guests inside, as shopNow() in src/game.ts counts them. */
-const INSIDE = new Set(['queueing', 'ordering', 'waiting', 'drinking', 'paying']);
+/** The shop is told again at least this often, frames: its music follows the hour. */
+const TELL_EVERY = 15;
 
 /** The morning of day 21 in preparation: four staff, 20 days played. */
-function busyMorning(mods) {
-  const s = newGame(mods);
+function busyMorning(mods, seed) {
+  const s = newGame(mods, seed);
   playDay(mods, s, {});
   playToReport(mods, s, BUSY_DAY - 1);
   s.money = Math.max(s.money, 20_000_000);
@@ -80,18 +82,18 @@ function busyMorning(mods) {
   return s;
 }
 
-/** One entry per frame with an event: `{ at, events, guests, skipping }`, `at` in real seconds; `{ at, cups }` opens the week summary. */
+/** One entry per frame with an event or another number of guests: `{ at, events, shop }`, `at` in real seconds; `{ at, cups }` opens the week summary. */
 function playScene(mods, morning, scene) {
   const s = structuredClone(morning);
   if (scene.weather) s.weather = scene.weather;
   s.events = [];
   const frames = [];
   let frame = 0;
+  let guests = -1;
   const take = () => {
-    if (s.events.length > 0) {
-      const guests = s.customers.filter((c) => INSIDE.has(c.state)).length;
-      frames.push({ at: frame / FPS, events: s.events, guests, skipping: scene.skip === true });
-    }
+    const shop = mods.game.shopNow(s, scene.skip === true);
+    if (s.events.length > 0 || shop.guests !== guests || frame % TELL_EVERY === 0) frames.push({ at: frame / FPS, events: s.events, shop });
+    guests = shop.guests;
     s.events = [];
     frame += 1;
   };
@@ -114,7 +116,7 @@ function playScene(mods, morning, scene) {
     frame += 3 * FPS;
     frames.push({ at: frame / FPS, cups: scene.cups });
   }
-  return { frames, lead, seconds: frame / FPS };
+  return { frames, lead, seconds: frame / FPS, tail: scene.to === null ? TAIL_S : 0 };
 }
 
 /** src/audio of `root` as one script that sets window.audioCode. */
@@ -146,7 +148,7 @@ async function renderInPage({ frames, lead, seconds, volumes, rate, tail, wav })
   const offline = new OfflineAudioContext(2, length, rate);
   // The offline context says 'suspended' while it waits for a frame; to the game it runs.
   Object.defineProperty(offline, 'state', { get: () => 'running' });
-  // The sources each call starts, to tell which events made a sound.
+  // The sources each call starts, to tell which events made a sound. A loop is the room.
   let started = 0;
   for (const make of ['createOscillator', 'createBufferSource']) {
     const real = offline[make].bind(offline);
@@ -154,7 +156,7 @@ async function renderInPage({ frames, lead, seconds, volumes, rate, tail, wav })
       const node = real();
       const start = node.start.bind(node);
       node.start = (...a) => {
-        started += 1;
+        if (!node.loop) started += 1;
         start(...a);
       };
       return node;
@@ -197,15 +199,17 @@ async function renderInPage({ frames, lead, seconds, volumes, rate, tail, wav })
         if (started > before) sounds.push({ name: 'week', at: f.at });
         return;
       }
-      const shop = { guests: f.guests, skipping: f.skipping };
+      const { shop } = f;
       // Alone, each event tells which sound it made. The end of a day decides on its notices and its level-up together.
       const last = f.events.some((e) => e.type === 'dayEnded');
       const end = f.events.filter((e) => last && ['level_up', 'dayEnded', 'notify', 'low_stock'].includes(e.type));
       for (const e of f.events) if (!end.includes(e)) give([e], [soundForEvent(e)], f.at, shop);
-      if (end.length > 0) give(end, new Set(soundsForEvents(end, f.skipping)), f.at, shop);
+      if (end.length > 0) give(end, new Set(soundsForEvents(end, shop.skipping)), f.at, shop);
+      // The room and the music follow the shop in a frame with no event too.
+      if (f.events.length === 0) audio.handleEvents([], shop);
     },
   }));
-  for (let t = 0.25; t < seconds; t += 0.25) jobs.push({ at: t, run: () => timers.forEach((fn) => fn()) });
+  for (let t = 0.25; t < seconds + tail; t += 0.25) jobs.push({ at: t, run: () => timers.forEach((fn) => fn()) });
   jobs.sort((a, b) => a.at - b.at);
   // One stop for each block of 128 samples that has work.
   const stops = new Map();
@@ -319,8 +323,8 @@ async function main(argv) {
   for (const id of only ?? []) if (!SCENES[id]) throw new Error(`no scene ${id}; pick from ${Object.keys(SCENES).join(', ')}`);
   if (wavDir) mkdirSync(wavDir, { recursive: true });
 
-  const mods = await loadSim(ROOT);
-  const morning = busyMorning(mods);
+  const mods = await loadSim(ROOT, { game: '/src/game.ts' });
+  const morning = busyMorning(mods, arg('--seed') === null ? undefined : Number(arg('--seed')));
   const builds = [];
   if (base) {
     const dir = exportRef(base);
@@ -343,10 +347,10 @@ async function main(argv) {
       while (next < jobs.length) {
         const i = next++;
         const { id, scene, b } = jobs[i];
-        const { frames, lead, seconds } = playScene(mods, morning, scene);
+        const { frames, lead, seconds, tail } = playScene(mods, morning, scene);
         const page = await browser.newPage();
         await page.addScriptTag({ content: b.code });
-        const r = await page.evaluate(renderInPage, { frames, lead, seconds, volumes: VOLUMES, rate: RATE, tail: TAIL_S, wav: wavDir !== null });
+        const r = await page.evaluate(renderInPage, { frames, lead, seconds, volumes: VOLUMES, rate: RATE, tail, wav: wavDir !== null });
         await page.close();
         const n = countSounds(r.sounds, seconds - lead);
         rows[i] = `| ${scene.title} | ${b.name} | ${n.count} | ${n.perSecond.toFixed(2)} | ${n.most} | ${(n.repeated * 100).toFixed(1)}% | ${r.lufs.toFixed(1)} | ${r.peakDb.toFixed(1)} dB |`;

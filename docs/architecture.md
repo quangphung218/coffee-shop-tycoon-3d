@@ -915,9 +915,11 @@ Mọi tiếng đều tạo bằng Web Audio, không có file. `src/audio` không
 | File | Nội dung |
 | --- | --- |
 | `src/audio/cues.ts` | Sự kiện nào thành tiếng nào, khoảng cách và độ to theo số khách. Thuần, không gọi Web Audio. |
-| `src/audio/instruments.ts` | Sáu nhạc cụ, mỗi nhạc cụ là một buffer tính bằng code. |
+| `src/audio/instruments.ts` | Bảy nhạc cụ, vòng tiếng nói và vòng tiếng mưa, mỗi thứ là một buffer tính bằng code. |
 | `src/audio/sounds.ts` | Nốt của từng tiếng. Ba nốt Sol, La, Đô (`SHOP`) là ba nốt của quán. |
-| `src/audio/index.ts` | `AudioContext`, limiter, nhạc, `unlock`, `setHidden`. |
+| `src/audio/music.ts` | Quán lúc này cần loại nhạc nào (`moodOf`), và nốt của từng ô nhịp (`createComposer`). Thuần. |
+| `src/audio/room.ts` | Tiếng phòng: âm lượng theo quán (`roomLevels`), chạy và dừng các vòng lặp (`createRoom`). |
+| `src/audio/index.ts` | `AudioContext`, limiter, lịch phát nhạc, ly trên bàn, `unlock`, `setHidden`. |
 
 | Tiếng | Khi nào |
 | --- | --- |
@@ -938,7 +940,29 @@ Khoảng cách giữa hai tiếng cùng loại:
 
 Khi tua (#132), chỉ có tiếng lên cấp và tiếng đóng cửa. Tiếng đóng cửa phát sau khi tiếng lên cấp hết.
 
-`prepare()` tính từng nhạc cụ lúc rảnh, cách nhau 40 ms, và dừng khi trang ẩn. Tiếng nào tới trước nhạc cụ của nó thì tính nhạc cụ đó ngay, nên lần chạm đầu vẫn có tiếng.
+`prepare()` tính từng phần nhạc cụ lúc rảnh, cách nhau 40 ms, và dừng khi trang ẩn. Vòng tiếng nói có sáu phần, vòng mưa có hai phần. Tiếng nào tới trước nhạc cụ của nó thì tính nhạc cụ đó ngay, nên lần chạm đầu vẫn có tiếng.
+
+Nhạc có sáu loại. Mọi loại đều ở Đô trưởng hoặc La thứ, nên ba nốt của quán hợp với mọi hợp âm.
+
+| Loại | Khi nào |
+| --- | --- |
+| `morning`, `day` | Quán mở, trước và từ 10:00. |
+| `rush` | Giờ cao điểm trước 17:30, kể cả khi mưa. |
+| `evening` | Từ 17:30, kể cả giờ cao điểm. |
+| `rain` | Trời mưa ngoài giờ cao điểm, và buổi tối có mưa. |
+| `rest` | Menu, chuẩn bị, báo cáo, tạm dừng, tua. |
+
+- Mỗi khung hình, `main.ts` gọi `handleEvents(events, shop)`, kể cả khi không có sự kiện. `shop` là `null` ở menu.
+- Lịch phát viết trước 1 giây, mỗi lần một ô nhịp. Vì vậy, loại nhạc đổi chậm nhất sau một ô nhịp và 1 giây.
+- Mỗi nhóm 8 ô nhịp có giai điệu mới, luôn khác nhóm trước. Sau một nhóm có giai điệu, 45 % số nhóm không có giai điệu.
+
+Tiếng phòng gồm tiếng khách nói (gần và xa), ly đặt trên bàn và mưa. Tiếng phòng đi theo thanh Âm thanh.
+
+- Một vòng lặp chỉ có source node khi âm lượng của nó lớn hơn 0.
+- Khi thanh Âm thanh bằng 0, game tạm dừng, về menu hoặc hết ngày, vòng nhỏ dần rồi dừng sau 0,5 giây.
+- Khi trang ẩn, vòng dừng ngay. Context bị `suspend` đứng yên, nên không chạy hết đoạn nhỏ dần.
+- Khi tua, không có tiếng phòng. Khi chuẩn bị, chỉ có tiếng mưa.
+- Vòng chờ buffer của nó. Không khung hình nào tính cả buffer dài.
 
 Nhạc lùi còn 25 % khi có `close`, `levelup` hoặc `week`, rồi trở lại. Hàm của tiếng trả về số giây nhạc lùi.
 
