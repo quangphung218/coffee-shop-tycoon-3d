@@ -541,7 +541,7 @@ kbd {
 /* A long line (why the save failed) wraps beside its icon. */
 .menu-update > [data-text] {
   flex: 0 1 auto;
-  max-width: calc(100% - 20px - var(--space-2));
+  max-width: calc(100% - var(--size-icon-md) - var(--space-2));
 }
 .menu-update .btn {
   margin-left: auto;
