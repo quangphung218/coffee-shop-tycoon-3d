@@ -197,8 +197,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     upgradeFx.update(state, now);
     ambient.update(lit, alpha, dt);
     actors.update(state, alpha);
-    // At night no vehicle stands before the door either.
-    street.setOpening(opening ? (opening.still ? 1e-4 : opening.k) : null);
+    street.setOpening(opening?.k ?? null, opening?.still);
     street.update(lit, alpha, dt);
     dayCycle.update(lit, alpha, shop.center.x, shop.center.z);
     shop.tintLawn(dayCycle.light.evening);
