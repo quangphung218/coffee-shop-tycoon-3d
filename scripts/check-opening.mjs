@@ -35,8 +35,14 @@ const checker = (name) => (ok, what) => {
   console.log(`${ok ? 'ok' : '!!'} ${name}: ${what}`);
 };
 
-/** In the page before its scripts: every layout shift, and the width of the title at each frame of the menu. */
+/** In the page before its scripts: every sound and layout shift, and the width of the title at each frame of the menu. */
 function watchPage() {
+  window.__sounds = 0;
+  const start = AudioScheduledSourceNode.prototype.start;
+  AudioScheduledSourceNode.prototype.start = function (...args) {
+    window.__sounds++;
+    return start.apply(this, args);
+  };
   window.__shifts = [];
   window.__widths = new Set();
   new PerformanceObserver((list) => {
@@ -195,6 +201,8 @@ const cases = [
       const t = await page.evaluate(() => performance.getEntriesByName('cst:world')[0]?.startTime ?? 0);
       check(t > 0, `the shop opens by itself after cst:world (${Math.round(t)} ms)`);
       check((await page.locator('.hud').count()) === 1, 'one game');
+      const sounds = await page.waitForFunction(() => window.__sounds, null, { timeout: 6000 }).then((h) => h.jsonValue(), () => 0);
+      check(sounds > 0, 'the shop has sound with no second tap');
       await page.locator('html.nunito-late').waitFor({ state: 'attached', ...WAIT });
       const font = await page.evaluate(() => {
         const el = document.body.appendChild(document.createElement('span'));

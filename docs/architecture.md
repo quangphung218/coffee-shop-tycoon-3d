@@ -903,6 +903,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 - `prepare()` chỉ tạo context và hai bus. Hàm không gọi `resume()` và không phát nhạc.
 - Safari không có `requestIdleCallback`: `whenIdle` dùng `setTimeout` 500 ms.
 - Trang đang ẩn thì chưa tạo context; hàm chờ tới khi trang hiện.
+- Người chơi đã chạm trước khi có audio (nút chờ cảnh 3D, #263) thì hàm gọi luôn `unlock()`, để vào quán là có tiếng.
 - `running()` là false tới khi có `unlock()`, kể cả khi trình duyệt cho context chạy ngay.
 
 Cử chỉ đầu tiên gọi `unlock()`: nhạc bắt đầu và context resume. Nếu chưa có context, `unlock()` tự tạo. `watchAudioUnlock` nghe `pointerdown`, `pointerup`, `keydown` trong suốt thời gian trang mở. Hàm gọi `unlock()` mỗi khi `audio.running()` là false, vì iOS có thể suspend hay interrupt context bất cứ lúc nào (#90).

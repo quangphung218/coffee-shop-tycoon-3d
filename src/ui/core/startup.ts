@@ -89,16 +89,24 @@ export function whenIdle(fn: () => void, host: IdleHost = globalThis as unknown 
 /**
  * Creates the AudioContext in idle time, so the first tap does not wait for
  * it (#194). A page opened in a background tab waits until it is shown.
+ * A tap that came before the audio was in (#263: the play button waits for the
+ * scene) counts: the sound starts here. Where the browser wants a new gesture
+ * for it, watchAudioUnlock starts it at the next one.
  */
 export function prepareAudioWhenIdle(
   doc: EventTarget & { readonly hidden: boolean },
-  getAudio: () => { prepare(): void } | null,
+  getAudio: () => { prepare(): void; unlock(): void; running(): boolean } | null,
   idle: (fn: () => void) => void = whenIdle,
+  tapped: () => boolean = () => globalThis.navigator?.userActivation?.hasBeenActive ?? false,
 ): void {
   const ask = (): void =>
     idle(() => {
       if (doc.hidden) doc.addEventListener('visibilitychange', ask, { once: true });
-      else getAudio()?.prepare();
+      else {
+        const audio = getAudio();
+        audio?.prepare();
+        if (audio && tapped() && !audio.running()) audio.unlock();
+      }
     });
   ask();
 }
