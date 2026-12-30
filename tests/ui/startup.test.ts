@@ -444,4 +444,28 @@ describe('gameFrame (#132): one in-game frame of main.ts', () => {
     expect(src).toMatch(/gameFrame\(\{\s*state,\s*game,/);
     expect(src).not.toMatch(/skipFrame/);
   });
+
+  it('main.ts gives the audio the guests of the state in the frame, and the cups of the week (#276)', () => {
+    const src = readFileSync('src/main.ts', 'utf8');
+    expect(src).toContain('(events, skipping) => audio?.handleEvents(events, s.shopNow(state, skipping))');
+    expect(src).toMatch(/^ *onWeekShown: \(cups\) => audio\?\.play\('week', cups\),$/m);
+  });
+
+  it('tells each handler whether this frame was a skip', () => {
+    const seen: boolean[] = [];
+    let skipping = true;
+    const game = {
+      get skipping() {
+        return skipping;
+      },
+      skipFrame: () => void (skipping = false),
+      update: () => undefined,
+      handleEvents: () => undefined,
+    };
+    const run = (): void => gameFrame<string>({ state: { events: [] }, game, step: () => undefined, drawWorld: () => undefined, handlers: [(_e, skip) => void seen.push(skip)] });
+    // The frame that ends the skip still counts as one.
+    run();
+    run();
+    expect(seen).toEqual([true, false]);
+  });
 });

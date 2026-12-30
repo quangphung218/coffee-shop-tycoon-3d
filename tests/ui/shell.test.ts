@@ -800,15 +800,16 @@ describe('HUD', () => {
 describe('audio', () => {
   it('maps events to sounds and stays silent before unlock or without Web Audio', () => {
     expect(soundForEvent({ type: 'doorbell', customerId: 1 })).toBe('doorbell');
-    expect(soundForEvent({ type: 'cash', amount: 1, pos: { x: 0, z: 0 } })).toBe('cash');
+    expect(soundForEvent({ type: 'cash', amount: 1, pos: { x: 0, z: 0 } })).toBe('coin');
     expect(soundForEvent({ type: 'angry', customerId: 1 })).toBe('angry');
-    expect(soundForEvent({ type: 'served', customerId: 1, itemId: 'latte' })).toBeNull();
+    expect(soundForEvent({ type: 'served', customerId: 1, itemId: 'latte' })).toBe('cup');
+    expect(soundForEvent({ type: 'cleaned', tableId: 1 })).toBeNull();
     const audio = createAudio({ music: 0.5, sfx: 0.5 });
     expect(() => {
       audio.handleEvents([{ type: 'doorbell', customerId: 1 }]);
       audio.unlock();
       audio.setMusic(true);
-      audio.play('cash');
+      audio.play('coin');
       audio.dispose();
     }).not.toThrow();
   });

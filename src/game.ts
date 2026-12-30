@@ -3,9 +3,10 @@
  * panels, report, save.ts, audio). main.ts imports it once the menu has
  * painted, alongside the 3D scene chunk.
  */
+import type { ShopNow } from './audio';
 import { dispatch } from './sim';
 import { createNewGame } from './sim/state';
-import type { GameState } from './sim/types';
+import type { CustomerState, GameState } from './sim/types';
 
 export { createAudio } from './audio';
 export { dispatch, step } from './sim';
@@ -25,4 +26,13 @@ export function createMenuScene(evening: boolean): GameState {
   state.minute = evening ? 18 * 60 + 30 : 11 * 60;
   state.events.length = 0;
   return state;
+}
+
+const INSIDE: ReadonlySet<CustomerState> = new Set(['queueing', 'ordering', 'waiting', 'drinking', 'paying']);
+
+/** The shop as the sounds of a frame need it. Read from the state, not from the drawn world: a skip (#132) draws none. */
+export function shopNow(state: GameState, skipping: boolean): ShopNow {
+  let guests = 0;
+  for (const c of state.customers) if (INSIDE.has(c.state)) guests += 1;
+  return { guests, skipping };
 }

@@ -131,6 +131,20 @@ function flakyStorage(): StorageLike & { fail: boolean } {
   return s;
 }
 
+describe('the sound of the week cups (#276)', () => {
+  it('opening the week summary tells how many cups the week won, once', () => {
+    const onWeekShown = vi.fn();
+    const root = document.createElement('div');
+    document.body.append(root);
+    shell = createShell({ root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS }, seed: () => 99, onWeekShown });
+    const state = atReport(WEEK_LENGTH);
+    shell.startGame(state);
+    expect(onWeekShown).not.toHaveBeenCalled();
+    mainButton(shell).click();
+    expect(onWeekShown.mock.calls).toEqual([[state.week!.result!.cups]]);
+  });
+});
+
 describe('Daily Report main button', () => {
   it('reads "Xem tổng kết tuần" once the week is scored, and opens the week summary', () => {
     const { root, shell } = boot();

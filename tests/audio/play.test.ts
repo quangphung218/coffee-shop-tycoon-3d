@@ -1,0 +1,318 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { skipState } from '../../scripts/lib/saves.mjs';
+import { createAudio, type Audio } from '../../src/audio';
+import { shopNow } from '../../src/game';
+import * as sim from '../../src/sim/index';
+import * as orders from '../../src/sim/orders';
+import { skipFrame } from '../../src/sim/skip';
+import * as stateMod from '../../src/sim/state';
+import type { GameEvent, GameState } from '../../src/sim/types';
+import { gameFrame } from '../../src/ui/core/startup';
+
+/** #276: how often a sound may come, the skip to the end of the day, and the first tap. */
+
+interface FakeParam {
+  value: number;
+  setTargetAtTime: ReturnType<typeof vi.fn>;
+}
+const param = (): FakeParam & Record<string, unknown> => ({ value: 0, setValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() });
+let ctx: FakeContext;
+
+class FakeContext {
+  state: AudioContextState = 'running';
+  currentTime = 0;
+  sampleRate = 8000;
+  destination = {};
+  starts: number[] = [];
+  /** Length of the buffer of each source that started, s: it tells the instrument. */
+  lengths: number[] = [];
+  gains: { gain: FakeParam }[] = [];
+  /** Nodes that go straight to the speaker. */
+  toSpeaker: unknown[] = [];
+  limiter: unknown = null;
+  /** Settles resume(), which a browser does some time after the gesture. */
+  resumed: () => void = () => undefined;
+  constructor() {
+    ctx = this;
+  }
+  node = (): Record<string, unknown> => {
+    const node: Record<string, unknown> = {
+      ...Object.fromEntries(['gain', 'frequency', 'Q', 'pan', 'playbackRate', 'threshold', 'knee', 'ratio', 'attack', 'release'].map((k) => [k, param()])),
+      connect: (n: unknown) => {
+        if (n === this.destination) this.toSpeaker.push(node);
+        return n;
+      },
+      start: (at: number) => {
+        this.starts.push(at);
+        this.lengths.push((node.buffer as { duration?: number } | undefined)?.duration ?? 0);
+      },
+      stop: vi.fn(),
+    };
+    return node;
+  };
+  createGain = (): Record<string, unknown> => {
+    const node = this.node();
+    this.gains.push(node as unknown as { gain: FakeParam });
+    return node;
+  };
+  createOscillator = this.node;
+  createBufferSource = this.node;
+  createBiquadFilter = this.node;
+  createStereoPanner = this.node;
+  createDynamicsCompressor = (): unknown => (this.limiter = this.node());
+  createBuffer = (_c: number, n: number, rate: number): unknown => {
+    const data = new Float32Array(n);
+    return { getChannelData: () => data, duration: n / rate };
+  };
+  resume = (): Promise<void> =>
+    new Promise((done) => {
+      this.resumed = () => {
+        this.state = 'running';
+        done();
+      };
+    });
+  close = async (): Promise<void> => undefined;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('AudioContext', FakeContext);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** Unlocked, with no music: every start is a sound. */
+function ready(): Audio {
+  const audio = createAudio({ music: 0.5, sfx: 0.5 });
+  audio.unlock();
+  return audio;
+}
+
+/** Start times of `name` alone, from 0. */
+function notesOf(name: Parameters<Audio['play']>[0]): number[] {
+  ready().play(name);
+  return ctx.starts;
+}
+
+const DOOR: GameEvent[] = [{ type: 'doorbell', customerId: 1 }];
+
+describe('the mix', () => {
+  it('reaches the speaker through the limiter only', () => {
+    const audio = ready();
+    audio.setMusic(true);
+    audio.play('levelup');
+    expect(ctx.limiter).not.toBeNull();
+    expect(ctx.toSpeaker).toEqual([ctx.limiter]);
+  });
+});
+
+describe('gaps in real seconds', () => {
+  /** Shortest and longest time between two door sounds when a guest comes in every 0.1 s. */
+  function doorGaps(guests: number): [number, number] {
+    const audio = ready();
+    const times: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      ctx.currentTime = i / 10;
+      const before = ctx.starts.length;
+      audio.handleEvents(DOOR, { guests, skipping: false });
+      if (ctx.starts.length > before) times.push(ctx.currentTime);
+    }
+    const gaps = times.slice(1).map((t, i) => t - times[i]!);
+    return [Math.min(...gaps), Math.max(...gaps)];
+  }
+
+  it('the door sounds at most every 1.4 s in an empty shop and 3.1 s in a full one', () => {
+    const [empty, emptyMost] = doorGaps(0);
+    expect(empty).toBeCloseTo(1.4);
+    expect(emptyMost).toBeLessThan(1.51);
+    const [full, fullMost] = doorGaps(16);
+    expect(full).toBeCloseTo(3.1);
+    expect(fullMost).toBeLessThan(3.21);
+  });
+
+  it('a sound that the slider mutes does not count as played', () => {
+    const audio = ready();
+    audio.setVolumes(0.5, 0);
+    audio.play('close');
+    expect(ctx.starts).toEqual([]);
+    audio.setVolumes(0.5, 0.5);
+    audio.play('close');
+    expect(ctx.starts.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a skip to the end of the day, through the frame of main.ts', () => {
+  const mods = { stateMod, sim, orders };
+
+  /** Skips from noon to the report; returns what the audio played and the guests it was told of. */
+  function skip(state: GameState): { starts: number[]; frames: number; guests: number[]; levelUp: boolean } {
+    const audio = ready();
+    const guests: number[] = [];
+    let frames = 0;
+    let levelUp = false;
+    let skipping = true;
+    const game = {
+      get skipping() {
+        return skipping;
+      },
+      // One step() of the skip each frame.
+      skipFrame: () => void (skipping = !skipFrame(state, () => 0, 0)),
+      update: () => undefined,
+      handleEvents: () => undefined,
+    };
+    while (skipping) {
+      frames += 1;
+      ctx.currentTime += 1 / 60;
+      gameFrame<GameEvent>({
+        state,
+        game,
+        step: () => undefined,
+        drawWorld: () => {
+          throw new Error('a skip draws no world');
+        },
+        handlers: [
+          (events, now) => {
+            levelUp ||= events.some((e) => e.type === 'level_up');
+            const shop = shopNow(state, now);
+            guests.push(shop.guests);
+            audio.handleEvents(events, shop);
+          },
+        ],
+      });
+    }
+    return { starts: ctx.starts, frames, guests, levelUp };
+  }
+
+  it('plays the close sound, one time, and nothing of the guests', () => {
+    const state = skipState(mods);
+    state.xp = 0;
+    const r = skip(state);
+    expect(state.phase).toBe('report');
+    expect(r.levelUp).toBe(false);
+    expect(r.frames).toBeGreaterThan(60);
+    // The number of guests follows the day, although nothing is drawn.
+    expect(new Set(r.guests).size).toBeGreaterThan(3);
+    expect(r.starts).toHaveLength(notesOf('close').length);
+  });
+
+  it('with a level-up: the level-up, then the close sound after it', () => {
+    const state = skipState(mods);
+    state.xp += 1_000_000;
+    const r = skip(state);
+    expect(r.levelUp).toBe(true);
+    const up = notesOf('levelup');
+    const close = notesOf('close');
+    expect(r.starts).toHaveLength(up.length + close.length);
+    const from = Math.min(...r.starts);
+    expect(Math.max(...r.starts) - from).toBeCloseTo(2.2 + Math.max(...close) - Math.min(...close));
+  });
+});
+
+describe('the first tap', () => {
+  it('starts a sound in less than 200 ms, before any idle work ran', () => {
+    const audio = createAudio({ music: 0.5, sfx: 0.8 });
+    audio.setMusic(true);
+    audio.unlock();
+    expect(Math.min(...ctx.starts)).toBeLessThan(0.2);
+  });
+
+  it('a sound asked for while the context still resumes plays once it runs', async () => {
+    const audio = createAudio({ music: 0, sfx: 0.8 });
+    audio.prepare();
+    ctx.state = 'suspended';
+    audio.unlock();
+    audio.play('close');
+    expect(ctx.starts).toEqual([]);
+    vi.advanceTimersByTime(80);
+    ctx.resumed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctx.starts.length).toBeGreaterThan(0);
+    expect(Math.min(...ctx.starts) - ctx.currentTime).toBeLessThan(0.2);
+  });
+
+  it('but not when the browser took more than a second: the moment is over', async () => {
+    const audio = createAudio({ music: 0, sfx: 0.8 });
+    audio.prepare();
+    ctx.state = 'suspended';
+    audio.unlock();
+    audio.play('close');
+    vi.advanceTimersByTime(1500);
+    ctx.resumed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctx.starts).toEqual([]);
+  });
+});
+
+describe('the week cups', () => {
+  /** A cup on the table lasts 0.35 s; no other instrument does. */
+  const cups = (): number => ctx.lengths.filter((s) => Math.abs(s - 0.35) < 0.001).length;
+
+  for (const won of [0, 1, 2, 3]) {
+    it(`${won} cup(s): one group each, while the context runs`, () => {
+      ready().play('week', won);
+      expect(cups()).toBe(won);
+      expect(ctx.starts.length).toBeGreaterThan(0);
+    });
+
+    it(`${won} cup(s): the same after the context had to resume first`, async () => {
+      const audio = createAudio({ music: 0, sfx: 0.8 });
+      audio.prepare();
+      ctx.state = 'suspended';
+      audio.unlock();
+      audio.play('week', won);
+      expect(ctx.starts).toEqual([]);
+      ctx.resumed();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cups()).toBe(won);
+      expect(ctx.starts.length).toBeGreaterThan(0);
+    });
+  }
+
+  it('the groups come 0.75 s apart, and the last run only with three', () => {
+    ready().play('week', 3);
+    const at = ctx.starts.filter((_, i) => Math.abs(ctx.lengths[i]! - 0.35) < 0.001);
+    expect(at.slice(1).map((t, i) => t - at[i]!)).toEqual([expect.closeTo(0.75), expect.closeTo(0.75)]);
+    expect(Math.max(...ctx.starts)).toBeCloseTo(0.01 + 2.45 + 3 * 0.07);
+  });
+
+  it('opened a second time within 2 s, the summary is silent', () => {
+    const audio = ready();
+    audio.play('week', 2);
+    const n = ctx.starts.length;
+    ctx.currentTime = 1;
+    audio.play('week', 2);
+    expect(ctx.starts).toHaveLength(n);
+  });
+
+  it('a close sound that still waits for a level-up gives way to the cups', () => {
+    const audio = ready();
+    audio.handleEvents([{ type: 'level_up', level: 2, unlocks: { menu: [], upgrades: [], tools: [] } }, { type: 'dayEnded', day: 7 }], { guests: 0, skipping: true });
+    const before = ctx.gains.map((g) => g.gain.setTargetAtTime.mock.calls.length);
+    ctx.currentTime = 0.5;
+    audio.play('week', 1);
+    const faded = ctx.gains.slice(0, before.length).filter((g, i) => g.gain.setTargetAtTime.mock.calls.slice(before[i]).some(([to]) => to === 0));
+    expect(faded).toHaveLength(1);
+  });
+});
+
+describe('the music steps back', () => {
+  /** [level, time] steps of the music for `play`. */
+  function steps(run: (audio: Audio) => void): [number, number][] {
+    const audio = ready();
+    run(audio);
+    // Buses first: music, sounds, then the one that goes down.
+    return ctx.gains[2]!.gain.setTargetAtTime.mock.calls.map(([to, at]) => [to as number, at as number]);
+  }
+
+  it('to 25% for the end of the day, a level-up and the cups, then back', () => {
+    expect(steps((a) => a.play('close'))).toEqual([[0.25, expect.closeTo(0.01)], [1, expect.closeTo(1.61)]]);
+    expect(steps((a) => a.play('levelup'))).toEqual([[0.25, expect.closeTo(0.01)], [1, expect.closeTo(2.21)]]);
+    expect(steps((a) => a.play('week', 3))).toEqual([[0.25, expect.closeTo(0.01)], [1, expect.closeTo(4.11)]]);
+  });
+
+  it('not for the sounds of the guests', () => {
+    expect(steps((a) => (['doorbell', 'steam', 'cup', 'coin', 'good', 'open'] as const).forEach((n) => a.play(n)))).toEqual([]);
+  });
+});
