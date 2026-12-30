@@ -127,6 +127,20 @@ describe('createDayCycle', () => {
     expect(hemi.intensity).toBeCloseTo(lightingFor('low').hemi);
   });
 
+  it('gives the fill of a new quality its own share of the evening violet', () => {
+    const { scene, sun, hemi } = newScene();
+    const cycle = createDayCycle(scene, sun, 'medium');
+    cycle.update(newState(20 * 60), 0, 0, 0);
+    const medium = hemi.color.clone();
+    cycle.setQuality('low');
+    cycle.update(newState(20 * 60), 0, 0, 0);
+    const low = hemi.color.clone();
+    expect(low.equals(medium)).toBe(false);
+    const fresh = newScene();
+    createDayCycle(fresh.scene, fresh.sun, 'low').update(newState(20 * 60), 0, 0, 0);
+    expect(low.getHex()).toBe(fresh.hemi.color.getHex());
+  });
+
   /** sRGB 0..1 of the sky and ground colours of the fill at `minute`, and its strength over the rig scaled by the clock. */
   function fillAt(minute: number, weather: Weather = 'sunny', quality: Quality = 'medium'): { sky: number[]; ground: number[]; boost: number } {
     const { scene, sun, hemi } = newScene();

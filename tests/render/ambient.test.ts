@@ -264,6 +264,8 @@ describe('ambient by quality', () => {
     expect(shop.facade.fans[0]!.rotation.y).not.toBe(before[0]);
     expect(pointLights(scene)).toHaveLength(2);
     expect(lightPools(scene)).toHaveLength(2);
+    // The strength #264 asks for: weaker, the evening shop is violet and not warm.
+    expect(POINT_INTENSITY).toBe(9);
     ambient.dispose();
   });
 

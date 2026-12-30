@@ -1,10 +1,11 @@
-import { Group, Mesh, Scene, type InstancedBufferGeometry } from 'three';
+import { DirectionalLight, Group, Mesh, Scene, type InstancedBufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import { createActors, type Actors } from '../../src/render/actors';
-import { MAX_CONTACTS, SHADOW_MINUTES, ShadowClock, GroundShadows, castLength, contactsFor, withoutCasters, type People } from '../../src/render/scene/ground';
+import { MAX_CONTACTS, GroundShadows, castLength, type People } from '../../src/render/scene/ground';
 import { COUNTER_HEIGHT } from '../../src/render/scene/equipment';
-import { SHADOWS, shadowsFor } from '../../src/render/scene/renderer';
+import { SHADOWS, applyShadowRig, shadowsFor } from '../../src/render/scene/renderer';
+import { SHADOW_FADE, SHADOW_MINUTES, ShadowClock, WALL_FRAMES, contactsFor, shadowFade, withoutCasters } from '../../src/render/scene/shadows';
 import { ShopView } from '../../src/render/scene/shop';
 import { createStreet } from '../../src/render/street';
 import { UPGRADES } from '../../src/sim/data/upgrades';
@@ -316,13 +317,49 @@ describe('the still shadow map', () => {
     expect(clock.due(1001)).toBe(false);
   });
 
+  it('is drawn every few frames while a wall moves, and once more when it stops', () => {
+    const clock = new ShadowClock();
+    clock.drawn(1000);
+    const drawn: number[] = [];
+    const stops: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      if (clock.walls(i >= 2 && i < 12)) stops.push(i);
+      if (!clock.due(1000)) continue;
+      drawn.push(i);
+      clock.drawn(1000);
+    }
+    expect(drawn).toEqual([2, 2 + WALL_FRAMES, 2 + 2 * WALL_FRAMES, 12]);
+    expect(stops).toEqual([12]);
+  });
+
+  it('comes in with no jump', () => {
+    expect(shadowFade(0)).toBe(0);
+    expect(shadowFade(SHADOW_FADE / 2)).toBeCloseTo(0.5);
+    expect(shadowFade(SHADOW_FADE)).toBe(1);
+    expect(shadowFade(9)).toBe(1);
+  });
+
+  it('gives the sun the size, the blur and the darkness of each quality, and a map that is still only at Vừa', () => {
+    const sun = new DirectionalLight();
+    const map = { autoUpdate: true };
+    for (const quality of ['medium', 'high', 'medium'] as const) {
+      const rig = SHADOWS[quality]!;
+      applyShadowRig(rig, sun, map);
+      expect(sun.shadow.mapSize.toArray()).toEqual([rig.size, rig.size]);
+      expect(sun.shadow.radius).toBe(rig.radius);
+      expect(sun.shadow.intensity).toBe(rig.intensity);
+      expect(map.autoUpdate).toBe(quality === 'high');
+    }
+  });
+
   it('leaves out people, traffic and buildings for that one draw, then puts them back, also when it throws', () => {
     const scene = new Scene();
     const street = createStreet(scene, { quality: 'high' });
     const root = scene.getObjectByName('street')!;
     const casters = (): number => {
       let n = 0;
-      root.traverse((o) => void (n += o.castShadow ? 1 : 0));
+      // three draws no hidden one into the map.
+      root.traverseVisible((o) => void (n += o.castShadow ? 1 : 0));
       return n;
     };
     const before = casters();

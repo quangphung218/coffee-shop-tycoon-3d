@@ -747,6 +747,7 @@ export class ShopView {
 
   constructor(scene: Scene, quality: Quality = 'medium') {
     const ground = new Mesh(part(new PlaneGeometry(160, 160), PALETTE.ground, 0, 0, 0, 0, -Math.PI / 2), SHARED_MATERIAL);
+    ground.name = 'lawn';
     ground.position.y = -0.06;
     ground.receiveShadow = true;
     this.root.add(ground);

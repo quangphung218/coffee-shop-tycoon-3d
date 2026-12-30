@@ -870,7 +870,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
    2. `world.prepare()` làm sẵn nhãn của mọi icon (`LABEL_BUBBLES`, `LABEL_FACES`, gồm ngôi sao `VIP_ICON` trên đầu khách `vip`).
    3. `world.prepare()` đưa `WARM_BODIES` nhân vật và `WARM_COINS` popup xu vào pool.
    4. `world.prepare()` biên dịch shader bằng `compileAsync` và nạp texture nhãn bằng `renderer.initTexture`.
-   5. `world.prepare()` vẽ một khung warm-up trên canvas còn ẩn, để nạp geometry và shader bóng đổ lên GPU. Khung này có nhân vật đủ kiểu khách và tâm trạng, kèm nhãn, hơi, xu.
+   5. `world.prepare()` vẽ một khung warm-up trên canvas còn ẩn, để nạp geometry lên GPU. Khung này có nhân vật đủ kiểu khách và tâm trạng, kèm nhãn, hơi, xu. Ở mức Cao, khung này nạp cả shader bóng đổ. Ở mức Vừa, bóng vào cảnh sau `cst:world` ([Khi chơi](#khi-chơi)).
 
    Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy sim, chỉ bỏ qua phần vẽ.
 5. Sau `cst:world`, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)).
@@ -1124,14 +1124,22 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 - Mỗi máy và dụng cụ (`espresso`, `fast`, `grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`) là một mesh gộp (`machineGeometry` trong `equipment.ts`), một draw call. Quầy (`counterGeometry`) cũng vậy.
 - Máy và quầy đổi hình theo bậc `upgradeTier` (0..3, `getShopLayout` ghi vào `tier`). Bậc 0 và 1 là hình gốc. Bậc 2 thêm chi tiết chức năng và đế thép. Bậc 3 có đế vàng và huy hiệu sao vàng. Số tam giác bậc 3 không quá 1,6 lần bậc 1. Bàn ghế, dù và trang trí cũng đổi hình theo bậc ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
 
-Bóng đổ (`src/render/scene/ground.ts`, `SHADOWS` trong `renderer.ts`, #264):
+Bóng đổ (`src/render/scene/shadows.ts`, `ground.ts`, `SHADOWS` trong `renderer.ts`, #264):
 
-- Mức Vừa dùng một shadow map tĩnh 1536 px (`shadowMap.autoUpdate = false`). `ShadowClock` cho vẽ lại khi bố cục, tường, đồ khách tặng, mức đồ họa hoặc WebGL context đổi, và sau mỗi `SHADOW_MINUTES` (6) phút game.
+- Mức Vừa dùng một shadow map tĩnh 1536 px (`shadowMap.autoUpdate = false`). `ShadowClock` cho vẽ lại khi bố cục, đồ khách tặng, mức đồ họa hoặc WebGL context đổi, và sau mỗi `SHADOW_MINUTES` (6) phút game.
+- Khi tường đang nâng hoặc hạ, map chỉ vẽ lại mỗi `WALL_FRAMES` (4) khung. Khi tường dừng, map vẽ thêm một lần. Khung đó luôn được vẽ, kể cả lúc tạm dừng.
+- Bóng ở mức Vừa không làm game mở chậm hơn, vì chúng vào cảnh sau `cst:world`. Thứ tự:
+  1. Lần `update()` đầu tiên gọi `import('./ground')`. File này là một chunk riêng.
+  2. `compileAsync` biên dịch shader của bóng tiếp xúc.
+  3. Shadow map được vẽ lần đầu, lúc độ đậm còn là 0.
+  4. Hai loại bóng cùng đậm dần trong `SHADOW_FADE` (0,9) giây.
+
+  Nếu chunk không tải được, quán chỉ thiếu bóng tiếp xúc.
 - Yêu cầu vẽ lại giữ nguyên tới khi có một khung được vẽ, vì `RenderGate` có thể bỏ khung lúc tạm dừng.
 - Người, xe và toà nhà không vào map tĩnh. `withoutCasters` tắt `castShadow` của chúng trong đúng khung vẽ map, rồi bật lại. Thêm vật biết đi trên phố thì thêm nó vào `Street.uncast`.
 - Mức Cao vẽ map 2048 px mỗi khung, có cả người và xe.
 - `GroundShadows` vẽ mọi bóng tiếp xúc bằng một mesh instanced, một draw call, tối đa `MAX_CONTACTS` (160). Mỗi bàn và các ghế của nó là một bản (`chairs`). Đồ đạc được ghi trước, rồi tới bóng chân của mọi người, sau cùng là bóng ngược nắng. Quán lớn nhất đủ 56 khách ngồi và 15 người đứng vẫn vừa giới hạn này.
-- Phần đứng yên (tường, bàn, ghế, chậu cây, quầy, máy, đồ khách tặng) chỉ ghi lại khi nó đổi. Phần người ghi mỗi khung từ `Actors.eachPerson`. Hàm này cho biết mỗi người ngồi tới đâu (0 đứng, 1 đã ngồi). Nhờ vậy, bóng chân trượt theo chân lúc ngồi xuống và đứng dậy.
+- Phần đứng yên (tường, bàn, ghế, chậu cây, quầy, máy, đồ khách tặng) chỉ ghi lại khi nó đổi. Khi tường chạy, chỉ phần tường được ghi lại. Phần người ghi mỗi khung từ `Actors.eachPerson`. Hàm này cho biết mỗi người ngồi tới đâu (0 đứng, 1 đã ngồi). Nhờ vậy, bóng chân trượt theo chân lúc ngồi xuống và đứng dậy.
 - Người đứng có thêm một bóng mềm ngược hướng nắng ở mức Vừa. Mức Cao đã có bóng thật nên không vẽ bóng này.
 - Bóng tiếp xúc vẽ trước mọi vật trong suốt (`renderOrder` −1), nên không làm tối nhãn, bong bóng hay vùng sáng dưới đèn.
 - Mức Thấp không có shadow map và không có mesh bóng tiếp xúc trong cảnh.

@@ -95,6 +95,15 @@ export function shadowsFor(quality: Quality): boolean {
   return SHADOWS[quality] !== null;
 }
 
+/** Sets the sun and the shadow map to `rig`. index.ts sets the darkness again each frame, for the fade. */
+export function applyShadowRig(rig: Readonly<ShadowRig>, sun: DirectionalLight, shadowMap: Pick<WebGLRenderer['shadowMap'], 'autoUpdate'>): void {
+  // three resizes the map to mapSize the next time it draws it.
+  sun.shadow.mapSize.set(rig.size, rig.size);
+  sun.shadow.radius = rig.radius;
+  sun.shadow.intensity = rig.intensity;
+  shadowMap.autoUpdate = rig.live;
+}
+
 export interface SceneRenderer {
   readonly renderer: WebGLRenderer;
   readonly scene: Scene;
@@ -154,13 +163,7 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
     sun.intensity = lights.sun;
     scene.environmentIntensity = scene.environment ? lights.env : 0;
     const rig = SHADOWS[quality];
-    if (rig) {
-      // three resizes the map to mapSize the next time it draws it.
-      sun.shadow.mapSize.set(rig.size, rig.size);
-      sun.shadow.radius = rig.radius;
-      sun.shadow.intensity = rig.intensity;
-      renderer.shadowMap.autoUpdate = rig.live;
-    }
+    if (rig) applyShadowRig(rig, sun, renderer.shadowMap);
     const shadows = rig !== null;
     if (renderer.shadowMap.enabled !== shadows) {
       renderer.shadowMap.enabled = shadows;

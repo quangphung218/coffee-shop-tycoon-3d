@@ -1,4 +1,4 @@
-import { BufferAttribute, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicMaterial, type Object3D, type Scene } from 'three';
+import { BufferAttribute, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshBasicMaterial, type Scene } from 'three';
 import type { Quality } from '../../save/settings';
 import {
   BACK_COUNTER_TOP_DEPTH,
@@ -21,14 +21,15 @@ import type { ShopLayout } from '../../sim/upgrades';
 import type { Actors } from '../actors';
 import { BACK_COUNTER_HEIGHT, COUNTER_HEIGHT } from './equipment';
 import { WALL_HEIGHT, WALL_LOW } from './parts';
+import { contactsFor } from './shadows';
 import type { ShopView } from './shop';
 
 /**
  * What ties things to the floor (#264): one soft contact shadow under each
  * piece of furniture, object on a counter, wall and person, all in one
- * instanced draw call, and the clock of the still shadow map of medium
- * quality. Low quality has neither. Reads the shop and the people, never
- * changes them.
+ * instanced draw call. Low quality has none. Reads the shop and the people,
+ * never changes them. index.ts loads this module once the scene shows, so
+ * the game does not open later for it.
  */
 
 /**
@@ -74,23 +75,23 @@ const SEATED_FEET = 0.28;
 /** Corner radius of the square ones. */
 const CORNER = 0.06;
 
-/** Whether a quality draws contact shadows. */
-export function contactsFor(quality: Quality): boolean {
-  return quality !== 'low';
-}
-
 /** Length of the soft shadow of a standing person when the sun is at height `sunY` (0..1, its unit vector's y). */
 export function castLength(sunY: number): number {
   return sunY > 0 ? Math.min(CAST_MAX, CAST_HEIGHT / sunY) : CAST_MAX;
 }
 
-function contactGeometry(): InstancedBufferGeometry {
+/** Numbers of one contact, in the order of the attributes of contactGeometry(). */
+const STRIDE = 10;
+
+/** All attributes share `buffer`, so a frame sends one buffer to the GPU, not four. */
+function contactGeometry(buffer: InstancedInterleavedBuffer): InstancedBufferGeometry {
   const g = new InstancedBufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
-  for (const [name, size] of [['place', 4], ['shape', 4], ['strength', 1], ['chairs', 1]] as const) {
-    g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(MAX_CONTACTS * size), size).setUsage(DynamicDrawUsage));
-  }
+  g.setAttribute('place', new InterleavedBufferAttribute(buffer, 4, 0));
+  g.setAttribute('shape', new InterleavedBufferAttribute(buffer, 4, 4));
+  g.setAttribute('strength', new InterleavedBufferAttribute(buffer, 1, 8));
+  g.setAttribute('chairs', new InterleavedBufferAttribute(buffer, 1, 9));
   g.instanceCount = 0;
   return g;
 }
@@ -150,10 +151,7 @@ export type People = Pick<Actors, 'eachPerson'>;
 
 export class GroundShadows {
   readonly mesh: Mesh<InstancedBufferGeometry, MeshBasicMaterial>;
-  private readonly place: Float32Array;
-  private readonly shape: Float32Array;
-  private readonly strength: Float32Array;
-  private readonly chairs: Float32Array;
+  private readonly buffer = new InstancedInterleavedBuffer(new Float32Array(MAX_CONTACTS * STRIDE), STRIDE);
   private quality: Quality;
   private layout: ShopLayout | null = null;
   private counterScale = 1;
@@ -173,39 +171,46 @@ export class GroundShadows {
     private readonly shop: ShopView,
     quality: Quality = 'medium',
   ) {
-    const geometry = contactGeometry();
-    this.place = geometry.getAttribute('place').array as Float32Array;
-    this.shape = geometry.getAttribute('shape').array as Float32Array;
-    this.strength = geometry.getAttribute('strength').array as Float32Array;
-    this.chairs = geometry.getAttribute('chairs').array as Float32Array;
-    this.mesh = new Mesh(geometry, contactMaterial());
+    this.buffer.setUsage(DynamicDrawUsage);
+    this.mesh = new Mesh(contactGeometry(this.buffer), contactMaterial());
     this.mesh.name = 'contact-shadows';
     this.mesh.frustumCulled = false;
     // Before every other see-through thing: a tag or a light pool is never darkened.
     this.mesh.renderOrder = -1;
     this.mesh.raycast = () => {};
     this.quality = quality;
-    this.attach();
   }
 
+  /** The next update() puts the mesh back in the scene at a quality that draws it. */
   setQuality(quality: Quality): void {
     this.quality = quality;
     this.stale = true;
-    this.attach();
+    if (!contactsFor(quality)) this.mesh.removeFromParent();
+  }
+
+  /** 0 (not to be seen) to 1. */
+  setFade(fade: number): void {
+    this.mesh.material.opacity = fade;
   }
 
   /** Follows the shop and the people of this frame; `sunDir` points at the sun. Call after their update(). Allocates only on a new layout. */
   update(people: People, sunDir: readonly [number, number, number]): void {
     const layout = this.shop.current;
     if (!contactsFor(this.quality) || !layout) return;
+    if (!this.mesh.parent) this.scene.add(this.mesh);
     const scale = this.shop.counterScale;
-    if (this.stale || layout !== this.layout || scale !== this.counterScale || this.shop.wallsMoving || this.shop.giftsChanged) {
+    if (this.stale || layout !== this.layout || scale !== this.counterScale || this.shop.giftsChanged) {
       this.stale = false;
       this.layout = layout;
       this.counterScale = scale;
       this.count = 0;
+      this.addWalls(layout);
       this.addShop(layout);
       this.still = this.count;
+    } else if (this.shop.wallsMoving) {
+      // The walls come first, so only their part is written again.
+      this.count = 0;
+      this.addWalls(layout);
     }
     this.count = this.still;
     const flat = Math.hypot(sunDir[0], sunDir[2]) || 1;
@@ -217,12 +222,8 @@ export class GroundShadows {
     // Feet first: past the limit someone loses the second shadow, not the one that ties them to the floor.
     people.eachPerson(this.addFeet);
     if (this.castLen > 0) people.eachPerson(this.addCast);
-    const { geometry } = this.mesh;
-    geometry.instanceCount = this.count;
-    geometry.getAttribute('place').needsUpdate = true;
-    geometry.getAttribute('shape').needsUpdate = true;
-    geometry.getAttribute('strength').needsUpdate = true;
-    geometry.getAttribute('chairs').needsUpdate = true;
+    this.mesh.geometry.instanceCount = this.count;
+    this.buffer.needsUpdate = true;
   }
 
   /** Contacts drawn: all, and the still ones under the shop (tests). */
@@ -236,25 +237,20 @@ export class GroundShadows {
     this.mesh.material.dispose();
   }
 
-  private attach(): void {
-    if (contactsFor(this.quality)) this.scene.add(this.mesh);
-    else this.mesh.removeFromParent();
-  }
-
   private add(x: number, y: number, z: number, halfX: number, halfZ: number, radius: number, soft: Soft, strength = soft.strength, yaw = 0, chairs = 0): void {
     if (this.count >= MAX_CONTACTS) return;
-    const i = this.count++;
-    const { place, shape } = this;
-    place[i * 4] = x;
-    place[i * 4 + 1] = y;
-    place[i * 4 + 2] = z;
-    place[i * 4 + 3] = yaw;
-    shape[i * 4] = halfX;
-    shape[i * 4 + 1] = halfZ;
-    shape[i * 4 + 2] = radius;
-    shape[i * 4 + 3] = soft.blur;
-    this.strength[i] = strength;
-    this.chairs[i] = chairs;
+    const i = this.count++ * STRIDE;
+    const a = this.buffer.array;
+    a[i] = x;
+    a[i + 1] = y;
+    a[i + 2] = z;
+    a[i + 3] = yaw;
+    a[i + 4] = halfX;
+    a[i + 5] = halfZ;
+    a[i + 6] = radius;
+    a[i + 7] = soft.blur;
+    a[i + 8] = strength;
+    a[i + 9] = chairs;
   }
 
   private round(x: number, y: number, z: number, soft: Soft, half = soft.half): void {
@@ -265,7 +261,7 @@ export class GroundShadows {
     this.add(x, FLOOR_Y, z, halfX, halfZ, CORNER, soft);
   }
 
-  private addShop(layout: ShopLayout): void {
+  private addWalls(layout: ShopLayout): void {
     const spans = wallSpans(layout);
     for (let i = 0; i < spans.length; i++) {
       const [x, z, w, d] = spans[i]!;
@@ -273,6 +269,9 @@ export class GroundShadows {
       const strength = WALL_STRENGTH_LOW + (WALL_STRENGTH_UP - WALL_STRENGTH_LOW) * up;
       this.add(x, FLOOR_Y, z, w / 2, d / 2, CORNER, { half: 0, blur: WALL_BLUR, strength });
     }
+  }
+
+  private addShop(layout: ShopLayout): void {
     for (const p of doorPlanters(layout)) this.box(p.x, p.z, PLANTER_HALF, PLANTER_HALF, COUNTER);
 
     const { pos, width } = layout.counter;
@@ -324,49 +323,4 @@ export class GroundShadows {
     const y = this.onStep(x, z) ? STEP_Y : FLOOR_Y;
     this.add(x + this.castX * mid, y, z + this.castZ * mid, mid + CAST.half, CAST.half, CAST.half, CAST, CAST.strength * (1 - Math.max(0, sit)), this.castYaw);
   };
-}
-
-/** Game minutes the still shadow map stays before the sun has moved enough to draw it again. */
-export const SHADOW_MINUTES = 6;
-
-/**
- * When the still shadow map is due. `mark()` asks for it (layout, walls, an
- * object of a guest, quality, a new WebGL context); the clock asks for it
- * every SHADOW_MINUTES. The request stays until `drawn()`, since a paused
- * frame may not be drawn at all (RenderGate).
- */
-export class ShadowClock {
-  private last = NaN;
-  private marked = true;
-
-  mark(): void {
-    this.marked = true;
-  }
-
-  /** `clock` is the day and minute of the game in minutes; a clock that went back (another save) is due too. */
-  due(clock: number): boolean {
-    return this.marked || !(clock >= this.last && clock < this.last + SHADOW_MINUTES);
-  }
-
-  drawn(clock: number): void {
-    this.marked = false;
-    this.last = clock;
-  }
-}
-
-/** Runs `draw` with every mesh in `roots` casting no shadow, then puts each one back. */
-export function withoutCasters(roots: readonly Object3D[], draw: () => void): void {
-  const muted: Object3D[] = [];
-  for (const root of roots) {
-    root.traverse((o) => {
-      if (!o.castShadow) return;
-      o.castShadow = false;
-      muted.push(o);
-    });
-  }
-  try {
-    draw();
-  } finally {
-    for (const o of muted) o.castShadow = true;
-  }
 }
