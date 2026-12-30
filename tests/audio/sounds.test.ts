@@ -92,7 +92,7 @@ describe('the notes (#276)', () => {
     expect(semitones('angry', 1)).toEqual([-9, -12]);
   });
 
-  it('every instrument stays under its level, starts and ends in silence; a loop has no click at its seam', () => {
+  it('every instrument stays under its level, starts and ends in silence', () => {
     for (const id of INSTRUMENTS) {
       let out = new Float32Array(0);
       const ctx = { createBuffer: (_c: number, n: number) => ({ getChannelData: () => (out = out.length ? out : new Float32Array(n)) }) };
@@ -100,11 +100,28 @@ describe('the notes (#276)', () => {
       const peak = out.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
       expect(peak, id).toBeGreaterThan(0.69);
       expect(peak, id).toBeLessThan(0.81);
-      const step = (i: number): number => Math.abs(out[i]! - out.at(i - 1)!);
-      // A loop goes from its end to its start with no larger step than it has inside.
-      if (id === 'talk' || id === 'rain') expect(step(0), id).toBeLessThan(out.reduce((m, _, i) => (i ? Math.max(m, step(i)) : m), 0));
-      else expect([Math.abs(out[0]!), Math.abs(out.at(-1)!)], id).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2)]);
+      // A loop never ends.
+      if (id !== 'talk' && id !== 'rain') expect([Math.abs(out[0]!), Math.abs(out.at(-1)!)], id).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2)]);
     }
+  });
+});
+
+describe('a loop (#276)', () => {
+  it.each(['talk', 'rain'] as const)('%s has no click at its seam and is as loud there as elsewhere', (id) => {
+    let out = new Float32Array(0);
+    makeInstrument({ createBuffer: (_c: number, n: number) => ({ getChannelData: () => (out = out.length ? out : new Float32Array(n)) }) } as unknown as BaseAudioContext, id);
+    const n = out.length;
+    const at = (i: number): number => out[(i + n) % n]!;
+    /** How far sample `i` is from where the two before it were going. */
+    const bend = (i: number): number => Math.abs(at(i) - 2 * at(i - 1) + at(i - 2));
+    const near = Array.from({ length: 400 }, (_, i) => i - 200).filter((i) => i !== 0 && i !== 1);
+    const usual = near.reduce((sum, i) => sum + bend(i), 0) / near.length;
+    // The first sample after the end goes on from the last ones.
+    expect(Math.max(bend(0), bend(1))).toBeLessThan(5 * usual);
+    const loud = (from: number, to: number): number => Math.sqrt(Array.from({ length: to - from }, (_, i) => at(from + i) ** 2).reduce((a, b) => a + b, 0) / (to - from));
+    const seam = loud(0, 6000) / loud(6000, n);
+    expect(seam).toBeGreaterThan(0.5);
+    expect(seam).toBeLessThan(2);
   });
 });
 
