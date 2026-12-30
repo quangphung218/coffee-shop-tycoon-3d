@@ -1,13 +1,15 @@
-import { BufferGeometry, DirectionalLight, InstancedBufferGeometry, Scene, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial } from 'three';
+import { BufferGeometry, DirectionalLight, InstancedBufferGeometry, InstancedMesh, Scene, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import { POSE_EPSILON, RenderGate, type GateFrame } from '../../src/render/scene/renderGate';
+import { createNightScene } from '../../src/game';
 import { dispatch, step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade } from '../../src/sim/upgrades';
 import { DEFAULT_ZOOM, homeZoom } from '../../src/render/scene/camera';
 import { ShopView } from '../../src/render/scene/shop';
 import type { GameState } from '../../src/sim/types';
+import { modelsFile } from './models-file';
 
 // #111: behind the Tạm dừng screen nothing in the shop moves, so the scene is
 // drawn once and then only when it changes, not 60 times a second.
@@ -191,6 +193,133 @@ describe('World.update with the game paused (#111)', () => {
     }
   });
 
+  describe('and the Blender models (#266)', () => {
+    /** Stands in for the network; `answer` is what every request gets. */
+    function network(answer: () => Promise<unknown>): ReturnType<typeof vi.fn> {
+      const fetch = vi.fn(answer);
+      vi.stubGlobal('fetch', fetch);
+      return fetch;
+    }
+    const good = async (): Promise<unknown> => ({ ok: true, arrayBuffer: async () => modelsFile() });
+    const settled = async (): Promise<void> => {
+      await vi.dynamicImportSettled();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    const chairs = (scene: Scene): BufferGeometry => {
+      let found: BufferGeometry | null = null;
+      scene.traverse((o) => {
+        if (o instanceof InstancedMesh && o.geometry.userData.shadow) found = o.geometry;
+      });
+      return found!;
+    };
+
+    it('asks for nothing until loadModels(), then once, and draws a paused game again with a new shadow', async () => {
+      vi.useFakeTimers({ toFake: ['performance'] });
+      try {
+        const fetch = network(good);
+        const { w, render, scene, shadowDraws } = await world();
+        const state = game();
+        // The settings set the quality before the scene shows.
+        w.setQuality('medium');
+        frames(w, render, state, 120);
+        await groundLoaded();
+        frames(w, render, state, 120);
+        dispatch(state, { type: 'set_paused', paused: true });
+        frames(w, render, state, 60);
+        await settled();
+        expect(fetch).not.toHaveBeenCalled();
+        expect(chairs(scene)).toBeNull();
+        expect(frames(w, render, state, 60)).toBe(0);
+        const shadows = shadowDraws();
+        w.loadModels();
+        w.loadModels();
+        await settled();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(String(fetch.mock.calls[0]![0])).toMatch(/shop-models.*\.glb/);
+        expect(chairs(scene)).not.toBeNull();
+        expect(frames(w, render, state, 60)).toBe(1);
+        expect(shadowDraws()).toBe(shadows + 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('asks for no file at Thấp, and for it once the setting goes up', async () => {
+      const fetch = network(good);
+      const { w, scene } = await world(800, 600, 'low');
+      w.update(game(), 0);
+      w.loadModels();
+      await settled();
+      w.setQuality('low');
+      await settled();
+      expect(fetch).not.toHaveBeenCalled();
+      w.setQuality('medium');
+      await settled();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(chairs(scene)).not.toBeNull();
+      w.setQuality('low');
+      expect(chairs(scene)).toBeNull();
+      w.setQuality('high');
+      await settled();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(chairs(scene)).not.toBeNull();
+    });
+
+    it('keeps the chair at Thấp when the setting goes down while the file is on its way', async () => {
+      let give!: (r: unknown) => void;
+      network(() => new Promise((r) => (give = r)));
+      const { w, scene } = await world();
+      w.update(game(), 0);
+      w.loadModels();
+      await settled();
+      w.setQuality('low');
+      give(await good());
+      await settled();
+      expect(chairs(scene)).toBeNull();
+      w.setQuality('medium');
+      expect(chairs(scene)).not.toBeNull();
+    });
+
+    it.each([
+      ['no network', async () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['a 404', async () => ({ ok: false, status: 404 })],
+      ['a damaged file', async () => ({ ok: true, arrayBuffer: async () => modelsFile().slice(0, 5000) })],
+      ['a page instead of the file', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(300) })],
+    ])('keeps the chairs from code with %s, and the game goes on', async (_, answer) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      network(answer);
+      const { w, render, scene } = await world();
+      const state = game();
+      w.update(state, 0);
+      w.loadModels();
+      await settled();
+      expect(warn).toHaveBeenCalledWith('models did not load', expect.any(Error));
+      expect(error).not.toHaveBeenCalled();
+      expect(chairs(scene)).toBeNull();
+      const before = render.mock.calls.length;
+      w.update(state, 0);
+      expect(render.mock.calls.length).toBe(before + 1);
+      vi.restoreAllMocks();
+    });
+
+    it('leaves a world that is gone alone', async () => {
+      let give!: (r: unknown) => void;
+      network(() => new Promise((r) => (give = r)));
+      const { w, scene } = await world();
+      const mark = vi.spyOn(performance, 'mark');
+      w.update(game(), 0);
+      w.loadModels();
+      await settled();
+      w.dispose();
+      give(await good());
+      await settled();
+      expect(mark).not.toHaveBeenCalledWith('cst:models');
+      expect(chairs(scene)).toBeNull();
+      mark.mockRestore();
+    });
+  });
+
   it('draws no bubble or tag through the roof on the way in, and all of them in the shop (#263)', async () => {
     vi.useFakeTimers({ toFake: ['performance'] });
     try {
@@ -211,6 +340,35 @@ describe('World.update with the game paused (#111)', () => {
       w.setOpening({ k: 1, door: 1, grow: 1, frame });
       frames(w, render, state, 2);
       expect(sprites).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('at night, with a box at the door (#265), the street is drawn once, and once more for a new view', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, scene } = await world();
+      const night = createNightScene(game());
+      const pose = (x: number, box = true): Parameters<typeof w.setOpening>[0] => ({ k: 0, door: 0, grow: 1, still: true, box, frame: { x, y: 300, perMetre: 60 } });
+      /** main.ts hands the pose over every frame. */
+      const stand = (n: number, x: number): number => {
+        const before = render.mock.calls.length;
+        for (let i = 0; i < n; i++) {
+          w.setOpening(pose(x));
+          frames(w, render, night, 1);
+        }
+        return render.mock.calls.length - before;
+      };
+      // The street has just come up: shadows and walls take their places.
+      stand(120, 400);
+      expect(stand(600, 400)).toBe(0);
+      // The phone was turned.
+      expect(stand(600, 500)).toBeGreaterThanOrEqual(1);
+      expect(stand(600, 500)).toBe(0);
+      let vehicles = 0;
+      scene.traverseVisible((o) => void (/car|bike|vehicle|motor/i.test(o.name) && vehicles++));
+      expect(vehicles).toBe(0);
     } finally {
       vi.useRealTimers();
     }

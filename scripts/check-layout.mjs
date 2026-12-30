@@ -104,12 +104,14 @@
 // notice; it must not overflow, as it opens and with the question of a failed
 // save, its button labels stay on one line and every button is at least
 // --size-target. The restored context brings Tạm dừng back, the day still paused.
-// #193 "Có bản mới" (part "update") at the LOAD_VIEWPORTS sizes, with a
-// stand-in for a Service Worker whose new build waits: the line on the Main
-// Menu, the toast in the shop and the toast of a failed save before the
-// reload. Each stays inside the viewport with its text whole, does not
-// overflow, its button label stays on one line and every button is at least
-// --size-target; the toasts do not cover the dock or a HUD cluster.
+// #193 #265 "Có hàng mới về" (part "update") at the DELIVERY_VIEWPORTS sizes,
+// with a stand-in for a Service Worker whose new build waits: the line on the
+// Main Menu, in Tạm dừng and Cài đặt, also with the reason of a failed save,
+// and the card at the end of the day with 1, 2 and 3 notes, with the storage
+// full, a failed save and a build that does not come. Each stays inside the
+// viewport with its text whole, does not overflow, its button label stays on
+// one line and every button is at least --size-target, the main one of the
+// card 58 px.
 // Second Pha chế tip (part "report"): the report that opens with the longest
 // hire tip, at HIRE_TIP_VIEWPORTS; the whole text shows inside its card.
 // #246 guests with a name (part "guests") at the GUEST_VIEWPORTS sizes: two
@@ -3836,17 +3838,33 @@ const LONGEST_NOTES = [
 ];
 if (LONGEST_NOTES.some((n) => [...n.vi, ...n.en].some((line) => line.length !== 45))) throw new Error('LONGEST_NOTES: every line must have 45 characters');
 
-/** #193: "Có bản mới" on the Main Menu, in the shop, and the question of a failed save. */
-async function checkUpdateNotice(browser, viewport, save, results) {
+/** The sizes of #265: phones held upright, a phone on its side, a tablet and a desktop. */
+const DELIVERY_VIEWPORTS = [
+  { width: 320, height: 640 },
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+  { width: 568, height: 320 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+];
+
+/**
+ * #193 #265: "Có hàng mới về" on the Main Menu, in Tạm dừng and Cài đặt, and the
+ * card at the end of the day with `lines` notes; `full`: the newer build has no
+ * cache. With all three notes also the save that fails and the build that does not come.
+ */
+async function checkDelivery(browser, viewport, save, results, { lines, full }) {
   const size = `${viewport.width}×${viewport.height}`;
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const notes = LONGEST_NOTES.map((n) => ({ ...n, vi: n.vi.slice(0, lines), en: n.en.slice(0, lines) }));
   await context.addInitScript(
-    ({ now, save, settings, notes }) => {
+    ({ now, save, settings, notes, kept }) => {
       // A Service Worker is active and a newer build waits; nothing is really registered.
       const worker = (state) => Object.assign(new EventTarget(), {
         state,
         postMessage(message, ports) {
           if (message.type === 'NOTES') ports[0].postMessage(notes);
+          if (message.type === 'KEPT') ports[0].postMessage(kept);
         },
       });
       const registration = Object.assign(new EventTarget(), { active: worker('activated'), waiting: worker('installed'), installing: null, update: async () => undefined });
@@ -3855,47 +3873,99 @@ async function checkUpdateNotice(browser, viewport, save, results) {
       Date.now = () => now;
       localStorage.setItem('cst3d:settings', JSON.stringify(settings));
       localStorage.setItem(save.key, save.text);
+      globalThis.__storageFails = (on) => {
+        globalThis.__setItem ??= Storage.prototype.setItem;
+        Storage.prototype.setItem = on
+          ? () => {
+              throw new DOMException('full', 'QuotaExceededError');
+            }
+          : globalThis.__setItem;
+      };
     },
-    { now: FIXED_NOW, save, settings: QUIET_SETTINGS, notes: LONGEST_NOTES },
+    { now: FIXED_NOW, save, settings: QUIET_SETTINGS, notes, kept: !full },
   );
   try {
     const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
     await page.goto(URL_BASE);
     await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
-    const line = page.locator('[data-menu-line="update"]');
-    await line.waitFor();
-    await settle(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const probe = async (screen, sel, texts, clear) => {
       const fails = await page.evaluate(noticeProbe, { sel, texts, clear, target, eps: EPS });
       results.push({ viewport: size, screen, pass: fails.length === 0, detail: `nút ≥ ${target} px, chữ đủ`, fails });
-      await shot(page, `update-${screen.replace(/[^a-z]+/gi, '-')}-${size}-${LOCALE}-${TEXT_SIZE}`);
+      await shot(page, `update-${screen.replace(/[^a-z0-9]+/gi, '-')}-${size}-${LOCALE}-${TEXT_SIZE}`);
     };
-    // The card scrolls on a short screen.
-    await line.scrollIntoViewIfNeeded();
-    await probe('Bản mới: menu', '[data-menu-line="update"]', ['span[role="status"]'], '.w-menu .menu-list .btn, .w-menu .menu-foot');
-    await checkScreen(page, results, size, 'Bản mới: menu', { frame: 'nav.w-menu', scrollers: ['nav.w-menu'] });
+    /** The quiet line of `frame`: as it comes in, then with the reason of a failed save. */
+    const quiet = async (screen, frame, clear, scroller = frame) => {
+      const line = page.locator(`${frame} [data-menu-line="update"]`);
+      await line.waitFor();
+      await settle(page);
+      // The card scrolls on a short screen.
+      await line.scrollIntoViewIfNeeded();
+      await probe(`Hàng mới: ${screen}`, `${frame} [data-menu-line="update"]`, ['span[aria-live]'], clear);
+      await checkScreen(page, results, size, `Hàng mới: ${screen}`, { frame, scrollers: [scroller] });
+      if (frame === 'nav.w-menu') return;
+      await page.evaluate(() => globalThis.__storageFails(true));
+      const said = await line.locator('span[aria-live]').textContent();
+      await line.locator('[data-action="update"]').click();
+      await page.waitForFunction(({ frame, said }) => document.querySelector(`${frame} [data-menu-line="update"] span[aria-live]`).textContent !== said, { frame, said });
+      await page.evaluate(() => globalThis.__storageFails(false));
+      await line.scrollIntoViewIfNeeded();
+      await probe(`Hàng mới: ${screen}, chưa lưu được`, `${frame} [data-menu-line="update"]`, ['span[aria-live]'], clear);
+    };
+    if (lines === 3) await quiet('menu', 'nav.w-menu', '.w-menu .menu-list .btn, .w-menu .menu-foot');
     await page.locator(menuButton('continue')).click();
     await inShop(page);
-    // The shop says it only the morning after a day (#265).
+    // The shop says it only at the end of a day (#265).
     await page.locator('.rpt-layer:not([hidden]) [data-action="next-day"]').click();
-    const toast = page.locator('.toast', { has: page.locator('[data-action="update"]') });
-    await toast.waitFor();
-    // Hold it while measuring (it closes by itself).
-    await toast.dispatchEvent('pointerenter');
-    await settle(page);
-    const shown = await toast.locator('.toast-text').textContent();
-    if (shown !== LONGEST_NOTES[0][LOCALE].join('\n')) throw new Error(`the toast says "${shown}", not the three notes`);
-    await probe('Bản mới: trong quán', '.toast:has([data-action="update"])', ['.toast-title', '.toast-text'], '.hud > .hud-cluster, nav.dock');
-    await page.evaluate(() => {
-      Storage.prototype.setItem = () => {
-        throw new DOMException('full', 'QuotaExceededError');
-      };
-    });
-    await toast.locator('[data-action="update"]').click();
-    await page.locator('.toast [data-action="update-retry"]').waitFor();
-    await settle(page);
-    await probe('Bản mới: chưa lưu được', '.toast:has([data-action="update-retry"])', ['.toast-title', '.toast-text'], '.hud > .hud-cluster, nav.dock');
+    const card = page.locator('.w-delivery:visible');
+    /** The card stands at its place, all of it reachable. */
+    const night = async (screen) => {
+      await card.waitFor();
+      await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await settle(page);
+      const fails = await page.evaluate(({ target, eps }) => {
+        const fails = [];
+        const card = document.querySelector('.w-delivery');
+        const r = card.getBoundingClientRect();
+        if (r.left < -eps || r.right > innerWidth + eps || r.top < -eps || r.bottom > innerHeight + eps) fails.push(`the card ${r.left.toFixed(1)},${r.top.toFixed(1)}..${r.right.toFixed(1)},${r.bottom.toFixed(1)} outside ${innerWidth}×${innerHeight}`);
+        for (const b of card.querySelectorAll('button')) {
+          if (!b.checkVisibility()) continue;
+          b.scrollIntoView({ block: 'nearest' });
+          const q = b.getBoundingClientRect();
+          const min = b.matches('.btn-primary') ? 58 : target;
+          if (q.height < min - eps) fails.push(`"${b.textContent}" ${q.height.toFixed(1)} < ${min} px`);
+          if (!b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2))) fails.push(`a tap on "${b.textContent}" does not reach it`);
+        }
+        if (document.querySelector('.hud')?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) fails.push('the HUD shows at night');
+        return fails;
+      }, { target, eps: EPS });
+      results.push({ viewport: size, screen, pass: fails.length === 0, detail: `nút ≥ 58 và ${target} px, thẻ trong màn`, fails });
+      await checkScreen(page, results, size, screen, { frame: '.w-delivery', scrollers: ['.w-delivery'] });
+      await shot(page, `update-${screen.replace(/[^a-z0-9]+/gi, '-')}-${size}-${LOCALE}-${TEXT_SIZE}`);
+    };
+    await night(`Màn đêm: ${lines} ghi chú${full ? ', máy sắp đầy' : ''}`);
+    const shown = await card.locator('li').allTextContents();
+    if (shown.join('\n') !== notes[0][LOCALE].join('\n')) throw new Error(`the card says ${JSON.stringify(shown)}, not the notes`);
+    if (lines < 3) return;
+    // The next visit to this night: the failed save, then a site that does not answer.
+    const take = card.locator('[data-action="update"]');
+    await page.evaluate(() => globalThis.__storageFails(true));
+    await take.click();
+    await card.locator('[role="alert"]').waitFor();
+    await night('Màn đêm: chưa lưu được');
+    await page.evaluate(() => globalThis.__storageFails(false));
+    await page.route('**/*', (route) => (route.request().method() === 'HEAD' ? route.abort() : route.continue()));
+    await take.click();
+    await page.waitForFunction(() => document.querySelector('.w-delivery [data-action="update"]').hidden);
+    await night('Màn đêm: hàng chưa tới');
+    await card.locator('[data-action="update-later"]').click();
+    await page.unroute('**/*');
+    await inShop(page);
+    await page.locator('.hud [data-action="pause"]').click();
+    await quiet('Tạm dừng', '.w-pause', '.w-pause .menu-list .btn');
+    await page.locator('.w-pause .btn').filter({ hasText: LOCALE === 'vi' ? 'Cài đặt' : 'Settings' }).click();
+    await quiet('Cài đặt', '.settings-sheet', '.settings-sheet > .btn-primary, .settings-foot', '.settings-body');
   } finally {
     await context.close();
   }
@@ -4600,15 +4670,17 @@ const JOBS = [
     }
   }),
   job('update', async ({ browser, mods, overflow, out }) => {
-    // One tick before the report of day 1: the shop shows the notice after it.
+    // One tick before the report of day 1: the box comes after it.
     const updateSave = saveText(mods.save, playFirstDay(mods, { shopName: 'Cà Phê Gió Mùa Sài Gòn 1', difficulty: 'easy', seed: FIXED_NOW >>> 0, hires: HIRES }), FIXED_NOW);
-    for (const viewport of LOAD_VIEWPORTS) {
+    for (const viewport of DELIVERY_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
-      try {
-        await checkUpdateNotice(browser, viewport, updateSave, overflow);
-      } catch (err) {
-        out.error(`${size}: ${err.stack ?? err}`);
-        overflow.push({ viewport: size, screen: '#193: có bản mới', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      for (const state of [{ lines: 1, full: false }, { lines: 2, full: true }, { lines: 3, full: true }]) {
+        try {
+          await checkDelivery(browser, viewport, updateSave, overflow, state);
+        } catch (err) {
+          out.error(`${size}: ${err.stack ?? err}`);
+          overflow.push({ viewport: size, screen: `#265: hàng mới, ${state.lines} ghi chú`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+        }
       }
     }
   }),

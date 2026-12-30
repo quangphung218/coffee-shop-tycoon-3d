@@ -27,8 +27,12 @@ const PICTURES = [
   { file: 'street-evening.webp', minute: 19 * 60 },
 ];
 
-/** Runs in the page before the game: no frame of the scene draws a person. The game runs while the picture is taken, so a guest or a passer-by can come in after the save was made. */
-function hidePeople() {
+/**
+ * Runs in the page before the game: no frame of the scene draws a person or the traffic. The game runs while the
+ * picture is taken, so a guest or a passer-by can come in after the save was made. A car would stand in another place
+ * in each picture, before the door and the box of #265, and show twice while the day comes over the evening.
+ */
+function hideMovers() {
   const hook = new EventTarget();
   hook.addEventListener('observe', (e) => {
     const renderer = e.detail;
@@ -38,7 +42,9 @@ function hidePeople() {
       renderer.render = function (scene, camera) {
         const hidden = [];
         scene.traverse((o) => {
-          if (o.visible && o.children.some((c) => c.isSkinnedMesh)) hidden.push(o);
+          // Of the instanced meshes, only the traffic casts a shadow and is never culled (render/street/index.ts).
+          const traffic = o.isInstancedMesh && o.castShadow && !o.frustumCulled;
+          if (o.visible && (traffic || o.children.some((c) => c.isSkinnedMesh))) hidden.push(o);
         });
         for (const o of hidden) o.visible = false;
         try {
@@ -89,18 +95,18 @@ try {
     const state = playToScene(mods, { weather: 'sunny', minute });
     // The sign stays empty: the name goes on it in HTML (slice 4 of #263).
     state.shopName = '\u200b';
-    // Nobody in the picture: they walk in the live scene.
+    // Nobody in the picture and nothing on the road: they move in the live scene.
     state.customers = [];
     const save = saveText(mods.save, state);
     const context = await newContext(browser, { viewport: SIZE, deviceScaleFactor: SUPERSAMPLE, reducedMotion: 'reduce', settings: { quality: 'high' } });
     await context.addInitScript(({ key, text }) => localStorage.setItem(key, text), save);
-    await context.addInitScript(hidePeople);
+    await context.addInitScript(hideMovers);
     const page = await context.newPage();
     await openMenu(page, urlFor(PORT));
     await page.addStyleTag({
       content: `#ui, .street-art > :not(#street-door), .bulbs { display: none !important; } #scene { transition: none !important; }
         #street-door { position: fixed !important; left: ${FRAME.x}px !important; top: ${FRAME.y}px !important; width: ${FRAME.perMetre}px !important; }
-        .street-art { transform: none !important; }`,
+        .street-art { transform: none !important; translate: none !important; }`,
     });
     await page.locator('#scene.is-ready').waitFor();
     await sleep(1500);

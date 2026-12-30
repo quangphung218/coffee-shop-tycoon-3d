@@ -31,9 +31,11 @@
     "opening": "npm run build && node scripts/check-opening.mjs",
     "sw": "node scripts/check-sw.mjs",
     "perf:repeat": "node scripts/measure-repeat.mjs",
+    "perf:delivery": "node scripts/measure-delivery.mjs",
     "perf:frames": "npm run build && node scripts/measure-frames.mjs",
     "audio": "node scripts/measure-audio.mjs",
     "icons": "node scripts/build-icons.mjs",
+    "models": "\"${COFFEE_BPY:-$HOME/.cache/coffee-models/venv/bin/python}\" -I scripts/models/build.py node_modules/.cache/shop-models-raw.glb && node scripts/models/pack.mjs node_modules/.cache/shop-models-raw.glb",
     "probe:events": "vitest run --configLoader runner --config tests/longsim/vitest.probe.config.ts"
   },
   "dependencies": {

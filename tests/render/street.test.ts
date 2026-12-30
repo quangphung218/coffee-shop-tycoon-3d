@@ -377,6 +377,14 @@ describe('createStreet', () => {
     expect(all - shown()).toBe(8);
     street.setOpening(null);
     expect(shown()).toBe(all);
+    // The still street of the night (#265): no traffic, and nobody frozen before the door.
+    const people = scene.getObjectByName('street-walkers')!;
+    street.setOpening(0, true);
+    expect([all - shown(), people.visible]).toEqual([8, false]);
+    street.setOpening(0);
+    expect([all - shown(), people.visible]).toEqual([2, true]);
+    street.setOpening(null);
+    expect([shown(), people.visible]).toEqual([all, true]);
     street.dispose();
   });
 

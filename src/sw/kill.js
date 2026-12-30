@@ -4,13 +4,13 @@
  * a worker of the game asks for sw.js at the next visit, gets this one, and it
  * takes over at once, deletes the game's caches and unregisters itself. It
  * has no fetch handler, so every file comes from the network again. Open
- * pages are not reloaded: they show "Có bản mới" as for any new build.
+ * pages are not reloaded: they show "Có hàng mới về" as for any new build.
  */
 const PREFIX = 'cst3d-';
 
 self.addEventListener('install', () => self.skipWaiting());
 
-// "Tải lại" of an open page. Chrome sometimes leaves this worker waiting when it
+// "Nhận hàng" of an open page. Chrome sometimes leaves this worker waiting when it
 // arrives right after the first worker was installed, and a reload then hung.
 self.addEventListener('message', (e) => {
   if (e.data?.type === 'SKIP_WAITING') e.waitUntil(self.skipWaiting());

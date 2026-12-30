@@ -5,18 +5,23 @@
 //   offline   server stopped: the page reaches cst:world, Tiếp tục opens the
 //             save, the lazy chunks (English, confetti, week card) load
 //   update    a new build is deployed during an open day: nothing shows until the
-//             day is over (#265), then "Tải lại" saves the game and starts the
-//             new build, one cache left
-//   mark      the way back after "Tải lại" works one time: a plain reload, or a
+//             day is over (#265), then "Nhận hàng" saves the game and starts the
+//             new build on the next day, one cache left
+//   mark      the way back after "Nhận hàng" works one time: a plain reload, or a
 //             broken mark, opens the menu
-//   nonet     no room for a cache and the server gone before the press: the old
-//             build opens again on the same save
-//   later     the notice is closed: the day opens without it, in the old build
-//   notes     the notice shows what is new in the build that waits (#265)
-//   nosave    the storage takes no save: "Tải lại" says so and never reloads
+//   nonet     no room for a cache and the server gone before the press: no reload,
+//             "Hàng chưa tới, mai có lại.", and the next day starts in the old build
+//   slownet   the same with a site that never answers: given up after 3 s
+//   cached    the new build has its cache and the server is gone: it opens offline
+//   later     "Để mai": the next day starts at once without a word about the build,
+//             in the old one; the box is back the evening after
+//   notes     the card shows what is new in the build that waits (#265)
+//   nosave    the storage takes no save: "Nhận hàng" says so and never reloads
+//   panel     the report left by a link to a panel: the panel is open in the morning
+//   pause     "Nhận hàng" in Tạm dừng, in the middle of a day: back to that minute
 //   tabs      two tabs: one reloads, the other keeps its day, can still import
-//             its old lazy chunk, which the server no longer has, and says so the
-//             next morning
+//             its old lazy chunk, which the server no longer has, and has the box
+//             at the end of the day
 //   menu      the notice on the Main Menu of the next visit
 //   link      a `#save=` link opened on a page the worker serves
 //   mixed     new sw.js next to an old index.html (CDN mid-deploy): not
@@ -25,11 +30,11 @@
 //             reload opens the new build with the link still on offer
 //   broken    a cached build that fails at start: "Thử lại" offline keeps the
 //             worker, online it gets the new build
-//   noscene   a cached build whose 3D chunk fails: it still says "Có bản mới",
+//   noscene   a cached build whose 3D chunk fails: it still says "Có hàng mới về",
 //             and "Thử lại" on the loading list gets the new build
 //   both      two tabs both move to the new build: the old cache goes
 //   damaged   a damaged file in the cache: "Thử lại" and the visit after it work
-//   full      no room for a second cache (#235): the notice shows, "Tải lại"
+//   full      no room for a second cache (#235): the box comes, "Nhận hàng"
 //             saves the game and opens the new build from the network, once;
 //             its cache then takes the place of the old one, and with the server
 //             down the new build opens, never the old one on the newer save
@@ -42,7 +47,7 @@
 //             server down: the old build must not open, and an item only the new
 //             build knows must still be in the save
 //   ahead     the third build, opened from the network under the second's worker
-//   cutoff    the network drops right after "Tải lại"
+//   cutoff    the network drops right after "Nhận hàng"
 //   oldtab    a tab of the old build is open meanwhile, and still finds its chunks
 //   retry     the new build came by "Thử lại", which removes the worker first
 //   dropped   the network drops while the new build downloads, with room and
@@ -261,30 +266,50 @@ async function main() {
         await page.locator('nav.w-menu .btn-primary:visible').click();
         await page.locator('.hud [data-action="pause"]').waitFor();
       };
-      const toastOf = (page) => page.locator('.toast', { hasText: 'Có bản mới' });
+      const cardOf = (page) => page.locator('.w-delivery:visible');
+      /** The card stands at its place: it takes no press in its first 0.4 s (CARD_GUARD_MS), and Playwright takes the turn of its bounce for a stop. */
+      const cardUp = async (page) => {
+        await cardOf(page).waitFor({ timeout: WAIT_MS });
+        await cardOf(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      };
+      const takeOf = (page) => cardOf(page).locator('[data-action="update"]');
+      const dayOf = (page) => page.locator('.hud [data-stat="day"]').textContent();
       const ready = (page) => until(page, 'the new build to wait', async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
-      /** After "Tải lại": the game is open again by itself, the menu never showed. */
+      /** After "Nhận hàng": the game is open again by itself, the menu never showed. */
       const back = async (page) => {
         await page.locator('.hud [data-action="pause"]').waitFor({ timeout: WAIT_MS });
         check(!(await page.evaluate(() => globalThis.__menuSeen)), 'the save opens by itself, without the menu');
       };
-      /** Plays the late save to its report, then "Sang ngày mới"; no notice before that. */
-      const toMorning = async (page) => {
+      /** Plays the late save to its report; nothing about a build before that. */
+      const toReport = async (page) => {
         // Hidden while another tab was in front: the day is paused.
         const go = page.locator('.w-pause .btn-primary');
         if (await go.isVisible()) await go.click();
         await page.evaluate(() => {
           globalThis.__early = 0;
-          new MutationObserver(() => {
-            if ([...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Có bản mới'))) globalThis.__early++;
-          }).observe(document.body, { childList: true, subtree: true });
+          const look = () => {
+            if (document.querySelector('.w-delivery')?.checkVisibility() || [...document.querySelectorAll('.toast')].some((t) => /bản mới|hàng mới về/i.test(t.textContent))) globalThis.__early++;
+            if (globalThis.__early !== null) requestAnimationFrame(look);
+          };
+          look();
         });
         await page.keyboard.press('Digit4');
-        const next = page.locator('.rpt-layer:not([hidden]) [data-action="next-day"]');
-        await next.waitFor({ timeout: 60_000 });
-        check((await page.evaluate(() => globalThis.__early)) === 0 && (await toastOf(page).count()) === 0, 'no notice from opening to the report');
-        await next.click();
+        await page.locator('.rpt-layer:not([hidden]) [data-action="next-day"]').waitFor({ timeout: 60_000 });
+        const early = await page.evaluate(() => {
+          const n = globalThis.__early;
+          globalThis.__early = null;
+          return n;
+        });
+        check(early === 0, 'nothing shown from opening to the report');
       };
+      /** …then "Sang ngày mới": the card is up. */
+      const toNight = async (page) => {
+        await toReport(page);
+        await page.locator('.rpt-layer:not([hidden]) [data-action="next-day"]').click();
+        await cardUp(page);
+      };
+      /** The shop stands on the morning of the day after the late save. */
+      const isMorning = (page) => page.locator('.hud [data-action="open"]').waitFor({ timeout: 5000 }).then(async () => /^Ngày 2\b/.test(await dayOf(page)), () => false);
       const press = (page, button) => Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), button.click()]);
       /** Plays the saved day for a moment and lets the game save it, as when the tab closes. */
       const play = async (page) => {
@@ -302,11 +327,11 @@ async function main() {
         await limit(SPARE);
         server.state.dir = dirs.v2;
         await askForUpdate(page);
-        await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+        await page.locator('.w-menu [data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
         return page;
       };
       const takeUpdate = async (page) => {
-        await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), page.locator('[data-menu-line="update"] [data-action="update"]').click()]);
+        await Promise.all([page.waitForEvent('load', { timeout: WAIT_MS }), page.locator('.w-menu [data-menu-line="update"] [data-action="update"]').click()]);
         await world(page);
       };
       /**
@@ -352,7 +377,7 @@ async function main() {
       const notes = [];
       const check = (ok, what) => (ok ? notes : fails).push(what);
       try {
-        await run({ server, context, open, firstVisit, resume, check, errors, notes, cramped, takeUpdate, keepsSave, toastOf, ready, toMorning, press, back });
+        await run({ server, context, open, firstVisit, resume, check, errors, notes, cramped, takeUpdate, keepsSave, dayOf, cardUp, cardOf, takeOf, ready, toReport, toNight, isMorning, press, back });
         check(errors.length === 0, `page errors: ${errors.join(' | ') || 'none'}`);
       } catch (err) {
         fails.push(String(err?.message ?? err).split('\n')[0]);
@@ -372,7 +397,7 @@ async function main() {
       const h = await held(page);
       check(h.registrations === 1 && h.caches.length === 1, `1 registration, 1 cache (${JSON.stringify(h)})`);
       await sleep(1000);
-      check(await page.locator('[data-menu-line="update"]').isHidden(), 'no update notice on a first visit');
+      check(await page.locator('.w-menu [data-menu-line="update"]').isHidden(), 'no update notice on a first visit');
     });
 
     runCase('offline', async ({ server, context, firstVisit, open, resume, check }) => {
@@ -396,41 +421,39 @@ async function main() {
       await off.close();
       const en = await open();
       check((await en.locator('html').getAttribute('lang')) === 'en', 'the game opens in English offline');
-      void context;
+      // The other cases run at Thấp, which draws no Blender model (#266).
+      await context.addInitScript(() => localStorage.setItem('cst3d:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('cst3d:settings')), quality: 'medium' })));
+      const medium = await open();
+      check(await medium.waitForFunction(() => performance.getEntriesByName('cst:models').length > 0, null, { timeout: WAIT_MS }).then(() => true, () => false), 'the Blender models come from the cache at Vừa');
     });
 
-    runCase('update', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning, press, back }) => {
+    runCase('update', async ({ server, firstVisit, resume, check, dayOf, cardOf, takeOf, ready, toNight, isMorning, press, back }) => {
       const page = await firstVisit();
       await resume(page);
       await page.evaluate(() => (window.__sameLoad = true));
       server.state.dir = dirs.v2;
       check((await askForUpdate(page)) === 'ok', 'update check ran');
-      const toast = toastOf(page);
       await ready(page);
       const at = await clock(page);
       await sleep(3000);
-      check((await toast.count()) === 0 && (await page.evaluate(() => window.__sameLoad === true)) && (await clock(page)) !== at, `no reload and no notice by itself: the day went on from ${at} to ${await clock(page)}`);
-      await toMorning(page);
-      await toast.waitFor({ timeout: WAIT_MS });
-      const pressedAt = await clock(page);
-      await press(page, toast.locator('[data-action="update"]'));
+      check((await cardOf(page).count()) === 0 && (await page.evaluate(() => window.__sameLoad === true)) && (await clock(page)) !== at, `no reload and no notice by itself: the day went on from ${at} to ${await clock(page)}`);
+      await toNight(page);
+      await press(page, takeOf(page));
       await world(page);
-      check((await buildOf(page)) === 'v2', 'Tải lại starts the new build');
+      check((await buildOf(page)) === 'v2', 'Nhận hàng starts the new build');
       check(await oneCache(page), `one cache left (${JSON.stringify((await held(page)).caches)})`);
       await back(page);
-      const after = await clock(page);
-      check(after >= pressedAt, `the game was saved: ${pressedAt} at the click, ${after} after the reload`);
-      check((await page.locator('.hud [data-action="open"]').isVisible()) && (await page.evaluate(() => sessionStorage.length)) === 0, 'the morning goes on, the mark is gone');
+      check((await isMorning(page)) && (await page.evaluate(() => sessionStorage.length)) === 0, `the next day starts (${await dayOf(page)}), the mark is gone`);
     }, { late: true });
 
-    runCase('mark', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning, press, back }) => {
+    runCase('mark', async ({ server, firstVisit, resume, check, cardOf, takeOf, ready, toNight, isMorning, press, back }) => {
       const page = await firstVisit();
       await resume(page);
       server.state.dir = dirs.v2;
       await askForUpdate(page);
       await ready(page);
-      await toMorning(page);
-      await press(page, toastOf(page).locator('[data-action="update"]'));
+      await toNight(page);
+      await press(page, takeOf(page));
       await world(page);
       await back(page);
       for (const mark of [null, '{"slot":"line:gone","from":"v1"}', '{']) {
@@ -442,10 +465,10 @@ async function main() {
         check(await page.locator('nav.w-menu').isVisible(), `${mark ?? 'no mark'}: the menu opens`);
       }
       await resume(page);
-      check(await page.locator('.hud [data-action="open"]').isVisible(), 'and Tiếp tục opens the same morning');
+      check(await isMorning(page), 'and Tiếp tục opens the same morning');
     }, { late: true });
 
-    runCase('nonet', async ({ server, context, firstVisit, resume, check, toastOf, ready, toMorning, press, back }) => {
+    runCase('nonet', async ({ server, context, firstVisit, resume, check, cardOf, takeOf, ready, toNight, isMorning, press, back }) => {
       const limit = await limiter(context, new URL(server.url).origin);
       const page = await firstVisit();
       server.state.maxAge = 0;
@@ -454,45 +477,88 @@ async function main() {
       server.state.dir = dirs.v2;
       await askForUpdate(page);
       await ready(page);
-      await toMorning(page);
-      await toastOf(page).waitFor({ timeout: WAIT_MS });
+      let loads = 0;
+      page.on('load', () => loads++);
+      await toNight(page);
+      check((await cardOf(page).textContent()).includes('Máy sắp đầy'), 'the card says that the next start needs a network');
       await server.stop();
-      await press(page, toastOf(page).locator('[data-action="update"]'));
-      await world(page);
-      check((await buildOf(page)) === 'v1', 'the old build opens from its cache');
-      await back(page);
-      check(await page.locator('.hud [data-action="open"]').isVisible(), 'on the same morning');
+      await takeOf(page).click();
+      await cardOf(page).getByText('Hàng chưa tới, mai có lại.').waitFor({ timeout: WAIT_MS });
+      // Longer than apply() waits for the new worker (TAKE_OVER_MS).
+      await sleep(4000);
+      check(loads === 0 && (await buildOf(page)) === 'v1', `no reload (${loads})`);
+      await cardOf(page).locator('[data-action="update-later"]').click();
+      check(await isMorning(page), 'the next day starts in the old build');
     }, { late: true });
 
-    runCase('notes', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning }) => {
+    runCase('slownet', async ({ context, server, firstVisit, resume, check, cardOf, takeOf, ready, toNight }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      await limit(SPARE);
+      await resume(page);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await toNight(page);
+      let loads = 0;
+      page.on('load', () => loads++);
+      // Asked by the page itself (HEAD), so the route sees it; never answered.
+      await page.route('**/*', (route) => (route.request().method() === 'HEAD' ? undefined : route.continue()));
+      const from = Date.now();
+      await takeOf(page).click();
+      await cardOf(page).getByText('Hàng chưa tới, mai có lại.').waitFor({ timeout: WAIT_MS });
+      const ms = Date.now() - from;
+      check(ms >= 2900 && ms < 5000 && loads === 0, `a site that does not answer is given up after ${ms} ms, with no reload (${loads})`);
+    }, { late: true });
+
+    runCase('cached', async ({ server, firstVisit, resume, check, cardOf, takeOf, ready, toNight, isMorning, press, back }) => {
+      const page = await firstVisit();
+      server.state.maxAge = 0;
+      await resume(page);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await toNight(page);
+      check(!(await cardOf(page).textContent()).includes('Máy sắp đầy'), 'nothing about the storage');
+      await server.stop();
+      await press(page, takeOf(page));
+      await world(page);
+      check((await buildOf(page)) === 'v2', 'the new build opens with the server down');
+      await back(page);
+      check(await isMorning(page), 'on the next day');
+    }, { late: true });
+
+    runCase('notes', async ({ server, firstVisit, resume, check, cardOf, takeOf, ready, toNight, isMorning }) => {
       const page = await firstVisit();
       await resume(page);
       server.state.dir = dirs.v2;
       await askForUpdate(page);
       await ready(page);
-      await toMorning(page);
-      await toastOf(page).waitFor({ timeout: WAIT_MS });
-      const text = await toastOf(page).locator('.toast-text').textContent();
+      await toNight(page);
+      const text = (await cardOf(page).locator('li').allTextContents()).join('\n');
       const want = JSON.parse(readFileSync(join(ROOT, 'src/data/player-notes.json'), 'utf8')).flatMap((n) => n.vi).slice(0, 3).join('\n');
-      check(text === want, `the notice shows the notes of the new build: ${JSON.stringify(text)}`);
+      check(text === want, `the card shows the notes of the new build: ${JSON.stringify(text)}`);
       check(!server.state.requests.some((r) => r.path.includes('player-notes')), 'with no download of their own');
     }, { late: true });
 
-    runCase('later', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning }) => {
+    runCase('later', async ({ server, firstVisit, resume, check, cardOf, takeOf, ready, toNight, isMorning }) => {
       const page = await firstVisit();
       await resume(page);
       server.state.dir = dirs.v2;
       await askForUpdate(page);
       await ready(page);
-      await toMorning(page);
-      await toastOf(page).locator('.toast-close').click();
+      await toNight(page);
+      await cardOf(page).locator('[data-action="update-later"]').click();
+      check(await isMorning(page), 'the next day starts at once');
       await page.locator('.hud [data-action="open"]').click();
       const at = await clock(page);
       await page.waitForFunction((t) => document.querySelector('.hud [data-stat="clock"]').textContent !== t, at, { timeout: WAIT_MS });
-      check((await toastOf(page).count()) === 0 && (await buildOf(page)) === 'v1', `closed: the day opens in the old build with no notice (${await clock(page)})`);
+      check((await buildOf(page)) === 'v1', `the day opens in the old build (${await clock(page)})`);
+      await toNight(page);
+      check(true, 'the box is back the evening after');
     }, { late: true });
 
-    runCase('nosave', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning }) => {
+    runCase('nosave', async ({ server, firstVisit, resume, check, cardOf, takeOf, ready, toNight, isMorning }) => {
       const page = await firstVisit();
       let loads = 0;
       page.on('load', () => loads++);
@@ -500,23 +566,63 @@ async function main() {
       server.state.dir = dirs.v2;
       await askForUpdate(page);
       await ready(page);
-      await toMorning(page);
-      await toastOf(page).waitFor({ timeout: WAIT_MS });
+      await toNight(page);
       await page.evaluate(() => {
         Storage.prototype.setItem = () => {
           throw new DOMException('full', 'QuotaExceededError');
         };
       });
-      await toastOf(page).locator('[data-action="update"]').click();
-      const retry = page.locator('.toast [data-action="update-retry"]');
-      await retry.click({ timeout: WAIT_MS });
-      await retry.waitFor({ timeout: WAIT_MS });
+      await takeOf(page).click();
+      const failed = cardOf(page).getByText('Chưa cất được sổ hôm nay');
+      await failed.waitFor({ timeout: WAIT_MS });
+      await takeOf(page).click({ timeout: WAIT_MS });
+      await failed.waitFor({ timeout: WAIT_MS });
       // Longer than apply() waits for the new worker (TAKE_OVER_MS).
       await sleep(4000);
       check(loads === 0 && (await buildOf(page)) === 'v1', `the save fails twice: no reload (${loads}), the old build goes on`);
     }, { late: true });
 
-    runCase('tabs', async ({ server, firstVisit, open, resume, check, toastOf, toMorning, press }) => {
+    runCase('panel', async ({ server, firstVisit, resume, check, cardUp, cardOf, takeOf, ready, toReport, isMorning, press, back }) => {
+      const page = await firstVisit();
+      await resume(page);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await toReport(page);
+      const link = page.locator('.rpt-layer:not([hidden]) [data-goto]').first();
+      const panel = await link.getAttribute('data-goto');
+      await link.click();
+      await cardUp(page);
+      await press(page, takeOf(page));
+      await world(page);
+      await back(page);
+      check(await isMorning(page), 'the next day starts');
+      const title = await page.locator(`.dock [data-panel="${panel}"]`).textContent();
+      const shown = await page.locator('#ui > .panel:visible').count();
+      check(shown === 1, `with the panel of the link open: ${panel} (${title.trim()})`);
+    }, { late: true });
+
+    runCase('pause', async ({ server, firstVisit, resume, check, ready, press, back }) => {
+      const page = await firstVisit();
+      await resume(page);
+      await page.locator('.hud [data-action="pause"]').click();
+      const line = page.locator('.w-pause [data-menu-line="update"]');
+      check(await line.isHidden(), 'no line without a newer build');
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await line.waitFor({ timeout: WAIT_MS });
+      const at = await clock(page);
+      await press(page, line.locator('[data-action="update"]'));
+      await world(page);
+      check((await buildOf(page)) === 'v2', 'the new build');
+      await back(page);
+      const min = (t) => t.split(':').reduce((h, m) => h * 60 + Number(m), 0);
+      const now = await clock(page);
+      check(min(now) - min(at) >= 0 && min(now) - min(at) <= 10, `back to the same minute: ${at}, ${now} once the shop is up`);
+    });
+
+    runCase('tabs', async ({ server, firstVisit, open, resume, check, cardOf, takeOf, toNight, isMorning, press }) => {
       const a = await firstVisit();
       const b = await open();
       await resume(b);
@@ -526,7 +632,7 @@ async function main() {
       check((await fetch(old)).status === 404, 'the server no longer has the old confetti chunk');
       await a.bringToFront();
       await askForUpdate(a);
-      const line = a.locator('[data-menu-line="update"]');
+      const line = a.locator('.w-menu [data-menu-line="update"]');
       await line.waitFor({ timeout: WAIT_MS });
       await Promise.all([a.waitForEvent('load', { timeout: WAIT_MS }), line.locator('[data-action="update"]').click()]);
       await world(a);
@@ -542,12 +648,10 @@ async function main() {
       if (await go.isVisible()) await go.click();
       const at = await clock(b);
       await b.waitForFunction((t) => document.querySelector('.hud [data-stat="clock"]').textContent !== t, at, { timeout: WAIT_MS });
-      const toast = toastOf(b);
-      await toMorning(b);
-      await toast.waitFor({ timeout: WAIT_MS });
-      check(true, 'tab B plays on and shows the notice in the morning');
+      await toNight(b);
+      check(true, 'tab B plays on and has the box at the end of the day');
       await a.close();
-      await press(b, toast.locator('[data-action="update"]'));
+      await press(b, takeOf(b));
       await world(b);
       check((await buildOf(b)) === 'v2' && (await oneCache(b)), 'tab B reloads into the new build when asked; one cache left');
     }, { late: true });
@@ -558,7 +662,7 @@ async function main() {
       server.state.dir = dirs.v2;
       const next = await open();
       check((await buildOf(next)) === 'v1', 'the next visit shows the cached build at once');
-      const line = next.locator('[data-menu-line="update"]');
+      const line = next.locator('.w-menu [data-menu-line="update"]');
       await line.waitFor({ timeout: WAIT_MS });
       check(true, 'the menu says a new build is ready, with no click');
       await next.close();
@@ -616,7 +720,7 @@ async function main() {
       server.state.dir = dirs.v2;
       const bad = await context.newPage();
       await bad.goto(server.url);
-      await bad.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await bad.locator('.w-menu [data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
       check((await buildOf(bad)) === 'noscene', 'the build without a scene still says that a newer one is ready');
       const retry = bad.locator('.w-menu .scene-load button:visible').first();
       await Promise.all([bad.waitForEvent('load', { timeout: WAIT_MS }), retry.click()]);
@@ -637,7 +741,7 @@ async function main() {
       check((await buildOf(again)) === 'v1', 'the old build still opens');
       server.state.dir = dirs.v2;
       await askForUpdate(again);
-      await again.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await again.locator('.w-menu [data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
       check(true, 'the whole deploy is installed at the next check');
     });
 
@@ -673,7 +777,7 @@ async function main() {
       await askForUpdate(a);
       for (const tab of [a, b]) {
         await tab.bringToFront();
-        const button = tab.locator('[data-menu-line="update"] [data-action="update"]');
+        const button = tab.locator('.w-menu [data-menu-line="update"] [data-action="update"]');
         await button.waitFor({ timeout: WAIT_MS });
         await Promise.all([tab.waitForEvent('load', { timeout: WAIT_MS }), button.click()]);
         await world(tab);
@@ -703,7 +807,7 @@ async function main() {
       errors.length = 0;
     });
 
-    runCase('full', async ({ server, context, firstVisit, open, resume, check, toastOf, ready, toMorning, press, back }) => {
+    runCase('full', async ({ server, context, firstVisit, open, resume, check, dayOf, cardOf, takeOf, ready, toNight, isMorning, press, back }) => {
       const limit = await limiter(context, new URL(server.url).origin);
       const page = await firstVisit();
       // Offline must mean the worker's caches, not the browser's HTTP cache.
@@ -716,18 +820,15 @@ async function main() {
       page.on('load', () => loads++);
       server.state.dir = dirs.v2;
       await askForUpdate(page);
-      const toast = toastOf(page);
       await ready(page);
-      await toMorning(page);
-      await toast.waitFor({ timeout: WAIT_MS });
+      await toNight(page);
       const kept = (await held(page)).caches;
-      check(kept.length === 1 && kept[0].name === old.name && kept[0].files === old.files, `the notice shows, the old cache is whole (${JSON.stringify(kept)})`);
+      check(kept.length === 1 && kept[0].name === old.name && kept[0].files === old.files, `the box is there, the old cache is whole (${JSON.stringify(kept)})`);
       const leak = (await usage(page)) - before;
       check(leak < SPARE, `the failed write leaves ${Math.round(leak / 1000)} kB counted`);
-      const at = await clock(page);
-      await press(page, toast.locator('[data-action="update"]'));
+      await press(page, takeOf(page));
       await world(page);
-      check((await buildOf(page)) === 'v2', 'Tải lại opens the new build');
+      check((await buildOf(page)) === 'v2', 'Nhận hàng opens the new build');
       await page.evaluate((n) => (globalThis.__old = n), old.name);
       await until(page, 'the new cache in place of the old one', async () => {
         const names = await caches.keys();
@@ -736,10 +837,9 @@ async function main() {
       check((await held(page)).caches[0].files === old.files, 'still no room for two: the new cache took the place of the old one, whole');
       await sleep(3000);
       check(loads === 1, `one reload (${loads})`);
-      check(await page.locator('[data-menu-line="update"]').isHidden(), 'no notice on the new build');
+      check(await page.locator('.w-menu [data-menu-line="update"]').isHidden(), 'no notice on the new build');
       await back(page);
-      const after = await clock(page);
-      check(after >= at, `the game was saved: ${at} at the click, ${after} after the reload`);
+      check(await isMorning(page), `the game was saved: ${await dayOf(page)} after the reload`);
       await page.close();
       await server.stop();
       const off = await open();
@@ -755,7 +855,7 @@ async function main() {
       await limit(SPARE);
       server.state.dir = dirs.v2;
       await askForUpdate(page);
-      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.locator('.w-menu [data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
       await page.close();
       server.state.dir = join(tmp, 'nothing');
       check((await fetch(server.url)).status === 404, 'the site answers 404');
@@ -770,14 +870,14 @@ async function main() {
       await limit(SPARE);
       server.state.dir = dirs.v2;
       await askForUpdate(page);
-      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.locator('.w-menu [data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
       await page.close();
       server.state.dir = dirs.v3;
       const next = await open();
       check((await buildOf(next)) === 'v3', 'the second build has no cache: the page opens on the third');
       await until(next, 'the third build to wait', async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
       await sleep(2500);
-      check(await next.locator('[data-menu-line="update"]').isHidden(), 'no notice of the build it already runs');
+      check(await next.locator('.w-menu [data-menu-line="update"]').isHidden(), 'no notice of the build it already runs');
       await next.close();
       const last = await open();
       check((await buildOf(last)) === 'v3' && (await oneCache(last)), 'the visit after keeps it: one cache');
@@ -827,12 +927,12 @@ async function main() {
       await limit(SPARE);
       server.state.dir = dirs.v2;
       await askForUpdate(page);
-      await page.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await page.locator('.w-menu [data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
       await page.close();
       await server.stop();
       const off = await open();
       const got = await buildOf(off);
-      check(got === 'v1', `closed without Tải lại, then offline: the old build opens (${got})`);
+      check(got === 'v1', `closed without Nhận hàng, then offline: the old build opens (${got})`);
       await resume(off);
       check(true, 'and Tiếp tục opens the save');
     });
@@ -840,7 +940,7 @@ async function main() {
     runCase('dropped', async ({ server, context, firstVisit, open, check }) => {
       const limit = await limiter(context, new URL(server.url).origin);
       const page = await firstVisit();
-      const line = page.locator('[data-menu-line="update"]');
+      const line = page.locator('.w-menu [data-menu-line="update"]');
       server.state.dir = dirs.v2;
       server.state.drop = /^(?!sw\.js$)/;
       for (const spare of [undefined, SPARE]) {
@@ -858,7 +958,7 @@ async function main() {
       await settled(next);
       server.state.drop = null;
       await askForUpdate(next);
-      await next.locator('[data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
+      await next.locator('.w-menu [data-menu-line="update"]').waitFor({ timeout: WAIT_MS });
       check(true, 'the notice shows at the next check');
     });
 
@@ -871,7 +971,7 @@ async function main() {
       check(true, 'the menu and the 3D scene open');
     });
 
-    runCase('kill', async ({ server, firstVisit, open, resume, check, toastOf, toMorning, press, back }) => {
+    runCase('kill', async ({ server, firstVisit, open, resume, check, cardOf, takeOf, toNight, isMorning, press, back }) => {
       // The HTTP cache of the visit before has expired, as 10 minutes later.
       server.state.maxAge = 0;
       const page = await firstVisit();
@@ -883,13 +983,12 @@ async function main() {
       await until(visit, 'the kill switch', async () => (await navigator.serviceWorker.getRegistrations()).length === 0 && (await caches.keys()).length === 0);
       check(true, 'one visit after the kill switch: 0 registrations, 0 caches');
       await resume(visit);
-      await toMorning(visit);
-      const said = toastOf(visit).locator('.toast-text');
-      check((await said.textContent({ timeout: WAIT_MS })) === 'Quán chạy êm hơn.', 'a worker that does not answer: one line in place of the notes');
-      await press(visit, toastOf(visit).locator('[data-action="update"]'));
+      await toNight(visit);
+      check((await cardOf(visit).locator('li').allTextContents()).join() === 'Quán chạy êm hơn.', 'a worker that does not answer: one line in place of the notes');
+      await press(visit, takeOf(visit));
       await world(visit);
       await back(visit);
-      check((await buildOf(visit)) === 'off', 'Tải lại opens the build without a worker, the game goes on');
+      check((await buildOf(visit)) === 'off', 'Nhận hàng opens the build without a worker, the game goes on');
       await visit.close();
       const at = server.state.requests.length;
       const next = await open();

@@ -25,6 +25,8 @@ export interface StreetPose {
   /** 0 shut, 1 open; past 1 while it swings over. */
   door: number;
   grow: number;
+  /** Nothing moves on the street: drawn once. */
+  still?: boolean;
 }
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -54,7 +56,11 @@ export interface Opening {
   readonly moving: boolean;
   /** Behind the menu: the shop from outside. */
   street(): void;
-  /** A game starts. False when the player was not on the street (Chơi lại): no move. */
+  /** Between two days, when a newer build waits (#265): the same view, standing still, with no HUD. */
+  night(): void;
+  /** At night: main.ts draws the shop in the evening. */
+  readonly nightly: boolean;
+  /** A game or, after the night, a day starts. False when the player was not on the street (Chơi lại): no move. */
   enter(returning: boolean): boolean;
   /** Ends the move at once: a second tap, another screen, a lost WebGL context. */
   finish(): void;
@@ -64,7 +70,7 @@ export interface Opening {
 
 export function createOpening(p: OpeningParts): Opening {
   const now = p.now ?? (() => performance.now());
-  let mode: 'street' | 'moving' | 'shop' = 'shop';
+  let mode: 'street' | 'night' | 'moving' | 'shop' = 'shop';
   let since = 0;
   let times = NEW_GAME;
   let rung = false;
@@ -86,6 +92,16 @@ export function createOpening(p: OpeningParts): Opening {
     get moving() {
       return mode === 'moving';
     },
+    get nightly() {
+      return mode === 'night';
+    },
+    night() {
+      mode = 'night';
+      grow = 1;
+      p.html.classList.remove('hud-in');
+      p.html.classList.add('is-opening');
+      p.show({ k: 0, door: 0, grow, still: true });
+    },
     street() {
       mode = 'street';
       since = now();
@@ -94,11 +110,12 @@ export function createOpening(p: OpeningParts): Opening {
       p.show({ k: 0, door: 0, grow });
     },
     enter(returning) {
-      if (mode !== 'street') return false;
+      if (mode !== 'street' && mode !== 'night') return false;
       rung = p.ring();
       if (p.still()) {
         mode = 'shop';
         p.show(null);
+        p.html.classList.remove('is-opening');
         p.fade(STILL_FADE_MS);
         return true;
       }
@@ -114,6 +131,9 @@ export function createOpening(p: OpeningParts): Opening {
       if (mode === 'street') {
         grow = p.still() ? 1 : 1 + GROW * clamp01(t / GROW_S);
         p.show({ k: 0, door: 0, grow });
+      } else if (mode === 'night') {
+        // The screen may have turned: the view follows, and is drawn again only then.
+        p.show({ k: 0, door: 0, grow, still: true });
       } else if (mode === 'moving') {
         // Also when less motion is asked for on the way.
         if (t >= times.wait + times.move || p.still()) return finish();

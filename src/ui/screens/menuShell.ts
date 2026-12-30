@@ -1,5 +1,6 @@
 import { TEXT_SCALES, loadSettings, type Language, type Settings } from '../../save/settings';
 import { migrateLayout } from '../../save/lines';
+import { leaveDraft, takeDraft } from '../../save/returnMark';
 import { listSlotSummaries, type LineSlot, type SaveSlot } from '../../save/slots';
 import { defaultStorage, type StorageLike } from '../../save/storage';
 import { readTransfer } from '../../save/transferLink';
@@ -7,6 +8,7 @@ import type { GameState, StyleSlot } from '../../sim/types';
 import { analytics as sharedAnalytics, type Analytics } from '../analytics';
 import { setAnalyticsConsent } from '../analyticsEvents';
 import { localeReady } from '../../i18n/format';
+import type { Delivery, Refusal } from '../core/deliveryLine';
 import { currentLocale, setLocale, t } from '../core/i18n';
 import { nunitoInShop } from '../core/loadProgress';
 import { SceneGate } from '../core/sceneGate';
@@ -18,7 +20,12 @@ import { createMainMenu } from './mainMenu';
 import { createSceneLost } from './sceneLost';
 import { createSettings } from './settings';
 
-export type ShellScreen = 'menu' | 'newGame' | 'load' | 'settings' | 'pause' | 'weekEnd' | 'bankrupt' | 'sceneLost';
+export type ShellScreen = 'menu' | 'newGame' | 'load' | 'settings' | 'pause' | 'weekEnd' | 'delivery' | 'bankrupt' | 'sceneLost';
+
+/** The next day starts after the save of a day that is over is opened (#265); `panel`: with this one open. */
+export interface Morning {
+  panel?: string;
+}
 
 export interface ShellOptions {
   /** The #ui overlay element. */
@@ -59,10 +66,22 @@ export interface ShellOptions {
   applyUpdate?(): void;
   /** What the newer build says about itself, unchecked (#265, playerNotes.ts reads it). */
   updateNotes?(): Promise<unknown>;
-  /** That game was saved in `slot`: the page of the newer build should open it (#265, returnMark.ts). Called before applyUpdate(). */
-  onLeaveForUpdate?(slot: LineSlot): void;
+  /** Whether the newer build opens with no network; undefined when it does not say. */
+  updateKept?(): Promise<boolean | undefined>;
+  /** Whether a reload would open the newer build now; always when omitted. */
+  updateReachable?(): Promise<boolean>;
+  /** That game was saved in `slot`: the page of the newer build should open it (#265, returnMark.ts), on the next day with `morning`. Called before applyUpdate(). */
+  onLeaveForUpdate?(slot: LineSlot, morning: Morning | null): void;
   /** The save that mark names: opens once the scene is ready, with no menu. The menu shows when it does not load or the scene fails. */
   returnTo?: SaveSlot | null;
+  /** Set when that save is of a day that is over: the next one starts at once. */
+  returnMorning?: Morning | null;
+  /** The day is over and a newer build waits (#265): the street in the evening, with its box, until the next onGameStart or onMorning. */
+  onNight?(): void;
+  /** Height of the card over that street, px. */
+  onNightCard?(px: number): void;
+  /** "Để mai": from that street into the shop. */
+  onMorning?(): void;
   /** Tải game refused a save of a newer build (#193): that build should be the one the next reload opens. */
   onNewerSave?(): void;
   /** Puts a `#save=` payload Tải game took back on the address, so it is offered again after the reload (#193). */
@@ -73,8 +92,8 @@ export interface ShellOptions {
 
 /** What the game part (game.ts) hands to the menu shell when it is attached. */
 export interface GameMount {
-  /** "Tiếp tục" on the Main Menu. */
-  continueGame(slot: SaveSlot): void;
+  /** "Tiếp tục" on the Main Menu; with `morning` (#265) the day after the saved one starts at once. */
+  continueGame(slot: SaveSlot, morning?: Morning | null): void;
   /** "Mở cửa" on the Main Menu (#263): a new game on Normal. */
   openShop(shopName: string): void;
   /** Ván mới goes on with the name typed on the Main Menu. */
@@ -89,10 +108,8 @@ export interface GameMount {
   transferWaiting(): void;
   /** The payload Tải game still offers: no slot picked yet, not cancelled. */
   linkPending(): string | null;
-  /** A newer build is ready (#193): says so on the shop each morning after a day, never during one (#265), with a button that runs `reload`. */
-  updateReady(reload: () => void): void;
-  /** The autosave before that reload failed with `error`: the page stays, and `retry` tries both again. */
-  updateNotSaved(error: string, retry: () => void): void;
+  /** A newer build is ready (#193), or a still newer one: offered when a day is over, never during one (#265). `take` saves the game and moves to it. */
+  updateReady(take: (morning: Morning | null) => Promise<Refusal | null>): void;
   /** Settings is opening: pauses a running game and returns where Back goes. */
   beforeSettings(): ShellScreen;
   /** The WebGL context is gone (#205): opens Tạm dừng over a day in play, as a hidden tab does; any other screen stays. */
@@ -147,13 +164,15 @@ export interface MenuShell {
   sceneLost(): void;
   /** The context is back: the notice gives way to the screen it covered, as the player left it. */
   sceneRestored(): void;
-  /** A newer build is ready (#193): the Main Menu shows it from now on, the shop only between two days (#265). Never reloads by itself. */
+  /** A newer build is ready (#193): the Main Menu, Tạm dừng and Cài đặt show it from now on, the shop only between two days (#265). Never reloads by itself. */
   updateReady(): void;
+  /** The page is about to load again: keeps the shop name typed so far for the next one. */
+  keepDraft(): void;
   dispose(): void;
 }
 
 /** Screens the shop opens from: they fade out over it (#263). */
-const DOOR_SCREENS: ReadonlySet<ShellScreen | null> = new Set(['menu', 'newGame', 'load']);
+const DOOR_SCREENS: ReadonlySet<ShellScreen | null> = new Set(['menu', 'newGame', 'load', 'delivery']);
 /** Length of that fade, ms (screen-leave in ui.css). */
 export const LEAVE_MS = 200;
 
@@ -192,24 +211,46 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   }
   // #193: a newer build is ready.
   let update = false;
+  const delivery: Delivery = { ready: () => update, take: () => takeDelivery(null) };
   function updateReady(): void {
-    if (update) return;
     update = true;
     menu.showUpdate();
-    game?.updateReady(reloadForUpdate);
+    settingsScreen.showUpdate();
+    game?.updateReady(takeDelivery);
   }
-  /** "Tải lại": autosaves the running game first; without a save that is kept, nothing reloads (#265). */
-  function reloadForUpdate(): void {
+  /** Counts the changes of screen: "Nhận hàng" holds only on the screen it was pressed on. */
+  let moves = 0;
+  /** The page is about to reload: no tap or key counts any more. */
+  let leaving = false;
+  /**
+   * "Nhận hàng" (#265), the only way to a reload for a newer build. Asks first
+   * whether that build would open; the save, the mark and the reload then go
+   * in one step, so nothing of the game happens between them. Without a save
+   * that is kept nothing reloads.
+   */
+  async function takeDelivery(morning: Morning | null): Promise<Refusal | null> {
+    const at = moves;
+    const reachable = (await options.updateReachable?.()) ?? true;
+    if (moves !== at) return { kind: 'left', text: '' };
+    if (!reachable) return { kind: 'late', text: t('screens.update.late') };
     const error = game?.saveForReload() ?? null;
-    if (error !== null) {
-      game?.updateNotSaved(error, reloadForUpdate);
-      return;
-    }
+    if (error !== null) return { kind: 'save', text: error };
     const link = game?.linkPending() ?? null;
     if (link !== null) options.keepTransfer?.(link);
     const slot = game?.savedSlot() ?? null;
-    if (slot !== null) options.onLeaveForUpdate?.(slot);
+    if (slot !== null) options.onLeaveForUpdate?.(slot, morning);
+    keepDraft();
+    // The new worker may take seconds to come (TAKE_OVER_MS): what the player did meanwhile would be cut off.
+    leaving = true;
+    root.inert = true;
     options.applyUpdate?.();
+    return null;
+  }
+  /** The name typed on the menu or Ván mới; the page that comes next reads it once. */
+  function keepDraft(): void {
+    const at = screens.covered === 'settings' ? settingsReturn : screens.covered;
+    const name = at === 'newGame' ? (game?.newGameName() ?? null) : at === 'menu' ? menu.draftName() : null;
+    if (name !== null && name !== defaultName) leaveDraft(name);
   }
   const root = options.root;
   const scene = options.scene ?? new SceneGate();
@@ -230,7 +271,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     } else if (game && status === 'ready') {
       returnTo = null;
       // Apart from the scene's loading, as a tap that waited (sceneGate.ts).
-      queueMicrotask(() => game?.continueGame(slot));
+      queueMicrotask(() => game?.continueGame(slot, options.returnMorning));
     }
   }
 
@@ -284,10 +325,12 @@ export function createMenuShell(options: ShellOptions): MenuShell {
 
   /** The Main Menu on the page; built again on a language change. */
   let menu!: ReturnType<typeof createMainMenu>;
+  /** Left by the page before this one, when it reloaded with a name half typed. */
+  const draft = takeDraft();
   let defaultName = '';
   const buildMenu = (): ReturnType<typeof createMainMenu> => {
     // The name typed so far; the default one follows the new language.
-    const typed: string | null = menu?.draftName() ?? null;
+    const typed: string | null = menu ? menu.draftName() : draft;
     const name = typed === null || typed === defaultName ? null : typed;
     defaultName = t('screens.newGame.defaultName');
     menu = createMainMenu(storage, {
@@ -298,9 +341,9 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       onNewGame: () => openGameScreen('newGame'),
       onLoad: () => openGameScreen('load'),
       onSettings: () => openSettings(),
-      onUpdate: () => reloadForUpdate(),
+      delivery,
     }, scene, { languageFailed: currentLocale() !== settings.language, name });
-    if (update) menu.showUpdate();
+    menu.showUpdate();
     return menu;
   };
   screens.add('menu', buildMenu());
@@ -331,6 +374,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
         get: () => (options.analytics ?? sharedAnalytics).consent(),
         set: (c) => (game ? game.setConsent(c) : setAnalyticsConsent(c, options.analytics ?? sharedAnalytics)),
       },
+      delivery,
     });
   let settingsScreen = buildSettings();
   screens.add('settings', settingsScreen);
@@ -340,7 +384,10 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       saves: () => game?.savesOnReload() ?? false,
       onReload: (force = false) => {
         const error = force ? null : (game?.saveForReload() ?? null);
-        if (error === null) (options.reload ?? (() => window.location.reload()))();
+        if (error === null) {
+          keepDraft();
+          (options.reload ?? (() => window.location.reload()))();
+        }
         return error;
       },
     });
@@ -408,7 +455,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (leaving || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape' && screens.escape()) {
       e.preventDefault();
       return;
@@ -448,6 +495,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   // caller are done (it shows another screen), and told on every way into the shop.
   let shown: ShellScreen | null = null;
   screens.onChange((name) => {
+    moves++;
     // A tap on a play button waits only on the screen it was made on.
     scene.cancel();
     const left = name === null && DOOR_SCREENS.has(shown) ? screens.get(shown!)?.el : undefined;
@@ -501,10 +549,12 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     sceneLost,
     sceneRestored,
     updateReady,
+    keepDraft,
     changeSettings: (patch) => settingsScreen.apply(patch),
     attachGame(next) {
       game = next;
-      if (update) next.updateReady(reloadForUpdate);
+      if (update) next.updateReady(takeDelivery);
+      if (draft !== null) next.nameNewGame(draft);
       const open = pending;
       pending = null;
       // The link the player opened wins over a button pressed while loading.

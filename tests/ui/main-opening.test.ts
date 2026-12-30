@@ -12,12 +12,13 @@ import type { GameState } from '../../src/sim/types';
 // src/main.ts with a stand-in for the 3D world: what it does with the way in (#263).
 // The move itself is tested in way-in.test.ts, on a real page in scripts/check-opening.mjs.
 
-const world = { poses: [] as (StreetPose | null)[], states: [] as GameState[], resets: 0 };
+const world = { poses: [] as (StreetPose | null)[], states: [] as GameState[], resets: 0, models: [] as boolean[] };
 const fake = {
   update: (s: GameState) => void world.states.push(s),
-  prepare: async () => undefined,
+  prepare: async (s: GameState) => void world.states.push(s),
   setOpening: (p: StreetPose | null) => void world.poses.push(p),
   resetCamera: () => void world.resets++,
+  loadModels: () => void world.models.push(performance.getEntriesByName('cst:world').length > 0),
   reducedMotion: () => false,
   onCommand: () => () => undefined,
   screenPoint: () => null,
@@ -40,11 +41,16 @@ const html = document.documentElement;
 const moving = (): boolean => html.classList.contains('is-opening');
 const focused = (): Element | null => document.activeElement;
 
-/** Loads the page as a browser does and waits for the scene; `save` is in the first slot. */
-async function openPage(save?: GameState): Promise<void> {
+/** Loads the page as a browser does; `street` is what the boot script made of the picture. */
+async function loadPage(street = ''): Promise<void> {
   document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(INDEX_HTML)![1]!.replace(/<script[\s\S]*?<\/script>/g, '');
-  if (save) saveGame(save, '1', localStorage);
+  document.getElementById('street')!.className = street;
   await import('../../src/main');
+}
+/** Loads the page and waits for the scene; `save` is in the first slot. */
+async function openPage(save?: GameState, street?: string): Promise<void> {
+  if (save) saveGame(save, '1', localStorage);
+  await loadPage(street);
   await vi.waitFor(
     async () => {
       await run(1);
@@ -58,7 +64,8 @@ async function openPage(save?: GameState): Promise<void> {
 beforeEach(() => {
   vi.resetModules();
   vi.doMock('../../src/render/scene', () => ({ createWorld }));
-  Object.assign(world, { poses: [], states: [], resets: 0 });
+  Object.assign(world, { poses: [], states: [], resets: 0, models: [] });
+  performance.clearMarks();
   frames = [];
   clock = performance.now();
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
@@ -83,6 +90,19 @@ function openDay(): GameState {
   const s = createNewGame('Quán Mây', 'normal', 7);
   return Object.assign(s, { phase: 'opening', minute: 450 });
 }
+
+describe('main.ts and the Blender models (#266)', () => {
+  it('asks for them once, when the page is idle after cst:world', async () => {
+    let idle: (() => void)[] = [];
+    vi.stubGlobal('requestIdleCallback', (f: () => void) => idle.push(f));
+    await openPage();
+    expect(performance.getEntriesByName('cst:world')).toHaveLength(1);
+    expect(world.models).toEqual([]);
+    for (const f of idle.splice(0)) f();
+    expect(world.models).toEqual([true]);
+    idle = [];
+  });
+});
 
 describe('main.ts on the way in', () => {
   it('a saved day waits for the camera, which takes 1.2 s; then it runs', async () => {
@@ -163,5 +183,50 @@ describe('main.ts on the way in', () => {
     await run(80);
     expect(moving()).toBe(false);
     expect(world.states.at(-1)!.shopName).toBe('Quán Mây');
+  });
+
+  describe('after "Nhận hàng" at the end of a day (#265)', () => {
+    /** The day that was saved for the reload, and the mark. */
+    function leaveNight(): void {
+      const s = Object.assign(openDay(), { phase: 'report', minute: 1200, branchId: 'abc12345' });
+      saveGame(s, lineSlot('abc12345'), localStorage);
+      leaveMark({ slot: lineSlot('abc12345'), from: '0.0.1', next: true, card: 402 }, sessionStorage);
+    }
+    const street = (): HTMLElement => document.getElementById('street')!;
+
+    it('the next day opens over the evening picture, by daylight from the first frame on', async () => {
+      leaveNight();
+      await openPage(undefined, 'is-dawn is-evening');
+      expect(moving()).toBe(true);
+      expect(world.states.map((s) => s.minute).filter((m) => m >= 1065)).toEqual([]);
+      expect(world.poses.every((p) => !(p as { box?: boolean } | null)?.box)).toBe(true);
+      await run(80);
+      expect(moving()).toBe(false);
+      expect([world.states.at(-1)!.day, world.states.at(-1)!.phase]).toEqual([2, 'preparation']);
+      // Never the menu: the dawn goes on under the scene as it fades in.
+      expect(street().classList.contains('is-day')).toBe(false);
+    });
+
+    it('a scene that fails shows the menu before the street by day, in its place and with no box', async () => {
+      leaveNight();
+      vi.doMock('../../src/render/scene', () => ({
+        createWorld: () => {
+          throw new Error('no WebGL');
+        },
+      }));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await loadPage('is-dawn is-evening');
+      street().style.setProperty('--night-card', '402px');
+      expect(street().className).toBe('is-dawn is-evening');
+      await vi.waitFor(
+        async () => {
+          await run(1);
+          expect(street().className).toBe('is-day');
+        },
+        { timeout: 30_000, interval: 5 },
+      );
+      expect(street().style.getPropertyValue('--night-card')).toBe('');
+      expect(button('continue')).not.toBeNull();
+    });
   });
 });

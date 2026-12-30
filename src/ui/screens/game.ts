@@ -20,6 +20,7 @@ import { objectIcon } from '../core/objectIcons';
 import { objectInText } from '../core/objectNames';
 import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
+import type { Refusal } from '../core/deliveryLine';
 import { MAX_TOASTS, Toasts, type ToastInput } from '../core/toast';
 import { createHighExpiryWatch, highExpiryToast, isExpiryNotify } from '../highExpiry';
 import { HIRED_STOCK_TOAST, hiredStockToast, moreStockHelps, resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToast } from '../hud/events';
@@ -32,13 +33,13 @@ import { createServeHints } from '../hud/serveHints';
 import { createServeNext, SERVE_NEXT_CODE } from '../hud/serveNext';
 import { focusCandidates, revealHired } from '../panels/staff';
 import { focusFriend, focusRegular, focusRestock, revealFriend, revealRegular } from '../panels/tasks';
-import { openOtherPanel } from '../panels/widgets';
 import { registerPrepPanels } from '../panels';
 import { createDailyReport, registerReviewsPanel, REVIEWS_PANEL_ID, type DailyReportView, type SaveStatus } from '../report';
 import { listPanels } from '../hud/panels';
 import { createBankrupt, latestPlayableSave } from './bankrupt';
+import { createDelivery, type DeliveryScreen } from './delivery';
 import { createLoadGame } from './loadGame';
-import type { GameMount, MenuShell, ShellOptions, ShellScreen } from './menuShell';
+import type { GameMount, MenuShell, Morning, ShellOptions, ShellScreen } from './menuShell';
 import { createNewGame } from './newGame';
 import { slotOverwrite } from '../core/overwrite';
 import { createPause, type Overwrite } from './pause';
@@ -96,8 +97,6 @@ export const ANGRY_HINT = formatMessage('vi', 'screens.game.angryHint');
 export const ANGRY_HINT_DAY1 = formatMessage('vi', 'screens.game.angryHintDay1');
 /** Day 1: the "Khách bỏ đi" toast hides by itself after this long (UX-306). */
 export const DAY1_WALKOUT_TOAST_MS = 6000;
-/** "Có bản mới" stays this long on the shop in the morning (#193, #265); the Main Menu keeps its line. */
-export const UPDATE_TOAST_MS = 12_000;
 /** A save refused because the running game holds values a save cannot (#86); the slot keeps its last good save. */
 export const INVALID_SAVE = formatMessage('vi', 'screens.game.invalidSave');
 /** An autosave the browser refused for lack of room (#120): every key stays as it was. */
@@ -118,22 +117,13 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   const { root, storage, scene, screens } = base;
   let state: GameState | null = null;
   const toasts = new Toasts();
-  // #193: set once a newer build is ready. Its toast shows only between two days (#265):
-  // after "Sang ngày mới", until the doors open.
-  let updateReload: (() => void) | null = null;
-  async function showUpdate(): Promise<void> {
-    const morning = state;
-    if (!updateReload || !morning) return;
-    const { day } = morning;
-    const notes = newestLines(await options.updateNotes?.().catch(() => undefined), APP_VERSION, currentLocale());
-    // The answer may take a second: the player may have opened the doors or left meanwhile.
-    if (state !== morning || morning.day !== day || morning.phase !== 'preparation') return;
-    toasts.show({ key: 'update', replace: true, level: 'info', icon: 'i-sparkle', title: t('screens.update.ready'), text: notes.length > 0 ? notes.join('\n') : t('screens.update.noNotes'), detail: true, action: { label: t('screens.update.reload'), name: 'update', run: updateReload, busy: t('screens.update.reloading') }, visibleMs: UPDATE_TOAST_MS });
-  }
-  /** The doors open: nothing about a newer build during the day. */
-  function hideUpdate(): void {
-    toasts.dismiss('update');
-    toasts.dismiss('update-not-saved');
+  // #193: set once a newer build is ready. The shop offers it only between two days (#265, leaveReport).
+  let takeUpdate: ((morning: Morning | null) => Promise<Refusal | null>) | null = null;
+  /** What that build says about itself, asked for while the player reads the report: its worker may take a second. */
+  let news: Promise<{ notes: unknown; kept: boolean | undefined }> | null = null;
+  async function askNews(): Promise<{ notes: unknown; kept: boolean | undefined }> {
+    const [notes, kept] = await Promise.all([options.updateNotes?.().catch(() => undefined), options.updateKept?.().catch(() => undefined)]);
+    return { notes, kept };
   }
   const serveHints = createServeHints(storage, options.locateHint);
   // #246: name tags and the line of guests who come back.
@@ -240,7 +230,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   }
 
   const buildHud = (): Hud => createHud({
-    dispatch,
+    dispatch: (cmd) => (cmd.type === 'next_day' ? leaveReport() : dispatch(cmd)),
     getState: () => state,
     onPause: () => openPause(),
     onSettings: () => base.openSettings(),
@@ -350,11 +340,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       choose: chooseConsent,
     },
     dispatch: (cmd) => {
+      if (cmd.type === 'next_day') return leaveReport();
       const ok = dispatch(cmd);
       if (state) hud.update(state);
       syncReport();
-      // "Ngày tiếp theo" closes the report; keep focus on the HUD's next step ("Mở cửa").
-      if (!report.visible) hud.el.querySelector<HTMLElement>('.hud-btn-cta:not([hidden])')?.focus();
       return ok;
     },
     onRetrySave: () => {
@@ -365,12 +354,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     },
     // An insight's action link leaves the report (next day) and opens the dock panel to act on.
     // The "Ngày mai" card's button (#164) too: the panel opens on the new day only, never over a report next_day left up.
-    onOpenPanel: (panel) => {
-      const ok = dispatch({ type: 'next_day' });
-      if (state) hud.update(state);
-      syncReport();
-      if (ok && !report.visible) openOtherPanel(panel);
-    },
+    onOpenPanel: (panel) => void leaveReport(panel),
     // "Xem tổng kết tuần": the week summary, whose "Sang tuần N+1" starts the next week.
     onWeekEnd: () => {
       const result = state?.week?.result;
@@ -411,7 +395,58 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     syncDock();
   }
 
-  function startGame(next: GameState, from?: SaveSlot, text?: string): void {
+  /**
+   * The one way of the UI from a report, or the week summary, to the next day.
+   * With a newer build waiting the night comes first (#265): the street, with
+   * the box at the door and its card. `panel` opens on the new day.
+   */
+  function leaveReport(panel?: string): boolean {
+    if (!state || state.phase !== 'report' || state.bankrupt || !takeUpdate) return goToMorning(panel);
+    const closing = state;
+    const take = takeUpdate;
+    const said = (news ??= askNews());
+    news = null;
+    night = {
+      take: () => take(panel === undefined ? {} : { panel }),
+      later: () => {
+        night = null;
+        goToMorning(panel);
+        options.onMorning?.();
+        focusShop();
+      },
+    };
+    delivery.offer(null);
+    screens.show('delivery');
+    syncReport();
+    options.onNight?.();
+    void said.then(({ notes, kept }) => {
+      if (state === closing && night) delivery.offer({ lines: newestLines(notes, APP_VERSION, currentLocale()), full: kept === false });
+    });
+    return true;
+  }
+  /** What the card of this night does; null by day. */
+  let night: { take(): Promise<Refusal | null>; later(): void } | null = null;
+  /** Starts the next day, with what the new week brings. */
+  function nextDay(): boolean {
+    const weekly = Boolean(state?.week?.result);
+    if (!state || !dispatch({ type: 'next_day' })) return false;
+    const challenge = weekly ? weekChallengeToast(state) : null;
+    if (challenge) toasts.show(challenge);
+    return true;
+  }
+  function goToMorning(panel?: string): boolean {
+    if (!nextDay()) return false;
+    if (screens.current === 'weekEnd' || screens.current === 'delivery') screens.show(null);
+    hud.update(state!);
+    syncReport();
+    // The report, or the week summary, had the focus.
+    if (panel === undefined) focusShop();
+    else hud.openPanel(panel);
+    return true;
+  }
+
+  /** `then` runs before anything of the game shows. */
+  function startGame(next: GameState, from?: SaveSlot, text?: string, then?: () => void): void {
     // A new run (Ván mới, Chơi lại) gets its id here; a loaded one keeps its own.
     next.runId ??= newRunId();
     // Every start plays on as a new line with a slot of its own (#120).
@@ -446,14 +481,17 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     lastSaveStatus = null;
     report.setSaveStatus(null);
     weekEnd.setSaveStatus(null);
+    then?.();
     syncReport();
     options.onGameStart?.(state, from !== undefined);
     focusShop();
   }
 
-  /** Focus on the HUD's main button, unless the day report or a screen lies over it. */
+  /** Focus on the HUD's main button, or in the open panel, unless the day report or a screen lies over it. */
   function focusShop(): void {
-    if (!report.visible && screens.current === null) hud.el.querySelector<HTMLElement>('.hud-btn-cta:not([hidden])')?.focus();
+    if (report.visible || screens.current !== null) return;
+    if (hud.openPanelId !== null) hud.panelEl.querySelector<HTMLElement>('button, input')?.focus();
+    else hud.el.querySelector<HTMLElement>('.hud-btn-cta:not([hidden])')?.focus();
   }
 
   function showMenu(): void {
@@ -515,6 +553,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   root.insertBefore(load.el, settingsEl);
   const buildPause = (): ReturnType<typeof createPause> =>
     createPause({
+      delivery: { ready: () => takeUpdate !== null, take: () => takeUpdate!(null) },
       onResume: resume,
       overwrite,
       onSave: saveToSlot,
@@ -540,7 +579,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         return true;
       },
     });
-  screens.add('pause', buildPause());
+  let pause = buildPause();
+  screens.add('pause', pause);
   /**
    * What "Lưu vào Ô lưu N" would write over (ca 22): null when it may save at
    * once (the slot is empty, or holds what this line last wrote there), else
@@ -579,15 +619,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   const buildWeekEnd = (): ReturnType<typeof createWeekEnd> => createWeekEnd({
     getState: () => state,
     // Leaves the scored week's report into day 1 of the next week, in preparation.
-    onNextWeek: () => {
-      if (!state || !dispatch({ type: 'next_day' })) return;
-      screens.show(null);
-      hud.update(state);
-      syncReport();
-      const challenge = weekChallengeToast(state);
-      if (challenge) toasts.show(challenge);
-      hud.el.querySelector<HTMLElement>('.hud-btn-cta:not([hidden])')?.focus();
-    },
+    onNextWeek: () => void leaveReport(),
     onReplay: replay,
     onMenu: () => {
       saveOnLeave();
@@ -602,6 +634,9 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
   });
   let weekEnd = buildWeekEnd();
   screens.add('weekEnd', weekEnd);
+  const buildDelivery = (): DeliveryScreen => createDelivery({ take: () => night?.take() ?? Promise.resolve(null), later: () => night?.later(), onHeight: options.onNightCard });
+  let delivery = buildDelivery();
+  screens.add('delivery', delivery);
   const buildBankrupt = (): ReturnType<typeof createBankrupt> =>
     createBankrupt({
       getState: () => state,
@@ -659,7 +694,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     load = buildLoad();
     screens.replace('load', load);
     if (link !== null) load.receive(link);
-    screens.replace('pause', buildPause());
+    pause = buildPause();
+    screens.replace('pause', pause);
+    delivery = buildDelivery();
+    screens.replace('delivery', delivery);
     weekEnd = buildWeekEnd();
     screens.replace('weekEnd', weekEnd);
     weekEnd.setSaveStatus(lastSaveStatus);
@@ -814,8 +852,6 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       const milestone = events.some((e) => e.type === 'regular_milestone');
       const expired = highExpiry.take(state);
       let prepSeen = false;
-      let morning = false;
-      let opened = false;
       // #161: the day's toasts close when its report or the week end comes up, so none lies over their numbers.
       let reportUp = false;
       // A uniform unlocked by a level-up on the day's last tick shows after that clear, as the High expiry does (#166).
@@ -860,11 +896,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         }
         if (event.type === 'phase') {
           logPlay('phase', event.phase);
-          if (event.phase === 'opening') {
-            opened = true;
-            hintSpeed();
-          }
-          if (event.phase === 'preparation') morning = true;
+          if (event.phase === 'opening') hintSpeed();
         }
         else if (event.type === 'week_ended') {
           logPlay('week_end');
@@ -882,6 +914,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
             continue;
           }
           reportUp = true;
+          if (takeUpdate) news = askNews();
           const r = runAutosave(state, event.day);
           lastSaveStatus = r;
           report.setSaveStatus(r);
@@ -893,8 +926,6 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         toasts.clear();
         for (const u of unlocked) toasts.show(u);
       }
-      if (morning && state.phase === 'preparation') void showUpdate();
-      if (opened) hideUpdate();
       // Should the sim's notifies move, the button still shows.
       for (const policy of expired) toasts.show(highExpiryToast(policy, dispatch));
     },
@@ -908,18 +939,20 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     },
     transferWaiting: () => toasts.show({ key: 'transfer', replace: true, level: 'info', icon: 'i-load', title: t('loadGame.link.waiting'), text: t('loadGame.link.waitingText'), visibleMs: 8000 }),
     linkPending: () => load.linkPending(),
-    updateReady(reload) {
-      updateReload = reload;
+    updateReady(take) {
+      takeUpdate = take;
+      pause.showUpdate();
+      // Those of a build before this one do not count any more.
+      news = state?.phase === 'report' ? askNews() : null;
     },
-    updateNotSaved(error, retry) {
-      hideUpdate();
-      toasts.show({ key: 'update-not-saved', level: 'error', icon: 'i-save', title: t('screens.update.notSaved'), text: error, action: { label: t('screens.common.retry'), name: 'update-retry', run: retry, busy: t('screens.update.reloading') } });
-    },
-    continueGame(slot) {
+    continueGame(slot, morning) {
       const r = openSave(slot, storage);
-      if (r.ok) startGame(r.value.state, slot, r.value.text);
       // The load screen explains what is wrong with the slot.
-      else screens.show('load');
+      if (!r.ok) return screens.show('load');
+      startGame(r.value.state, slot, r.value.text, morning ? () => {
+        // The panel goes up before the way in starts: from then on every click is a skip (watchSkip).
+        if (nextDay() && morning.panel !== undefined) hud.openPanel(morning.panel);
+      } : undefined);
     },
     // The player's own shop on Normal, on a fresh seed, as Ván mới gives with nothing else changed.
     openShop: (name) => startGame(createGameState(name, 'normal', randomSeed())),

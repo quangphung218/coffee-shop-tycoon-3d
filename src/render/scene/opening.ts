@@ -18,6 +18,10 @@ export interface OpeningPose {
   door: number;
   /** Extra zoom of the street view, 1 at first. */
   grow: number;
+  /** A newer build waits: its box stands at the door (#265). */
+  box?: boolean;
+  /** Nothing moves on the street (the night between two days): drawn only when the pose changes. */
+  still?: boolean;
 }
 
 export const ROOF_HEIGHT = 1.75;
@@ -105,6 +109,19 @@ function treeParts(x: number): BufferGeometry {
   return merge(parts);
 }
 
+/** The delivery (#265): a box with a small one on it, right of the door, taped up in the shop's colours. */
+export function boxParts(doorX: number): BufferGeometry {
+  const [x, z] = [doorX + 1.75, 6.75];
+  const card = 0xd6a15f;
+  return merge([
+    part(box(0.62, 0.46, 0.5), card, x, 0.23, z),
+    part(box(0.63, 0.47, 0.09), 0xf6e7d2, x, 0.23, z),
+    part(box(0.17, 0.13, 0.02), 0xf76b5a, x + 0.17, 0.22, z + 0.25),
+    part(box(0.36, 0.28, 0.32), card, x - 0.07, 0.6, z - 0.03),
+    part(box(0.37, 0.29, 0.07), 0x3dbd8f, x - 0.07, 0.6, z - 0.03),
+  ]);
+}
+
 export class OpeningView {
   private readonly root = new Group();
   private readonly roof = new Group();
@@ -117,6 +134,7 @@ export class OpeningView {
   private readonly stars: Mesh<BufferGeometry, MeshBasicMaterial>;
   private readonly warm = new MeshBasicMaterial({ color: new Color(1, 0.62, 0.26), map: puffTexture(), transparent: true, blending: AdditiveBlending, depthWrite: false });
   private readonly glow = new Mesh(new BufferGeometry(), this.warm);
+  private readonly box = new Mesh(new BufferGeometry(), SHARED_MATERIAL);
   private layout: ShopLayout | null = null;
   private evening = -1;
 
@@ -131,7 +149,7 @@ export class OpeningView {
     const cloud = (x: number, y: number): BufferGeometry[] => [0, 1, 2].map((i) => part(new IcosahedronGeometry(1, 1).scale(1.5 - i * 0.3, 0.32, 0.2), 0xfff4e6, x + i * 1.1, y + (i % 2) * 0.22, 0.4));
     this.backdrop.add(this.sky, this.stars, new Mesh(merge([...cloud(-6, 8.6), ...cloud(4.5, 9.6)]), SHARED_MATERIAL));
     this.roof.add(this.roofMesh, this.roofGlass);
-    this.root.add(this.backdrop, this.trees, this.roof, this.bulbs, this.glow);
+    this.root.add(this.backdrop, this.trees, this.roof, this.bulbs, this.glow, this.box);
     this.root.visible = false;
     scene.add(this.root);
   }
@@ -149,6 +167,7 @@ export class OpeningView {
   update(layout: ShopLayout, pose: OpeningPose, minute: number): void {
     if (layout !== this.layout) this.build(layout);
     this.root.visible = true;
+    this.box.visible = pose.box === true;
     const { k } = pose;
     const u = roofProgress(k);
     this.roof.position.y = WALL_HEIGHT + ROOF_LIFT * u * u;
@@ -191,6 +210,7 @@ export class OpeningView {
     this.roof.position.z = backZ;
     this.roofMesh.castShadow = this.roofMesh.receiveShadow = true;
     set(this.trees, treeParts(layout.door.x));
+    set(this.box, boxParts(layout.door.x));
     const front = buildingArea(layout).maxZ + WALL_THICKNESS;
     const bulbs: BufferGeometry[] = [];
     for (const side of [-1, 1])

@@ -47,6 +47,21 @@ export function focusHooks() {
   window.__THREE_DEVTOOLS__ = hook;
 }
 
+/** In the page (observeThree): the most triangles and draw calls of one frame over `ms`; the shadow map counts where it is drawn. */
+export function frameCost(ms) {
+  return new Promise((resolve) => {
+    const most = { triangles: 0, calls: 0 };
+    window.__mediaCost = (r) => {
+      most.triangles = Math.max(most.triangles, r.triangles);
+      most.calls = Math.max(most.calls, r.calls);
+    };
+    setTimeout(() => {
+      delete window.__mediaCost;
+      resolve(most);
+    }, ms);
+  });
+}
+
 /**
  * Runs in the page before its scripts. The game loop keeps the
  * requestAnimationFrame it finds at start-up, so the clock has to be in

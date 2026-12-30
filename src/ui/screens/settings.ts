@@ -16,6 +16,7 @@ import type { StorageLike } from '../../save/storage';
 import { formatMessage, loadLocale, localeReady } from '../../i18n/format';
 import { VERSION_LABEL } from '../../version';
 import { assistRow } from '../core/assist';
+import { createDeliveryLine, type Delivery } from '../core/deliveryLine';
 import { h, setChildren, uid } from '../core/dom';
 import { dateStamp, downloadText } from '../core/download';
 import { formatClock, formatSavedAt } from '../core/format';
@@ -43,6 +44,8 @@ export interface SettingsActions {
     get(): boolean | null;
     set(on: boolean): void;
   };
+  /** A newer build that waits: one quiet line by the version (#265). */
+  delivery?: Delivery;
 }
 
 export interface SettingsScreen extends Screen {
@@ -54,6 +57,8 @@ export interface SettingsScreen extends Screen {
   readonly lastSaved: boolean | null;
   /** Shows the status line of a change (saved, or kept for this session only); null clears it. */
   showSaved(saved: boolean | null): void;
+  /** A newer build came in while the screen is up. */
+  showUpdate(): void;
 }
 
 // The option lists are built when the form is, so their labels follow the locale.
@@ -500,6 +505,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
     ),
   );
 
+  const update = createDeliveryLine(actions.delivery ?? { ready: () => false, take: () => Promise.resolve(null) });
   // Title and footer stay put; only .settings-body scrolls (see ui.css).
   const done = h('button', { class: 'btn btn-primary', attrs: { type: 'button' }, on: { click: () => actions.onBack() } }, t('screens.settings.done'));
   const form = h(
@@ -517,6 +523,7 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       controls,
       group(t('screens.settings.game'), speed.row, ...(consent ? [consent.row] : [])),
       playLogGroup,
+      update.el,
       h('p', { class: 'hint app-version', text: t('screens.settings.version', { version: VERSION_LABEL }) }),
     ),
     h('div', { class: 'foot settings-foot' }, status, resetBtn, done),
@@ -540,7 +547,9 @@ export function createSettings(storage: StorageLike, initial: Settings, actions:
       return lastSaved;
     },
     showSaved,
+    showUpdate: () => update.sync(),
     onShow: () => {
+      update.sync();
       showSaved(null);
       setChildren(playLogNote);
       disarmReset();

@@ -67,6 +67,18 @@
         aspect-ratio: 3 / 4;
         transform: translateX(-50%);
       }
+      /* The card of the night between two days (#265, .w-delivery in ui.css) may be taller
+         than the menu's: the street goes up by the rest, so the door and its box stay in
+         view. The live scene follows #street-door. */
+      @media (orientation: portrait) {
+        .street-art {
+          translate: 0 calc(-1 * max(0px, var(--night-card, 0px) + 18px - var(--card-h)));
+          transition: translate 0.4s ease-out;
+        }
+      }
+      html.reduce-motion .street-art {
+        transition: none;
+      }
       .street-pic {
         display: block;
         width: 100%;
@@ -75,6 +87,68 @@
       }
       .street-pic.is-in {
         opacity: 1;
+      }
+      /* The night an update came in (#265): the evening again, with the box at the door, and the
+         day over it as far as the page has loaded (--dawn, 0 to 1). Not with less motion: the
+         evening stays until the shop fades in. The box shows with the picture, never before it. */
+      .street-dawn,
+      .door-box {
+        position: absolute;
+        display: none;
+        opacity: 0;
+      }
+      .is-dawn :is(.street-dawn, .door-box),
+      .is-day .street-dawn {
+        display: block;
+      }
+      /* The number moves, not the opacity: that would run ahead while the script is busy
+         and fall back when the next percent comes. */
+      @property --dawn {
+        syntax: '<number>';
+        inherits: true;
+        initial-value: 0;
+      }
+      #street.is-dawn {
+        transition: --dawn 0.3s linear;
+      }
+      .street-dawn {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .is-dawn .street-dawn.is-in {
+        opacity: var(--dawn, 0);
+      }
+      .is-day .street-dawn.is-in {
+        opacity: 1;
+      }
+      /* The ground under the picture, which --night-card lifts off the lower edge. */
+      .is-dawn .street-art::before,
+      .is-dawn .street-art::after {
+        content: '';
+        position: absolute;
+        top: 99.9%;
+        left: 0;
+        width: 100%;
+        height: 40%;
+        background: #566b64;
+      }
+      .is-dawn .street-art::after {
+        background: #a9ca79;
+        opacity: var(--dawn, 0);
+      }
+      /* Where boxParts (src/render/scene/opening.ts) stands in the street view. */
+      .door-box {
+        left: 61.76%;
+        top: 61.21%;
+        width: 8.06%;
+        filter: brightness(calc(0.74 + 0.26 * var(--dawn, 0)));
+      }
+      .is-dawn .street-pic.is-in ~ .door-box {
+        opacity: 1;
+      }
+      #street.is-dawn .bulbs {
+        opacity: 0;
       }
       /* As wide as a metre: main.ts reads the frame of the 3D street view here. */
       #street-door {
@@ -179,6 +253,9 @@
       }
       #scene.is-ready {
         opacity: 1;
+      }
+      html.reduce-motion #scene {
+        transition-duration: 0.2s;
       }
       /* Inside the safe area (notch, rounded corners, home bar) in both
          orientations: the HUD, the dock, the sheets and the toasts are placed
@@ -333,9 +410,13 @@
       @media (prefers-reduced-motion: reduce) {
         .boot-mark,
         .boot-steam,
+        .street-art,
         .bulbs circle {
           animation: none;
           transition: none;
+        }
+        #scene {
+          transition-duration: 0.2s;
         }
       }
     </style>
@@ -345,6 +426,13 @@
       <div class="street-art">
         <img id="street-pic" class="street-pic" alt="" decoding="async" fetchpriority="low" />
         <div id="street-name" class="street-name" aria-hidden="true"></div>
+        <img id="street-dawn" class="street-dawn" alt="" decoding="async" />
+        <svg id="door-box" class="door-box" viewBox="108 149.5 74 81" aria-hidden="true" focusable="false">
+          <path fill="#c48f4f" d="M108.0 228.1 167.2 230.5 167.2 184.9 108.0 182.5z" /> <path fill="#d6a15f" d="M167.2 230.5 182.0 224.3 182.0 178.7 167.2 184.9z" /> <path fill="#e0b273" d="M108.0 182.5 167.2 184.9 182.0 178.7 122.8 176.3z" />
+          <path fill="#f6e7d2" d="M173.8 228.5 176.4 227.3 176.4 180.7 173.8 181.9z" /> <path fill="#f6e7d2" d="M113.6 179.4 173.8 181.9 176.4 180.7 116.3 178.3z" /> <path fill="#f76b5a" d="M145.5 214.4 161.7 215.0 161.7 202.1 145.5 201.5z" />
+          <path fill="#c48f4f" d="M117.3 181.2 151.7 182.6 151.7 154.9 117.3 153.5z" /> <path fill="#d6a15f" d="M151.7 182.6 161.1 178.7 161.1 150.9 151.7 154.9z" /> <path fill="#e0b273" d="M117.3 153.5 151.7 154.9 161.1 150.9 126.8 149.5z" />
+          <path fill="#3dbd8f" d="M155.9 181.6 157.9 180.7 157.9 152.0 155.9 152.8z" /> <path fill="#3dbd8f" d="M120.5 151.4 155.9 152.8 157.9 152.0 122.6 150.6z" />
+        </svg>
         <i id="street-door"></i>
       </div>
       <!-- The only progress display (#263): 18 bulbs, all lit = 100 %. __cstBulbs in the
@@ -392,8 +480,9 @@
         // The language (#134): the one saved in Settings, else the browser's
         // first (detectLanguage in src/save/settings.ts); set before the first paint.
         var lang = null;
+        var saved = null;
         try {
-          var saved = JSON.parse(localStorage.getItem('cst3d:settings') || 'null');
+          saved = JSON.parse(localStorage.getItem('cst3d:settings') || 'null');
           if (saved && (saved.language === 'vi' || saved.language === 'en')) lang = saved.language;
           // As applyTextSize (menuShell.ts), so the bulbs do not move when the menu comes.
           if (saved && (saved.textSize === 'medium' || saved.textSize === 'large')) document.documentElement.setAttribute('data-text-size', saved.textSize);
@@ -440,7 +529,32 @@
         } catch (e) {}
         // Dusk is half way at 17:45 (dayCycle.ts).
         var evening = minute >= 1065 || minute < 300;
-        if (evening) document.getElementById('street').classList.add('is-evening');
+        // "Nhận hàng" at the end of a day (#265, src/save/returnMark.ts): the street as the page before
+        // left it. Only read: main.ts takes the mark, and "Thử lại" needs it once more.
+        var night = null;
+        try {
+          var mark = JSON.parse(sessionStorage.getItem('cst3d:return') || 'null');
+          if (mark && mark.next === true) night = mark;
+        } catch (e) {}
+        var street = document.getElementById('street');
+        var dawn = document.getElementById('street-dawn');
+        if (night) {
+          evening = true;
+          street.classList.add('is-dawn');
+          if (typeof night.card === 'number') street.style.setProperty('--night-card', night.card + 'px');
+          // As showOnSign (shopName.ts), which comes with the menu's script.
+          if (typeof night.name === 'string' && night.name) {
+            var sign = document.getElementById('street-name');
+            sign.textContent = night.name;
+            sign.style.setProperty('--fit', String(Math.min(1, 14 / Array.from(night.name).length)));
+          }
+          dawn.addEventListener('load', function () {
+            dawn.classList.add('is-in');
+          });
+          // In the same frame as the box and the sign: until then the browser keeps the old page on the screen.
+          document.getElementById('street-pic').decoding = 'sync';
+        }
+        if (evening) street.classList.add('is-evening');
         var pic = document.getElementById('street-pic');
         pic.addEventListener('load', function () {
           pic.classList.add('is-in');
@@ -455,6 +569,7 @@
         var cached = !!(worker && worker.controller);
         var showPicture = function () {
           pic.src = evening ? './street-evening.webp' : './street-day.webp';
+          if (night) dawn.src = './street-day.webp';
         };
         if (cached) {
           showPicture();
@@ -490,7 +605,11 @@
         var bulbs = document.getElementById('bulbs');
         var bulb = bulbs ? bulbs.querySelectorAll('circle') : [];
         if (bulbs && T.bar) bulbs.setAttribute('aria-label', T.bar);
+        var still = (saved && saved.reducedMotion === 'reduce') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        var day = 0;
         window.__cstBulbs = function (percent) {
+          // Only ever lighter: the percent starts over when the 3D part is loaded again.
+          if (night && !still && percent / 100 > day) street.style.setProperty('--dawn', String((day = percent / 100)));
           if (!bulbs) return;
           bulbs.setAttribute('aria-valuenow', String(percent));
           for (var i = 0; i < bulb.length; i++) bulb[i].setAttribute('class', i < Math.floor((percent * bulb.length) / 100) ? 'is-lit' : '');
