@@ -8,7 +8,7 @@ Công tắc `STREET_STORIES` đang **tắt**. Khi tắt, mọi ván chạy đún
 
 Trên seed 161–190, cả 19 tiêu chí đều đạt.
 
-Ba số nằm sát trần: tuần 3–6 (73 %, trần 75 %), tuần 8–12 (71 %, trần 75 %) và tuần 7 (80 %, trần 80 %). Trên seed 101–130, ba số này là 64 %, 60 % và 67 %. Hai nhóm 30 seed lệch nhau tới 13 điểm.
+Ba số nằm sát trần. Tuần 3–6 là 73 % và tuần 8–12 là 71 %, trần 75 %. Tuần 7 là 80 %, trần 80 %. Trên seed 101–130, ba số này là 64 %, 60 % và 67 %. Hai nhóm 30 seed lệch nhau tới 13 điểm.
 
 Người chơi trong bảng là bot (`tests/longsim/street.ts`). Chưa có người thật nào chơi thử luật này.
 
@@ -54,7 +54,7 @@ Bot giỏi được chỉnh theo quán trong ảnh ngày 29 của issue, không 
 | Khó: giỏi 3 cúp (tuần 3–6) | < Thường | 38 % | Có |
 | Phá sản, mọi bot, 12 tuần | 0 | 0 | Có |
 
-Tiêu chí "hai chuyện, ≤ 60 %" tính trên cả 6 quán. Tính riêng quán của người chơi giỏi thì con số là 78 %: hai trong ba cặp chuyện có `feast`, và quán lớn hợp với giá cao ở cả hai.
+Tiêu chí "hai chuyện, ≤ 60 %" tính trên cả 6 quán. Tính riêng quán của người chơi giỏi thì con số là 78 %. Lý do: hai trong ba cặp chuyện có `feast`, và quán lớn hợp với giá cao ở cả hai cặp đó.
 
 ## Tắt và bật ở ba mức khó
 
