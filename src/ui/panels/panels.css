@@ -1037,6 +1037,8 @@ html[data-text-size] .item.menu-row {
    the overlay, so its cells take their own taps). */
 .regular-row {
   position: relative;
+  /* The page's z-index counts inside its row only: the panel foot stays on top (#258). */
+  isolation: isolate;
 }
 /* Closed (UX-304): one grid row only, so the empty control and page rows add
    no row gaps (an empty strip under the dots); open adds the page row. */
