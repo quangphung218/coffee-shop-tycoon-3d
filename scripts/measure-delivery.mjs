@@ -149,7 +149,8 @@ try {
     });
   }
 
-  const frames = await toCard(browser, dirs, save, async (page, cdp) => {
+  // `morning`: of this very run, which may be faster or slower than the timed ones.
+  const { frames, morning } = await toCard(browser, dirs, save, async (page, cdp) => {
     const list = [];
     cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
       list.push({ data, at: metadata.timestamp * 1000 });
@@ -160,7 +161,8 @@ try {
     await tapOf(page);
     await arrived(page);
     await cdp.send('Page.stopScreencast');
-    return list.map((f) => ({ ...f, at: Math.round(f.at - from) }));
+    const morning = await page.evaluate(() => globalThis.__at.morning);
+    return { frames: list.map((f) => ({ ...f, at: Math.round(f.at - from) })), morning: morning - from };
   });
   const reader = await (await browser.newContext()).newPage();
   /** Of each frame: the share of the most common colour, in steps of 16 a channel, and the mean light (0 to 255). */
@@ -193,10 +195,9 @@ try {
   const blank = frames.filter((_, i) => flat[i] >= BLANK);
   // The day only ever comes up: from the new page's first frame, the first after the longest stop, to the way in.
   const first = 1 + frames.slice(1).reduce((best, f, i) => (f.at - frames[i].at > frames[best + 1].at - frames[best].at ? i : best), 0);
-  const end = Math.max(...times.morning);
   let most = 0;
   const darker = frames.filter((f, i) => {
-    if (i < first || f.at > end + 200) return false;
+    if (i < first || f.at > morning + 200) return false;
     most = Math.max(most, seen[i].light);
     return seen[i].light < most - DARKER;
   });

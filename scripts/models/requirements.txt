@@ -7,7 +7,7 @@ bpy==5.3.1 \
     --hash=sha256:840909a6f9295f38a9316372300cf2c98aa27831e1a75bf9e94d41c786c01177 \
     --hash=sha256:d25e7d51d617d671bd759c62e28df5457beef92b0d250ed2d18aa900906983dd \
     --hash=sha256:f845cf8dfb930e5d03c8cbb48d000bfa305e0e45fc4ec2d6d1bbbaa16e7f1bf0
-    # via -r /tmp/blender1-req.in
+    # via -r scripts/models/requirements.in
 cattrs==26.2.1 \
     --hash=sha256:679132bfdc225c5ee40c024fc42519954767c387f950dc6751946c586bccdc6d \
     --hash=sha256:a12aaa3453dc8f633a815293179f08b7421ed18d2575c459c3c736f840beac24

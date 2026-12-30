@@ -1,11 +1,11 @@
-import { BufferGeometry, DirectionalLight, InstancedBufferGeometry, InstancedMesh, Scene, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial } from 'three';
+import { BufferGeometry, DirectionalLight, InstancedBufferGeometry, InstancedMesh, Scene, Vector3, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial, type OrthographicCamera } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import { POSE_EPSILON, RenderGate, type GateFrame } from '../../src/render/scene/renderGate';
 import { createNightScene } from '../../src/game';
 import { dispatch, step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
-import { buyUpgrade } from '../../src/sim/upgrades';
+import { buyUpgrade, getShopLayout } from '../../src/sim/upgrades';
 import { DEFAULT_ZOOM, homeZoom } from '../../src/render/scene/camera';
 import { ShopView } from '../../src/render/scene/shop';
 import type { GameState } from '../../src/sim/types';
@@ -300,6 +300,23 @@ describe('World.update with the game paused (#111)', () => {
       const before = render.mock.calls.length;
       w.update(state, 0);
       expect(render.mock.calls.length).toBe(before + 1);
+      vi.restoreAllMocks();
+    });
+
+    it('after a failed download the next change of the setting asks again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { w, scene } = await world();
+      const bad = network(async () => Promise.reject(new TypeError('Failed to fetch')));
+      w.update(game(), 0);
+      w.loadModels();
+      await settled();
+      expect(bad).toHaveBeenCalledTimes(1);
+      const fetch = network(good);
+      w.setQuality('low');
+      w.setQuality('medium');
+      await settled();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(chairs(scene)).not.toBeNull();
       vi.restoreAllMocks();
     });
 
@@ -729,6 +746,22 @@ describe('World.update with the game paused (#111)', () => {
       state.minute = 1200;
       frames(w, render, state, 2);
       expect(colors()).not.toEqual(noon);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens a grown shop on an upright phone with the door in view (#263)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render } = await world(390, 844);
+      const state = game();
+      state.upgrades = { ...state.upgrades, expand_area: 4 };
+      frames(w, render, state, 1);
+      const camera = render.mock.calls.at(-1)![1] as OrthographicCamera;
+      camera.updateMatrixWorld();
+      const door = getShopLayout(state).door;
+      expect(Math.abs(new Vector3(door.x, 1, door.z).project(camera).x)).toBeLessThan(0.95);
     } finally {
       vi.useRealTimers();
     }

@@ -1,4 +1,4 @@
-import { Box3, Color, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, type MeshLambertMaterial, Scene, ShaderChunk, ShaderLib, SkinnedMesh, Vector3, type Object3D } from 'three';
+import { Box3, type BufferAttribute, Color, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, type MeshLambertMaterial, Scene, ShaderChunk, ShaderLib, SkinnedMesh, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActors } from '../../src/render/actors';
 import {
@@ -420,6 +420,26 @@ describe('detail and dress', () => {
     }
   });
 
+  it('at low draws what someone made at low draws: body, face, eyes, hair and hat; and so for full', () => {
+    const parts = (ch: Character): unknown[] => [ch.skin.geometry.index?.count, ...(['face', 'eyes', 'hair', 'hat', 'accessory'] as const).map((s) => (slots(ch)[s].visible ? slots(ch)[s].geometry : null))];
+    for (const o of OUTFITS) {
+      for (const low of [true, false]) {
+        const [ch, made] = [createCharacter({ ...o, low: !low }), createCharacter({ ...o, low })];
+        ch.setDetail(low);
+        expect(parts(ch)).toEqual(parts(made));
+        expect(cost(ch)).toEqual(cost(made));
+      }
+    }
+  });
+
+  it('casts one shadow: that of the body; the head covers those of the face, the eyes and the hair', () => {
+    for (const o of OUTFITS) {
+      const ch = createCharacter(o);
+      expect(ch.skin.castShadow).toBe(true);
+      expect([slots(ch).hair.castShadow, slots(ch).face.castShadow, slots(ch).eyes.castShadow]).toEqual([false, false, false]);
+    }
+  });
+
   it('flushes the face, and only the face, of an angry guest', () => {
     const ch = createCharacter({ role: 'customer', look: 0 });
     const colors = (): string => String(ch.skin.geometry.getAttribute('color').array);
@@ -437,6 +457,38 @@ describe('detail and dress', () => {
       const ch = createCharacter({ role: 'customer', look: 0, low });
       const faces = new Set(MOODS.map((m) => (ch.setMood(m), slots(ch).face.geometry.uuid)));
       expect(faces.size).toBe(MOODS.length);
+    }
+  });
+
+  it('smiles when happy: the corners of the mouth over its middle, and under it when angry or sad', () => {
+    for (const low of [false, true]) {
+      const ch = createCharacter({ role: 'customer', look: 0, low });
+      /** Height of the left corner, the middle and the right corner of the mouth, mean of its ink there. */
+      const mouth = (mood: (typeof MOODS)[number]): [number, number, number] => {
+        ch.setMood(mood);
+        const { position: p, color: c } = slots(ch).face.geometry.attributes as Record<string, BufferAttribute>;
+        const ink: { x: number; y: number }[] = [];
+        for (let i = 0; i < p!.count; i++) {
+          const red = c!.getX(i) > 0.5;
+          if (!red && p!.getY(i) < 0.17) ink.push({ x: p!.getX(i), y: p!.getY(i) });
+        }
+        const half = Math.max(...ink.map((v) => v.x));
+        const mean = (of: { y: number }[]): number => of.reduce((n, v) => n + v.y, 0) / of.length;
+        return [mean(ink.filter((v) => v.x < -0.7 * half)), mean(ink.filter((v) => Math.abs(v.x) < 0.3 * half)), mean(ink.filter((v) => v.x > 0.7 * half))];
+      };
+      const lift = (mood: (typeof MOODS)[number]): number[] => {
+        const [l, m, r] = mouth(mood);
+        return [l - m, r - m];
+      };
+      for (const d of lift('happy')) expect(d, `happy ${low}`).toBeGreaterThan(0.01);
+      for (const mood of ['angry', 'sad'] as const) for (const d of lift(mood)) expect(d, `${mood} ${low}`).toBeLessThan(-0.006);
+      // A calm guest smiles a little, less than a happy one; an impatient one has the mouth askew.
+      for (const [i, d] of lift('neutral').entries()) {
+        expect(d).toBeGreaterThan(0);
+        expect(d).toBeLessThan(lift('happy')[i]!);
+      }
+      const [l, , r] = mouth('impatient');
+      expect(Math.abs(l - r)).toBeGreaterThan(0.004);
     }
   });
 });
@@ -593,6 +645,32 @@ describe('people in the shop', () => {
     expect(blendSeconds(0.5, 'drink')).toBeCloseTo(0.35, 9);
     expect(blendSeconds(0.5, 'sit')).toBeCloseTo(0.35, 9);
     expect(blendSeconds(0.8, 'walk')).toBeCloseTo(0.36, 9);
+  });
+
+  it('a student has no backpack on for as long as they sit at all, on the way down and up too (#266)', () => {
+    const s = open();
+    const c = s.add({ persona: 'student', pos: { x: 0, z: 2 }, target: { x: 0, z: 2 } });
+    s.run(0.5);
+    const shape = slots(createCharacter({ role: 'customer', look: 1, persona: 'student' })).accessory.geometry;
+    const packs: Mesh[] = [];
+    s.scene.traverseVisible((o) => void (o instanceof Mesh && o.geometry === shape && packs.push(o)));
+    expect(packs).toHaveLength(1);
+    const pack = packs[0]!;
+    const seen = { up: 0, part: 0, down: 0 };
+    const check = (): void => {
+      let sit = -1;
+      s.actors.eachPerson((_x, _z, _h, k) => void (sit = Math.max(sit, k)));
+      seen[sit === 0 ? 'up' : sit < 1 ? 'part' : 'down']++;
+      if (sit > 0) expect(pack.visible, `at ${sit}`).toBe(false);
+    };
+    expect(pack.visible).toBe(true);
+    s.seatAt(c);
+    s.run(12, 2, check);
+    c.state = 'leaving';
+    s.run(3, 2, check);
+    expect(seen.part).toBeGreaterThan(40);
+    expect(seen.down).toBeGreaterThan(30);
+    expect(pack.visible).toBe(true);
   });
 
   it('snaps onto the chair after a clock jump, stands up before walking off, and never jumps in between', () => {

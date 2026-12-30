@@ -13,7 +13,7 @@ export function clockHooks(): void;
 export function coinHooks(): void;
 export function framesCounter(): void;
 export function alwaysVisible(): void;
-export function scanActors(args: unknown): unknown;
+export function scanActors(args: unknown): { emotes: unknown[]; team: unknown[]; faces: FaceSeen[] };
 export function lightInfo(): unknown;
 export function poolBox(): unknown;
 export function shadowOf(args: unknown): unknown;

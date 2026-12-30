@@ -137,6 +137,34 @@ describe('the bars', () => {
     }
   });
 
+  it('go through the chords of the table of #276', () => {
+    const CHORDS: Record<Mood, string> = {
+      morning: 'Cmaj7 Am7 Fmaj7 G6 Em7 Am7 Dm7 G7',
+      day: 'Fmaj7 Em7 Am7 C6 Dm7 G7 Cmaj7 Am7',
+      rush: 'Fmaj7 G6 Em7 Am7 Dm7 G7 Cmaj7 C6',
+      evening: 'Fmaj7 Em7 Dm9 Cmaj7 Am9 Dm7 G7 C6',
+      rain: 'Am9 Fmaj7 Cmaj7 Em7 Dm9 Am9 Fmaj7 G6',
+      rest: 'Cmaj7 Fmaj7 Am9 G6 Cmaj7 Fmaj7 Am9 G6',
+    };
+    /** Notes of each, from the bass up. */
+    const NOTES: Record<string, string> = {
+      Cmaj7: 'C3 B3 E4 G4', C6: 'C3 A3 E4 G4', Dm7: 'D3 C4 F4 A4', Dm9: 'D3 C4 E4 F4', Em7: 'E3 B3 D4 G4',
+      Fmaj7: 'F3 C4 E4 A4', G6: 'G3 B3 D4 E4', G7: 'G3 B3 F4 A4', Am7: 'A3 C4 E4 G4', Am9: 'A3 B3 C4 E4',
+    };
+    const name = (midi: number): string => `${'C C# D D# E F F# G G# A A# B'.split(' ')[midi % 12]}${Math.floor(midi / 12) - 1}`;
+    for (const mood of Object.keys(CHORDS) as Mood[]) {
+      // Never a tune note in the first beat: 0.99 is over every chance, and the one note that a tune must have comes later.
+      const next = createComposer(() => 0.99);
+      const chords = Array.from({ length: 8 }, () => {
+        const first = next(mood).filter((n) => n.id === 'keys' && n.at < 0.05 + 0.75);
+        const low = first.reduce((a, b) => (b.midi < a.midi ? b : a)).midi;
+        const played = [low, ...first.filter((n) => n.midi !== low && n.level > 0.32).map((n) => n.midi)];
+        return played.map(name).join(' ');
+      });
+      expect(chords, mood).toEqual(CHORDS[mood].split(' ').map((c) => NOTES[c]));
+    }
+  });
+
   it('a new kind of music starts from its first chord, with a tune', () => {
     const next = createComposer(numbers(3));
     for (let i = 0; i < 5; i++) next('day');
