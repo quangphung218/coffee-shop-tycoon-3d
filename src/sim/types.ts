@@ -810,6 +810,83 @@ export interface WeekState {
    * Absent before it and in the week a save from before E-16 was loaded in.
    */
   challenge?: WeekChallenge;
+  /**
+   * Stories and way to sell of the week (#268). Absent in weeks started with
+   * the rule off, before week 3, and in saves from before it: such a week keeps
+   * its goal and the price and wage policies.
+   */
+  street?: StreetWeek;
+}
+
+/** What the street is up to this week (#268, src/sim/data/street.ts). */
+export type StreetStoryId = 'rival' | 'rush' | 'feast';
+
+/** How the shop sells for a week with stories: soft price, high price, or more hands. */
+export type SellWay = 'soft' | 'high' | 'hands';
+
+/** One way over one day: the guests who want to come in and the profit left after wages and rent, đồng. */
+export interface StreetWayTotals {
+  guests: number;
+  profit: number;
+}
+
+/** What a day (or a run of days, added up) of a week with stories asks for and could bring. */
+export interface StreetPart {
+  /** Guests the shop can serve, before 'hands' adds to it. */
+  capacity: number;
+  /** Parts of the week's targets, đồng. */
+  revenue: number;
+  profit: number;
+  ways: Record<SellWay | 'usual', StreetWayTotals>;
+}
+
+/** Stories of the week, the way to sell, and the goal booked so far (src/sim/streetWeek.ts). */
+export interface StreetWeek {
+  /** One or two stories, the main one first (weekStories). */
+  stories: StreetStoryId[];
+  /** Null until the player picks one: the shop then sells at the usual price. */
+  way: SellWay | null;
+  /** The finished days of the week, added up. */
+  booked: StreetPart;
+  /** Today at the largest capacity seen; absent until the day's first look. */
+  peak?: StreetPart;
+}
+
+/** Why a week with stories ended as it did; the first case that applies, in this order (weekReason). */
+export type StreetReasonCode =
+  | 'full_best'
+  | 'full'
+  | 'stars_low'
+  | 'wrong_few_guests'
+  | 'wrong_price_low'
+  | 'wrong_need_hands'
+  | 'wrong_other'
+  | 'stockout'
+  | 'underserved'
+  | 'rain'
+  | 'profit_short';
+
+/** Numbers behind the week's reason, for the report; guests are per day, no text. */
+export interface StreetResult {
+  stories: StreetStoryId[];
+  way: SellWay | null;
+  /** The way that would have brought the most profit. */
+  best: SellWay;
+  reason: StreetReasonCode;
+  /** Guests the shop could serve a day, with the way it chose. */
+  capacity: number;
+  /** Guests a day who wanted to come in, with the way it chose. */
+  wanted: number;
+  /** Guests served a day. */
+  served: number;
+  /** Profit for each guest served, đồng. */
+  profitPerGuest: number;
+  /** Guests of the week who met an empty item, and their share of all arrivals. */
+  stockouts: number;
+  stockoutShare: number;
+  rainDays: number;
+  /** Profit missing to the target, đồng; 0 when reached. */
+  profitShort: number;
 }
 
 /** Templates of the weekly side challenge (WEEK_CHALLENGES in src/sim/data/challenges.ts). */
@@ -921,6 +998,8 @@ export interface WeekResult {
   reward?: number;
   /** One row per week day, day 1 first (`day` is the week day). */
   days: { day: number; revenue: number; customersServed: number; weather: Weather; event: DayEventId }[];
+  /** What the week's stories and way to sell came to (#268); absent in a week without stories. */
+  street?: StreetResult;
   /** Some day of the week had customers with the patience assist on; shown only, scored the same. Absent otherwise. */
   assisted?: true;
 }
@@ -960,6 +1039,8 @@ export interface GameState {
    * week reward, challenge, achievement or Tem. Absent in a normal game.
    */
   mode?: 'sandbox';
+  /** Turns street stories (#268) on or off for this game; absent = the switch STREET_STORIES. */
+  streetStories?: boolean;
   /** Set when the game started with values of its own (Tuỳ chỉnh, #136); absent for the difficulty's values. */
   custom?: CustomGame;
   /** mulberry32 state, advanced by every random draw. */
@@ -1062,6 +1143,8 @@ export type Command =
   | { type: 'buy_upgrade'; upgradeId: UpgradeId }
   | { type: 'remove_decor'; upgradeId: UpgradeId }
   | { type: 'set_policy'; policy: PolicyId; level: PolicyLevel }
+  /** #268: the way to sell of a week with stories; first morning of the week only. */
+  | { type: 'set_sell_way'; way: SellWay }
   | { type: 'start_campaign'; campaignId: MarketingId }
   | { type: 'set_speed'; speed: number }
   | { type: 'set_paused'; paused: boolean }

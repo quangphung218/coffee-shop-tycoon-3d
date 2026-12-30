@@ -17,6 +17,7 @@ import { DIFFICULTIES } from './data/difficulty';
 import { wageMult } from './policies';
 import type { DailyReport, GameState, Insights, MenuItemId, StaffRole, Suggestion, SuggestionKind, UpgradeId } from './types';
 import { nextUpgradeCost, nextUpgradeTicketCost } from './upgrades';
+import { bookStreetDay } from './streetWeek';
 import { isLastWeekDay, scoreWeek, summarizeWeek } from './week';
 
 export const TOP_SELLERS = 3;
@@ -210,6 +211,7 @@ export function closeDay(state: GameState): DailyReport {
   const prog = scoreProgression(state);
   const report = buildDailyReport(state, prog);
   state.lastReport = report;
+  bookStreetDay(state);
   if (state.week && !state.week.result && isLastWeekDay(state)) {
     const result = scoreWeek(state);
     const summary = result && summarizeWeek(state, result);

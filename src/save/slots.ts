@@ -1,7 +1,7 @@
 import type { GameState, Phase } from '../sim/types';
 import { defaultStorage, type StorageLike } from './storage';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 export const SAVE_KEY_PREFIX = 'cst3d:save:';
 /** Slots the player saves into by hand (Tạm dừng › Lưu vào Ô N); nothing else ever writes them. */
 export const MANUAL_SLOTS = ['1', '2', '3'] as const;
@@ -147,6 +147,7 @@ const FILLED_BY_MIGRATION: Record<number, readonly string[]> = {
   6: [],
   7: [],
   8: [],
+  9: [],
 };
 
 /**

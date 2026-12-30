@@ -20,6 +20,8 @@ import { trainStaff } from './staffGrowth';
 import { uniformById, uniformOf } from './data/uniforms';
 import { buyStyle, selectStyle } from './styles';
 import { msg, notify } from './notify';
+import { setSellWay } from './street';
+import { refreshStreetGoal } from './streetWeek';
 import type { Command, GameState } from './types';
 
 /** Upper bound on ticks per step so a long frame hitch cannot freeze the page. */
@@ -105,12 +107,21 @@ export function settleActors(state: GameState): void {
   }
 }
 
+/** Commands that change what the shop can serve or whom it draws: the goal of a week with stories (#268) follows them. */
+const SIZE_COMMANDS: ReadonlySet<Command['type']> = new Set(['next_day', 'hire_staff', 'fire_staff', 'assign_role', 'set_auto_assign', 'buy_upgrade', 'remove_decor', 'train_staff']);
+
 /**
  * Applies a player command. Returns false when the command does not apply
  * right now (wrong phase, unknown target, task already queued…).
  * 'start_day' opens the shop and 'next_day' leaves the report.
  */
 export function dispatch(state: GameState, cmd: Command): boolean {
+  const done = apply(state, cmd);
+  if (done && SIZE_COMMANDS.has(cmd.type)) refreshStreetGoal(state);
+  return done;
+}
+
+function apply(state: GameState, cmd: Command): boolean {
   switch (cmd.type) {
     case 'start_day': {
       const offered = newItemOffer(state);
@@ -187,6 +198,8 @@ export function dispatch(state: GameState, cmd: Command): boolean {
       return removeDecor(state, cmd.upgradeId).ok;
     case 'set_policy':
       return setPolicy(state, cmd.policy, cmd.level);
+    case 'set_sell_way':
+      return setSellWay(state, cmd.way);
     case 'start_campaign':
       return runCampaign(state, cmd.campaignId).ok;
     case 'train_staff':
@@ -295,6 +308,8 @@ export {
 export { buildDailyReport, closeDay } from './report';
 export { challengeProgress, challengesToUnlock, describeChallenge, nextChallengeStyle, rollWeekChallenge, type ChallengeProgress } from './challenges';
 export { buildInsights } from './insights';
+export { canSetSellWay, streetOf, weekStories } from './street';
+export { bestSellWay, nextWeekStories, sellWayOptions, shopCapacity, stockoutShare, type SellWayOption } from './streetWeek';
 export { advanceCampaigns, customerMultiplier, runCampaign } from './marketing';
 export { assignRole, autoAssignRoles, fireStaff, hireStaff, rolePlan, setAutoAssign } from './staff';
 export { buyUpgrade, getShopLayout, isRemovableDecor, menuBlockedReason, nextUpgradeCost, removeDecor } from './upgrades';
