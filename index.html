@@ -67,6 +67,18 @@
         aspect-ratio: 3 / 4;
         transform: translateX(-50%);
       }
+      /* The card of the night between two days (#265, .w-delivery in ui.css) may be taller
+         than the menu's: the street goes up by the rest, so the door and its box stay in
+         view. The live scene follows #street-door. */
+      @media (orientation: portrait) {
+        .street-art {
+          translate: 0 calc(-1 * max(0px, var(--night-card, 0px) + 18px - var(--card-h)));
+          transition: translate 0.4s ease-out;
+        }
+      }
+      html.reduce-motion .street-art {
+        transition: none;
+      }
       .street-pic {
         display: block;
         width: 100%;
@@ -333,6 +345,7 @@
       @media (prefers-reduced-motion: reduce) {
         .boot-mark,
         .boot-steam,
+        .street-art,
         .bulbs circle {
           animation: none;
           transition: none;

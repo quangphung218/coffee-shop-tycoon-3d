@@ -2,7 +2,7 @@ import { type BufferGeometry, type Mesh, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PITCH, DEFAULT_YAW, openingView, type CameraView } from '../../src/render/scene/camera';
 import { DOOR_HINGE } from '../../src/render/scene/facade';
-import { OpeningView, eveningFactor, roofProgress, wallDrop } from '../../src/render/scene/opening';
+import { OpeningView, boxParts, eveningFactor, roofProgress, wallDrop } from '../../src/render/scene/opening';
 import { DOOR_LEAF_WIDTH, DOOR_LEAF_X, DOOR_LEAF_YAW, DOOR_LEAF_Z, DOOR_WIDTH } from '../../src/sim/nav/footprints';
 import { createNewGame } from '../../src/sim/state';
 import { buildShopLayout } from '../../src/sim/upgrades';
@@ -62,5 +62,27 @@ describe('what the shop wears on the street (#263)', () => {
     expect(view.active).toBe(false);
     view.dispose();
     expect(scene.children).toHaveLength(0);
+  });
+
+  it('puts a box of at most 200 triangles on the pavement, clear of the door, only while a build waits (#265)', () => {
+    const g = boxParts(0);
+    expect((g.index?.count ?? g.getAttribute('position').count) / 3).toBeLessThanOrEqual(200);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    expect(min.y).toBeGreaterThan(-0.02);
+    expect(min.x).toBeGreaterThan(DOOR_WIDTH / 2);
+    expect([min.z, max.z].map((z) => Math.abs(z - 6.75) < 0.4)).toEqual([true, true]);
+    const scene = new Scene();
+    const view = new OpeningView(scene);
+    const layout = buildShopLayout(createNewGame('Quán', 'normal', 1));
+    const shown = (box?: boolean): number => {
+      view.update(layout, { k: 0, door: 0, grow: 1, box }, 19 * 60);
+      let n = 0;
+      scene.traverseVisible((o) => void ('isMesh' in o && n++));
+      return n;
+    };
+    expect(shown(true) - shown()).toBe(1);
+    expect(shown(false)).toBe(shown());
+    view.dispose();
   });
 });

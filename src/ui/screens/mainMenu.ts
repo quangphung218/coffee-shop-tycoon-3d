@@ -1,7 +1,7 @@
 import { listSlotSummaries, slotMoment, type SaveSlot, type SlotInfo } from '../../save/slots';
 import { isPersistentStorage, type StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
-import { showBusy } from '../core/busy';
+import { createDeliveryLine, type Delivery } from '../core/deliveryLine';
 import { h, uid } from '../core/dom';
 import { formatClock } from '../core/format';
 import { t } from '../core/i18n';
@@ -33,12 +33,12 @@ export interface MainMenuActions {
   onNewGame(): void;
   onLoad(): void;
   onSettings(): void;
-  /** "Tải lại" on the line about a newer build (#193). */
-  onUpdate?(): void;
+  /** The newer build that waits, for the line "Có hàng mới về" (#193, #265). */
+  delivery?: Delivery;
 }
 
 export interface MainMenu extends Screen {
-  /** A newer build is ready (#193): says so under the buttons, with "Tải lại". */
+  /** A newer build is ready (#193): says so by the card, with "Nhận hàng". */
   showUpdate(): void;
   /** The name typed on the card of a new player; null while the card shows a save. */
   draftName(): string | null;
@@ -226,19 +226,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
 
   // #193: over the card (under the buttons on a wide screen), so it pushes none away from a tap when it comes in.
   // Outside `list`: ↑ ↓ keep to the menu's buttons, Tab reaches this one.
-  const updateText = h('span', { attrs: { role: 'status', 'data-text': t('screens.update.ready') } });
-  const updateLine = h(
-    'div',
-    { class: 'menu-update', attrs: { 'data-menu-line': 'update' } },
-    icon('i-sparkle'),
-    updateText,
-    h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'update' }, on: { click: onUpdate } }, icon('i-retry'), t('screens.update.reload')),
-  );
-  function onUpdate(this: HTMLButtonElement): void {
-    showBusy(this, t('screens.update.reloading'));
-    actions.onUpdate?.();
-  }
-  updateLine.hidden = true;
+  const update = createDeliveryLine(actions.delivery ?? { ready: () => false, take: () => Promise.resolve(null) });
 
   // Saves live in memory only: say so above the foot (#85).
   const persistent = isPersistentStorage(storage);
@@ -250,7 +238,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     // Above the buttons: on a short phone the card's end is below the fold.
     notes.languageFailed ? languageFailedLine() : null,
     list,
-    h('div', { class: 'menu-status' }, updateLine, scene.statusLine()),
+    h('div', { class: 'menu-status' }, update.el, scene.statusLine()),
     persistent ? null : storageBlockedLine(),
     h(
       'div',
@@ -262,6 +250,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   const el = screenLayer(card, { variant: 'menu', label: t('screens.menu.title') });
 
   function refresh(): void {
+    update.sync();
     const slots = listSlotSummaries(storage);
     const latest = latestSave(slots);
     isNew = !latest;
@@ -297,10 +286,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   return {
     el,
     onShow: refresh,
-    showUpdate() {
-      updateLine.hidden = false;
-      updateText.textContent = t('screens.update.ready');
-    },
+    showUpdate: () => update.sync(),
     setDraftName: (name) => {
       if (!isNew) return;
       nameInput.value = name;

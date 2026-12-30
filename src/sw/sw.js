@@ -6,7 +6,7 @@
  * One cache holds one whole build: the page and every file it can ask for.
  * A new build never writes into the cache of the running one. It arrives as a
  * new sw.js with its own cache, waits, and takes over when the player presses
- * "Tải lại" (SKIP_WAITING) or once every tab is closed.
+ * "Nhận hàng" (SKIP_WAITING) or once every tab is closed.
  *
  * With no room for its cache next to the old one, a build still installs
  * (#235): its first page comes from the network, or the older build from its
@@ -92,7 +92,7 @@ async function keep(files) {
  * network, half a deploy) fails the install and leaves nothing behind; the
  * browser tries again at the next update check. download() reads each file to its
  * end, so an error in keep() is the storage, never the network: the build
- * installs without a cache, and the page says "Có bản mới".
+ * installs without a cache, and the page still offers it.
  */
 async function install() {
   await keep(await Promise.all(FILES.map(async (f) => (await copy(f)) ?? download(f))));
@@ -215,6 +215,8 @@ self.addEventListener('message', (e) => {
     e.waitUntil(inTurn(() => settle(data)));
   }
   if (data.type === 'NOTES') e.ports[0]?.postMessage(NOTES);
+  // Does this build open with no network (#265)?
+  if (data.type === 'KEPT') e.waitUntil((async () => e.ports[0]?.postMessage(await whole()))());
   // Does the page run this very build? Not when an older cache holds its main chunk: another file changed then.
   if (data.type === 'RUNS') {
     e.waitUntil((async () => e.ports[0]?.postMessage(URLS.has(data.entry) && !(await heldElsewhere(data.entry))))());

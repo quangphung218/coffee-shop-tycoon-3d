@@ -262,11 +262,15 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.pause.title': 'Paused',
   'screens.pause.run': 'Seed {seed} · {label}',
 
-  'screens.update.ready': 'New version ready',
+  'screens.update.ready': 'A delivery is here',
   'screens.update.noNotes': 'The shop runs better.',
-  'screens.update.reload': 'Reload',
+  'screens.update.take': 'Take it in',
+  'screens.update.later': 'Tomorrow',
+  'screens.update.retry': 'Try again',
   'screens.update.reloading': 'Opening the new version…',
-  'screens.update.notSaved': 'Game not saved, so no reload yet',
+  'screens.update.notSaved': "Today's book is not saved",
+  'screens.update.late': 'The delivery is late. It comes tomorrow.',
+  'screens.update.full': 'Storage is almost full. You need a network to open the shop next time.',
 
   'screens.sceneLost.title': 'The 3D scene stopped',
   'screens.sceneLost.text': 'The browser stopped the 3D scene. If it does not come back in a few seconds, press Reload page.',

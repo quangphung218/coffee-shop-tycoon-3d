@@ -1145,36 +1145,56 @@ Khi có bản mới:
 
 1. Trình duyệt tải `sw.js` mỗi lần mở trang. Tab đang mở hỏi lại mỗi giờ.
 2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại. Lượt cài đó không hiện thông báo.
-3. Worker mới chờ. Main Menu hiện dòng "Có bản mới" kèm nút **Tải lại**. Trong quán, toast "Có bản mới" chỉ hiện sau **Sang ngày mới** và đóng khi quán mở cửa (#265).
-4. Người chơi bấm **Tải lại**. Nút chuyển ngay sang trạng thái bận (`showBusy`). Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang không tải lại: toast ghi lý do và có nút **Thử lại**.
+3. Worker mới chờ. Main Menu, Tạm dừng và Cài đặt hiện dòng "Có hàng mới về" kèm nút **Nhận hàng** (`src/ui/core/deliveryLine.ts`). Trong quán, thẻ "Có hàng mới về" chỉ hiện khi hết ngày. Xem [Màn đêm](#màn-đêm-265).
+4. Người chơi bấm **Nhận hàng**. Nút chuyển ngay sang trạng thái bận (`showBusy`). `takeDelivery` (`menuShell.ts`) chạy lần lượt.
+   1. Hỏi `appUpdate.reachable()`: bản mới có cache riêng (`KEPT`), hoặc server trả lời trong 3 giây. Nếu không, trang không tải lại và ghi "Hàng chưa tới, mai có lại."
+   2. Lưu ván (`saveForReload`). Nếu lưu lỗi, trang không tải lại, ghi lý do và có nút **Thử lại**.
+   3. Ghi dấu quay lại và tên quán đang gõ, khoá trang, gửi `SKIP_WAITING`. Trang tải lại khi worker mới nhận quyền.
 5. Trang bản mới mở lại đúng save đó, không qua Main Menu (#265). Xem [Quay lại đúng chỗ](#quay-lại-đúng-chỗ-sau-khi-tải-lại-265).
 6. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
+
+Không gọi `applyUpdate()` ở chỗ khác. `takeDelivery` là đường duy nhất tới lượt tải lại vì bản mới. Nếu người chơi đổi màn trong lúc chờ mạng, lượt đó bị bỏ.
+
+#### Màn đêm (#265)
+
+Màn đêm là cảnh phố buổi tối giữa hai ngày, có thùng hàng ở cửa và một thẻ giấy (`src/ui/screens/delivery.ts`). Màn này chỉ hiện khi có bản mới đang chờ.
+
+1. Người chơi rời báo cáo ngày: **Sang ngày mới**, link mở bảng trong báo cáo, hoặc nút của màn tổng kết tuần. Cả ba đi qua `leaveReport` trong `game.ts`.
+2. `opening.night()` đưa camera ra phố và ẩn HUD. `main.ts` vẽ `createNightScene`: cùng quán, 18:30, đứng yên. Cảnh chỉ vẽ lại khi khung nhìn đổi.
+3. Thẻ hiện khi worker trả lời ghi chú (`NOTES`) và cache (`KEPT`), chậm nhất sau 1 giây. Trong 0,4 giây đầu, thẻ không nhận cú bấm, để cú bấm đúp vào **Sang ngày mới** không chọn thay người chơi.
+4. Nếu thẻ cao hơn thẻ menu, phố nhích lên phần chênh (`--night-card` trong `index.html`), để cửa và thùng hàng không bị che.
+5. **Nhận hàng**: xem bước 4 ở trên. `next_day` chưa chạy, nên save ghi ngày vừa hết.
+6. **Để mai** hoặc Esc: ngày mới chạy ngay ở bản cũ. Thùng quay lại vào cuối ngày sau.
+
+Quán phá sản không có màn đêm. Dòng ở Main Menu vẫn hiện.
 
 #### Ghi chú cho người chơi (#265)
 
 Ghi chú cho người chơi là 1–3 dòng ngắn về điều người chơi nhìn thấy được trong một version. File nguồn là `src/data/player-notes.json`, người viết tay. Cách viết: [deploy.md](deploy.md#ghi-chú-cho-người-chơi).
 
 1. `vite build` chép ghi chú của 10 version mới nhất vào `sw.js`. Ghi chú không nằm trong chunk nào của game.
-2. Buổi sáng có bản mới, trang cũ gửi `NOTES` cho worker đang chờ (`appUpdate.notes()`).
+2. Khi hết ngày, trang cũ gửi `NOTES` cho worker đang chờ (`appUpdate.notes()`).
 3. `newestLines` (`src/ui/core/playerNotes.ts`) chọn 3 dòng mới nhất của các version sau version của trang.
-4. Nếu worker không trả lời trong 1 giây hoặc không có dòng nào, toast ghi "Quán chạy êm hơn."
+4. Nếu worker không trả lời trong 1 giây hoặc không có dòng nào, thẻ ghi "Quán chạy êm hơn."
 
 Không `fetch` một file JSON để lấy ghi chú. Worker cũ có thể trả về file cũ.
 
 #### Quay lại đúng chỗ sau khi tải lại (#265)
 
-Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`).
+Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`). Khi nhận hàng ở màn đêm, dấu có thêm `next: true` và bảng cần mở (`panel`).
 
 1. Lưu xong, trang cũ ghi dấu, rồi gọi `apply()`. Khi không có ván đang chạy hoặc quán đã phá sản, trang không ghi dấu.
 2. Trang mới đọc dấu và xoá ngay (`takeMark`). Dấu chỉ dùng được một lần.
-3. Menu shell nhận slot qua `returnTo`. Màn hình giữ ảnh phố và dây đèn cho tới khi cảnh 3D xong, rồi mở save.
+3. Menu shell nhận slot qua `returnTo`. Màn hình giữ ảnh phố và dây đèn cho tới khi cảnh 3D xong, rồi mở save. Nếu dấu có `next`, `continueGame` chạy `next_day` trước khi màn hình hiện gì.
 4. Nếu không có dấu, dấu hỏng, hoặc save không mở được, Main Menu mở như thường.
 5. Nếu cảnh 3D lỗi hoặc tải quá 8 giây, Main Menu hiện ra cùng dòng báo. **Tiếp tục** mở đúng save đó. Khi **Thử lại** phải tải lại cả trang, `recover` ghi lại dấu.
+
+Tên quán đang gõ ở menu hoặc Ván mới cũng qua lượt tải lại, trong mục `cst3d:draft` (`leaveDraft`, `takeDraft`). Trang mới đọc một lần rồi xoá.
 
 Các luật khác:
 
 - Khi trình duyệt không còn chỗ cho cache thứ hai, bản mới vẫn cài xong nhưng không có cache (#235).
-  - Trang hiện "Có bản mới" như thường. **Tải lại** mở bản mới từ mạng.
+  - Thùng hàng hiện như thường. Thẻ ghi thêm "Máy sắp đầy, lần tới cần có mạng để mở quán." **Nhận hàng** mở bản mới từ mạng.
   - Trước khi trang bản mới chạy, cache cũ còn nguyên. Khi mất mạng hoặc server trả lỗi (kể cả 404), worker mở bản cũ từ cache đó.
   - Mỗi trang gửi `CLEAN` cho mọi worker của game: tên chunk chính và `ran` (cảnh 3D đã hiện, tức là đã tới `cst:world`).
   - **Khi một trang bản mới đã `ran`, không bản cũ nào được mở nữa.** Bản cũ mở save của bản mới sẽ bỏ phần nó không biết, rồi tự lưu đè.
@@ -1188,15 +1208,15 @@ Các luật khác:
   - Khi chỉ hỏi cache có file hay không, dùng `holds()`. Nếu một response từ cache không được đọc, Chrome giữ chỗ của cache đó sau khi xoá.
   - `index.html` được ghi cuối cùng, nên cache có `index.html` là cache đủ file. Khi sửa `keep()`, giữ thứ tự này.
   - Chỉ đọc cache của bản này qua `own()`. `caches.open()` tạo một cache rỗng.
-- Trước khi báo "Có bản mới", trang gửi `RUNS` để hỏi worker mới: trang có đang chạy đúng bản đó không. Nếu đúng, trang không báo. Worker không trả lời trong 1 giây (bản cũ, bản gỡ) thì trang báo như thường.
-- Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và báo vào sáng hôm sau.
+- Trước khi báo có bản mới, trang gửi `RUNS` để hỏi worker mới: trang có đang chạy đúng bản đó không. Nếu đúng, trang không báo. Worker không trả lời trong 1 giây (bản cũ, bản gỡ) thì trang báo như thường.
+- Trang không tự tải lại. Khi một tab bấm **Nhận hàng**, tab khác chạy tiếp bản cũ và có thùng hàng khi hết ngày.
 - Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi mọi tab đang mở đều đã gửi.
 - Worker không trả lời `HEAD`. `main.ts` dùng `HEAD` để biết server có trả lời không.
 - Tải lại trang bằng trình duyệt vẫn mở bản trong cache, vì worker mới còn chờ. Khi viết chữ bảo người chơi tải lại trang để có bản mới, kiểm lại luồng này.
 - Hai nút **Thử lại** (màn chờ `#boot` và danh sách tải cảnh 3D) gỡ worker rồi tải lại khi server trả lời. Nhờ vậy, một bản hỏng trong cache không giữ người chơi lại. Khi mất mạng, worker còn nguyên. Lượt cài sau so hash của file lấy từ cache cũ; file hỏng thì tải lại từ server.
 - Trong iframe có `sandbox` mà không có `allow-same-origin`, đọc `navigator.serviceWorker` ném `SecurityError`. Dùng `workerContainer()` của `appUpdate.ts`, không đọc trực tiếp.
 - Bản lưu hoặc link `#save=` đến từ bản mới hơn: `takeLatest()` cho bản mới nhận quyền ngay khi cài xong. Payload của link trở lại địa chỉ. Khi người chơi tải lại trang, bản mới mở đúng link đó.
-- Từ lúc mở cửa tới lúc hết ngày, game không báo gì về bản mới (#265). Toast hiện lại mỗi sáng. Dòng ở Main Menu còn tới khi tải lại.
+- Từ lúc mở cửa tới lúc hết ngày, màn chơi không báo gì về bản mới (#265). Chỉ Tạm dừng và Cài đặt có dòng yên lặng. Ba dòng đó còn tới khi tải lại.
 - Danh sách có mọi file của `dist/`, trừ `sw.js` và `og.jpg`. `scripts/check-dist.mjs` so danh sách với `dist/`; thiếu một file thì `npm run check` lỗi.
 - `npm run dev` không có worker. Script đo và script chụp chặn worker (`serviceWorkers: 'block'` trong `scripts/lib/browser.mjs`), nên số đo so được với báo cáo cũ.
 

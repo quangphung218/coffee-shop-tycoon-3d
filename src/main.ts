@@ -62,9 +62,9 @@ function clearStreet(): void {
 }
 
 /** True when the site answers, i.e. the network is back. */
-async function online(): Promise<boolean> {
+async function online(signal?: AbortSignal): Promise<boolean> {
   try {
-    return (await fetch(location.href, { method: 'HEAD', cache: 'no-store' })).ok;
+    return (await fetch(location.href, { method: 'HEAD', cache: 'no-store', signal })).ok;
   } catch {
     return false;
   }
@@ -127,6 +127,10 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   /** The picture the boot script (index.html) chose; the live scene takes over at the same time of day. */
   const evening = document.getElementById('street')?.classList.contains('is-evening') ?? false;
   let menuScene: ReturnType<GameModule['createMenuScene']> | null = null;
+  /** The shop between two days, while a newer build waits (#265). */
+  let nightScene: ReturnType<GameModule['createNightScene']> | null = null;
+  /** A newer build waits: its box stands at the door of the street view. */
+  let boxAtDoor = false;
 
   /** The name for the sign of the shop behind the menu, and when it last went on it. */
   let signName = '';
@@ -143,7 +147,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const createWayIn = (m: GameModule): Opening =>
     m.createOpening({
       html: document.documentElement,
-      show: (pose) => world?.setOpening(pose && { ...pose, frame: streetFrame() }),
+      show: (pose) => world?.setOpening(pose && { ...pose, box: boxAtDoor, frame: streetFrame() }),
       still: () => world?.reducedMotion() ?? false,
       // Not CSS: ui.css cuts its animations to 1 ms with less motion.
       fade: (ms) => void canvas.animate([{ opacity: 0 }, { opacity: 1 }], ms),
@@ -189,6 +193,16 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
       if (sim) menuScene = createMenuState(sim);
       opening.street();
     },
+    onNight: () => {
+      if (!opening || !sim || !game?.state) return;
+      nightScene = sim.createNightScene(game.state);
+      opening.night();
+    },
+    onNightCard: (px) => document.getElementById('street')?.style.setProperty('--night-card', `${px}px`),
+    onMorning: () => {
+      opening?.enter(true);
+      document.getElementById('street')?.style.removeProperty('--night-card');
+    },
     onShopName: (name) => {
       signName = name;
       showOnSign(name);
@@ -200,8 +214,11 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     reload,
     applyUpdate: () => appUpdate.apply(),
     updateNotes: () => appUpdate.notes(),
-    onLeaveForUpdate: (slot) => leaveMark({ slot, from: APP_VERSION }),
+    updateKept: () => appUpdate.kept(),
+    updateReachable: () => appUpdate.reachable(),
+    onLeaveForUpdate: (slot, morning) => leaveMark({ slot, from: APP_VERSION, ...(morning && { next: true, ...morning }) }),
     returnTo: mark?.slot,
+    returnMorning: mark?.next ? { panel: mark.panel } : null,
     onNewerSave: () => appUpdate.takeLatest(),
     keepTransfer: (payload) => keepTransfer(location, history, payload),
   };
@@ -213,7 +230,11 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     entry: import.meta.url,
     ran: () => performance.getEntriesByName('cst:world').length > 0,
     reload,
-    onReady: () => shell.updateReady(),
+    online,
+    onReady: () => {
+      boxAtDoor = true;
+      shell.updateReady();
+    },
   });
   hideBoot();
   performance.mark('cst:menu');
@@ -272,7 +293,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
           state,
           game,
           step: () => s.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed),
-          drawWorld: () => world?.update(state, state.tickAccumulator),
+          drawWorld: () => (opening?.nightly && nightScene ? world?.update(nightScene, 0) : world?.update(state, state.tickAccumulator)),
           handlers: [(events, skipping) => audio?.handleEvents(events, s.shopNow(state, skipping)), (events) => fresh.handleEvents(events)],
         });
       },
@@ -366,6 +387,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const recover = (): void => {
     // The game did not open yet: the mark holds for this one more load (#265).
     if (mark && !game?.state) leaveMark(mark);
+    shell.keepDraft();
     void appUpdate.recover();
   };
   scene.onRetry = (id) => {

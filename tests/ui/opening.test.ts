@@ -93,7 +93,7 @@ describe('small fixes (#263, slice 1)', () => {
     const update = status.querySelector<HTMLElement>('[data-menu-line="update"]')!;
     expect(update.hidden).toBe(true);
     // The room of the text, while the status line has none to read out.
-    expect(update.querySelector('[role="status"]')!.textContent).toBe('');
+    expect(update.querySelector('[aria-live]')!.textContent).toBe('');
     expect(update.querySelector<HTMLElement>('[data-text]')!.dataset.text).not.toBe('');
     menu.updateReady();
     expect(update.hidden).toBe(false);

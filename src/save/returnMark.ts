@@ -15,6 +15,10 @@ export interface ReturnMark {
   slot: LineSlot;
   /** Version of the page that left the mark. */
   from: string;
+  /** The save is of a day that is over: the new page goes on with the next one. */
+  next?: boolean;
+  /** Panel to open on that next day: the player left the report by a link to it. */
+  panel?: string;
 }
 
 type Session = Pick<StorageLike, 'getItem' | 'setItem' | 'removeItem'>;
@@ -45,7 +49,29 @@ export function takeMark(session: Session | null = sessionStore()): ReturnMark |
     session!.removeItem(RETURN_KEY);
     const mark: unknown = JSON.parse(text);
     if (!isObject(mark) || typeof mark.slot !== 'string' || !isLineSlot(mark.slot) || typeof mark.from !== 'string') return null;
-    return { slot: mark.slot, from: mark.from };
+    return { slot: mark.slot, from: mark.from, ...(mark.next === true ? { next: true } : {}), ...(typeof mark.panel === 'string' ? { panel: mark.panel } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+/** In sessionStorage: the shop name typed on the menu or Ván mới when the page reloaded itself. */
+export const DRAFT_KEY = 'cst3d:draft';
+
+export function leaveDraft(name: string, session: Session | null = sessionStore()): void {
+  try {
+    session?.setItem(DRAFT_KEY, name);
+  } catch {
+    // No room: the field starts with the default name.
+  }
+}
+
+/** Reads that name and removes it; null when there is none. */
+export function takeDraft(session: Session | null = sessionStore()): string | null {
+  try {
+    const name = session?.getItem(DRAFT_KEY) ?? null;
+    session?.removeItem(DRAFT_KEY);
+    return name;
   } catch {
     return null;
   }
