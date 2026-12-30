@@ -43,7 +43,8 @@ const FULL_SHOP = 16;
 /** How much softer the sounds of CROWDED are in a full shop. */
 const FULL_SOFTER = 0.3;
 
-const crowd = (guests: number): number => Math.min(1, guests / FULL_SHOP);
+/** How full the shop is, 0 to 1. */
+export const crowd = (guests: number): number => Math.min(1, guests / FULL_SHOP);
 
 export function minGap(name: SoundName, guests: number): number {
   return MIN_GAP_S[name] * (1 + ((CROWDED[name] ?? 1) - 1) * crowd(guests));

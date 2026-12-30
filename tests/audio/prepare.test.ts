@@ -20,6 +20,7 @@ class FakeContext {
   createOscillator = node;
   createDynamicsCompressor = node;
   createBufferSource = node;
+  createBiquadFilter = node;
   createBuffer = (_c: number, n: number) => ({ getChannelData: () => new Float32Array(n) });
   resume = vi.fn(async () => void (this.state = 'running'));
   suspend = vi.fn(async () => void (this.state = 'suspended'));

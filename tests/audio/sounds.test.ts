@@ -92,7 +92,7 @@ describe('the notes (#276)', () => {
     expect(semitones('angry', 1)).toEqual([-9, -12]);
   });
 
-  it('every instrument stays under its level, starts and ends in silence', () => {
+  it('every instrument stays under its level, starts and ends in silence; a loop has no click at its seam', () => {
     for (const id of INSTRUMENTS) {
       let out = new Float32Array(0);
       const ctx = { createBuffer: (_c: number, n: number) => ({ getChannelData: () => (out = out.length ? out : new Float32Array(n)) }) };
@@ -100,7 +100,10 @@ describe('the notes (#276)', () => {
       const peak = out.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
       expect(peak, id).toBeGreaterThan(0.69);
       expect(peak, id).toBeLessThan(0.81);
-      expect([Math.abs(out[0]!), Math.abs(out.at(-1)!)], id).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2)]);
+      const step = (i: number): number => Math.abs(out[i]! - out.at(i - 1)!);
+      // A loop goes from its end to its start with no larger step than it has inside.
+      if (id === 'talk' || id === 'rain') expect(step(0), id).toBeLessThan(out.reduce((m, _, i) => (i ? Math.max(m, step(i)) : m), 0));
+      else expect([Math.abs(out[0]!), Math.abs(out.at(-1)!)], id).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2)]);
     }
   });
 });

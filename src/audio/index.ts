@@ -1,12 +1,13 @@
 import type { GameEvent } from '../sim/types';
-import { loudness, minGap, soundsForEvents, type ShopNow, type SoundName } from './cues';
-import { INSTRUMENTS, makeInstrument, type Instrument } from './instruments';
+import { crowd, loudness, minGap, soundsForEvents, type ShopNow, type SoundName } from './cues';
+import { INSTRUMENTS, instrumentParts, makeInstrument, type Instrument } from './instruments';
 import { barSeconds, beatSeconds, createComposer, moodOf } from './music';
-import { C5, createSounds, varySpeed } from './sounds';
+import { createRoom, roomLevels, type Room } from './room';
+import { C5, createSounds, vary, varySpeed } from './sounds';
 
 /**
- * The sound of the shop, made with Web Audio, no files: short sounds of events
- * and music that follows the hour, the rush and the rain. prepare() creates the AudioContext in idle
+ * The sound of the shop, made with Web Audio, no files: short sounds of
+ * events, music that follows the hour, the rush and the rain, and the room. prepare() creates the AudioContext in idle
  * time after the 3D scene is up: the first one of a browser session blocks the
  * main thread for ~145 ms, which the first tap would wait for (#194). It then
  * computes the instruments one by one; a sound that comes before its
@@ -16,7 +17,7 @@ import { C5, createSounds, varySpeed } from './sounds';
  * a call or the lock screen, #90). A hidden page is silent (#80):
  * setHidden(true) suspends the context and stops the timers. Which event makes
  * which sound, and how often, is in cues.ts; the notes are in sounds.ts and
- * music.ts.
+ * music.ts, the talk and the rain in room.ts.
  */
 
 export { soundForEvent, soundsForEvents, type ShopNow, type SoundName } from './cues';
@@ -28,7 +29,7 @@ export interface Audio {
   unlock(): void;
   /** True once unlock() was called and while the AudioContext runs. A prepared context may run without a gesture where the browser allows it: that is not it. */
   running(): boolean;
-  /** Page hidden: suspend and stop the timers. Shown again: resume and restart the music. */
+  /** Page hidden: suspend, stop the timers and the room. Shown again: resume and restart the music and the room. */
   setHidden(hidden: boolean): void;
   /** 0..1 each. */
   setVolumes(music: number, sfx: number): void;
@@ -56,7 +57,7 @@ const C4 = 60;
 const AFTER_LEVELUP_S = 2.2;
 /** A sound asked for while the context resumes plays once it runs, unless that took longer than this, ms. */
 const LATE_MS = 1000;
-/** The main thread is free this long between two instruments, ms. */
+/** The main thread is free this long between two parts of the instruments, ms. */
 const WARM_GAP_MS = 40;
 
 type Ctor = typeof AudioContext;
@@ -80,11 +81,16 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
   let unlocked = false;
   /** setHidden(true)'s suspend() until it settles; state stays 'running' meanwhile. */
   let suspending: Promise<void> | null = null;
-  let musicTimer: ReturnType<typeof setInterval> | null = null;
+  let tickTimer: ReturnType<typeof setInterval> | null = null;
   let warmTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The instrument the idle time works on. */
+  let warming: { id: Instrument; work: Generator<void, AudioBuffer> } | null = null;
   let nextBarAt = 0;
   /** The shop of the last frame; null on the main menu. */
   let shop: ShopNow | null = null;
+  let room: Room | null = null;
+  /** When the next guest puts a cup on a table; 0 while nobody is there. */
+  let nextCupAt = 0;
   const nextBar = createComposer(Math.random);
   const lastPlayed = new Map<SoundName, number>();
   /** The last sound asked for between a gesture and the context running. */
@@ -109,14 +115,17 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     return buffer;
   }
 
-  /** Computes the instruments still missing, one at a time, while the page shows. */
+  /** Computes the instruments still missing, one part at a time, while the page shows. */
   function warmUp(): void {
     if (warmTimer) clearTimeout(warmTimer);
     const id = INSTRUMENTS.find((i) => !instruments.has(i));
     warmTimer = null;
     if (!ctx || hidden || !id) return;
+    if (warming?.id !== id) warming = { id, work: instrumentParts(ctx, id) };
+    const { work } = warming;
     warmTimer = setTimeout(() => {
-      instrument(id);
+      const part = work.next();
+      if (part.done) instruments.set(id, part.value);
       warmUp();
     }, WARM_GAP_MS);
   }
@@ -167,6 +176,29 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     }
   }
 
+  /** Brings the talk and the rain to the shop of now. Before a gesture and on a hidden page nothing starts. */
+  function followRoom(): void {
+    if (room && unlocked && !hidden) room.follow(roomLevels(volumes.sfx > 0 ? shop : null));
+  }
+
+  /** Guests put cups on tables in real time, more often in a full shop. */
+  function tableCups(): void {
+    if (!ctx || !sfxBus) return;
+    if (volumes.sfx <= 0 || roomLevels(shop).near === 0) {
+      nextCupAt = 0;
+      return;
+    }
+    const now = ctx.currentTime;
+    if (now < nextCupAt) return;
+    if (nextCupAt > 0) hit(sfxBus, 'cup', now + 0.05 + Math.random() * 0.2, varySpeed(0.18), 0.05 + Math.random() * 0.06, vary(0.8));
+    nextCupAt = now + (1.2 + Math.random() * 7) * (1.4 - crowd(shop!.guests));
+  }
+
+  function tick(): void {
+    tableCups();
+    scheduleMusic();
+  }
+
   function play(name: SoundName, cups = 0, guests = 0, delay = 0): void {
     if (!ctx || !sfxBus || !unlocked || volumes.sfx <= 0) return;
     if (ctx.state !== 'running') {
@@ -193,17 +225,17 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     if (w && performance.now() - w.at < LATE_MS) play(w.name, w.cups, w.guests);
   }
 
-  function updateMusic(): void {
+  function updateTimer(): void {
     if (!ctx) return;
-    const want = musicOn && !hidden && unlocked;
-    if (want && !musicTimer) {
+    const want = !hidden && unlocked;
+    if (want && !tickTimer) {
       // Bars already scheduled before a stop still play: start after them, not on top.
       nextBarAt = Math.max(nextBarAt, ctx.currentTime + 0.1);
-      scheduleMusic();
-      musicTimer = setInterval(scheduleMusic, 250);
-    } else if (!want && musicTimer) {
-      clearInterval(musicTimer);
-      musicTimer = null;
+      tick();
+      tickTimer = setInterval(tick, 250);
+    } else if (!want && tickTimer) {
+      clearInterval(tickTimer);
+      tickTimer = null;
     }
   }
 
@@ -256,6 +288,7 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     sfxBus.gain.value = 0;
     duck.connect(musicBus).connect(limiter);
     sfxBus.connect(limiter);
+    room = createRoom(ctx, sfxBus, (id) => instruments.get(id));
     applyVolumes();
     warmUp();
   }
@@ -268,7 +301,8 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
       if (!ctx) return;
       if (!unlocked) {
         unlocked = true;
-        updateMusic();
+        updateTimer();
+        followRoom();
       }
       resume();
     },
@@ -277,30 +311,36 @@ export function createAudio(initial: { music: number; sfx: number }): Audio {
     },
     setHidden(h) {
       hidden = h;
-      if (hidden) suspend();
-      else resume();
-      updateMusic();
+      if (hidden) {
+        room?.stop();
+        suspend();
+      } else resume();
+      updateTimer();
+      followRoom();
       warmUp();
     },
     setVolumes(music, sfx) {
       volumes = { music, sfx };
       applyVolumes();
+      followRoom();
     },
     play: (name, cups) => play(name, cups),
     handleEvents(events, now) {
       shop = now;
+      followRoom();
       const names = soundsForEvents(events, shop?.skipping);
       for (const name of names) play(name, 0, shop?.guests, name === 'close' && names.includes('levelup') ? AFTER_LEVELUP_S : 0);
     },
     setMusic(on) {
       musicOn = on;
-      updateMusic();
+      if (tickTimer) scheduleMusic();
     },
     dispose() {
-      if (musicTimer) clearInterval(musicTimer);
-      musicTimer = null;
+      if (tickTimer) clearInterval(tickTimer);
+      tickTimer = null;
       void ctx?.close();
       ctx = null;
+      room = null;
       warmUp();
       unlocked = false;
     },

@@ -31,7 +31,7 @@ const WEEK_CUPS = [
 const WEEK_CUP_S = 0.75;
 
 /** A change of at most `amount` up or down. */
-const vary = (amount: number): number => (Math.random() * 2 - 1) * amount;
+export const vary = (amount: number): number => (Math.random() * 2 - 1) * amount;
 /** A change of speed of at most `share`, in semitones. */
 export const varySpeed = (share: number): number => 12 * Math.log2(1 + vary(share));
 
