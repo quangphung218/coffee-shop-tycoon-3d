@@ -204,7 +204,7 @@ function seat(p: Pose): void {
   p.restR = 1;
 }
 
-/** Radians a thigh swings down per metre the seat is higher, so the knees stay clear of the table. */
+/** Radians a thigh swings down per metre the seat is higher, so the feet hang no higher than from the plain chair. */
 const LEG_PER_METRE = 3.9;
 /** Radians a resting arm turns per metre the table top moves against the shoulders. */
 const ARM_PER_METRE = 3;

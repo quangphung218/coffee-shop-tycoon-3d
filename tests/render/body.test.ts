@@ -184,9 +184,11 @@ describe('seated guests, chair and table', () => {
               posed(ch, fitSeat(poseFor(anim, f * ANIM_PERIOD[anim]), cushion, marble), anim);
               let lowest = 1;
               let back = 1;
+              let feet = 1;
               eachVertex(ch, (p) => {
                 if (Math.abs(p.x) < SEAT.half && Math.abs(p.z) < SEAT.half - 0.05 && p.y > 0.35) lowest = Math.min(lowest, p.y);
                 if (p.y < BACK_TOP) back = Math.min(back, p.z);
+                feet = Math.min(feet, p.y);
               });
               const hands = Math.min(hand(ch, 'L').y, hand(ch, 'R').y);
               const where = `${anim} at ${f.toFixed(2)}, tier ${table.tier}, marble ${marble}${low ? ' (low)' : ''}`;
@@ -195,6 +197,8 @@ describe('seated guests, chair and table', () => {
               expect(lowest, where).toBeGreaterThan(SEAT.top + cushion - 0.065);
               expect(lowest, where).toBeGreaterThan(SEAT.bottom);
               expect(back, where).toBeGreaterThan(BACK_Z);
+              // The chair is higher than the shins are long: the feet hang, but no more on a cushion.
+              expect(feet, where).toBeLessThan(0.21);
               expect(inTable(ch, table, top), where).toBeLessThan(0.02);
               // The lower hand lies on the top, not in the air over it.
               expect(hands - top, where).toBeGreaterThan(0.03);
@@ -606,6 +610,39 @@ describe('people in the shop', () => {
     s.state.paused = false;
     s.run(2);
     expect(arm()).toBeLessThan(1);
+    s.actors.dispose();
+  });
+
+  it('puts the bag of a seated guest away in the shop, and back in the hand on leaving', () => {
+    const s = open();
+    const c = s.add({ persona: 'office' });
+    s.run(0.1);
+    /** Things in the right hand of anyone on screen. */
+    const held = (): number => s.bodies().reduce((n, b) => n + bone(b, 6).children.filter((o) => o instanceof Mesh && o.visible).length, 0);
+    expect(held()).toBe(1);
+    s.seatAt(c);
+    c.state = 'waiting';
+    s.run(8, 2);
+    expect(s.actors.inspect(`c${c.id}`)!.anim).toBe('sit');
+    expect(held()).toBe(0);
+    c.state = 'leaving';
+    s.run(0.6, 0.5);
+    expect(held()).toBe(1);
+    s.actors.dispose();
+  });
+
+  it('finishes a wave when the guest leaves in the middle of it', () => {
+    const s = open();
+    const c = s.add({});
+    s.seatAt(c);
+    s.run(0.1);
+    s.state.events.push({ type: 'served', customerId: c.id, itemId: 'latte' } as never);
+    s.run(1.9);
+    const arm = (): number => Math.max(...s.bodies().map((b) => Math.max(-bone(b, ARM_L).rotation.z, bone(b, ARM_R).rotation.z)));
+    expect(arm()).toBeGreaterThan(2);
+    c.state = 'leaving';
+    s.run(0.2, 0.5);
+    expect(arm()).toBeGreaterThan(2);
     s.actors.dispose();
   });
 
