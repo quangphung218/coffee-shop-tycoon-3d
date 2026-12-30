@@ -3,24 +3,32 @@ import type { Quality } from '../../save/settings';
 import { PERSONA_IDS } from '../../sim/data/personas';
 import { UNIFORMS, uniformOf } from '../../sim/data/uniforms';
 import { buildNavGrid, type NavGrid } from '../../sim/nav';
-import type { Command, GameState, PersonaId, UniformId, Vec2 } from '../../sim/types';
+import type { Command, Customer, GameState, PersonaId, UniformId, Vec2 } from '../../sim/types';
 import { getShopLayout, type ShopLayout } from '../../sim/upgrades';
 import { layoutKey } from '../scene/shop';
 import {
   ANIM_PERIOD,
   IDLE_BOUNCE_PERIOD,
   MOVING_ANIMS,
+  WAVE_SECONDS,
+  addWave,
   blendBounce,
-  blendPose,
+  blendSeconds,
   blinkFor,
   bounceFor,
+  breathFor,
+  changePose,
+  copyPose,
+  fitSeat,
   gaitFor,
   poseFor,
   restPose,
   strideCycles,
   stylePose,
   type AnimName,
+  type Bounce,
   type Mood,
+  type Pose,
 } from './animations';
 import { Emote, disposeEmoteGeometry } from './emotes';
 import { CoinFx, Steam, puffTexture, setSteamQuality, steamFor } from './fx';
@@ -33,6 +41,7 @@ import {
   STAFF_SPEED,
   WALK_SPEED,
   advance,
+  angleDelta,
   createMotion,
   customerAnim,
   customerGoal,
@@ -121,8 +130,23 @@ const MAX_FRAME_DT = 0.1;
 const SECONDS_PER_GAME_MINUTE = 0.5;
 /** Walkers face the point this far ahead on their path. */
 const LOOK_AHEAD = 0.3;
-/** Seconds to blend between the stride and the standing pose when starting or stopping. */
-const BLEND_SECONDS = 0.18;
+/** Rates (per second) at which the head turns to what it looks at and the body leans into a start or a stop. */
+const LOOK_EASE = 7;
+const LEAN_EASE = 9;
+/** Furthest the head turns off the chest to look at someone, and to lead a turn of the body. */
+const LOOK_MAX = 0.9;
+const LEAD_MAX = 0.55;
+/** Lean per second⁻¹ of speed change (a start gains 4 times the walking speed per second), and the most of it. */
+const LEAN_PER_GAIN = 0.03;
+const LEAN_MAX = 0.12;
+/** A guest waves this long after the heart came up, and after setting off home. */
+const HEART_WAVE_DELAY = 1.2;
+const LEAVE_WAVE_DELAY = 0.6;
+/** A guest still this much on the chair has not stood up yet, and does not walk. */
+const OFF_CHAIR = 0.4;
+/** Height of the seat cushion of chairs from tier 2 up, and of a marble table top (chairGeometry, marbleTopGeometry in scene/shop.ts). */
+const CUSHION = 0.05;
+const MARBLE = 0.025;
 /** Characters built before the scene shows: one per persona and a staff member per uniform. */
 export const WARM_BODIES = PERSONA_IDS.length + UNIFORMS.length;
 /** Coin popups built before the scene shows. */
@@ -151,11 +175,24 @@ interface Actor {
   phase: number;
   /** Stride loops walked so far (drives the moving animations). */
   stride: number;
-  /** 0 = standing pose, 1 = stride pose; eases between them. */
-  walkBlend: number;
-  /** Moving animation last played, blended out after stopping. */
-  lastMove: AnimName;
   anim: AnimName;
+  /** Pose and bounce on screen, and what they were when the animation last changed. */
+  shown: Pose;
+  from: Pose;
+  shownBounce: Bounce;
+  fromBounce: Bounce;
+  /** Progress of the change from `from` to `anim`, 0 to 1, and the seconds it takes. */
+  change: number;
+  changeSeconds: number;
+  /** Eased extra turn of the head and lean of the body, on top of the pose. */
+  look: number;
+  lean: number;
+  /** Walking speed last frame, for the lean. */
+  lastSpeed: number;
+  /** Coin-clock second a wave starts (Infinity = none planned, stays in the past once done). */
+  waveAt: number;
+  /** Set off home, so the goodbye wave is planned once. */
+  leaving: boolean;
   angry: boolean;
   /** Left the sim while still walking out; released once through the door. */
   ghost: boolean;
@@ -186,7 +223,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
   setSteamQuality(quality);
   const pool = new Pool<Body>(
     () => {
-      const char = createCharacter({ role: 'customer', look: 0 });
+      const char = createCharacter({ role: 'customer', look: 0, low: quality === 'low' });
       const label = new Label(assets);
       char.labelAnchor.add(label.group);
       const steam = new Steam(puff);
@@ -205,17 +242,17 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
   const actors = new Map<string, Actor>();
   const byHitbox = new Map<Object3D, Actor>();
   const dir = { x: 0, z: 1 };
-  // Scratch poses and bounces, reused every frame.
-  const standPose = restPose();
-  const movePose = restPose();
-  const standBounce = { sx: 1, sy: 1, lift: 0 };
-  const moveBounce = { sx: 1, sy: 1, lift: 0 };
+  // Scratch pose and bounce, reused every frame.
+  const nextPose = restPose();
+  const nextBounce: Bounce = { sx: 1, sy: 1, lift: 0 };
   let layout: ShopLayout | null = null;
   let grid: NavGrid | null = null;
   let layoutSig = -1;
   /** The player's spot, worked out again only when what it depends on changes (not every frame). */
   let playerAt: Vec2 | null = null;
   const playerKey = { clock: -1, layout: -1, task: null as GameState['playerTasks'][number] | null, customers: -1, staff: -1 };
+  /** Where the barista (or the player, without one) stands: the people at the counter look there. */
+  let serverAt: Vec2 | null = null;
   /** Motions of everyone on screen this frame, for separate(); reused so frames allocate nothing. */
   const walking: Motion[] = [];
   const walkingRoots: Object3D[] = [];
@@ -241,9 +278,18 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
       heading: Math.PI,
       phase: (id * 0.37) % 3,
       stride: 0,
-      walkBlend: 0,
-      lastMove: 'walk',
       anim: 'idle',
+      shown: restPose(),
+      from: restPose(),
+      shownBounce: { sx: 1, sy: 1, lift: 0 },
+      fromBounce: { sx: 1, sy: 1, lift: 0 },
+      change: 1,
+      changeSeconds: 1,
+      look: 0,
+      lean: 0,
+      lastSpeed: 0,
+      waveAt: Infinity,
+      leaving: false,
       angry: false,
       ghost: false,
       gone: false,
@@ -288,8 +334,10 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
   }
 
   /**
-   * Walks, turns and poses one person for this frame. `now` is real seconds;
-   * returns whether they are still walking (false before the shop has a layout).
+   * Walks, turns and poses one person for this frame. `dtReal` is 0 and `now`
+   * (the coin clock) stands still while the game is paused, so nobody moves;
+   * `lookAt` the person they would look at; returns whether they are still
+   * walking (false before the shop has a layout).
    */
   function animate(
     actor: Actor,
@@ -299,6 +347,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
     dtReal: number,
     snapNow: boolean,
     now: number,
+    lookAt: Vec2 | null = null,
   ): boolean {
     const m = actor.motion;
     if (!layout) return false;
@@ -306,56 +355,98 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
     if (snapNow) snap(m);
     walking[walkingCount] = m;
     walkingRoots[walkingCount++] = actor.body.char.root;
-    const moved = advance(m, easedStep(m, speed, dtGame), dir);
+    // Changes of pose and direction keep up with the walk at higher game speeds.
+    const dtBody = Math.max(dtReal, dtGame * SECONDS_PER_GAME_MINUTE);
+    // Up from the chair first, then off.
+    const rising = !actor.goal.seated && actor.shown.sit > OFF_CHAIR && !snapNow;
+    const moved = rising ? 0 : advance(m, easedStep(m, speed, dtGame), dir);
     // Still on the way (also while paused mid-walk, which freezes the stride).
     const moving = m.path.length > 0;
     const seated = actor.goal.seated && !moving;
     const next = anim(moving, seated);
-    actor.anim = next;
 
     // Face along the path a little ahead, so corners turn the body early and smoothly.
     let target = actor.goal.face ?? actor.heading;
     if (moving && lookAhead(m, LOOK_AHEAD, dir)) target = headingOf(dir.x, dir.z);
     else if (moved > 1e-4) target = headingOf(dir.x, dir.z);
-    // Turns keep up with the walk at higher game speeds.
-    actor.heading = snapNow ? target : turnToward(actor.heading, target, Math.max(dtReal, dtGame * SECONDS_PER_GAME_MINUTE));
+    // The head is already on its way before the body turns.
+    const lead = angleDelta(actor.heading, target);
+    actor.heading = snapNow ? target : turnToward(actor.heading, target, dtBody);
 
     const gait = gaitFor(actor.persona);
-    const striding = MOVING_ANIMS.has(next);
-    if (striding) {
-      actor.lastMove = next;
-      actor.stride += strideCycles(moved, dtReal, gait.stride);
-    }
+    if (MOVING_ANIMS.has(next)) actor.stride += strideCycles(moved, dtReal, gait.stride);
     actor.phase += dtReal;
     // Keep the clocks small so float precision holds over a long session.
     if (actor.phase > 1e4) actor.phase %= 120;
     if (actor.stride > 1e4) actor.stride %= 1;
-    const w = striding ? 1 : 0;
-    const blendStep = dtReal / BLEND_SECONDS;
-    if (snapNow) actor.walkBlend = w;
-    else if (w > actor.walkBlend) actor.walkBlend = Math.min(w, actor.walkBlend + blendStep);
-    else actor.walkBlend = Math.max(w, actor.walkBlend - blendStep);
-    const blend = actor.walkBlend * actor.walkBlend * (3 - 2 * actor.walkBlend);
-    // Stopping eases the legs from the stride into the standing pose (and back when starting).
-    const stand = striding ? anim(false, seated) : next;
-    const standTime = MOVING_ANIMS.has(stand) ? actor.stride * ANIM_PERIOD[stand] : actor.phase;
-    const moveTime = actor.stride * ANIM_PERIOD[actor.lastMove];
+
+    // A new animation starts from the pose on screen, whatever it was, so nothing jumps.
+    if (next !== actor.anim) {
+      actor.changeSeconds = blendSeconds(actor.shown.sit, next);
+      actor.anim = next;
+      actor.change = 0;
+      copyPose(actor.shown, actor.from);
+      blendBounce(actor.shownBounce, actor.shownBounce, 0, actor.fromBounce);
+    }
+    actor.change = snapNow ? 1 : Math.min(1, actor.change + dtBody / actor.changeSeconds);
+    const time = MOVING_ANIMS.has(next) ? actor.stride * ANIM_PERIOD[next] : actor.phase;
     const bob = now + actor.bobOffset;
     const quiet = calm();
-    stylePose(actor.persona, stand, standTime, quiet, poseFor(stand, standTime, standPose));
-    stylePose(actor.persona, actor.lastMove, moveTime, quiet, poseFor(actor.lastMove, moveTime, movePose));
-    bounceFor(stand, standTime, bob, quiet, standBounce);
-    bounceFor(actor.lastMove, moveTime, bob, quiet, moveBounce, gait.hop);
+    const still = assets.reducedMotion;
+    stylePose(actor.persona, next, time, still, poseFor(next, time, nextPose, still));
+    bounceFor(next, time, bob, quiet, nextBounce, gait.hop);
+    const pose = changePose(actor.from, nextPose, actor.change, actor.shown);
+    blendBounce(actor.fromBounce, nextBounce, actor.change, actor.shownBounce);
+
+    // On top of the pose: the eyes on a person or on the way ahead, and the weight of a start or a stop.
+    let look = Math.min(LEAD_MAX, Math.max(-LEAD_MAX, lead * 0.6));
+    if (lookAt && !moving) {
+      const to = angleDelta(actor.heading, headingOf(lookAt.x - m.pos.x, lookAt.z - m.pos.z));
+      look = Math.abs(to) < LOOK_MAX * 1.5 ? Math.min(LOOK_MAX, Math.max(-LOOK_MAX, to)) : 0;
+    }
+    actor.look += (look - actor.look) * (1 - Math.exp(-LOOK_EASE * dtBody));
+    const gain = dtGame > 0 ? (m.speed - actor.lastSpeed) / (speed * dtBody) : 0;
+    if (dtGame > 0) actor.lastSpeed = m.speed;
+    const lean = still ? 0 : Math.min(LEAN_MAX, Math.max(-LEAN_MAX, gain * LEAN_PER_GAIN));
+    actor.lean = snapNow ? 0 : actor.lean + (lean - actor.lean) * (1 - Math.exp(-LEAN_EASE * dtBody));
 
     const char = actor.body.char;
-    char.applyPose(blendPose(standPose, movePose, blend, standPose));
-    char.applyBounce(blendBounce(standBounce, moveBounce, blend, standBounce));
-    char.showProps(next);
+    const drawn = copyPose(pose, nextPose);
+    // Someone to look at holds the gaze, so the wandering of the pose is damped.
+    drawn.headY = Math.min(1, Math.max(-1, drawn.headY * (lookAt && !moving ? 0.45 : 1) + actor.look));
+    drawn.lean += actor.lean;
+    fitSeat(drawn, layout.furnitureTier >= 2 ? CUSHION : 0, layout.premiumLevel.marble_tables > 0 ? MARBLE : 0);
+    if (!still) addWave(drawn, coinTime - actor.waveAt, wavesLeft(actor));
+    char.showProps(next, drawn.sit > 0.5);
+    char.applyPose(drawn);
+    char.applyBounce(actor.shownBounce);
+    char.breathe(breathFor(bob, quiet));
     // Eyes blink on a per-character clock; reduced motion keeps them open.
     char.setBlink(quiet ? 1 : blinkFor(now, actor.bobOffset));
     char.root.position.set(m.pos.x, 0, m.pos.z);
     char.root.rotation.y = actor.heading;
     return moving;
+  }
+
+  /** The free arm: not the one with the cup or the briefcase. */
+  function wavesLeft(actor: Actor): boolean {
+    return actor.anim === 'drink' || actor.persona === 'office';
+  }
+
+  /** Plans a wave `delay` seconds from now, unless one is on its way or just over. */
+  function planWave(actor: Actor, delay: number): void {
+    const at = actor.waveAt;
+    if (at !== Infinity && coinTime < at + WAVE_SECONDS * 2) return;
+    actor.waveAt = coinTime + delay;
+  }
+
+  /** Whom a customer looks at: the guest across their table, or whoever serves at the counter. */
+  function companionOf(state: GameState, c: Customer): Vec2 | null {
+    if (c.tableId !== null) {
+      for (const o of state.customers) if (o !== c && o.tableId === c.tableId) return actors.get(`c${o.id}`)?.motion.pos ?? null;
+      return null;
+    }
+    return c.state === 'ordering' || c.state === 'queueing' ? serverAt : null;
   }
 
   /** Shows `kind` over a customer on the coin clock (frozen while paused); calm keeps it still. */
@@ -385,6 +476,8 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
       lastTime = now;
       // Not capped like dtReal, so a coin still ends on time after a slow frame.
       if (!state.paused && Number.isFinite(elapsed)) coinTime += elapsed;
+      // People hold still while the game is paused; only a new place still snaps.
+      const dtPose = state.paused ? 0 : dtReal;
       const still = calm();
       const clock = state.day * 1440 + state.minute + Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 0));
       let dtGame = lastClock < 0 ? 0 : clock - lastClock;
@@ -414,7 +507,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
           continue;
         }
         actor.ghost = true;
-        animate(actor, () => (actor.angry ? 'angry_leave' : 'walk'), customerSpeed(actor), dtGame, dtReal, false, now);
+        animate(actor, () => (actor.angry ? 'angry_leave' : 'walk'), customerSpeed(actor), dtGame, dtPose, false, coinTime);
         const ghostEmote = emoteFor(actor.angry ? 'angry_leave' : 'leaving', 1, actor.cue, coinTime);
         actor.body.char.setMood(moodWithEmote(actor.angry ? 'angry' : 'neutral', ghostEmote));
         showEmote(actor, ghostEmote);
@@ -433,19 +526,23 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
         if (actor && kind) {
           actor.cue.kind = kind;
           actor.cue.start = coinTime;
+          if (kind === 'heart') planWave(actor, HEART_WAVE_DELAY);
         }
       }
 
+      serverAt = state.staff.find((s) => s.role === 'barista')?.pos ?? playerAt;
       for (const c of state.customers) {
         const actor = ensure(`c${c.id}`, 'customer', c.id, 'customer', c.look, c.pos, c.persona);
         actor.goal = customerGoal(state, c, shop);
         actor.angry = c.state === 'angry_leave';
         const leaving = c.state === 'leaving' || c.state === 'angry_leave';
         if (!leaving) actor.gone = false;
+        if (leaving && !actor.leaving && !actor.angry) planWave(actor, LEAVE_WAVE_DELAY);
+        actor.leaving = leaving;
         if (actor.gone) continue;
         const frac = c.maxPatience > 0 ? c.patience / c.maxPatience : 1;
         // New arrivals walk in from the door; after a clock jump everyone snaps into place.
-        animate(actor, (moving, seated) => customerAnim(c.state, moving, seated, frac), customerSpeed(actor), dtGame, dtReal, jump, now);
+        animate(actor, (moving, seated) => customerAnim(c.state, moving, seated, frac), customerSpeed(actor), dtGame, dtPose, jump, coinTime, companionOf(state, c));
         const emote = emoteFor(c.state, frac, actor.cue, coinTime);
         actor.body.char.setMood(moodWithEmote(customerMood(c.state, frac), emote));
         showEmote(actor, emote);
@@ -463,7 +560,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
         const actor = ensure(`s${s.id}`, 'staff', s.id, role, s.look, s.pos, undefined, uniform);
         // s.pos is the spot the sim holds for them (staffSpots).
         actor.goal = workerGoal(state, s.task, shop, s.pos);
-        const moving = animate(actor, (m) => workerAnim(s.task, m), STAFF_SPEED, dtGame, dtReal, jump || actor.motion.goal === null, now);
+        const moving = animate(actor, (m) => workerAnim(s.task, m), STAFF_SPEED, dtGame, dtPose, jump || actor.motion.goal === null, coinTime);
         actor.body.char.setMood('neutral');
         actor.body.label.set(NO_LABEL, now);
         actor.body.steam.update(!still && steamFor(state, s.task, moving), coinTime + actor.bobOffset);
@@ -482,7 +579,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
         k.staff = state.staff.length;
       }
       player.goal = workerGoal(state, head, shop, playerAt);
-      const playerMoving = animate(player, (m) => workerAnim(head, m), STAFF_SPEED * 1.1, dtGame, dtReal, jump || player.motion.goal === null, now);
+      const playerMoving = animate(player, (m) => workerAnim(head, m), STAFF_SPEED * 1.1, dtGame, dtPose, jump || player.motion.goal === null, coinTime);
       player.body.char.setMood('neutral');
       player.body.label.set(NO_LABEL, now);
       player.body.steam.update(!still && steamFor(state, head, playerMoving), coinTime);
@@ -527,6 +624,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
       coins.setQuality(q);
       // Shared with the machine steam in AmbientView.
       setSteamQuality(q);
+      for (const body of pool.all()) body.char.setDetail(q === 'low');
     },
 
     setReducedMotion(reduce: boolean): void {
@@ -591,7 +689,10 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
 
     dispose(): void {
       for (const actor of [...actors.values()]) release(actor);
-      for (const body of pool.all()) body.steam.dispose();
+      for (const body of pool.all()) {
+        body.steam.dispose();
+        body.char.dispose();
+      }
       coins.dispose();
       puff?.dispose();
       root.removeFromParent();

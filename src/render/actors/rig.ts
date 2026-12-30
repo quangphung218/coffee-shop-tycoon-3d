@@ -1,17 +1,18 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { Bone, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { DEFAULT_UNIFORM, uniformById, type HatKind } from '../../sim/data/uniforms';
 import type { PersonaId, StaffRole, UniformId } from '../../sim/types';
+import { SHARED_MATERIAL, box, cyl, merge, part } from '../scene/parts';
 import { propsFor, type AnimName, type Bounce, type Mood, type Pose } from './animations';
+import { Shape, type Joint, type Round, type Vec3 } from './shape';
 
 /**
- * Low-poly people built from boxes in nested Groups:
- * root → bounce → hips → (legs, torso → (arms, head)). Every character shares the same
- * geometries and one cached Lambert material per colour, so a character costs
- * a handful of draw calls and no new GPU buffers. The chunky parts are lightly
- * bevelled (RoundedBoxGeometry) so edges catch the light; the brows and mouth of
- * each mood are merged into one geometry, so a whole face is a single draw call.
+ * Low-poly people. A body is one SkinnedMesh over 11 bones (hips, torso,
+ * head, and an upper and a lower bone per arm and leg), so elbows and knees
+ * bend without gaps and the whole body is one draw call. Everyone shares the
+ * vertex buffers and one vertex-colour Lambert material; a character owns only
+ * its colour buffer. Hair or hat, face, eyes, accessory and whatever is in
+ * the hands are loose meshes on the bones, in shared geometries too.
+ * There are two sets of buffers: full detail, and fewer segments for low quality.
  */
 
 /** Who the character is: a customer, a staff role, or the player (who wears a cap). */
@@ -25,12 +26,57 @@ export interface CharacterOptions {
   persona?: PersonaId;
   /** Team uniform for staff and the player (shirt, sleeves, hat). Absent = 'classic'; customers ignore it. */
   uniform?: UniformId;
+  /** Fewer segments, for low quality. */
+  low?: boolean;
 }
 
-/** Standing hip height; the legs are this long. */
+/** Standing hip height. */
 export const HIPS_Y = 0.55;
 /** Height of the top of the head, for placing labels. */
-export const HEAD_TOP_Y = 1.32;
+export const HEAD_TOP_Y = 1.42;
+
+const KNEE_Y = 0.28;
+const SHOULDER_Y = 0.9;
+const ELBOW_Y = 0.73;
+const HEAD_Y = 0.97;
+/** Middle of the fist, below the elbow and a little further out. */
+const HAND_Y = 0.56;
+const LEG_X = 0.085;
+const SHOULDER_X = 0.185;
+const ELBOW_X = 0.197;
+const HAND_X = 0.206;
+/** Toe and heel in front of and behind the ankle, for keeping the soles on the floor. */
+const TOE_Z = 0.11;
+const HEEL_Z = -0.05;
+/** A seated person sits this far in front of the chair's middle, clear of the backrest. */
+const SIT_FORWARD = 0.04;
+
+/** Bone order of the skin; -x is the L side. */
+const HIPS = 0;
+const TORSO = 1;
+const HEAD = 2;
+const ARM_L = 3;
+const ARM_R = 5;
+const LEG_L = 7;
+const LEG_R = 9;
+/** Rest position of each bone in the body, in metres; a lower arm or leg follows its upper one. */
+const JOINTS: readonly Vec3[] = [
+  [0, HIPS_Y, 0],
+  [0, HIPS_Y, 0],
+  [0, HEAD_Y, 0],
+  [-SHOULDER_X, SHOULDER_Y, 0],
+  [-ELBOW_X, ELBOW_Y, 0],
+  [SHOULDER_X, SHOULDER_Y, 0],
+  [ELBOW_X, ELBOW_Y, 0],
+  [-LEG_X, HIPS_Y, 0],
+  [-LEG_X, KNEE_Y, 0],
+  [LEG_X, HIPS_Y, 0],
+  [LEG_X, KNEE_Y, 0],
+];
+/** The rest pose has no turns, so each inverse is the joint moved back to the origin; shared by every skeleton. */
+const BONE_INVERSES = JOINTS.map(([x, y, z]) => new Matrix4().makeTranslation(-x, -y, -z));
+/** Round the whole body in any pose, so it is never culled wrongly and three never measures it. */
+const BODY_SPHERE = new Sphere(new Vector3(0, 0.75, 0), 1.05);
 
 const SHIRTS: readonly number[] = [0xe07a5f, 0x3d9be9, 0xf2c14e, 0x8e6bd8, 0x2fb898, 0xf28cb1, 0x5bc0de, 0xff9f43];
 const PANTS: readonly number[] = [0x3b4a6b, 0x5c3a26, 0x2a211c, 0x6b5e55];
@@ -49,165 +95,266 @@ export const APRON_COLORS: Readonly<Record<Exclude<CharacterRole, 'customer'>, n
 export const CAP_COLOR = 0xe05a4f;
 /** A gentle flush while storming out; softer than a full red so it reads cartoon, not alarming. */
 const ANGRY_SKIN = 0xe3917c;
+const SOLE_COLOR = 0xf3e9dc;
 const TRAY_COLOR = 0x9aa3ab;
 const CUP_COLOR = 0xf7f3ea;
 const COFFEE_COLOR = 0x6b4226;
 const RAG_COLOR = 0x5bc0de;
+const JUG_COLOR = 0xc3cad0;
 const SHOE_COLOR = 0x2a211c;
 const FACE_INK = 0x2a211c;
 
 /** The five expressions a face can take. */
 export const MOODS: readonly Mood[] = ['neutral', 'happy', 'impatient', 'angry', 'sad'];
 
-/** A persona accessory: which merged geometry, its colour, and where it sits on the torso or the head. */
+/** Where an accessory hangs: on the torso, on the head, or from a fist (always straight down). */
+type AccessorySpot = 'torso' | 'head' | 'handL' | 'handR';
+/** A persona accessory: which shared geometry, its colour, and where it sits (local to its bone). */
 interface Accessory {
   geo: string;
   color: number;
-  pos: readonly [number, number, number];
-  /** Rides on the head (turns and nods with it) instead of the torso. */
-  onHead?: boolean;
+  spot: AccessorySpot;
+  pos: Vec3;
 }
 export const ACCESSORIES: Readonly<Record<PersonaId, Accessory>> = {
-  office: { geo: 'acc_briefcase', color: 0x5c3a26, pos: [0.3, -0.08, 0.1] },
-  student: { geo: 'acc_backpack', color: 0x3d9be9, pos: [0, 0.2, -0.17] },
-  regular: { geo: 'acc_beanie', color: 0x6a4c93, pos: [0, 0, 0], onHead: true },
-  connoisseur: { geo: 'acc_scarf', color: 0xd8457a, pos: [0, 0.42, 0] },
-  family: { geo: 'acc_tote', color: 0xf2a516, pos: [-0.31, -0.12, 0.04] },
+  office: { geo: 'acc_briefcase', color: 0x5c3a26, spot: 'handR', pos: [HAND_X - ELBOW_X, HAND_Y - ELBOW_Y, 0] },
+  student: { geo: 'acc_backpack', color: 0x3d9be9, spot: 'torso', pos: [0, 0.21, -0.175] },
+  regular: { geo: 'acc_beanie', color: 0x6a4c93, spot: 'head', pos: [0, 0, 0] },
+  connoisseur: { geo: 'acc_scarf', color: 0xd8457a, spot: 'torso', pos: [0, 0.385, 0] },
+  family: { geo: 'acc_tote', color: 0xf2a516, spot: 'handL', pos: [ELBOW_X - HAND_X, HAND_Y - ELBOW_Y, 0] },
 };
-/** Accessory geometry shown (hidden) for a customer without one, so every rig shares it. */
-const DEFAULT_ACCESSORY = 'acc_scarf';
+/** Bags are put down when their owner sits: in the hand they would be on the lap, on the back in the backrest. */
+const BAGS: ReadonlySet<PersonaId> = new Set<PersonaId>(['office', 'student', 'family']);
 
 const materials = new Map<number, MeshLambertMaterial>();
 
-/** Shared flat-shaded material for a colour. */
+/** Shared material for a colour. */
 export function materialFor(color: number): MeshLambertMaterial {
   let mat = materials.get(color);
   if (!mat) {
-    mat = new MeshLambertMaterial({ color, flatShading: true });
+    mat = new MeshLambertMaterial({ color });
     materials.set(color, mat);
   }
   return mat;
 }
 
-let geometries: Record<string, BufferGeometry> | null = null;
+/** The one material of every body; colours come from the vertices. */
+const BODY_MATERIAL = new MeshLambertMaterial({ vertexColors: true });
 
-/** Builds the merged brows-and-mouth geometry for one mood (local to the head). */
-function faceGeometry(mood: Mood): BufferGeometry {
-  const Z = 0.142;
-  const BROW_Y = 0.205;
-  const EYE_X = 0.07;
-  const MOUTH_Y = 0.072;
-  const parts: BufferGeometry[] = [];
-  const brow = (x: number, dy: number, rot: number): void => {
-    parts.push(new BoxGeometry(0.075, 0.016, 0.02).rotateZ(rot).translate(x, BROW_Y + dy, Z));
+/** Colour slots of the body's vertices; the head has its own, so it can flush. */
+const SLOT = { shirt: 0, pants: 1, skin: 2, face: 3, shoe: 4, sole: 5, apron: 6 } as const;
+
+/** Half size of the head, and the radius of its edges. */
+const HEAD_HALF: Vec3 = [0.21, 0.1925, 0.1925];
+const HEAD_R = 0.165;
+/** Middle of the head above the head bone. */
+const HEAD_MID = 0.185;
+
+interface Detail {
+  head: Round;
+  trunk: Round;
+  small: Round;
+  /** Sides of an arm or a leg. */
+  sides: number;
+  sheet: number;
+}
+const DETAILS: Readonly<Record<'full' | 'low', Detail>> = {
+  full: { head: { lon: 4, lat: 5 }, trunk: { lon: 4, lat: 4 }, small: { lon: 2, lat: 3 }, sides: 10, sheet: 6 },
+  low: { head: { lon: 2, lat: 3 }, trunk: { lon: 2, lat: 2 }, small: { lon: 1, lat: 2 }, sides: 6, sheet: 3 },
+};
+
+/** The shared part of a body at one detail: buffers, the colour slot of each vertex, and where the apron starts in the index. */
+interface BodyMesh {
+  position: BufferAttribute;
+  normal: BufferAttribute;
+  skinIndex: BufferAttribute;
+  skinWeight: BufferAttribute;
+  index: BufferAttribute;
+  slots: Uint8Array;
+  /** Index count without the apron, which comes last, and with it. */
+  bare: number;
+  full: number;
+}
+
+function buildBody(d: Detail): BodyMesh {
+  const s = new Shape();
+  s.on(SLOT.face, HEAD).blob([0, HEAD_Y + HEAD_MID, 0], HEAD_HALF, [HEAD_R, HEAD_R, HEAD_R], d.head);
+  s.on(SLOT.shirt, TORSO).blob([0, 0.755, 0], [0.164, 0.237, 0.125], [0.164, 0.152, 0.125], d.trunk);
+  s.on(SLOT.pants, HIPS).blob([0, 0.575, 0], [0.155, 0.1, 0.135], [0.155, 0.1, 0.135], d.trunk);
+  for (const side of [-1, 1]) {
+    const leg = side < 0 ? LEG_L : LEG_R;
+    const arm = side < 0 ? ARM_L : ARM_R;
+    const knee: Joint = { y: KNEE_Y, child: leg + 1 };
+    const elbow: Joint = { y: ELBOW_Y, child: arm + 1 };
+    const lx = side * LEG_X;
+    s.on(SLOT.pants, leg, knee).tube(
+      [
+        [0.6, lx, 0, 0.05],
+        [0.54, lx, 0, 0.076],
+        [0.33, lx, 0, 0.072],
+        [0.28, lx, 0, 0.071],
+        [0.23, lx, 0, 0.069],
+        [0.07, lx, 0, 0.066],
+      ],
+      d.sides,
+    );
+    s.on(SLOT.shoe, leg + 1).blob([lx, 0.055, 0.03], [0.066, 0.045, 0.105], [0.06, 0.045, 0.075], d.small);
+    s.on(SLOT.sole, leg + 1).blob([lx, 0.013, 0.03], [0.066, 0.013, 0.106], [0.06, 0.013, 0.075], { lon: d.small.lon, lat: 1 });
+    // A short sleeve down to the elbow, and the bare arm out of it.
+    const ax = (y: number): number => side * (SHOULDER_X + ((SHOULDER_Y - y) / (SHOULDER_Y - ELBOW_Y)) * (ELBOW_X - SHOULDER_X));
+    const ring = (y: number, r: number): [number, number, number, number] => [y, ax(y), 0, r];
+    s.on(SLOT.shirt, arm, elbow).tube([ring(0.956, 0.001), ring(0.944, 0.034), ring(0.915, 0.053), ring(0.78, 0.055), ring(0.735, 0.054), ring(0.705, 0.052), ring(0.703, 0.038)], d.sides);
+    s.on(SLOT.skin, arm, elbow).tube([ring(0.76, 0.04), ring(0.73, 0.04), ring(0.69, 0.04), ring(0.57, 0.036)], d.sides);
+    s.on(SLOT.skin, arm + 1).blob([side * HAND_X, HAND_Y, 0], [0.05, 0.053, 0.05], [0.05, 0.053, 0.05], d.small);
+  }
+  const bare = s.idx.length;
+  // The apron: a bib over the chest and a skirt over the thighs, a little off the body.
+  s.on(SLOT.apron, TORSO).sheet(
+    [
+      [0.875, 0.62, 0.168, 0.131],
+      [0.8, 0.95, 0.172, 0.133],
+      [0.66, 1.1, 0.174, 0.136],
+      [0.57, 1.1, 0.176, 0.146],
+      [0.46, 1.0, 0.18, 0.152],
+    ],
+    d.sheet,
+  );
+  return {
+    position: new BufferAttribute(new Float32Array(s.pos), 3),
+    normal: new BufferAttribute(new Float32Array(s.nor), 3),
+    skinIndex: new BufferAttribute(new Uint8Array(s.skinIndex), 4),
+    skinWeight: new BufferAttribute(new Float32Array(s.skinWeight), 4),
+    index: new BufferAttribute(new Uint16Array(s.idx), 1),
+    slots: new Uint8Array(s.slot),
+    bare,
+    full: s.idx.length,
   };
-  // A curved mouth from three boxes: dir +1 smiles, -1 frowns, 0 is a flat line.
+}
+
+/** Everything the characters share, built when the first one at that detail needs it. */
+const bodies = new Map<'full' | 'low', BodyMesh>();
+const loose = new Map<'full' | 'low', Record<string, BufferGeometry>>();
+
+function bodyMesh(low: boolean): BodyMesh {
+  const key = low ? 'low' : 'full';
+  let body = bodies.get(key);
+  if (!body) bodies.set(key, (body = buildBody(DETAILS[key])));
+  return body;
+}
+
+/** Point of the face `x` beside and `y` above the head bone, and how far the skin is turned there about x. */
+function onFace(x: number, y: number): { z: number; rx: number } {
+  const dx = Math.max(0, Math.abs(x) - (HEAD_HALF[0] - HEAD_R));
+  const dy = Math.max(0, Math.abs(y - HEAD_MID) - (HEAD_HALF[1] - HEAD_R)) * Math.sign(y - HEAD_MID);
+  const out = Math.sqrt(HEAD_R * HEAD_R - dx * dx - dy * dy);
+  return { z: HEAD_HALF[2] - HEAD_R + out, rx: -Math.atan2(dy, out) };
+}
+
+/** Builds the brows and mouth of one mood (local to the head bone). */
+function faceGeometry(mood: Mood): BufferGeometry {
+  const s = new Shape();
+  const mark = (w: number, h: number, x: number, y: number, rz = 0): void => {
+    const { z, rx } = onFace(x, y);
+    s.box(w, h, 0.02, [x, y, z], rx, rz);
+  };
+  const brow = (dy: number, rot: number): void => {
+    mark(0.075, 0.017, -EYE_X, BROW_Y + dy, rot);
+    mark(0.075, 0.017, EYE_X, BROW_Y + dy, -rot);
+  };
+  // A curved mouth from three boxes: dir +1 smiles, -1 frowns.
   const mouth = (dir: number): void => {
-    parts.push(new BoxGeometry(0.06, 0.02, 0.02).translate(0, MOUTH_Y - dir * 0.006, Z));
-    if (dir === 0) return;
-    parts.push(new BoxGeometry(0.035, 0.02, 0.02).rotateZ(-dir * 0.6).translate(0.045, MOUTH_Y + dir * 0.012, Z));
-    parts.push(new BoxGeometry(0.035, 0.02, 0.02).rotateZ(dir * 0.6).translate(-0.045, MOUTH_Y + dir * 0.012, Z));
+    mark(0.06, 0.02, 0, MOUTH_Y - dir * 0.006);
+    mark(0.035, 0.02, 0.045, MOUTH_Y + dir * 0.004, dir * 0.6);
+    mark(0.035, 0.02, -0.045, MOUTH_Y + dir * 0.004, -dir * 0.6);
   };
   switch (mood) {
     case 'happy':
-      brow(-EYE_X, 0.012, 0);
-      brow(EYE_X, 0.012, 0);
+      brow(0.012, 0);
       mouth(1);
       break;
     case 'impatient':
-      brow(-EYE_X, -0.004, 0.14);
-      brow(EYE_X, -0.004, -0.14);
-      parts.push(new BoxGeometry(0.07, 0.018, 0.02).rotateZ(0.1).translate(0.006, MOUTH_Y, Z));
+      brow(-0.004, -0.14);
+      mark(0.07, 0.018, 0.006, MOUTH_Y, 0.1);
       break;
     case 'angry':
-      brow(-EYE_X, -0.01, 0.42);
-      brow(EYE_X, -0.01, -0.42);
+      brow(-0.01, -0.42);
       mouth(-1);
       break;
     case 'sad':
       // Brows raised at the inner ends and drooping outward; a small mouth sagging at both corners.
-      brow(-EYE_X, 0.008, 0.3);
-      brow(EYE_X, 0.008, -0.3);
-      parts.push(new BoxGeometry(0.04, 0.018, 0.02).translate(0, MOUTH_Y + 0.004, Z));
-      parts.push(new BoxGeometry(0.035, 0.018, 0.02).rotateZ(-0.8).translate(0.032, MOUTH_Y - 0.008, Z));
-      parts.push(new BoxGeometry(0.035, 0.018, 0.02).rotateZ(0.8).translate(-0.032, MOUTH_Y - 0.008, Z));
+      brow(0.008, 0.3);
+      mark(0.04, 0.018, 0, MOUTH_Y + 0.004);
+      mark(0.035, 0.018, 0.032, MOUTH_Y - 0.008, -0.8);
+      mark(0.035, 0.018, -0.032, MOUTH_Y - 0.008, 0.8);
       break;
     default:
-      brow(-EYE_X, 0, 0);
-      brow(EYE_X, 0, 0);
-      mouth(0);
+      brow(0, 0);
+      mark(0.06, 0.02, 0, MOUTH_Y);
       break;
   }
-  const merged = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  if (!merged) throw new Error('rig: could not merge face geometry');
-  return merged;
+  return s.geometry();
 }
 
-/** Merges `parts` into one geometry (one draw call) and disposes the parts. */
-function merged(parts: BufferGeometry[]): BufferGeometry {
-  const geo = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  if (!geo) throw new Error('rig: could not merge accessory geometry');
-  return geo;
-}
+const EYE_X = 0.078;
+const EYE_Y = 0.18;
+const BROW_Y = 0.25;
+const MOUTH_Y = 0.098;
 
-/** Box geometries shared by every character, built once. Each is offset so its Group pivot sits at the joint. */
-function sharedGeometry(): Record<string, BufferGeometry> {
-  if (geometries) return geometries;
-  const box = (w: number, h: number, d: number, y = 0, z = 0): BufferGeometry => new BoxGeometry(w, h, d).translate(0, y, z);
-  // Lightly bevelled box for the chunky limbs and body, so edges catch the light.
-  const rbox = (w: number, h: number, d: number, y = 0, z = 0, r = 0.025): BufferGeometry =>
-    new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3)).translate(0, y, z);
-  geometries = {
-    leg: rbox(0.13, HIPS_Y, 0.15, -HIPS_Y / 2),
-    shoe: rbox(0.15, 0.08, 0.22, -HIPS_Y + 0.04, 0.04, 0.03),
-    body: rbox(0.36, 0.42, 0.22, 0.21, 0, 0.04),
-    apron: box(0.3, 0.38, 0.02, 0.17, 0.12),
-    neck: new CylinderGeometry(0.075, 0.09, 0.12, 10).translate(0, 0.42, 0),
-    arm: rbox(0.1, 0.36, 0.11, -0.18),
-    hand: rbox(0.1, 0.09, 0.1, -0.4, 0, 0.045),
-    head: rbox(0.3, 0.28, 0.27, 0.14, 0, 0.045),
-    hair: rbox(0.32, 0.1, 0.29, 0.29, 0, 0.04),
-    eye: box(0.045, 0.055, 0.03),
-    // Hats replace the hair. Each is one merged geometry, swapped in the one hat slot.
-    hat_cap: merged([new CylinderGeometry(0.17, 0.17, 0.08, 8).translate(0, 0.33, 0), box(0.24, 0.02, 0.14, 0.3, 0.17)]),
+/** Loose parts of one detail, each local to the bone (or the hand) it hangs on. */
+function looseParts(low: boolean): Record<string, BufferGeometry> {
+  const key = low ? 'low' : 'full';
+  const have = loose.get(key);
+  if (have) return have;
+  const d = DETAILS[key];
+  /** Bowl over the head, `gap` outside it and turned back by `tilt`: hair, and the caps of the hats. */
+  const bowl = (gap: number, tilt: number, cut: number): Shape =>
+    new Shape().blob([0, HEAD_MID, 0], [0.219 + gap, 0.21 + gap, 0.21 + gap], [0.19 + gap, 0.19 + gap, 0.19 + gap], d.head, tilt, 0, cut);
+  const eyes = new Shape();
+  // Local to the eyes' own height, so a blink scales them shut where they are.
+  for (const x of [-EYE_X, EYE_X]) eyes.box(0.045, 0.058, 0.03, [x, 0, onFace(x, EYE_Y).z - 0.004]);
+  const coffee = (r: number, y: number): BufferGeometry => part(cyl(r, r, 0.01, 8), COFFEE_COLOR, 0, y, 0);
+  const cup = (x: number, y: number, z: number): BufferGeometry[] => [part(cyl(0.05, 0.04, 0.11, 8), CUP_COLOR, x, y + 0.055, z), coffee(0.045, 0.11).translate(x, y, z)];
+  const parts: Record<string, BufferGeometry> = {
+    hair: bowl(0.012, -0.74, -0.14).geometry(),
+    eyes: eyes.geometry(),
+    // Hats replace the hair. Each is one geometry, swapped in the one hat slot.
+    hat_cap: bowl(0.012, -0.22, 0.16).blob([0, 0.285, 0.21], [0.14, 0.012, 0.12], [0.12, 0.012, 0.1], d.small, 0.1).geometry(),
     // Beret: a band round the head under a wide flat crown tipped to one side, with a stalk on top.
-    hat_beret: merged([
-      box(0.31, 0.05, 0.28, 0.29),
-      new BoxGeometry(0.37, 0.06, 0.34).rotateZ(0.12).translate(0.02, 0.33, 0),
-      box(0.04, 0.04, 0.04, 0.38),
-    ]),
-    // Bandana: a cloth cap over the top of the head, knotted at the back with two tails.
-    hat_bandana: merged([
-      box(0.33, 0.1, 0.3, 0.295),
-      box(0.08, 0.06, 0.04, 0.27, -0.16),
-      new BoxGeometry(0.04, 0.1, 0.02).rotateZ(0.3).translate(-0.03, 0.2, -0.165),
-      new BoxGeometry(0.04, 0.1, 0.02).rotateZ(-0.3).translate(0.03, 0.2, -0.165),
-    ]),
-    tray: new CylinderGeometry(0.2, 0.2, 0.02, 10),
-    cup: new CylinderGeometry(0.05, 0.04, 0.11, 8).translate(0, 0.055, 0),
-    coffee: new CylinderGeometry(0.045, 0.045, 0.01, 8).translate(0, 0.11, 0),
-    rag: box(0.14, 0.03, 0.12),
-    acc_briefcase: box(0.18, 0.14, 0.06),
-    acc_backpack: rbox(0.26, 0.3, 0.12, 0, 0, 0.04),
-    acc_scarf: box(0.34, 0.07, 0.3),
-    // Knit beanie with a pompom, a little larger than the hair so it covers it.
-    acc_beanie: merged([box(0.34, 0.13, 0.31, 0.31), box(0.09, 0.07, 0.09, 0.4)]),
-    // Shopping tote held at the left hand, strap up to the fist.
-    acc_tote: merged([box(0.17, 0.2, 0.08), box(0.03, 0.12, 0.02, 0.15)]),
-    hitbox: box(0.6, 1.45, 0.6, 0.72),
+    hat_beret: bowl(0.006, -0.3, 0.12).blob([0.03, 0.365, -0.02], [0.24, 0.06, 0.23], [0.24, 0.06, 0.23], d.head, -0.12, -0.12).box(0.03, 0.05, 0.03, [0.035, 0.435, -0.02]).geometry(),
+    // Bandana: a cloth over the top of the head, knotted at the back with two tails.
+    hat_bandana: bowl(0.01, -0.4, 0)
+      .blob([0, 0.12, -0.215], [0.045, 0.035, 0.03], [0.045, 0.035, 0.03], d.small)
+      .box(0.045, 0.11, 0.02, [-0.035, 0.055, -0.22], 0.15, 0.3)
+      .box(0.045, 0.11, 0.02, [0.035, 0.055, -0.22], 0.15, -0.3)
+      .geometry(),
+    // Hanging from the fist: the handle at the top.
+    acc_briefcase: new Shape().box(0.07, 0.17, 0.24, [0, -0.13, 0]).box(0.02, 0.05, 0.08, [0, -0.03, 0]).geometry(),
+    acc_tote: new Shape().box(0.08, 0.2, 0.18, [0, -0.2, 0]).box(0.02, 0.11, 0.03, [0, -0.05, 0]).geometry(),
+    acc_backpack: new Shape().blob([0, 0, 0], [0.135, 0.15, 0.065], [0.05, 0.05, 0.05], d.small).blob([0, -0.06, -0.06], [0.095, 0.06, 0.035], [0.03, 0.03, 0.03], d.small).geometry(),
+    acc_scarf: new Shape().blob([0, 0, 0.005], [0.155, 0.045, 0.142], [0.155, 0.045, 0.142], d.trunk).geometry(),
+    // Knit beanie with a pompom.
+    acc_beanie: bowl(0.012, -0.46, 0.06).blob([0, 0.41, -0.06], [0.045, 0.045, 0.045], [0.045, 0.045, 0.045], d.small).geometry(),
+    tray: merge([part(cyl(0.2, 0.2, 0.02, 10), TRAY_COLOR), ...cup(0.04, 0.01, 0.02)]),
+    // Held round the middle, so the fist is on the side of the cup.
+    cup: merge(cup(0, -0.055, 0)),
+    // Milk jug with its spout to the front.
+    jug: merge([part(cyl(0.042, 0.055, 0.12, 8), JUG_COLOR), part(cyl(0.012, 0.02, 0.05, 4), JUG_COLOR, 0, 0.045, 0.045, 0, 0.6)]),
+    rag: part(box(0.14, 0.03, 0.12), RAG_COLOR),
+    hitbox: new Shape().box(0.6, 1.45, 0.6, [0, 0.72, 0]).geometry(),
   };
-  for (const mood of MOODS) geometries[`face_${mood}`] = faceGeometry(mood);
-  return geometries;
+  for (const mood of MOODS) parts[`face_${mood}`] = faceGeometry(mood);
+  loose.set(key, parts);
+  return parts;
 }
 
 /** Disposes the shared geometries and materials (when the last world goes away). */
 export function disposeSharedRig(): void {
-  if (geometries) for (const g of Object.values(geometries)) g.dispose();
-  geometries = null;
+  for (const parts of loose.values()) for (const g of Object.values(parts)) g.dispose();
+  loose.clear();
+  bodies.clear();
   for (const m of materials.values()) m.dispose();
   materials.clear();
+  BODY_MATERIAL.dispose();
   HITBOX_MATERIAL.dispose();
 }
 
@@ -220,21 +367,37 @@ function mesh(geo: BufferGeometry, color: number): Mesh {
   return m;
 }
 
+function prop(geo: BufferGeometry): Mesh {
+  const m = new Mesh(geo, SHARED_MATERIAL);
+  m.castShadow = true;
+  return m;
+}
+
 function pick<T>(list: readonly T[], i: number): T {
   return list[((i % list.length) + list.length) % list.length]!;
 }
+
+const tmpColor = new Color();
+const tmpQ = new Quaternion();
+const TIP_AXIS = new Vector3(1, 0, 0);
 
 export class Character {
   readonly root = new Group();
   /** Squash-and-stretch pivot at the feet; labels and hitbox sit outside it. */
   readonly bounce = new Group();
-  readonly hips = new Group();
-  readonly torso = new Group();
-  readonly head = new Group();
-  readonly armL = new Group();
-  readonly armR = new Group();
-  readonly legL = new Group();
-  readonly legR = new Group();
+  readonly hips: Bone;
+  readonly torso: Bone;
+  readonly head: Bone;
+  readonly armL: Bone;
+  readonly foreL: Bone;
+  readonly armR: Bone;
+  readonly foreR: Bone;
+  readonly legL: Bone;
+  readonly shinL: Bone;
+  readonly legR: Bone;
+  readonly shinR: Bone;
+  /** The whole body, in one draw call. */
+  readonly skin: SkinnedMesh;
   /** Invisible box the picker raycasts against. */
   readonly hitbox: Mesh;
   /** Group above the head that labels attach to. */
@@ -246,90 +409,80 @@ export class Character {
   /** Uniform last dressed in; customers keep the default. */
   uniform: UniformId = DEFAULT_UNIFORM;
 
-  private readonly body: Mesh;
-  private readonly apron: Mesh;
-  private readonly neck: Mesh;
-  private readonly headMesh: Mesh;
+  private readonly bones: Bone[];
   private readonly hair: Mesh;
   private readonly hat: Mesh;
-  private readonly arms: Mesh[];
-  private readonly hands: Mesh[];
-  private readonly legs: Mesh[];
-  private readonly shoes: Mesh[];
-  private readonly eyes: Mesh[];
+  private readonly eyes: Mesh;
   private readonly face: Mesh;
   private readonly accessory: Mesh;
-  private readonly tray: Group;
-  private readonly cup: Group;
+  private readonly tray: Mesh;
+  private readonly cup: Mesh;
+  private readonly jug: Mesh;
   private readonly rag: Mesh;
-  private skin = SKINS[0]!;
+  /** Colour of each slot of the body. */
+  private readonly colors = new Array<number>(SLOT.apron + 1).fill(0);
+  /** This character's geometry at each detail it has been drawn in: the shared buffers plus its own colours. */
+  private readonly geometries: { full?: BufferGeometry; low?: BufferGeometry } = {};
+  private low: boolean;
+  private hatKind: HatKind = 'none';
+  private persona: PersonaId | undefined;
   private angry = false;
   private mood: Mood = 'neutral';
 
   constructor(opts: CharacterOptions) {
-    const g = sharedGeometry();
+    this.low = opts.low ?? false;
+    const g = looseParts(this.low);
+    this.bones = JOINTS.map(() => new Bone());
+    const b = this.bones;
+    const parents = [-1, HIPS, TORSO, TORSO, ARM_L, TORSO, ARM_R, HIPS, LEG_L, HIPS, LEG_R];
+    parents.forEach((p, i) => {
+      const [x, y, z] = JOINTS[i]!;
+      const from = JOINTS[p] ?? [0, 0, 0];
+      b[i]!.position.set(x - from[0], y - from[1], z - from[2]);
+      (b[p] ?? this.bounce).add(b[i]!);
+    });
+    [this.hips, this.torso, this.head, this.armL, this.foreL, this.armR, this.foreR, this.legL, this.shinL, this.legR, this.shinR] = b as [Bone, Bone, Bone, Bone, Bone, Bone, Bone, Bone, Bone, Bone, Bone];
+    // The turn about the arm's own axis comes first, then the spread, then the lift.
+    this.armL.rotation.order = 'XZY';
+    this.armR.rotation.order = 'XZY';
     this.root.add(this.bounce);
-    this.bounce.add(this.hips);
-    this.hips.position.y = HIPS_Y;
 
-    this.legs = [mesh(g.leg!, 0), mesh(g.leg!, 0)];
-    this.shoes = [mesh(g.shoe!, SHOE_COLOR), mesh(g.shoe!, SHOE_COLOR)];
-    this.legL.position.x = -0.09;
-    this.legR.position.x = 0.09;
-    this.legL.add(this.legs[0]!, this.shoes[0]!);
-    this.legR.add(this.legs[1]!, this.shoes[1]!);
-    this.hips.add(this.legL, this.legR, this.torso);
+    this.skin = new SkinnedMesh(this.bodyGeometry(), BODY_MATERIAL);
+    this.skin.bind(new Skeleton(b, BONE_INVERSES), new Matrix4());
+    this.skin.boundingSphere = BODY_SPHERE;
+    this.skin.castShadow = true;
+    this.bounce.add(this.skin);
 
-    this.body = mesh(g.body!, 0);
-    this.apron = mesh(g.apron!, 0);
-    this.neck = mesh(g.neck!, this.skin);
-    this.torso.add(this.body, this.apron, this.neck);
-
-    this.arms = [mesh(g.arm!, 0), mesh(g.arm!, 0)];
-    this.hands = [mesh(g.hand!, 0), mesh(g.hand!, 0)];
-    this.armL.position.set(-0.235, 0.38, 0);
-    this.armR.position.set(0.235, 0.38, 0);
-    this.armL.add(this.arms[0]!, this.hands[0]!);
-    this.armR.add(this.arms[1]!, this.hands[1]!);
-    this.torso.add(this.armL, this.armR);
-
-    this.head.position.y = 0.43;
-    this.headMesh = mesh(g.head!, 0);
     this.hair = mesh(g.hair!, 0);
-    this.eyes = [mesh(g.eye!, FACE_INK), mesh(g.eye!, FACE_INK)];
-    this.eyes[0]!.position.set(-0.07, 0.16, 0.14);
-    this.eyes[1]!.position.set(0.07, 0.16, 0.14);
-    this.face = mesh(g.face_neutral!, FACE_INK);
     this.hat = mesh(g.hat_cap!, CAP_COLOR);
-    this.head.add(this.headMesh, this.hair, this.eyes[0]!, this.eyes[1]!, this.face, this.hat);
-    this.torso.add(this.head);
+    this.face = mesh(g.face_neutral!, FACE_INK);
+    this.eyes = mesh(g.eyes!, FACE_INK);
+    this.eyes.position.y = EYE_Y;
+    // Flat on the head, whose shadow covers theirs.
+    this.face.castShadow = false;
+    this.eyes.castShadow = false;
+    this.head.add(this.hair, this.hat, this.face, this.eyes);
 
-    this.accessory = mesh(g[DEFAULT_ACCESSORY]!, 0xd8457a);
+    this.accessory = mesh(g.acc_scarf!, 0xd8457a);
     // Too small to show a shadow of its own; skipping the shadow pass keeps
     // personas from adding draw calls at high quality.
     this.accessory.castShadow = false;
-    this.accessory.visible = false;
     this.torso.add(this.accessory);
 
-    // Tray rides in front of the chest between both hands.
-    this.tray = new Group();
-    this.tray.position.set(0, 0.33, 0.42);
-    const trayCup = new Group();
-    trayCup.add(mesh(g.cup!, CUP_COLOR), mesh(g.coffee!, COFFEE_COLOR));
-    trayCup.position.set(0.04, 0.01, 0.02);
-    this.tray.add(mesh(g.tray!, TRAY_COLOR), trayCup);
-    this.torso.add(this.tray);
-    this.steamAnchor.position.set(0, 0.46, 0.42);
-    this.torso.add(this.steamAnchor);
-
-    this.cup = new Group();
-    this.cup.add(mesh(g.cup!, CUP_COLOR), mesh(g.coffee!, COFFEE_COLOR));
-    this.cup.position.set(0, -0.46, 0.04);
-    this.armR.add(this.cup);
-
-    this.rag = mesh(g.rag!, RAG_COLOR);
-    this.rag.position.set(0, -0.46, 0);
-    this.armR.add(this.rag);
+    // The tray rides in front of the chest between both hands.
+    this.tray = prop(g.tray!);
+    this.tray.position.set(0, TRAY_Y, TRAY_Z);
+    this.steamAnchor.position.set(0, TRAY_Y + 0.13, TRAY_Z);
+    this.torso.add(this.tray, this.steamAnchor);
+    this.cup = prop(g.cup!);
+    this.cup.position.set(-0.03, HAND_Y - ELBOW_Y - 0.065, 0.02);
+    this.rag = prop(g.rag!);
+    // Under the palm: the forearm is level while wiping, so "down" is its -z.
+    this.rag.position.set(0, HAND_Y - ELBOW_Y, -0.052);
+    this.foreR.add(this.cup, this.rag);
+    this.jug = prop(g.jug!);
+    this.jug.position.set(0.03, HAND_Y - ELBOW_Y - 0.065, 0.02);
+    this.foreL.add(this.jug);
 
     this.hitbox = new Mesh(g.hitbox!, HITBOX_MATERIAL);
     this.root.add(this.hitbox);
@@ -341,57 +494,113 @@ export class Character {
     this.showProps('idle');
   }
 
+  /** This character's geometry at the current detail, with its colours painted when it is new. */
+  private bodyGeometry(): BufferGeometry {
+    const key = this.low ? 'low' : 'full';
+    let geo = this.geometries[key];
+    if (!geo) {
+      const body = bodyMesh(this.low);
+      geo = new BufferGeometry();
+      geo.setAttribute('position', body.position);
+      geo.setAttribute('normal', body.normal);
+      geo.setAttribute('skinIndex', body.skinIndex);
+      geo.setAttribute('skinWeight', body.skinWeight);
+      geo.setAttribute('color', new BufferAttribute(new Float32Array(body.slots.length * 3), 3));
+      geo.setIndex(body.index);
+      this.geometries[key] = geo;
+    }
+    return geo;
+  }
+
+  /** Writes the slot colours into the vertices. */
+  private paint(): void {
+    const { slots, bare, full } = bodyMesh(this.low);
+    const geo = this.bodyGeometry();
+    const attr = geo.getAttribute('color') as BufferAttribute;
+    const out = attr.array;
+    let last = -1;
+    for (let i = 0; i < slots.length; i++) {
+      if (slots[i] !== last) tmpColor.setHex(this.colors[(last = slots[i]!)]!);
+      out[i * 3] = tmpColor.r;
+      out[i * 3 + 1] = tmpColor.g;
+      out[i * 3 + 2] = tmpColor.b;
+    }
+    attr.needsUpdate = true;
+    // The apron is the end of the index; customers stop before it.
+    geo.setDrawRange(0, this.role === 'customer' ? bare : full);
+  }
+
+  /** Fewer segments (low quality) or full detail; same bones, same colours. */
+  setDetail(low: boolean): void {
+    if (low === this.low) return;
+    this.low = low;
+    this.skin.geometry = this.bodyGeometry();
+    this.paint();
+    this.hair.geometry = looseParts(low).hair!;
+    this.dressLoose();
+  }
+
+  /** Points the hat and the accessory at their shared geometry of the current detail. */
+  private dressLoose(): void {
+    const g = looseParts(this.low);
+    if (this.hatKind !== 'none') this.hat.geometry = g[`hat_${this.hatKind}`]!;
+    if (this.persona) this.accessory.geometry = g[ACCESSORIES[this.persona].geo]!;
+  }
+
+  /** Colour of a slot of the body, as last painted. */
+  colorOf(slot: keyof typeof SLOT): number {
+    return this.colors[SLOT[slot]]!;
+  }
+
   /** Dresses the character for a role, look and (staff and player) uniform; reuses the shared materials. */
   setLook(opts: CharacterOptions): void {
-    const g = sharedGeometry();
     this.role = opts.role;
     this.look = opts.look;
     const look = opts.look;
     const customer = opts.role === 'customer';
     const uniform = (opts.uniform && uniformById(opts.uniform)) || uniformById(DEFAULT_UNIFORM)!;
     this.uniform = customer ? DEFAULT_UNIFORM : uniform.id;
-    this.skin = pick(SKINS, look * 3 + 1);
-    const shirt = customer ? pick(SHIRTS, look) : uniform.shirt;
-    const pants = pick(PANTS, look + (customer ? 0 : 1));
-    this.body.material = materialFor(shirt);
-    for (const arm of this.arms) arm.material = materialFor(shirt);
-    for (const leg of this.legs) leg.material = materialFor(pants);
-    for (const hand of this.hands) hand.material = materialFor(this.skin);
-    this.neck.material = materialFor(this.skin);
-    this.hair.material = materialFor(pick(HAIRS, look * 5 + 2));
-    this.apron.visible = !customer;
-    if (!customer) this.apron.material = materialFor(APRON_COLORS[opts.role as Exclude<CharacterRole, 'customer'>]);
-    // The player keeps the red cap with 'classic'; any other uniform puts its own hat on everyone.
-    let hat: HatKind = customer ? 'none' : uniform.hat;
-    let hatColor = uniform.hatColor;
-    if (opts.role === 'player' && hat === 'none') {
-      hat = 'cap';
-      hatColor = CAP_COLOR;
-    }
-    this.hat.visible = hat !== 'none';
-    if (hat !== 'none') {
-      this.hat.geometry = g[`hat_${hat}`]!;
-      this.hat.material = materialFor(hatColor);
-    }
-    this.hair.visible = hat === 'none';
+    const c = this.colors;
+    c[SLOT.shirt] = customer ? pick(SHIRTS, look) : uniform.shirt;
+    c[SLOT.pants] = pick(PANTS, look + (customer ? 0 : 1));
+    c[SLOT.skin] = pick(SKINS, look * 3 + 1);
+    c[SLOT.shoe] = SHOE_COLOR;
+    c[SLOT.sole] = SOLE_COLOR;
+    c[SLOT.apron] = opts.role === 'customer' ? c[SLOT.shirt]! : APRON_COLORS[opts.role];
     // Reset the face to neutral; a pooled body may have left angry or smiling.
+    c[SLOT.face] = c[SLOT.skin]!;
     this.angry = false;
     this.mood = 'neutral';
-    this.face.geometry = g.face_neutral!;
-    this.headMesh.material = materialFor(this.skin);
-    for (const eye of this.eyes) eye.scale.y = 1;
+    this.face.geometry = looseParts(this.low).face_neutral!;
+    this.eyes.scale.y = 1;
+    this.paint();
+    // For tools that look for a uniform on the page (scripts/lib/probes.mjs).
+    this.skin.userData.shirt = c[SLOT.shirt];
 
-    const acc = customer && opts.persona ? ACCESSORIES[opts.persona] : undefined;
+    this.hair.material = materialFor(pick(HAIRS, look * 5 + 2));
+    // The player keeps the red cap with 'classic'; any other uniform puts its own hat on everyone.
+    this.hatKind = customer ? 'none' : uniform.hat;
+    let hatColor = uniform.hatColor;
+    if (opts.role === 'player' && this.hatKind === 'none') {
+      this.hatKind = 'cap';
+      hatColor = CAP_COLOR;
+    }
+    this.hat.visible = this.hatKind !== 'none';
+    if (this.hat.visible) this.hat.material = materialFor(hatColor);
+
+    this.persona = customer ? opts.persona : undefined;
+    const acc = this.persona && ACCESSORIES[this.persona];
     if (acc) {
-      this.accessory.geometry = g[acc.geo]!;
       this.accessory.material = materialFor(acc.color);
       this.accessory.position.set(acc.pos[0], acc.pos[1], acc.pos[2]);
-      const parent = acc.onHead ? this.head : this.torso;
+      this.accessory.quaternion.identity();
+      const parent = { torso: this.torso, head: this.head, handL: this.foreL, handR: this.foreR }[acc.spot];
       if (this.accessory.parent !== parent) parent.add(this.accessory);
     }
     this.accessory.visible = acc !== undefined;
-    // A beanie covers the hair, so the hair mesh is not drawn under it.
-    if (acc?.onHead) this.hair.visible = false;
+    // A hat or a beanie covers the hair, so the hair is not drawn under it.
+    this.hair.visible = !this.hat.visible && acc?.spot !== 'head';
+    this.dressLoose();
   }
 
   /** Red face while storming out. */
@@ -403,39 +612,67 @@ export class Character {
   setMood(mood: Mood): void {
     if (mood === this.mood) return;
     this.mood = mood;
-    this.face.geometry = sharedGeometry()[`face_${mood}`]!;
+    this.face.geometry = looseParts(this.low)[`face_${mood}`]!;
     const angry = mood === 'angry';
     if (angry !== this.angry) {
       this.angry = angry;
-      this.headMesh.material = materialFor(angry ? ANGRY_SKIN : this.skin);
+      this.colors[SLOT.face] = angry ? ANGRY_SKIN : this.colors[SLOT.skin]!;
+      this.paint();
     }
   }
 
   /** Scales the eyes shut for a blink; `open` is 1 fully open, near 0 shut. */
   setBlink(open: number): void {
-    for (const eye of this.eyes) eye.scale.y = open;
+    this.eyes.scale.y = open;
   }
 
   get isAngry(): boolean {
     return this.angry;
   }
 
-  showProps(anim: AnimName): void {
+  /** Shows what is in the hands during `anim`; `seated` puts the bag down. */
+  showProps(anim: AnimName, seated = false): void {
     const props = propsFor(anim);
     this.tray.visible = props.tray;
     this.cup.visible = props.cup;
+    this.jug.visible = props.jug;
     this.rag.visible = props.rag;
+    if (this.persona) this.accessory.visible = !(seated && BAGS.has(this.persona));
   }
 
-  /** Copies joint angles onto the rig. */
+  /** Copies joint angles onto the rig, the soles on the floor unless the pose sits. */
   applyPose(pose: Pose): void {
-    this.hips.position.y = HIPS_Y + pose.hipsY;
-    this.torso.rotation.set(pose.lean, pose.twist, 0);
-    this.head.rotation.set(pose.headX, pose.headY, 0);
-    this.armL.rotation.set(pose.armLX, 0, -pose.armLZ);
-    this.armR.rotation.set(pose.armRX, 0, pose.armRZ);
-    this.legL.rotation.x = pose.legL;
-    this.legR.rotation.x = pose.legR;
+    const p = pose;
+    const floor = Math.max(reach(p.legL, p.kneeL), reach(p.legR, p.kneeR));
+    this.hips.position.y = floor + (HIPS_Y - floor) * p.sit + p.hipsY;
+    this.hips.position.z = SIT_FORWARD * p.sit;
+    this.hips.rotation.z = p.roll;
+    this.torso.rotation.set(p.lean, p.twist, -p.roll * 0.6);
+    this.head.rotation.set(p.headX, p.headY, 0);
+    this.armL.rotation.set(p.armLX, p.armLY, -p.armLZ);
+    this.armR.rotation.set(p.armRX, -p.armRY, p.armRZ);
+    this.foreL.rotation.set(-p.elbowL, 0, -p.foreLZ);
+    this.foreR.rotation.set(-p.elbowR, 0, p.foreRZ);
+    // The legs stay upright while the hips roll over them.
+    this.legL.rotation.set(p.legL, 0, -p.roll);
+    this.legR.rotation.set(p.legR, 0, -p.roll);
+    this.shinL.rotation.x = p.kneeL;
+    this.shinR.rotation.x = p.kneeR;
+    if (this.tray.visible) this.level(this.tray, this.torso, null, 0);
+    if (this.cup.visible) this.level(this.cup, this.armR, this.foreR, -p.tip);
+    if (this.rag.visible) this.level(this.rag, this.armR, this.foreR, 0);
+    if (this.jug.visible) this.level(this.jug, this.armL, this.foreL, p.pour);
+    if (this.accessory.visible) {
+      if (this.accessory.parent === this.foreL) this.level(this.accessory, this.armL, this.foreL, 0);
+      else if (this.accessory.parent === this.foreR) this.level(this.accessory, this.armR, this.foreR, 0);
+    }
+  }
+
+  /** Turns `held` so it stands upright whatever the bones above it do, then tips it by `tip` about x. */
+  private level(held: Mesh, arm: Bone, fore: Bone | null, tip: number): void {
+    tmpQ.copy(this.hips.quaternion).multiply(this.torso.quaternion);
+    if (fore) tmpQ.multiply(arm.quaternion).multiply(fore.quaternion);
+    held.quaternion.setFromAxisAngle(TIP_AXIS, tip).premultiply(tmpQ.invert());
   }
 
   /** Scales the body around the feet and lifts it off the floor. */
@@ -444,10 +681,36 @@ export class Character {
     this.bounce.position.y = b.lift;
   }
 
-  /** Detaches from the scene; shared geometry and materials stay alive. */
+  /** Swells the chest to `size` times its rest size; the head and arms move with it but keep theirs. */
+  breathe(size: number): void {
+    this.torso.scale.setScalar(size);
+    this.head.scale.setScalar(1 / size);
+    this.armL.scale.setScalar(1 / size);
+    this.armR.scale.setScalar(1 / size);
+  }
+
+  /**
+   * Detaches from the scene and frees what only this character owns. Its
+   * geometries share buffers with everyone, so call it only when the whole
+   * world goes away.
+   */
   dispose(): void {
     this.root.removeFromParent();
+    this.skin.skeleton.dispose();
+    this.geometries.full?.dispose();
+    this.geometries.low?.dispose();
   }
+}
+
+/** Height of the tray and its distance in front of the hips. */
+const TRAY_Y = 0.25;
+const TRAY_Z = 0.33;
+
+/** Height of a hip above the lowest point of its sole, for thigh angle `leg` and knee bend `knee`. */
+function reach(leg: number, knee: number): number {
+  const shin = leg + knee;
+  const s = Math.sin(shin);
+  return (HIPS_Y - KNEE_Y) * Math.cos(leg) + KNEE_Y * Math.cos(shin) + Math.max(TOE_Z * s, HEEL_Z * s);
 }
 
 /** Builds a character from the shared geometry and materials. */

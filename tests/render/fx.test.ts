@@ -2,7 +2,7 @@ import { Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createActors } from '../../src/render/actors';
 import { LabelAssets, popScale } from '../../src/render/actors/labels';
-import { ALL_ANIMS, CALM_BOUNCE, IDLE_BOUNCE_PERIOD, SEATED_ANIMS, bounceFor } from '../../src/render/actors/animations';
+import { ALL_ANIMS, BREATH_PERIOD, CALM_BOUNCE, IDLE_BOUNCE_PERIOD, SEATED_ANIMS, bounceFor, breathFor } from '../../src/render/actors/animations';
 import {
   CHIP_SECONDS,
   COIN_APEX,
@@ -61,11 +61,12 @@ describe('bounceFor', () => {
     }
   });
 
-  it('bobs standing people every 1.2 s down to 0.96 and leaves seated ones still', () => {
+  it('hardly squashes standing people (0.6 % at most) and leaves seated ones still', () => {
     const top = bounceFor('idle', 0, 0, false);
     const low = bounceFor('idle', 0, IDLE_BOUNCE_PERIOD / 2, false);
     expect(top.sy).toBeCloseTo(1, 6);
-    expect(low.sy).toBeCloseTo(0.96, 6);
+    expect(low.sy).toBeCloseTo(0.994, 6);
+    expect(top.lift).toBe(0);
     expect(bounceFor('idle', 0, IDLE_BOUNCE_PERIOD * 3.5, false).sy).toBeCloseTo(low.sy, 6);
     for (const anim of SEATED_ANIMS) expect(bounceFor(anim, 1, 0.6, false)).toEqual({ sx: 1, sy: 1, lift: 0 });
   });
@@ -73,9 +74,9 @@ describe('bounceFor', () => {
   it('hops and squashes on landing while walking', () => {
     const land = bounceFor('walk', 0, 0, false);
     const air = bounceFor('walk', 0.2, 0, false);
-    expect(land.sy).toBeCloseTo(0.94, 6);
+    expect(land.sy).toBeCloseTo(0.975, 6);
     expect(land.lift).toBeCloseTo(0, 6);
-    expect(air.lift).toBeCloseTo(0.06, 6);
+    expect(air.lift).toBeCloseTo(0.022, 6);
     expect(air.sy).toBeGreaterThan(1);
   });
 
@@ -83,7 +84,17 @@ describe('bounceFor', () => {
     const full = bounceFor('walk', 0, 0, false);
     const calm = bounceFor('walk', 0, 0, true);
     expect(1 - calm.sy).toBeCloseTo((1 - full.sy) * CALM_BOUNCE, 6);
-    expect(bounceFor('walk', 0.2, 0, true).lift).toBeCloseTo(0.06 * CALM_BOUNCE, 6);
+    expect(bounceFor('walk', 0.2, 0, true).lift).toBeCloseTo(0.022 * CALM_BOUNCE, 6);
+  });
+});
+
+describe('breathFor', () => {
+  it('swells the chest by 2 % and back, less when calm', () => {
+    expect(breathFor(0, false)).toBeCloseTo(1, 9);
+    expect(breathFor(BREATH_PERIOD / 2, false)).toBeCloseTo(1.02, 9);
+    expect(breathFor(BREATH_PERIOD, false)).toBeCloseTo(1, 9);
+    expect(breathFor(BREATH_PERIOD / 2, true)).toBeCloseTo(1 + 0.02 * CALM_BOUNCE, 9);
+    expect(breathFor(Number.NaN, false)).toBe(1);
   });
 });
 
