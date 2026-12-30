@@ -27,6 +27,8 @@ describe('check-layout text size', () => {
     const scripts = initScripts(SCRIPT);
     expect(scripts.length).toBeGreaterThanOrEqual(9);
     for (const s of scripts) {
+      // Beside the settings, not in their place: it only looks at the 3D scene.
+      if (s === 'addInitScript(observeThree)') continue;
       expect(s).toContain("localStorage.setItem('cst3d:settings'");
       expect(s).toMatch(/settings: (QUIET_SETTINGS|TEXT_SIZE_SETTINGS)\b/);
     }

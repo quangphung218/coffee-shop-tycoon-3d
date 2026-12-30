@@ -3840,15 +3840,12 @@ const LONGEST_NOTES = [
 if (LONGEST_NOTES.some((n) => [...n.vi, ...n.en].some((line) => line.length !== 45))) throw new Error('LONGEST_NOTES: every line must have 45 characters');
 
 /** The sizes of #265: phones held upright, a phone on its side, a tablet and a desktop. */
-const DELIVERY_VIEWPORTS = [
-  { width: 320, height: 640 },
-  { width: 360, height: 640 },
-  { width: 390, height: 844 },
-  { width: 568, height: 320 },
-  { width: 844, height: 390 },
-  { width: 768, height: 1024 },
-  { width: 1440, height: 900 },
-];
+const DELIVERY_VIEWPORTS = {
+  small: [{ width: 320, height: 640 }, { width: 360, height: 640 }],
+  phone: [{ width: 390, height: 844 }],
+  landscape: [{ width: 568, height: 320 }, { width: 844, height: 390 }],
+  wide: [{ width: 768, height: 1024 }, { width: 1440, height: 900 }],
+};
 /** Share of the box at the door that no card covers and that lies in the screen (#265). */
 const BOX_SEEN = 0.7;
 
@@ -4058,6 +4055,22 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
     await quiet('Cài đặt', '.settings-sheet', '.settings-sheet > .btn-primary, .settings-foot', '.settings-body');
   } finally {
     await context.close();
+  }
+}
+
+async function runDelivery(browser, viewports, mods, overflow, out) {
+  // One tick before the report of day 1: the box comes after it.
+  const save = saveText(mods.save, playFirstDay(mods, { shopName: 'Cà Phê Gió Mùa Sài Gòn 1', difficulty: 'easy', seed: FIXED_NOW >>> 0, hires: HIRES }), FIXED_NOW);
+  for (const viewport of viewports) {
+    const size = `${viewport.width}×${viewport.height}`;
+    for (const state of [{ lines: 1, full: false }, { lines: 2, full: true }, { lines: 3, full: true }]) {
+      try {
+        await checkDelivery(browser, viewport, save, overflow, state);
+      } catch (err) {
+        out.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: `#265: hàng mới, ${state.lines} ghi chú`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
   }
 }
 
@@ -4759,22 +4772,10 @@ const JOBS = [
       }
     }
   }),
-  // One job a size, so LAYOUT_JOBS runs them side by side.
-  ...DELIVERY_VIEWPORTS.map((viewport) => {
-    const size = `${viewport.width}×${viewport.height}`;
-    return job(`update:${viewport.width}x${viewport.height}`, async ({ browser, mods, overflow, out }) => {
-      // One tick before the report of day 1: the box comes after it.
-      const updateSave = saveText(mods.save, playFirstDay(mods, { shopName: 'Cà Phê Gió Mùa Sài Gòn 1', difficulty: 'easy', seed: FIXED_NOW >>> 0, hires: HIRES }), FIXED_NOW);
-      for (const state of [{ lines: 1, full: false }, { lines: 2, full: true }, { lines: 3, full: true }]) {
-        try {
-          await checkDelivery(browser, viewport, updateSave, overflow, state);
-        } catch (err) {
-          out.error(`${size}: ${err.stack ?? err}`);
-          overflow.push({ viewport: size, screen: `#265: hàng mới, ${state.lines} ghi chú`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
-        }
-      }
-    });
-  }),
+  job('update:small', async ({ browser, mods, overflow, out }) => runDelivery(browser, DELIVERY_VIEWPORTS.small, mods, overflow, out)),
+  job('update:phone', async ({ browser, mods, overflow, out }) => runDelivery(browser, DELIVERY_VIEWPORTS.phone, mods, overflow, out)),
+  job('update:landscape', async ({ browser, mods, overflow, out }) => runDelivery(browser, DELIVERY_VIEWPORTS.landscape, mods, overflow, out)),
+  job('update:wide', async ({ browser, mods, overflow, out }) => runDelivery(browser, DELIVERY_VIEWPORTS.wide, mods, overflow, out)),
   job('hire:upright', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.upright, mods, overflow, out)),
   job('hire:landscape', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.landscape, mods, overflow, out)),
   job('hire:wide', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.wide, mods, overflow, out)),
