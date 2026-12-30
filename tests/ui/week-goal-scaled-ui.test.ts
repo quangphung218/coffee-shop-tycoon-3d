@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dispatch as simDispatch } from '../../src/sim';
 import { startNextDay } from '../../src/sim/clock';
 import { SCALED_GOAL_MIN_LEVEL, SIZE_GOAL_FIRST_WEEK, WEEK_LENGTH, sizeGoal, sizeGoalRowIndex, weekGoal } from '../../src/sim/data/week';
@@ -11,6 +11,9 @@ import type { PanelContext } from '../../src/ui/hud/panels';
 import { renderTasksPanel } from '../../src/ui/panels/tasks';
 import { nextWeekGoalText } from '../../src/ui/screens/weekEnd';
 import { SCALED_GOAL_TEXT, SIZE_GOAL_TEXT, sizeGoalNumberText, weekGoalBlock, weekGoalView } from '../../src/ui/weekGoal';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const SEED = 1919;

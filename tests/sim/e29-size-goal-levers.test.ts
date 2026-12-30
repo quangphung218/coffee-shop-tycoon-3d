@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { challengeSize } from '../../src/sim/challenges';
 import { getUpgrade } from '../../src/sim/data/upgrades';
 import {
@@ -20,6 +20,9 @@ import { dispatch } from '../../src/sim/index';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { GameState, Staff, WeekGoal } from '../../src/sim/types';
 import { nextWeekGoal, rollWeekPlan, sizeGoalExtra, sizeGoalRowOf, totalUpgradeLevels } from '../../src/sim/week';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 const SEED = 2929;
 const DIFFS = ['easy', 'normal', 'hard'] as const;

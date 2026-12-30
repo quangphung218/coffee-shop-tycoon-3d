@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SAVE_VERSION, loadGame, saveGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import {
@@ -31,6 +31,9 @@ import { createDayStats, createNewGame } from '../../src/sim/state';
 import { isStyleUnlocked } from '../../src/sim/styles';
 import type { DailyReport, DayStats, Difficulty, GameState, MenuItemId, WeekChallenge, WeekChallengeId } from '../../src/sim/types';
 import { nextWeekGoal, rollWeekPlan } from '../../src/sim/week';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 /** `weeks` finished weeks of identical days before week `index`, every day serving `served` (a third regulars, a fifth of it latte). */
 function pastDays(index: number, weeks: number, served: number): DayStats[] {

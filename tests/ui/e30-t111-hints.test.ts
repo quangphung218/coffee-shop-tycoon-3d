@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-111: size goal hint routes to Menu, week 2-8 hire hints, uncarried-drink pill.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { dispatch as simDispatch, step } from '../../src/sim';
@@ -14,6 +14,9 @@ import { registerPrepPanels } from '../../src/ui/panels';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { weekOneHints } from '../../src/ui/screens/weekEnd';
 import { sizeGoalHint } from '../../src/ui/weekGoal';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const SEED = 2424;

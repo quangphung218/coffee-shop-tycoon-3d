@@ -17,7 +17,7 @@ function load(state: unknown, version = SAVE_VERSION): GameState {
 /** The first morning of week `index` after the evening of the week before. */
 function monday(index: number, stories: boolean): GameState {
   const s = createNewGame('Quán V9', 'normal', 9);
-  if (stories) s.streetStories = true;
+  s.streetStories = stories;
   s.money = 300_000_000;
   for (const role of ['barista', 'server'] as const) dispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role });
   s.week!.index = index - 1;

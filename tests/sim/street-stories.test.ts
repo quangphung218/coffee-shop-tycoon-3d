@@ -3,7 +3,7 @@ import { WEATHER_ARRIVALS, arrivalRate } from '../../src/sim/customers';
 import { MEAN_DAY, SELL_WAYS, STREET_GOAL_DIFFICULTY, STREET_GOAL_SHARES, STREET_STORIES, guestShare, storySet, streetSizeMult, wayArrivalMult, wayPriceMult, type StorySet, type WayOrUsual } from '../../src/sim/data/street';
 import { MARKETING } from '../../src/sim/data/marketing';
 import { DAY_EVENTS } from '../../src/sim/data/week';
-import { serviceCapacity } from '../../src/sim/demand';
+import { openHours, serviceCapacity } from '../../src/sim/demand';
 import { dailyRent, totalWages } from '../../src/sim/economy';
 import { bestSellWay, canSetSellWay, dispatch, nextWeekStories, sellWayOptions, shopCapacity, step, weekStories } from '../../src/sim/index';
 import { autoRestockSuggestion, planSource, restockPlan } from '../../src/sim/inventory';
@@ -19,7 +19,7 @@ import { playDay, runOpenDay } from '../integration/helpers';
 function monday(index: number, opts: { on?: boolean; seed?: number; staff?: number } = {}): GameState {
   const { on = true, seed = 7, staff = 2 } = opts;
   const s = createNewGame('Quán phố', 'normal', seed);
-  if (on) s.streetStories = true;
+  s.streetStories = on;
   s.money = 400_000_000;
   s.rating = 4.6;
   s.shopLevel = 10;
@@ -87,6 +87,17 @@ describe('the stories of a week', () => {
 describe('the switch', () => {
   it('is off, and a game without its own setting gets no story', () => {
     expect(STREET_STORIES).toBe(false);
+    const s = monday(2, { on: false });
+    delete s.streetStories;
+    s.phase = 'report';
+    s.day = s.today.day = 14;
+    s.week!.result = { revenue: 0, revenueTarget: 1, stars: 4, starsTarget: 4, score: 0, cups: 0, days: [] };
+    expect(dispatch(s, { type: 'next_day' })).toBe(true);
+    expect(s.week!.index).toBe(3);
+    expect(s.week!.street).toBeUndefined();
+  });
+
+  it('a game with the rule off gets no story', () => {
     const s = monday(3, { on: false });
     expect(s.week!.street).toBeUndefined();
     expect(nextWeekStories(s)).toEqual([]);
@@ -319,6 +330,30 @@ describe('the numbers of the Monday screen', () => {
     expect(at(1)).toBeLessThan(0.85);
     expect(at(1)).toBeGreaterThan(0.7);
     expect(at(3)).toBeCloseTo(1, 1);
+  });
+
+  it('serve a few of the guests an hour had no time for in the next one', () => {
+    // As many guests as the shop can serve, on a day like every other: only the hours decide.
+    const s = withStories(['rival']);
+    const [soft] = sellWayOptions(s);
+    s.rating *= soft!.capacity / soft!.guests;
+    const now = sellWayOptions(s)[0]!;
+    const hours = openHours();
+    const weights = hours.reduce((sum, h) => sum + h.weight, 0);
+    const room = now.capacity / hours.length;
+    const min = (a: number, b: number) => (a ** -10 + b ** -10) ** (-1 / 10);
+    const day = (mult: number, carry: number) => {
+      let waiting = 0;
+      return hours.reduce((sum, h) => {
+        const wanted = (now.guests * 0.994 * mult * h.weight) / weights + waiting;
+        const served = min(wanted, room);
+        waiting = Math.min(wanted - served, carry);
+        return sum + served;
+      }, 0);
+    };
+    const mean = (carry: number) => MEAN_DAY.arrivals.reduce((sum, d) => sum + d.share * day(d.mult, carry), 0);
+    expect(now.served).toBeCloseTo(mean(4), 3);
+    expect(mean(4)).toBeGreaterThan(mean(0) * 1.01);
   });
 
   it('count what the strongest campaign costs a day, for they count the guests it brings', () => {

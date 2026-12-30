@@ -180,7 +180,7 @@ describe('Monday on Việc', () => {
     const free = mondayWith(['rival']);
     free.mode = 'sandbox';
     expect(times(free)).toBe(0);
-    expect(document.querySelectorAll('[data-block="street"]')).toHaveLength(3);
+    expect(ways(mount(free).body)).toHaveLength(3);
   });
 
   it('closes to the stories and the way, moves the focus to Đổi, and can change on day 1', () => {
@@ -504,7 +504,7 @@ describe('the figures against last week', () => {
   });
 });
 
-describe('with the switch off', () => {
+describe('with the rule off', () => {
   it('every screen is the one without stories', () => {
     const s = monday(5, { on: false });
     expect(s.week!.street).toBeUndefined();

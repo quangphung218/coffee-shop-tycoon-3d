@@ -222,7 +222,7 @@ export interface StreetOptions {
 /** Plays to the end of week `weeks`: one row for each week that ends on the way. */
 export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot, stories: boolean, weeks = 12, options: StreetOptions = {}): StreetRun {
   const state = options.from ? structuredClone(options.from) : createNewGame('Quán phố', difficulty, seed);
-  if (stories) state.streetStories = true;
+  state.streetStories = stories;
   const run: StreetRun = { rows: [] };
   let readShare: number | undefined;
   let read: SellWay | undefined;

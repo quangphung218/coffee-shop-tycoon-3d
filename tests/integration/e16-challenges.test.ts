@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CHALLENGE_FIRST_WEEK, WEEK_CHALLENGE_IDS } from '../../src/sim/data/challenges';
 import { MARKETING } from '../../src/sim/data/marketing';
 import { getMenuItem } from '../../src/sim/data/menu';
@@ -13,6 +13,9 @@ import { createNewGame } from '../../src/sim/state';
 import { nextUpgradeTicketCost, upgradeBlockedReason } from '../../src/sim/upgrades';
 import type { GameState, UpgradeId, WeekChallengeId } from '../../src/sim/types';
 import { playDay } from './helpers';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 /**
  * E-16 week challenges over a long game: plays 20 weeks on Normal, seeds 1 and
