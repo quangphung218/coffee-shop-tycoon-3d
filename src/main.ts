@@ -14,6 +14,8 @@ import { showOnBulbs } from './ui/core/bulbs';
 import { codeAssets, downloadedFraction, initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
+import { OPENING, createOpening, watchSkip, type Opening } from './ui/core/opening';
+import { showOnSign } from './ui/core/shopName';
 import { gameFrame, guardFrame, once, openInLanguage, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss, whenIdle } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
 
@@ -30,6 +32,8 @@ const BOOT_FADE_MS = 300;
 const STREET_GONE_MS = 1000;
 /** Still loading the 3D scene after this long: say the network is slow, ms. */
 const SCENE_SLOW_MS = 8000;
+/** The 3D sign follows a name being typed at most this often (#263): each change draws a texture, ms. */
+const SIGN_MS = 100;
 
 type WorldModule = typeof import('./render/scene');
 type GameModule = typeof import('./game');
@@ -44,6 +48,14 @@ function hideBoot(): void {
   if (!boot) return;
   boot.classList.add('is-done');
   setTimeout(() => boot.remove(), BOOT_FADE_MS);
+}
+
+/** Takes the picture, its sign and the bulbs away; the marker of the door stays for the street view of the 3D scene. */
+function clearStreet(): void {
+  const street = document.getElementById('street');
+  if (!street) return;
+  street.style.background = 'none';
+  for (const id of ['street-pic', 'street-name', 'bulbs']) document.getElementById(id)?.remove();
 }
 
 /** True when the site answers, i.e. the network is back. */
@@ -113,6 +125,34 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const evening = document.getElementById('street')?.classList.contains('is-evening') ?? false;
   let menuScene: ReturnType<GameModule['createMenuScene']> | null = null;
 
+  /** The name for the sign of the shop behind the menu, and when it last went on it. */
+  let signName = '';
+  let signAt = 0;
+
+  const createMenuState = (m: GameModule): ReturnType<GameModule['createMenuScene']> => (OPENING ? m.createStreetScene(evening, storage) : m.createMenuScene(evening));
+  /** Where the page has the door on the street: the marker lies on the picture, so the live scene takes over at the same place. */
+  const streetFrame = (): { x: number; y: number; perMetre: number } => {
+    const r = document.getElementById('street-door')!.getBoundingClientRect();
+    return { x: r.left, y: r.top, perMetre: r.width };
+  };
+  const opening: Opening | null = OPENING
+    ? createOpening({
+        html: document.documentElement,
+        show: (pose) => world?.setOpening(pose && { ...pose, frame: streetFrame() }),
+        still: () => world?.reducedMotion() ?? false,
+        // Not CSS: ui.css cuts its animations to 1 ms with less motion.
+        fade: (ms) => void canvas.animate([{ opacity: 0 }, { opacity: 1 }], ms),
+        ring: () => {
+          if (!audio?.running()) return false;
+          audio.play('doorbell');
+          return true;
+        },
+        // The HUD could not take the focus while it was hidden.
+        arrived: () => ui.querySelector<HTMLElement>('.hud:not([hidden]) .hud-btn-cta:not([hidden])')?.focus(),
+      })
+    : null;
+  opening?.street();
+
   // The canvas fills the screen; #ui stays inside the safe area (index.html).
   const inUi = <P extends { x: number; y: number }>(p: P | null | undefined): P | null => (p ? { ...p, x: p.x - ui.offsetLeft, y: p.y - ui.offsetTop } : null);
 
@@ -131,10 +171,19 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     locateHint: (target) => inUi(world?.screenPoint(target)),
     locateGuest: (target) => inUi(world?.screenPoint(target)),
     previewStyle: (slot, id) => world?.setStylePreview(slot, id),
-    onGameStart: () => {
+    onGameStart: (_state, loaded) => {
       // "Mới" marks belong to the game that opened them.
       fresh.clear();
-      world?.resetCamera();
+      if (!opening?.enter(loaded)) world?.resetCamera();
+    },
+    onMenu: () => {
+      if (!opening) return;
+      if (sim) menuScene = createMenuState(sim);
+      opening.street();
+    },
+    onShopName: (name) => {
+      signName = name;
+      showOnSign(name);
     },
     scene,
     // #176: a `#save=` link, read by Tải game; off the address once Tải game holds it.
@@ -160,6 +209,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
 
   // Any gesture while the audio is not running (first tap, or after iOS suspended it) unlocks it.
   watchAudioUnlock(window, () => audio);
+  if (opening) watchSkip(window, opening);
   // A hidden page is silent, on the menu and in game; it comes back when shown, paused or not.
   watchAudioVisibility(document, () => audio);
 
@@ -172,7 +222,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     audio = m.createAudio({ music: s.musicVolume, sfx: s.sfxVolume });
     audio.setHidden(document.hidden);
     audio.setMusic(true);
-    menuScene = m.createMenuScene(evening);
+    menuScene = createMenuState(m);
     game = m.mountGame(shell, options);
     shell.attachGame(game);
     return game;
@@ -181,14 +231,26 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   gameModule.then(useGame).catch(() => undefined);
 
   // #205: with the WebGL context gone the frames below draw nothing, so the day waits under a notice.
-  watchContextLoss(canvas, { lost: () => shell.sceneLost(), restored: () => shell.sceneRestored() });
+  watchContextLoss(canvas, {
+    lost: () => {
+      opening?.finish();
+      shell.sceneLost();
+    },
+    restored: () => shell.sceneRestored(),
+  });
 
   let last = performance.now();
   const frame = guardFrame((now) => {
     const dt = Math.min(MAX_FRAME_S, Math.max(0, (now - last) / 1000));
     last = now;
     const state = game?.state;
-    if (sim && game && state) {
+    // Another screen opened on the way in (a hidden tab pauses the game): it covers the shop, not the move.
+    if (opening?.moving && shell.screens.current !== null) opening.finish();
+    opening?.frame();
+    if (state && opening?.moving) {
+      // The sim waits for the camera.
+      world?.update(state, state.tickAccumulator);
+    } else if (sim && game && state) {
       const s = sim;
       // The step too: if it throws mid-day, the events it already queued still go out once. A skip (#132): gameFrame.
       gameFrame({
@@ -199,9 +261,15 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         handlers: [(events) => audio?.handleEvents(events), (events) => fresh.handleEvents(events)],
       });
     } else if (sim && menuScene) {
-      sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);
-      if (menuScene.phase === 'report') menuScene = sim.createMenuScene(evening);
-      spinMenuCamera(world, dt);
+      if (menuScene.shopName !== signName && now - signAt >= SIGN_MS) {
+        menuScene.shopName = signName;
+        signAt = now;
+      }
+      if (!opening) {
+        sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);
+        if (menuScene.phase === 'report') menuScene = sim.createMenuScene(evening);
+        spinMenuCamera(world, dt);
+      }
       const scene = menuScene;
       runEvents(scene.events, [() => world?.update(scene, scene.tickAccumulator)]);
     }
@@ -230,6 +298,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
           cameraRotateSpeed: s.cameraRotateSpeed,
           reducedMotion: s.reducedMotion === 'reduce',
         });
+        // From the street at once: prepare() warms up what the menu shows.
+        if (opening && !g.state) w.setOpening({ k: 0, door: 0, grow: 1, frame: streetFrame() });
         scene.setComponent('world', { status: 'done' });
         step = 'shaders';
         // Clicks in the scene go through the same dispatch as the UI.
@@ -248,7 +318,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         world = w;
         canvas.classList.add('is-ready');
         // Covered from here on, and not to show again when the WebGL context is lost.
-        setTimeout(() => document.getElementById('street')?.remove(), STREET_GONE_MS);
+        setTimeout(clearStreet, STREET_GONE_MS);
         performance.mark('cst:world');
         prepareAudioWhenIdle(document, () => audio);
         void enableHdIcons();

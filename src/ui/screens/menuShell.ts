@@ -7,7 +7,7 @@ import type { GameState, StyleSlot } from '../../sim/types';
 import { analytics as sharedAnalytics, type Analytics } from '../analytics';
 import { setAnalyticsConsent } from '../analyticsEvents';
 import { localeReady } from '../../i18n/format';
-import { currentLocale, setLocale } from '../core/i18n';
+import { currentLocale, setLocale, t } from '../core/i18n';
 import { nunitoInShop } from '../core/loadProgress';
 import { SceneGate } from '../core/sceneGate';
 import type { LocateGuest } from '../hud/guestTags';
@@ -29,10 +29,12 @@ export interface ShellOptions {
   /** Applies changed settings outside the UI (audio, renderer, camera keys). */
   onSettingsChange?(settings: Settings): void;
   onResetCamera?(): void;
-  /** A game was started or loaded. */
-  onGameStart?(state: GameState): void;
+  /** A game was started (`loaded` false) or opened from a save. */
+  onGameStart?(state: GameState, loaded: boolean): void;
   /** Back on the main menu, no game running. */
   onMenu?(): void;
+  /** The name for the sign on the street, as it is typed on the menu or Ván mới, or that of the save to go on with (#263). */
+  onShopName?(name: string): void;
   /** Seed for new games. */
   seed?(): number;
   /** "Chơi lại" on the week-end screen, called with the finished game before the new one starts. */
@@ -65,6 +67,12 @@ export interface ShellOptions {
 export interface GameMount {
   /** "Tiếp tục" on the Main Menu. */
   continueGame(slot: SaveSlot): void;
+  /** "Mở cửa" on the Main Menu (#263): a new game on Normal. */
+  openShop(shopName: string): void;
+  /** Ván mới goes on with the name typed on the Main Menu. */
+  nameNewGame(shopName: string): void;
+  /** The name on Ván mới now, to take back to the Main Menu. */
+  newGameName(): string | null;
   /** Opens Tải game on the save of a `#save=` link (#176); nothing is written before the player picks a slot. */
   openTransfer(payload: string): void;
   /** A `#save=` link came in during a running game and waits for the Main Menu (#198): says so on the shop. */
@@ -232,8 +240,13 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   applyLanguage(settings.language);
 
   function openGameScreen(name: 'newGame' | 'load'): void {
-    if (game) screens.show(name);
-    else pending = name;
+    if (!game) {
+      pending = name;
+      return;
+    }
+    const typed = name === 'newGame' ? menu.draftName() : null;
+    if (typed !== null) game.nameNewGame(typed);
+    screens.show(name);
   }
 
   function openSettings(): void {
@@ -242,20 +255,27 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     screens.show('settings');
   }
 
+  /** The Main Menu on the page; built again on a language change. */
+  let menu!: ReturnType<typeof createMainMenu>;
+  let defaultName = '';
   const buildMenu = (): ReturnType<typeof createMainMenu> => {
+    // The name typed so far; the default one follows the new language.
+    const typed: string | null = menu?.draftName() ?? null;
+    const name = typed === null || typed === defaultName ? null : typed;
+    defaultName = t('screens.newGame.defaultName');
     menu = createMainMenu(storage, {
       // The scene gate holds a tap on "Tiếp tục" until the game part is in.
       onContinue: (slot) => game?.continueGame(slot),
+      onOpen: (name) => game?.openShop(name),
+      onName: (name) => options.onShopName?.(name),
       onNewGame: () => openGameScreen('newGame'),
       onLoad: () => openGameScreen('load'),
       onSettings: () => openSettings(),
       onUpdate: () => reloadForUpdate(),
-    }, scene, { languageFailed: currentLocale() !== settings.language });
+    }, scene, { languageFailed: currentLocale() !== settings.language, name });
     if (update) menu.showUpdate();
     return menu;
   };
-  /** The Main Menu on the page; built again on a language change. */
-  let menu: ReturnType<typeof createMainMenu>;
   screens.add('menu', buildMenu());
   const buildSettings = (): ReturnType<typeof createSettings> =>
     createSettings(storage, settings, {
@@ -342,6 +362,12 @@ export function createMenuShell(options: ShellOptions): MenuShell {
    */
   function syncLanguage(): void {
     if (!localeReady(settings.language) || settings.language === currentLocale()) return;
+    const typing = document.activeElement;
+    if (screens.current === 'menu' && typing instanceof HTMLInputElement) {
+      // Building the menu again would take the caret and the phone's keyboard away.
+      typing.addEventListener('blur', () => queueMicrotask(syncLanguage), { once: true });
+      return;
+    }
     if (screens.current === 'menu' || screens.current === 'settings' || screens.current === 'pause') relocalize(settings.language);
   }
 
@@ -381,7 +407,11 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     // A tap on a play button waits only on the screen it was made on.
     scene.cancel();
     const left = name === null && DOOR_SCREENS.has(shown) ? screens.get(shown!)?.el : undefined;
+    const typed = shown === 'newGame' && name === 'menu' ? game?.newGameName() : null;
+    if (typed != null) menu.setDraftName(typed);
     shown = name;
+    // The forms cover the street: the bulbs, the only progress, get a strip over them until the scene is in.
+    html.classList.toggle('bulb-room', !scene.ready && (name === 'newGame' || name === 'load'));
     if (left) {
       left.classList.add('is-leaving');
       left.inert = true;
@@ -429,7 +459,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       pending = null;
       // The link the player opened wins over a button pressed while loading.
       if (transfer !== null) offerTransfer();
-      else if (open && screens.current === 'menu') screens.show(open);
+      else if (open && screens.current === 'menu') openGameScreen(open);
     },
     dispose() {
       window.removeEventListener('keydown', onAnyKey, true);
@@ -438,6 +468,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('hashchange', onHashChange);
       stopScrollActivity();
+      html.classList.remove('bulb-room');
       game?.teardown();
       root.replaceChildren();
     },

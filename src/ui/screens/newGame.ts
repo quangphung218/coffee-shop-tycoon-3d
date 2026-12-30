@@ -11,18 +11,10 @@ import { icon, type IconId } from '../core/icons';
 import { money } from '../core/l10n';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
+import { SHOP_NAME_MAX, SHOP_NAME_MIN, nameError, validateShopName } from '../core/shopName';
 import { storageBlockedLine } from './mainMenu';
 
-export const SHOP_NAME_MIN = 1;
-export const SHOP_NAME_MAX = 24;
-
-const nameError = (): string => t('screens.newGame.nameError', { min: SHOP_NAME_MIN, max: SHOP_NAME_MAX });
-
-/** Returns the error message for a shop name, or null when it is fine. Spaces at the ends do not count. */
-export function validateShopName(name: string): string | null {
-  const length = [...name.trim()].length;
-  return length < SHOP_NAME_MIN || length > SHOP_NAME_MAX ? nameError() : null;
-}
+export { SHOP_NAME_MAX, SHOP_NAME_MIN, validateShopName };
 
 const DIFFICULTY_TEXT: Record<Difficulty, { icon: IconId; note: MessageKey }> = {
   easy: { icon: 'i-easy', note: 'screens.newGame.easyNote' },
@@ -50,6 +42,8 @@ export interface NewGameActions {
   storageBlocked?(): boolean;
   /** A fresh random seed for the Tuỳ chỉnh field; Date.now() when omitted. */
   randomSeed?(): number;
+  /** The name as it is typed, for the sign on the street (#263). */
+  onName?(name: string): void;
 }
 
 /**
@@ -71,6 +65,8 @@ export interface NewGameCarry {
 export interface NewGameScreen extends Screen {
   carry(): NewGameCarry;
   restore(carry: NewGameCarry): void;
+  /** Goes on with a name typed on the Main Menu (#263). */
+  setName(name: string): void;
 }
 
 /**
@@ -258,6 +254,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
 
   input.addEventListener('input', () => {
     updateCount();
+    actions.onName?.(input.value);
     // Clear the error as soon as the name becomes valid; new errors wait for submit or blur.
     if (!field.classList.contains('field-error')) return;
     if (validateShopName(input.value) === null) setError(null);
@@ -332,6 +329,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
       setSeedError(false);
       setError(null);
       updateCount();
+      actions.onName?.(input.value);
       syncMoneyDefault();
       copyStatus.textContent = '';
       if (!seedEdited) seedInput.value = String((actions.randomSeed?.() ?? Date.now()) >>> 0);
@@ -341,6 +339,9 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     onEscape: () => {
       actions.onBack();
       return true;
+    },
+    setName: (name) => {
+      input.value = name;
     },
     carry: () => ({
       name: input.value === defaultName ? null : input.value,

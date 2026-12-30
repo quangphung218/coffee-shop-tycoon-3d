@@ -23,6 +23,7 @@ import { guardFrame, runEvents } from '../../src/ui/core/startup';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import INDEX_HTML from '../../index.html?raw';
 import { playDay } from '../integration/helpers';
+import { menuButton } from './menuButton';
 
 // Vitest stubs .css imports (even ?raw) to '' and the project has no Node
 // types, so read the files through a dynamically named node:fs import.
@@ -61,7 +62,7 @@ function q<T extends Element = HTMLElement>(root: ParentNode, selector: string):
 }
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
+  const b = menuButton(root, text) ?? [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }
@@ -177,7 +178,7 @@ describe('Main Menu', () => {
     load.click();
     expect(onLoad).toHaveBeenCalledOnce();
     expect(button(menu.el, 'Tiếp tục').hidden).toBe(true);
-    expect(button(menu.el, 'Ván mới').classList.contains('btn-primary')).toBe(true);
+    expect(q(menu.el, '[data-action="open-shop"]').classList.contains('btn-primary')).toBe(true);
   });
 
   it('hides Continue for real and focuses New Game when storage is empty', () => {
@@ -187,37 +188,33 @@ describe('Main Menu', () => {
 
     const cont = button(menu.el, 'Tiếp tục');
     expect(cont.hidden).toBe(true);
-    const newGame = button(menu.el, 'Ván mới');
+    const newGame = q<HTMLButtonElement>(menu.el, '[data-action="open-shop"]');
     expect(menu.initialFocus?.()).toBe(newGame);
     expect(newGame.classList.contains('btn-primary')).toBe(true);
-    expect([...menu.el.querySelectorAll('.btn-primary')].filter((b) => !(b as HTMLElement).hidden)).toEqual([newGame]);
+    expect([...menu.el.querySelectorAll('.btn-primary')].filter((b) => !b.closest('[hidden]'))).toEqual([newGame]);
 
     const load = q<HTMLButtonElement>(menu.el, '[data-action="load"]');
     expect(load.hasAttribute('aria-disabled')).toBe(false);
     const reason = document.getElementById(load.getAttribute('aria-describedby')!);
     expect(reason?.hidden).toBe(false);
-    expect(reason?.querySelector<HTMLElement>('.ic')?.dataset.icon).toBe('i-info');
 
     // ↑ ↓ skip the hidden Continue button.
     newGame.focus();
     newGame.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
-    expect(document.activeElement?.textContent).toContain('Cài đặt');
+    expect(document.activeElement?.textContent).toContain('Mở quán đã lưu');
     (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(document.activeElement).toBe(newGame);
   });
 
-  it('draws the cup mascot as the logo and icons on every button', () => {
+  it('names the game for a screen reader and has Tiếp tục as its one main button', () => {
     const storage = createMemoryStorage();
     saveGame(game(), '1', storage, 1000);
     const menu = createMainMenu(storage, { onContinue: vi.fn(), onNewGame: vi.fn(), onLoad: vi.fn(), onSettings: vi.fn() });
     mount(menu.el);
     menu.onShow?.();
-    const logo = q(menu.el, '.logo svg.logo-mark');
-    expect(logo.getAttribute('aria-hidden')).toBe('true');
-    expect(logo.querySelector('.m-cup')).toBeTruthy();
+    expect(q(menu.el, 'h1').textContent).toBe('Coffee Shop Tycoon 3D');
     expect(menu.initialFocus?.()).toBe(button(menu.el, 'Tiếp tục'));
-    const hrefs = [...menu.el.querySelectorAll('.menu-list button')].map((b) => b.querySelector<HTMLElement>('.ic')?.dataset.icon);
-    expect(hrefs).toEqual(['i-speed-1', 'i-sparkle', 'i-load', 'i-settings']);
+    expect([...menu.el.querySelectorAll('.btn-primary')].filter((b) => !b.closest('[hidden]'))).toEqual([button(menu.el, 'Tiếp tục')]);
   });
 
   it('enables Load Game and offers Continue once a save exists', () => {
@@ -235,7 +232,8 @@ describe('Main Menu', () => {
     expect(onLoad).toHaveBeenCalledOnce();
     const cont = button(menu.el, 'Tiếp tục');
     expect(cont.hidden).toBe(false);
-    expect(cont.textContent).toContain('Gió Mùa\u00a0· Ngày 1');
+    expect(q(menu.el, '.menu-title').textContent).toBe('Ngày 1');
+    expect(q(menu.el, '.menu-line').textContent).toBe('Gió Mùa');
     cont.click();
     expect(onContinue).toHaveBeenCalledWith('2');
   });
@@ -960,7 +958,7 @@ describe('Shell', () => {
     expect(shell.hud.el.hidden).toBe(true);
     button(root, 'Ván mới').click();
     expect(shell.screen).toBe('newGame');
-    q<HTMLInputElement>(root, 'input[type="text"]').value = 'Quán Gió';
+    q<HTMLInputElement>(root, '.ui-screen:not([hidden]) input[type="text"]').value = 'Quán Gió';
     submit(q<HTMLFormElement>(root, 'form'));
 
     expect(shell.screen).toBeNull();
@@ -1029,7 +1027,7 @@ describe('Shell', () => {
       const { root, storage, shell } = boot(oldRun());
       const before = storage.getItem(saveKey(lineSlot('old')));
       button(root, 'Ván mới').click();
-      q<HTMLInputElement>(root, 'input[type="text"]').value = 'Quán Mới';
+      q<HTMLInputElement>(root, '.ui-screen:not([hidden]) input[type="text"]').value = 'Quán Mới';
       submit(q<HTMLFormElement>(root, 'form'));
       shell.handleEvents([{ type: 'dayEnded', day: 1 }]);
       expect(storage.getItem(saveKey(lineSlot(shell.state!.branchId!)))).toContain('Quán Mới');

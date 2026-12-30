@@ -130,7 +130,7 @@ button:not([aria-disabled='true'], :disabled):active .ic,
     opacity: 0;
   }
 }
-/* A long press on the menu selects nothing (it has no input and no code to copy). */
+/* A long press on the menu selects nothing (its one input keeps selection, below). */
 .ui-screen.is-menu {
   -webkit-user-select: none;
   user-select: none;
@@ -3886,15 +3886,114 @@ html.reduce-motion .range::-moz-range-thumb {
   }
 }
 
-/* Small screens: room over the card for the bulbs (index.html, #263). Last, so
-   it wins over the paddings above. */
-@media (max-width: 640px) and (orientation: landscape), (max-height: 800px) and (orientation: portrait) {
+/* A small screen on its side: room over the card for the bulbs (index.html,
+   #263). Last, so it wins over the paddings above. */
+@media (max-width: 640px) and (orientation: landscape) {
   .ui-screen.is-menu {
     padding-top: 64px;
   }
 }
-@media (max-height: 1000px) and (orientation: portrait) {
-  html[data-text-size] .ui-screen.is-menu {
-    padding-top: 64px;
+
+/* Ván mới and Tải game opened before the scene is in: the bulbs go to the top
+   (index.html) and the form starts, and scrolls, under them. */
+html.bulb-room .ui-screen:not(.is-menu) {
+  border-top-width: calc(var(--safe-top, 0px) + 64px);
+}
+/* With less motion the menu still fades: 200 ms, not the 1 ms of the cuts above. */
+html.reduce-motion #ui > .ui-screen.is-leaving {
+  animation-duration: 200ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #ui > .ui-screen.is-leaving {
+    animation-duration: 200ms !important;
+  }
+}
+
+/* The Main Menu's paper card (#263): the name of a new shop or the save to go
+   on with, one main button and a row of small ones. */
+.ui-screen.is-menu > .w-menu {
+  position: relative;
+  padding: 18px;
+  border: 3px solid var(--border-outline);
+  border-radius: 20px;
+  box-shadow: 0 5px 0 var(--border-outline);
+}
+.menu-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.card .menu-title {
+  font-size: calc(22px * var(--font-scale, 1));
+}
+.menu-line {
+  margin-top: 0;
+}
+.menu-name {
+  display: grid;
+  gap: var(--space-3);
+}
+.w-menu .menu-list .btn-lg {
+  min-height: 58px;
+  border-radius: 16px;
+}
+.menu-small {
+  display: flex;
+  gap: var(--space-2);
+}
+.w-menu .menu-list .menu-small .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: var(--space-2);
+}
+.menu-small .btn-label {
+  font-size: var(--font-size-sm);
+}
+.is-menu .menu-foot {
+  margin-top: var(--space-2);
+}
+@media (orientation: portrait) {
+  .ui-screen.is-menu {
+    padding: var(--space-4) 14px 18px;
+  }
+  /* Over the card, on the picture: a line that comes in moves nothing. */
+  .is-menu .menu-status {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 8px);
+  }
+  .is-menu .menu-status > .menu-update,
+  .is-menu .menu-status > .scene-status > .scene-load {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-panel-solid);
+    border: 3px solid var(--border-outline);
+    border-radius: 16px;
+  }
+}
+
+/* The camera is on its way in (#263, opening.ts): no HUD yet. Then it slides in,
+   with `translate`, as the dock is placed with `transform`. */
+html.is-opening #ui > :not(.ui-screen) {
+  visibility: hidden !important;
+}
+html.hud-in .hud-cluster {
+  animation: hud-in var(--hud-in, 0.3s) ease-out;
+}
+html.hud-in .dock {
+  animation: dock-in var(--hud-in, 0.3s) ease-out;
+}
+@keyframes hud-in {
+  from {
+    translate: 0 -120px;
+  }
+}
+@keyframes dock-in {
+  from {
+    translate: 0 140px;
   }
 }

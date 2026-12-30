@@ -12,6 +12,7 @@ import { LOAD_COMPONENTS, codeAssets, downloadedFraction, nunitoInShop } from '.
 import { SceneGate } from '../../src/ui/core/sceneGate';
 import { mountGame } from '../../src/ui/screens/game';
 import { createMenuShell, LEAVE_MS, type MenuShell, type ShellOptions } from '../../src/ui/screens/menuShell';
+import { menuButton } from './menuButton';
 
 // The first seconds of the game (#263). What needs a layout or a network (layout
 // shift, the picture, safe areas, offline) runs in scripts/check-opening.mjs.
@@ -39,7 +40,7 @@ function open(gate: SceneGate = new SceneGate()): { menu: MenuShell; started: Re
   menu = createMenuShell(options);
   menu.attachGame(mountGame(menu, options));
   const button = (text: string): HTMLButtonElement => {
-    const b = [...root.querySelectorAll<HTMLButtonElement>('.ui-screen:not([hidden]) button')].find((x) => x.textContent?.includes(text));
+    const b = menuButton(root, text) ?? [...root.querySelectorAll<HTMLButtonElement>('.ui-screen:not([hidden]) button')].find((x) => x.textContent?.includes(text));
     if (!b) throw new Error(`no button "${text}"`);
     return b;
   };
@@ -326,7 +327,171 @@ describe('the live scene goes on from the picture (#263)', () => {
   it('main.ts reads the choice from the page, for the first scene and for each later one', () => {
     const main = readFileSync('src/main.ts', 'utf8');
     expect(main).toContain("getElementById('street')?.classList.contains('is-evening')");
-    expect(main.match(/createMenuScene\(/g)).toHaveLength(2);
-    expect(main.match(/createMenuScene\(evening\)/g)).toHaveLength(2);
+    expect(main.match(/createMenuScene\(/g)).toEqual(main.match(/createMenuScene\(evening\)/g)!.map(() => 'createMenuScene('));
+    expect(main.match(/createStreetScene\(/g)).toHaveLength(1);
+    expect(main).toContain('createStreetScene(evening, storage)');
+  });
+});
+
+describe('guards of the page start (#263)', () => {
+  const main = readFileSync('src/main.ts', 'utf8');
+
+  it('the menu that fades out over the shop takes no tap and no focus', () => {
+    vi.useFakeTimers();
+    const { menu, button } = open();
+    const layer = menu.root.querySelector<HTMLElement>('.is-menu')!;
+    button('Tiếp tục').click();
+    expect(layer.classList.contains('is-leaving')).toBe(true);
+    expect(layer.inert).toBe(true);
+    vi.advanceTimersByTime(LEAVE_MS);
+    expect(layer.inert).toBeFalsy();
+  });
+
+  it('a tap that waits on a screen put away does not run', async () => {
+    const gate = new SceneGate({ status: 'loading', progress: 0, slow: false });
+    const screen = document.createElement('div');
+    const btn = document.createElement('button');
+    screen.append(btn);
+    document.body.append(screen);
+    gate.bind(btn);
+    const run = vi.fn();
+    gate.enter(btn, run);
+    screen.setAttribute('hidden', '');
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('main.ts ends the last part of the load after cst:world, so a tap that waited opens a drawn shop', () => {
+    const world = main.indexOf("mark('cst:world')");
+    const labels = main.indexOf("setComponent('labels', { status: 'done' })");
+    expect(world).toBeGreaterThan(0);
+    expect(labels).toBeGreaterThan(world);
+    expect(main.match(/setComponent\('labels', \{ status: 'done' \}\)/g)).toHaveLength(1);
+  });
+
+  it('main.ts places HUD bubbles inside the safe area, takes the picture away and counts the slow mark from the page start', () => {
+    expect(main).toContain('x: p.x - ui.offsetLeft, y: p.y - ui.offsetTop');
+    expect(main).toContain('setTimeout(clearStreet, STREET_GONE_MS)');
+    expect(main).toMatch(/SCENE_SLOW_MS - performance\.now\(\)/);
+  });
+
+  it('a preload of a font or of English that fails is no failed start', () => {
+    const made = INDEX_HTML.match(/link\.rel = '(?:modulepreload|preload)';[\s\S]*?appendChild\(link\)/g)!;
+    expect(made).toHaveLength(2);
+    for (const m of made) expect(m).toContain("setAttribute('data-optional', '')");
+    expect(INDEX_HTML).toContain("!t.hasAttribute('data-optional')");
+  });
+
+  it('the forms leave the bulbs a strip while the scene loads, not after', () => {
+    const gate = new SceneGate({ status: 'loading', progress: 0.3, slow: false });
+    const { menu } = open(gate);
+    const room = (): boolean => document.documentElement.classList.contains('bulb-room');
+    expect(room()).toBe(false);
+    menu.screens.show('newGame');
+    expect(room()).toBe(true);
+    menu.screens.show('load');
+    expect(room()).toBe(true);
+    menu.screens.show('menu');
+    expect(room()).toBe(false);
+    gate.set({ status: 'ready' });
+    menu.screens.show('load');
+    expect(room()).toBe(false);
+  });
+
+  it('a small button says it waits with an icon, its words for a screen reader only', () => {
+    const gate = new SceneGate({ status: 'loading', progress: 0, slow: false });
+    const btn = document.createElement('button');
+    document.body.append(btn);
+    gate.bind(btn, true);
+    gate.enter(btn, () => undefined);
+    const note = btn.querySelector('.btn-prep')!;
+    expect(note.querySelector('.ic')).not.toBeNull();
+    expect(note.querySelector('.sr-only')!.textContent).toBe('Đang mở cửa…');
+    gate.set({ status: 'error' });
+    expect(note.querySelector('.sr-only')!.textContent).toBe('Chưa tải được');
+  });
+
+  it('with less motion the menu still fades for 200 ms, by the setting and by the system', () => {
+    const ui = css('src/ui/styles/ui.css');
+    expect(ui).toMatch(/html\.reduce-motion #ui > \.ui-screen\.is-leaving[^{]*\{\s*animation-duration: 200ms !important/);
+    expect(ui).toMatch(/prefers-reduced-motion: reduce\) \{\s*#ui > \.ui-screen\.is-leaving \{\s*animation-duration: 200ms !important/);
+  });
+});
+
+describe('the paper card (#263, slice 4)', () => {
+  function newPlayer(gate = new SceneGate()) {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const started = vi.fn();
+    const names: string[] = [];
+    const options: ShellOptions = { root, storage: createMemoryStorage(), settings: { ...DEFAULT_SETTINGS }, seed: () => 7, scene: gate, onGameStart: started, onShopName: (n) => void names.push(n) };
+    menu = createMenuShell(options);
+    menu.attachGame(mountGame(menu, options));
+    const act = (a: string): HTMLButtonElement => root.querySelector<HTMLButtonElement>(`.w-menu [data-action="${a}"]`)!;
+    const input = root.querySelector<HTMLInputElement>('.w-menu input')!;
+    const type = (v: string): void => {
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    return { menu, root, started, names, act, input, type };
+  }
+
+  it('opens one Normal game with the name typed, which goes on the sign as it is typed', () => {
+    const { started, names, act, type } = newPlayer();
+    expect(names.at(-1)).toBe('Cà Phê Gió Mùa');
+    type('  Quán Mưa ');
+    expect(names.at(-1)).toBe('  Quán Mưa ');
+    act('open-shop').click();
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(started.mock.calls[0]![0]).toMatchObject({ shopName: 'Quán Mưa', difficulty: 'normal' });
+    expect(started.mock.calls[0]![1]).toBe(false);
+  });
+
+  it('an empty name opens nothing and says so; Enter opens, but not one that ends a word of an input method', () => {
+    const { root, started, act, input, type } = newPlayer();
+    type('   ');
+    act('open-shop').click();
+    expect(started).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    type('A');
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+    expect(started).not.toHaveBeenCalled();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.ui-screen:not([hidden]):not(.is-leaving)')).toBeNull();
+  });
+
+  it('a tap before the scene is ready reads the name when the door opens', async () => {
+    const gate = new SceneGate({ status: 'loading', progress: 0, slow: false });
+    const { started, act, type } = newPlayer(gate);
+    type('Quán A');
+    act('open-shop').click();
+    type('Quán B');
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(started.mock.calls[0]![0].shopName).toBe('Quán B');
+  });
+
+  it('the name goes to Ván mới and comes back changed; Tải game and Cài đặt are one tap away', () => {
+    const { menu, root, act, input, type } = newPlayer();
+    type('Quán Đi');
+    act('difficulty').click();
+    const form = root.querySelector<HTMLInputElement>('[name="shop-name"]')!;
+    expect(form.value).toBe('Quán Đi');
+    form.value = 'Quán Về';
+    menu.screens.show('menu');
+    expect(input.value).toBe('Quán Về');
+    act('difficulty').click();
+    expect(form.value).toBe('Quán Về');
+    menu.screens.show('menu');
+    act('load').click();
+    expect(menu.screens.current).toBe('load');
+    menu.screens.show('menu');
+    [...root.querySelectorAll<HTMLButtonElement>('.w-menu [data-action="settings"]')].find((b) => !b.closest('[hidden]'))!.click();
+    expect(menu.screens.current).toBe('settings');
   });
 });

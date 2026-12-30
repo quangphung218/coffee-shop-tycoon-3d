@@ -8,27 +8,9 @@ import { icon } from '../core/icons';
 import { keyHint } from '../core/keyHint';
 import { SceneGate } from '../core/sceneGate';
 import { screenLayer, type Screen } from '../core/screens';
+import { OPENING } from '../core/opening';
+import { SHOP_NAME_MAX, nameError, validateShopName } from '../core/shopName';
 import { localDateKey } from '../core/today';
-
-/** Cup mascot from design/t237-cartoon (#mascot); the #boot screen in index.html draws the same cup. */
-const MASCOT_SVG =
-  '<svg class="logo-mark" viewBox="0 0 96 96" aria-hidden="true" focusable="false">' +
-  '<path class="m-ln m-steam" d="M34 24c-5-5 5-8 0-14M48 22c-5-5 5-8 0-14M62 24c-5-5 5-8 0-14"/>' +
-  '<ellipse class="m-saucer m-o" cx="46" cy="84" rx="38" ry="8"/>' +
-  '<path class="m-ln" d="M72 44h6a10 10 0 0 1 0 20h-8"/>' +
-  '<path class="m-cup m-o" d="M18 36h56v20a28 28 0 0 1-56 0z"/>' +
-  '<ellipse class="m-coffee m-o" cx="46" cy="36" rx="28" ry="7"/>' +
-  '<circle class="m-ink" cx="36" cy="55" r="4"/><circle class="m-ink" cx="56" cy="55" r="4"/>' +
-  '<circle class="m-cheek" cx="28" cy="63" r="4.5"/><circle class="m-cheek" cx="64" cy="63" r="4.5"/>' +
-  '<path class="m-ln" d="M40 63q6 7 12 0"/>' +
-  '</svg>';
-
-/** Decorative cup mascot for the logo. */
-export function mascot(): SVGSVGElement {
-  const t = document.createElement('template');
-  t.innerHTML = MASCOT_SVG;
-  return t.content.firstElementChild as SVGSVGElement;
-}
 
 /** Shown on the Main Menu and Ván mới when the browser blocks storage and saves live in memory only (#85). */
 /** The storage warning line: a warning icon and the blocked-storage text. */
@@ -43,6 +25,10 @@ function languageFailedLine(): HTMLElement {
 
 export interface MainMenuActions {
   onContinue(slot: SaveSlot): void;
+  /** "Mở cửa": a new game on Normal with this shop name (#263). */
+  onOpen?(shopName: string): void;
+  /** The name for the shop's sign: as the player types it, or the one of the save "Tiếp tục" opens. */
+  onName?(name: string): void;
   onNewGame(): void;
   onLoad(): void;
   onSettings(): void;
@@ -53,6 +39,18 @@ export interface MainMenuActions {
 export interface MainMenu extends Screen {
   /** A newer build is ready (#193): says so under the buttons, with "Tải lại". */
   showUpdate(): void;
+  /** The name typed on the card of a new player; null while the card shows a save. */
+  draftName(): string | null;
+  /** The name as it was changed on Ván mới. */
+  setDraftName(name: string): void;
+}
+
+export interface MainMenuNotes {
+  languageFailed?: boolean;
+  /** A name typed before the menu was built again in another language. */
+  name?: string | null;
+  /** The card of a return visit (#263), with the street view. */
+  opening?: boolean;
 }
 
 /** Most recently saved slot that loads cleanly, or null. */
@@ -109,25 +107,37 @@ export function continueDetailText(slot: Pick<SlotInfo, 'shopName' | 'day'>, mom
 }
 
 /**
- * Main Menu: Tiếp tục (only with a save, with "Quà ngày N đang chờ" under it
- * while that save's daily gift is unclaimed today), Ván mới, Tải game, Cài đặt.
- * "Tải game" always opens (#172): with no save, a line under it says that
- * Nhập file is there. ↑ ↓ move between the buttons.
+ * Main Menu, one paper card under the shop front (#263). A new player names
+ * the shop and presses "Mở cửa": a game on Normal; "Chọn độ khó" goes on to
+ * Ván mới with that name. With a save the card has Tiếp tục (with "Quà ngày N
+ * đang chờ" under it while that save's daily gift is unclaimed today), Tải
+ * game, Ván mới and Cài đặt. "Tải game" always opens (#172): with no save it
+ * says that Nhập file is there. ↑ ↓ move between the buttons.
  */
-export function createMainMenu(storage: StorageLike, actions: MainMenuActions, scene: SceneGate = new SceneGate(), notes: { languageFailed?: boolean } = {}): MainMenu {
+export function createMainMenu(storage: StorageLike, actions: MainMenuActions, scene: SceneGate = new SceneGate(), notes: MainMenuNotes = {}): MainMenu {
   const reasonId = uid('r-noload');
+  const titleId = uid('menu-title');
+  const errId = uid('menu-name-err');
   let continueSlot: SaveSlot | null = null;
+  const returnCard = notes.opening ?? OPENING;
+  /** No save to go on with: the card asks for a name. */
+  let isNew = true;
+
+  const title = h('h2', { class: 'menu-title', id: titleId });
+  const line = h('p', { class: 'card-sub menu-line' });
+  const small = (text: string, action: string, run: () => void): HTMLButtonElement =>
+    h('button', { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': action }, on: { click: run } }, menuLabel(text));
 
   const continueDetail = h('span', { class: 'btn-sm-text' });
   const continueBtn = h(
     'button',
     {
       class: 'btn btn-primary btn-lg btn-block',
-      attrs: { type: 'button' },
+      attrs: { type: 'button', 'data-action': 'continue' },
       on: { click: () => scene.enter(continueBtn, () => continueSlot && actions.onContinue(continueSlot)) },
     },
     icon('i-speed-1'),
-    menuLabel(t('screens.menu.continue')),
+    menuLabel(t(returnCard ? 'screens.menu.enter' : 'screens.menu.continue')),
     continueDetail,
   );
   // Continuing drops straight into the shop, so the tap waits for the 3D scene.
@@ -135,38 +145,86 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   const giftId = uid('r-gift');
   const giftLine = h('p', { class: 'card-sub', id: giftId, attrs: { 'data-menu-line': 'gift' } });
   const continueRow = h('div', {}, continueBtn, giftLine);
-  const newBtn = h('button', { class: 'btn btn-lg btn-block', attrs: { type: 'button' }, on: { click: () => actions.onNewGame() } }, icon('i-sparkle'), menuLabel(t('screens.menu.newGame')));
-  const loadBtn = h(
+
+  const nameInput = h('input', {
+    class: 'input',
+    attrs: { type: 'text', name: 'menu-shop-name', maxlength: SHOP_NAME_MAX, autocomplete: 'off', enterkeyhint: 'go', 'aria-labelledby': titleId },
+    props: { value: notes.name ?? t('screens.newGame.defaultName') },
+  });
+  const nameErr = h('span', { class: 'error-msg', id: errId, hidden: true }, icon('i-error', { size: 16 }), t('screens.newGame.error', { message: nameError() }));
+  const setNameError = (bad: boolean): void => {
+    nameErr.hidden = !bad;
+    if (bad) {
+      nameInput.setAttribute('aria-invalid', 'true');
+      nameInput.setAttribute('aria-describedby', errId);
+    } else {
+      nameInput.removeAttribute('aria-invalid');
+      nameInput.removeAttribute('aria-describedby');
+    }
+  };
+  nameInput.addEventListener('input', () => {
+    if (!nameErr.hidden && validateShopName(nameInput.value) === null) setNameError(false);
+    actions.onName?.(nameInput.value);
+  });
+  /** The name as it may go on the sign; null, with the error shown, when it may not. */
+  function goodName(): string | null {
+    const bad = validateShopName(nameInput.value) !== null;
+    setNameError(bad);
+    if (bad) nameInput.focus();
+    return bad ? null : nameInput.value.trim();
+  }
+  const openBtn = h(
     'button',
     {
-      class: 'btn btn-secondary btn-lg btn-block',
-      attrs: { type: 'button', 'data-action': 'load' },
-      on: { click: () => actions.onLoad() },
+      class: 'btn btn-primary btn-lg btn-block',
+      attrs: { type: 'button', 'data-action': 'open-shop' },
+      on: {
+        click: () => {
+          if (scene.state.status === 'error' || goodName() === null) return;
+          // Read again when the door opens: the player may have typed on.
+          scene.enter(openBtn, () => {
+            const name = goodName();
+            if (name !== null) actions.onOpen?.(name);
+          });
+        },
+      },
     },
-    icon('i-load'),
-    menuLabel(t('screens.menu.load')),
+    menuLabel(t('screens.menu.open')),
   );
-  // #172: never locked, so a browser with no save still reaches Nhập file; the line says so.
-  const loadReason = h('p', { class: 'reason', id: reasonId }, icon('i-info', { size: 16 }), t('screens.menu.noSaves'));
-  const settingsBtn = h(
-    'button',
-    { class: 'btn btn-secondary btn-lg btn-block', attrs: { type: 'button' }, on: { click: () => actions.onSettings() } },
-    icon('i-settings'),
-    menuLabel(t('screens.menu.settings')),
-  );
+  scene.bind(openBtn);
+  nameInput.addEventListener('keydown', (e) => {
+    // Not the Enter that ends a word in an input method (Telex, VNI).
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    openBtn.click();
+  });
+  const nameRow = h('div', { class: 'menu-name' }, nameInput, nameErr, openBtn);
 
-  const list = h('div', { class: 'menu-list' }, continueRow, newBtn, h('div', {}, loadBtn, loadReason), settingsBtn);
+  const difficultyBtn = small(t('screens.menu.difficulty'), 'difficulty', () => actions.onNewGame());
+  const loadBtn = small(t('screens.menu.load'), 'load', () => actions.onLoad());
+  const loadLabel = loadBtn.querySelector('.btn-label')!;
+  const newBtn = small(t(returnCard ? 'screens.menu.newShop' : 'screens.menu.newGame'), 'new-game', () => actions.onNewGame());
+  const settingsBtn = small(t('screens.menu.settings'), 'settings', () => actions.onSettings());
+  const settingsIcon = h(
+    'button',
+    { class: 'icon-btn', attrs: { type: 'button', 'data-action': 'settings', 'aria-label': t('screens.menu.settings'), title: t('screens.menu.settings') }, on: { click: () => actions.onSettings() } },
+    icon('i-settings'),
+  );
+  // #172: never locked, so a browser with no save still reaches Nhập file; read out with the button.
+  const loadReason = h('p', { class: 'sr-only', id: reasonId, text: t('screens.menu.noSaves') });
+
+  const list = h('div', { class: 'menu-list' }, continueRow, nameRow, h('div', { class: 'menu-small' }, difficultyBtn, loadBtn, newBtn, settingsBtn), loadReason);
   list.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const buttons = [...list.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.hidden);
+    const buttons = [...list.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.closest('[hidden]'));
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const next = buttons[(i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length];
     e.preventDefault();
     next?.focus();
   });
 
-  // #193: under the buttons, so it does not push one away from a tap when it comes in.
-  // Outside `list`: ↑ ↓ keep to the four buttons, Tab reaches this one.
+  // #193: over the card (under the buttons on a wide screen), so it pushes none away from a tap when it comes in.
+  // Outside `list`: ↑ ↓ keep to the menu's buttons, Tab reaches this one.
   const updateText = h('span', { attrs: { role: 'status', 'data-text': t('screens.update.ready') } });
   const updateLine = h(
     'div',
@@ -182,12 +240,8 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   const card = h(
     'nav',
     { class: 'card w-menu', attrs: { 'aria-label': t('screens.menu.title') } },
-    h(
-      'div',
-      { class: 'logo' },
-      mascot(),
-      h('div', {}, h('h1', { class: 'logo-title', text: 'Coffee Shop Tycoon 3D' }), h('p', { class: 'card-sub', text: t('screens.menu.tagline') })),
-    ),
+    h('h1', { class: 'sr-only', text: 'Coffee Shop Tycoon 3D' }),
+    h('div', { class: 'menu-head' }, h('div', {}, title, line), settingsIcon),
     // Above the buttons: on a short phone the card's end is below the fold.
     notes.languageFailed ? languageFailedLine() : null,
     list,
@@ -205,21 +259,32 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   function refresh(): void {
     const slots = listSlotSummaries(storage);
     const latest = latestSave(slots);
+    isNew = !latest;
     continueSlot = latest?.slot ?? null;
-    continueBtn.hidden = !latest;
-    continueRow.hidden = !latest;
-    continueDetail.textContent = latest ? continueDetailText(latest, slotMoment(latest.slot, storage)) : '';
+    const moment = latest ? slotMoment(latest.slot, storage) : null;
+    const open = moment !== null && OPEN_PHASES.has(moment.phase);
+    if (!latest) title.textContent = t('screens.menu.nameTitle');
+    else if (!returnCard) title.textContent = 'Coffee Shop Tycoon 3D';
+    else title.textContent = [t('screens.common.day', { day: latest.day ?? 1 }), ...(open ? [formatClock(moment.minute)] : [])].join(', ');
+    // Outside opening hours nobody waits: the name of the shop.
+    line.textContent = !latest ? '' : !returnCard ? t('screens.menu.tagline') : open ? t('screens.menu.guestsWait') : (latest.shopName ?? '');
+    line.hidden = isNew;
+    continueBtn.hidden = continueRow.hidden = isNew;
+    nameRow.hidden = openBtn.hidden = settingsIcon.hidden = difficultyBtn.hidden = !isNew;
+    newBtn.hidden = settingsBtn.hidden = isNew;
+    loadLabel.textContent = t(isNew ? 'screens.menu.openSaved' : returnCard ? 'screens.menu.otherShops' : 'screens.menu.load');
+    setNameError(false);
+    continueDetail.textContent = latest && !returnCard ? continueDetailText(latest, moment) : '';
     const gift = latest ? pendingGiftDay(latest, localDateKey()) : null;
     giftLine.textContent = gift === null ? '' : t('screens.menu.gift', { day: gift });
     giftLine.hidden = gift === null;
     if (gift === null) continueBtn.removeAttribute('aria-describedby');
     else continueBtn.setAttribute('aria-describedby', giftId);
-    // "Ván mới" is the main action until there is something to continue.
-    newBtn.className = `btn ${latest ? 'btn-secondary' : 'btn-primary'} btn-lg btn-block`;
     const hasAny = slots.some((s) => !s.empty);
     if (hasAny) loadBtn.removeAttribute('aria-describedby');
     else loadBtn.setAttribute('aria-describedby', reasonId);
     loadReason.hidden = hasAny;
+    actions.onName?.(latest ? (latest.shopName ?? '') : nameInput.value);
   }
 
   return {
@@ -229,6 +294,13 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
       updateLine.hidden = false;
       updateText.textContent = t('screens.update.ready');
     },
-    initialFocus: () => (continueBtn.hidden ? newBtn : continueBtn),
+    setDraftName: (name) => {
+      if (!isNew) return;
+      nameInput.value = name;
+      actions.onName?.(name);
+    },
+    draftName: () => (isNew ? nameInput.value : null),
+    // Not the name field: it would bring up the keyboard of a phone over the shop.
+    initialFocus: () => (isNew ? openBtn : continueBtn),
   };
 }
