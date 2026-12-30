@@ -183,8 +183,10 @@ const cases = [
       const at = await lit(page);
       await btn.tap();
       await btn.tap({ force: true });
+      // Past the press animation (1 px down).
+      await sleep(400);
       const after = await btn.boundingBox();
-      check(JSON.stringify(before) === JSON.stringify(after), 'the button stays in its place');
+      check(JSON.stringify(before) === JSON.stringify(after), `the button stays in its place (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
       check((await btn.innerText()).includes('Đang mở cửa…') && (await btn.getAttribute('aria-busy')) === 'true', 'the button says "Đang mở cửa…"');
       await sleep(1500);
       check((await page.locator('.hud').first().isHidden()) && at < 18, `the door waits (${at} bulbs lit at the tap)`);
