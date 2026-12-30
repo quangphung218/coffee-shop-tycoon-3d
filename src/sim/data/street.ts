@@ -87,13 +87,18 @@ export const HANDS_CAPACITY_MULT = 1.42;
 export const GOAL_DEMAND_MULT = 1;
 
 /** Share of the best way's week the goal asks for, week STREET_FIRST_WEEK first. Over 1: the player helps, fairs come. */
-export const STREET_GOAL_SHARES: readonly number[] = [1.3, 1.34, 1.3, 1.38];
+export const STREET_GOAL_SHARES: readonly number[] = [1.17, 1.19];
 /** The same past the end of STREET_GOAL_SHARES, by the number of stories. */
-export const STREET_GOAL_LATE_SHARES: Readonly<Record<1 | 2, number>> = { 1: 1.45, 2: 1.35 };
+export const STREET_GOAL_LATE_SHARES: Readonly<Record<1 | 2, number>> = { 1: 1.21, 2: 1.12 };
 export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.03 };
-/** Week revenue from which a larger shop is asked for a little less than its size, and the power of that. */
+/**
+ * Week revenue from which a larger shop is asked for a little more than its
+ * size, and the power of that: it serves about 1.19 times its capacity, a shop
+ * that stopped upgrading 1.07. The trial of the issue asked large shops for
+ * less (-0.08), so a small one never got 3 cups, whatever its owner picked.
+ */
 export const STREET_GOAL_BIG_REVENUE = 100_000_000;
-export const STREET_GOAL_BIG_POWER = -0.08;
+export const STREET_GOAL_BIG_POWER = 0.04;
 /** Least profit asked for, as a share of the revenue asked for: a shop whose best way loses money still has a goal. */
 export const STREET_GOAL_MIN_PROFIT_SHARE = 0.1;
 
