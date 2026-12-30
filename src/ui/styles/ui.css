@@ -2432,11 +2432,15 @@ legend {
 #ui > .guest-tag[data-shift]::before {
   content: '';
   position: absolute;
-  right: calc(-1 * var(--size-outline-sm) - var(--shift));
+  right: calc(-1 * var(--size-outline-sm) - var(--back));
   bottom: calc(-1 * var(--size-outline-sm));
-  width: var(--shift);
+  width: var(--back);
   height: var(--size-outline-sm);
   background: var(--border-outline);
+}
+#ui > .guest-tag.is-right::before {
+  right: auto;
+  left: calc(-1 * var(--size-outline-sm) - var(--back));
 }
 /* #257: drawings of the objects the named guests gave (objectIcons.ts). */
 .object-icon {
@@ -3931,21 +3935,32 @@ html.reduce-motion #ui > .ui-screen.is-leaving {
 .menu-line {
   margin-top: 0;
 }
+/* The name of the shop is on its sign, but for a small screen on its side, where the card covers it. */
+.menu-line-shop {
+  display: none;
+}
+@media (max-width: 640px) and (orientation: landscape) {
+  .menu-line-shop {
+    display: inline;
+  }
+}
 .menu-name {
   display: grid;
   gap: var(--space-3);
 }
 .w-menu .menu-list .btn-lg {
+  justify-content: center;
   min-height: 58px;
   border-radius: 16px;
 }
+/* A second row where the words do not fit one: a narrow phone, a larger text. */
 .menu-small {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 .w-menu .menu-list .menu-small .btn {
   flex: 1 1 auto;
-  min-width: 0;
   min-height: 44px;
   padding-inline: var(--space-2);
 }

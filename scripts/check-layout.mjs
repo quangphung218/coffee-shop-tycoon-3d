@@ -2614,7 +2614,7 @@ async function checkContinueWaiting(browser, viewport, save, results) {
 }
 
 /** Phones held upright where the card once covered the bulbs (#263), between the heights of the CSS queries too. */
-const BULB_SIZES = [[360, 640], [360, 720], [390, 720], [412, 732], [360, 800], [390, 844], [412, 915]];
+const BULB_SIZES = [[320, 568], [360, 640], [360, 720], [390, 720], [412, 732], [360, 800], [390, 844], [412, 915]];
 /** Free pixels under the bulbs: another device's font can make the card a line or so taller. */
 const BULB_ROOM = 8;
 /** Widths of the no-wrap check on the Main Menu (UX-309). */
@@ -2663,7 +2663,8 @@ async function checkMainMenu(browser, viewport, save, results) {
     const fails = [...small.out, ...wrapped.out];
     if (wrapped.count < 4) fails.push(`${wrapped.count} menu button labels shown, expected 4`);
     const line = await page.locator(`${root} .menu-line`).textContent();
-    if (line !== L('screens.menu.guestsWait')) fails.push(`the line of the card is "${line}", not that of an open shop`);
+    // The shop's name follows it where the card covers the sign.
+    if (!line.startsWith(L('screens.menu.guestsWait'))) fails.push(`the line of the card is "${line}", not that of an open shop`);
     results.push({ viewport: size, screen: 'Màn hình chính: nhãn nút một dòng', pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
     await checkScreen(page, results, size, 'Màn hình chính', { frame: root, scrollers: [root] });
   } finally {
@@ -2697,11 +2698,11 @@ async function checkBulbs(browser, save, results) {
       const m = await page.evaluate((room) => {
         const top = document.querySelector('nav.w-menu').getBoundingClientRect().top - room;
         const bulbs = [...document.querySelectorAll('#bulbs circle')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
-        return { shown: bulbs.length, under: bulbs.filter((r) => r.bottom > top).length };
+        return { shown: bulbs.length, under: bulbs.filter((r) => r.bottom > top).length, off: bulbs.filter((r) => r.top < 0).length };
       }, BULB_ROOM);
-      if (m.shown !== 18 || m.under > 0) fails.push(`${width}×${height}: ${m.shown} bulbs, ${m.under} under the card`);
+      if (m.shown !== 18 || m.under > 0 || m.off > 0) fails.push(`${width}×${height}: ${m.shown} bulbs, ${m.under} under the card, ${m.off} off the screen`);
     }
-    results.push({ viewport: '360–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: fails.length === 0, detail: `${BULB_SIZES.length} cỡ màn`, fails });
+    results.push({ viewport: '320–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: fails.length === 0, detail: `${BULB_SIZES.length} cỡ màn`, fails });
   } finally {
     await context.close();
   }
@@ -4370,7 +4371,7 @@ const JOBS = [
       await checkBulbs(browser, menu, overflow);
     } catch (err) {
       out.error(`bulbs: ${err.stack ?? err}`);
-      overflow.push({ viewport: '360–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      overflow.push({ viewport: '320–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
     }
     for (const viewport of MENU_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
