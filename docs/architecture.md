@@ -1095,7 +1095,7 @@ Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo d�
 | `en-*.js` (`src/i18n/en.ts`, #191; đo ở v0.57.2) | 104,5 kB | 30,2 kB | Chỉ khi ngôn ngữ là `en`: ngay khi mở trang, hoặc khi chọn English trong Cài đặt |
 | `index-*.css` | 58,6 kB | 10,2 kB | Ngay khi mở trang |
 | `shopScene-*.js` (`src/shopScene.ts`; đo ở v0.63.0 cộng PR #289) | 21,8 kB | 7,8 kB | Sau khi Main Menu đã vẽ |
-| `game-*.js` (`src/game.ts`; đo cùng lúc) | 301,9 kB | 95,3 kB | Khi chunk của cảnh 3D đã tới; chạy sau `cst:world` |
+| `game-*.js` (`src/game.ts`; đo cùng lúc) | 301,9 kB | 95,3 kB | Khi chunk của cảnh 3D đã tới; gắn vào sau `cst:world` |
 | `game-*.css` (`src/ui/panels/panels.css`, `src/ui/report/report.css`) | 44,8 kB | 7,2 kB | Cùng chunk game |
 | `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 146,9 kB | 49,4 kB | Sau khi Main Menu đã vẽ |
 | `index-*.js` (`src/render`) | 123,4 kB | 44,3 kB | Sau khi Main Menu đã vẽ |

@@ -407,7 +407,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
 
   // Build the scene only after the menu is on screen, then fade it in, then
   // plug the game in. Its files download while the scene is being built, when
-  // the network is free, and run after it: the scene waits for none of them.
+  // the network is free: on a first visit the scene waits for none of them.
   // The play buttons wait on `scene`, which follows the real downloads and
   // steps and is ready only once both are in.
   const loadWorld = (modules: Promise<[ShopModule, WorldModule]>, slowMs = SCENE_SLOW_MS, importGame?: () => Promise<GameModule>): void => {
