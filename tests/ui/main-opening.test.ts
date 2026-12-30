@@ -173,6 +173,32 @@ describe('main.ts and the game chunk, which comes behind the scene', () => {
     await run(80);
   });
 
+  it.each([
+    ['comes in', 0],
+    ['fails', 9],
+  ])('on a repeat visit the files are in the Service Worker: the scene waits until it %s', async (_what, fails) => {
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const game = holdGame(fails);
+      saveGame(openDay(), '1', localStorage);
+      await loadPage();
+      if (!fails) {
+        await run(20);
+        expect(performance.getEntriesByName('cst:world')).toHaveLength(0);
+        game.open();
+      }
+      await shown();
+      await vi.waitFor(async () => {
+        await run(1);
+        expect(gate!.ready).toBe(!fails);
+        expect(document.querySelector<HTMLElement>('.w-menu [data-component="code"]')!.hidden).toBe(!fails);
+      });
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
+
   it('Quán khác, pressed while the scene loads, asks for it at once and opens', async () => {
     let build = (): void => undefined;
     const slow = new Promise<void>((resolve) => (build = resolve));

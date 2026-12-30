@@ -194,8 +194,9 @@ describe('#134 language setting: Settings screen', () => {
   it('keeps the screens in their order under the root after a rebuild', () => {
     const { root } = open();
     const order = (): string[] => [...root.children].filter((el) => el.classList.contains('ui-screen')).map((el) => el.getAttribute('aria-label') ?? '');
-    const viOrder = order();
+    // Cài đặt joins the others when it first opens.
     clickText(visible(root), vt('screens.menu.settings'));
+    const viOrder = order();
     pick(root, 'en');
     const enOrder = order();
     expect(enOrder).toHaveLength(viOrder.length);

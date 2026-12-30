@@ -208,8 +208,8 @@ describe('shop chunk static import graph (src/shopScene.ts): what the 3D scene w
   it('is the only thing main.ts waits for before the scene; the game chunk follows', () => {
     const main = readFileSync(ENTRY, 'utf8');
     expect(main).toMatch(/loadWorld\(Promise\.all\(\[shopModule, worldModule\]\)/);
-    // Its files are asked for while the scene is built, and it runs once the scene shows.
-    const [ahead, built, plugged] = ['fetchAhead(document, assets.game)', 'await buildWorld(', 'useGame(await loadGame('].map((s) => main.indexOf(s));
+    // It is asked for while the scene is built, and plugged in once the scene shows.
+    const [ahead, built, plugged] = ['const gameIn = loadGame(importGame)', 'await buildWorld(', 'useGame(await gameIn)'].map((s) => main.indexOf(s));
     expect(ahead).toBeGreaterThan(0);
     expect(built).toBeGreaterThan(ahead!);
     expect(plugged).toBeGreaterThan(built!);

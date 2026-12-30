@@ -1002,7 +1002,7 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
    - Trước khi có menu, script inline tính theo dung lượng file `boot` đã tải xong (Resource Timing). Tổng là file `boot` cộng `scene`, nhân 0,55 (trọng số của mục `code`).
    - Khi có menu, `showOnBulbs` (`src/ui/core/bulbs.ts`) vẽ tiếp từ `SceneGate` bằng cùng công thức (`codeAssets`), nên số bóng không lùi. Khi có lỗi, số bóng dừng lại.
    - Sau 8 s chưa có menu, thẻ `#boot` hiện "Mạng đang chậm, quán vẫn đang mở.". Nếu script hoặc stylesheet tải lỗi, thẻ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
-3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
+3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`. Màn Cài đặt và thông báo mất cảnh 3D chỉ dựng khi mở lần đầu (`screens.addLater`), nên menu không chờ hai màn này.
    - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi. Script inline đặt `data-text-size` trước đó, để dãy bóng đèn đứng yên.
    - Ngôn ngữ là `en`: `main.ts` chờ `loadLocale('en')` rồi mới dựng menu (#191). Script inline đã thêm `modulepreload` cho chunk `en-*.js`, nên chunk đó tải song song với chunk chính.
    - Chunk `en-*.js` không tới: menu hiện bằng tiếng Việt và có dòng báo lỗi. Lựa chọn `en` đã lưu vẫn giữ, lần mở sau tải lại.
@@ -1015,7 +1015,8 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
 4. Khi menu đã vẽ (`afterPaint()`), `main.ts` gọi song song `import('./shopScene')` và `import('./render/scene')`, rồi `watchIconAtlas()` tải atlas @1x. Cảnh 3D chỉ chờ hai chunk này. Phần còn lại của game tải trong lúc dựng cảnh, khi mạng đang rảnh.
    - `src/shopScene.ts`: sim, `src/save/save.ts`, quán sau menu (`createStreetScene`) và đường vào quán (`createOpening`). `useShop` trong `main.ts` gắn phần này.
    - `src/game.ts`: HUD, Daily Report, panel, màn chơi `mountGame` và âm thanh. `useGame` tạo âm thanh (`createAudio`) rồi gắn phần game vào menu bằng `attachGame`.
-   - Khi hai chunk đầu đã tới, `fetchAhead` xin các file của chunk game mà không chạy chúng. `import('./game')` chạy sau `cst:world`, nên cảnh không chờ phần này.
+   - Khi hai chunk đầu đã tới, `loadGame` gọi `import('./game')`, rồi việc dựng cảnh bắt đầu ngay. `useGame` chạy sau `cst:world`, nên cảnh không chờ phần này.
+   - Nếu Service Worker đang giữ file (lần mở lại), việc dựng cảnh chờ chunk game tới trước. Chờ như vậy tốn vài ms. Nếu không chờ, một khung hình 3D chạy trước `useGame` và quán mở chậm hơn khoảng 25 ms.
    - Người chơi bấm **Ván mới**, **Tải game** hoặc mở link `#save=` trước lúc đó: menu gọi `onGameWanted`, và chunk game được tải ngay. Màn ấy mở khi chunk tới, nếu người chơi vẫn ở Main Menu.
    - Chunk game lỗi: cảnh vẫn hiện, mục `code` báo lỗi. Nút **Thử lại** tải lại chunk và không dựng lại cảnh.
 
@@ -1030,11 +1031,10 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
 5. Khi phần game đã gắn, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)). `holdHdAtlas` giữ atlas này lại tới lúc đó. Nhãn 3D xin atlas ngay khi dựng cảnh, và 294 kB đó sẽ chiếm mạng của chunk game.
 6. Sau đó, khi trang rảnh, `world.loadModels()` tải mẫu Blender ([Mẫu Blender](#mẫu-blender-266)). Sau đó `appUpdate.start()` đăng ký Service Worker ([Service Worker](#service-worker-193)).
 
-Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có năm danh sách:
+Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có bốn danh sách:
 
 - `boot`: cho Main Menu.
 - `scene`: mọi file đến từ `import()` của chunk chính. Đó là chunk `shopScene`, chunk game kèm CSS của nó, chunk dùng chung, `src/render` và `three`.
-- `game`: phần của `scene` mà chỉ chunk game cần. `fetchAhead` đọc danh sách này.
 - `en`: danh mục tiếng Anh. Script inline cộng danh sách này vào `boot` khi ngôn ngữ là `en`. `scripts/check-dist.mjs` kiểm chunk này không lẫn vào chunk khác.
 - `fonts`: bốn file Nunito. Script inline `preload` các file này khi trang do Service Worker mở.
 

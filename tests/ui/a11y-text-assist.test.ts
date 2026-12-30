@@ -169,9 +169,9 @@ describe('#137 Trợ năng group in Settings', () => {
 describe('#137 assist in a running game', () => {
   it('shows the row in Settings while playing, sends set_assist, and hides it back on the menu', () => {
     const { root } = boot();
-    const row = q(root, '.settings-sheet .assist-row');
     // From the main menu before any game: no row.
     menuButton(root, 'Cài đặt').click();
+    const row = q(root, '.settings-sheet .assist-row');
     expect(shell!.screen).toBe('settings');
     expect(row.hidden).toBe(true);
     shell!.startGame(game());

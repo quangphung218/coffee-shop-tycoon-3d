@@ -132,7 +132,7 @@ describe('#134 boot screen language', () => {
       head: { appendChild: (l: Record<string, string>) => links.push(l) },
     };
     const window: Record<string, unknown> = { addEventListener: (type: string, fn: (e: unknown) => void) => type === 'error' && errors.push(fn) };
-    const script = BOOT_SCRIPT.replace('/*CST_ASSETS*/ { boot: [], scene: [], game: [], en: [], fonts: [] }', '{"boot":[["assets/index-x.js",10]],"scene":[],"en":[["assets/en-x.js",5]]}');
+    const script = BOOT_SCRIPT.replace('/*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] }', '{"boot":[["assets/index-x.js",10]],"scene":[],"en":[["assets/en-x.js",5]]}');
     new Function('window', 'document', 'localStorage', 'navigator', 'location', 'setTimeout', 'PerformanceObserver', script)(
       window, document, stored({ language: lang }), {}, { origin: 'http://x' }, () => 0, undefined,
     );

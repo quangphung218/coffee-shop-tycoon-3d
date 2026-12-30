@@ -60,9 +60,9 @@ describe('loading progress', () => {
   it('reads the lists index.html puts on window, or empty ones', () => {
     const g = globalThis as { __cstAssets?: unknown };
     g.__cstAssets = undefined;
-    expect(readAssets()).toEqual({ boot: [], scene: [], game: [] });
-    g.__cstAssets = { boot: [['a.js', 1]], scene: [['b.js', 2], ['c.js', 3]], game: [['c.js', 3]] };
-    expect(readAssets()).toEqual({ boot: [['a.js', 1]], scene: [['b.js', 2], ['c.js', 3]], game: [['c.js', 3]] });
+    expect(readAssets()).toEqual({ boot: [], scene: [] });
+    g.__cstAssets = { boot: [['a.js', 1]], scene: [['b.js', 2]] };
+    expect(readAssets()).toEqual({ boot: [['a.js', 1]], scene: [['b.js', 2]] });
     delete g.__cstAssets;
   });
 
@@ -306,7 +306,7 @@ describe('boot screen in index.html', () => {
   it('lights the bulbs from the files loaded, not a timed animation', () => {
     expect(INDEX_HTML).not.toContain('boot-fill');
     expect(INDEX_HTML).toContain("observe({ type: 'resource', buffered: true })");
-    expect(INDEX_HTML).toContain('/*CST_ASSETS*/ { boot: [], scene: [], game: [], en: [], fonts: [] }');
+    expect(INDEX_HTML).toContain('/*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] }');
     expect(INDEX_HTML).toContain('/*CST_BOOT*/ {}');
     expect(INDEX_HTML).toContain('Mạng đang chậm, quán vẫn đang mở.');
   });

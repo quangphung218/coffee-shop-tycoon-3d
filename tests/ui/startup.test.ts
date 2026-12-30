@@ -65,7 +65,7 @@ describe('openInLanguage (#191)', () => {
     expect(src).toMatch(/openInLanguage\(localeReady\(settings\.language\), \(\) => loadLocale\(settings\.language\), \(\) => start\(/);
     expect(src.match(/\bstart\(canvas/g)).toHaveLength(2); // its declaration and the call above
     // Behind useGame(), which makes the audio: before it there is none to prepare.
-    const [mark, made, asked] = ["performance.mark('cst:world')", 'useGame(await loadGame(importGame))', 'prepareAudioWhenIdle(document, () => audio)'].map((s) => src.indexOf(s));
+    const [mark, made, asked] = ["performance.mark('cst:world')", 'useGame(await gameIn)', 'prepareAudioWhenIdle(document, () => audio)'].map((s) => src.indexOf(s));
     expect(mark).toBeGreaterThan(0);
     expect(made).toBeGreaterThan(mark!);
     expect(asked).toBeGreaterThan(made!);

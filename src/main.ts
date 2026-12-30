@@ -12,7 +12,7 @@ import { createAppUpdate, workerContainer } from './ui/core/appUpdate';
 import { fresh } from './ui/core/fresh';
 import { t } from './ui/core/i18n';
 import { showOnBulbs } from './ui/core/bulbs';
-import { codeAssets, downloadedFraction, fetchAhead, initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
+import { codeAssets, downloadedFraction, initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, holdHdAtlas, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
 import type { Opening } from './ui/core/opening';
@@ -409,11 +409,15 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     void Promise.all([modules, afterPaint()])
       .then(async ([[m, { createWorld }]]) => {
         useShop(m);
-        fetchAhead(document, assets.game);
+        const gameIn = loadGame(importGame);
+        // Read below, once the scene shows.
+        const arrived = gameIn.catch(() => undefined);
+        // On a repeat visit the Service Worker holds the files: in a moment, and the shop opens as soon as it shows.
+        if (workerContainer()?.controller) await arrived;
         // Built already when only the game chunk had failed ("Thử lại").
         const w = world ?? (await buildWorld(createWorld, (at) => (step = at)));
         step = 'code';
-        useGame(await loadGame(importGame));
+        useGame(await gameIn);
         scene.setComponent('code', { status: 'done' });
         prepareAudioWhenIdle(document, () => audio);
         releaseHdAtlas();

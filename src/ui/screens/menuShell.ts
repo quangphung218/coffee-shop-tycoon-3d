@@ -220,7 +220,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   function updateReady(): void {
     update = true;
     menu.showUpdate();
-    settingsScreen.showUpdate();
+    settingsScreen?.showUpdate();
     game?.updateReady(takeDelivery);
   }
   /** Counts the changes of screen: "Nhận hàng" holds only on the screen it was pressed on. */
@@ -385,8 +385,13 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       },
       delivery,
     });
-  let settingsScreen = buildSettings();
-  screens.add('settings', settingsScreen);
+  /** Null until Cài đặt opens: building it takes a phone several ms, which the menu does not wait for. */
+  let settingsScreen: ReturnType<typeof createSettings> | null = null;
+  const settingsNow = (): ReturnType<typeof createSettings> => {
+    screens.build('settings');
+    return settingsScreen!;
+  };
+  screens.addLater('settings', () => (settingsScreen = buildSettings()));
 
   const buildSceneLost = (): ReturnType<typeof createSceneLost> =>
     createSceneLost({
@@ -400,7 +405,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
         return error;
       },
     });
-  screens.add('sceneLost', buildSceneLost());
+  screens.addLater('sceneLost', buildSceneLost);
 
   function sceneLost(): void {
     // Lost again before it came back: the notice must not cover itself.
@@ -424,15 +429,15 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   function relocalize(lang: Language): void {
     applyLanguage(lang);
     screens.replace('menu', buildMenu());
-    const saved = settingsScreen.lastSaved;
-    settingsScreen = buildSettings();
-    screens.replace('settings', settingsScreen);
-    screens.replace('sceneLost', buildSceneLost());
+    // Settings not opened yet is built in the new language when it is.
+    const saved = settingsScreen?.lastSaved;
+    if (settingsScreen) screens.replace('settings', (settingsScreen = buildSettings()));
+    screens.addLater('sceneLost', buildSceneLost);
     game?.relocalize();
     if (screens.current === 'settings') {
       screens.show('settings');
-      settingsScreen.showSaved(saved);
-      settingsScreen.el.querySelector<HTMLInputElement>('input[data-setting="language"]:checked')?.focus();
+      settingsScreen!.showSaved(saved!);
+      settingsScreen!.el.querySelector<HTMLInputElement>('input[data-setting="language"]:checked')?.focus();
     } else if (screens.current === 'menu' || screens.current === 'pause') screens.show(screens.current);
   }
 
@@ -559,7 +564,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     sceneRestored,
     updateReady,
     keepDraft,
-    changeSettings: (patch) => settingsScreen.apply(patch),
+    changeSettings: (patch) => settingsNow().apply(patch),
     attachGame(next) {
       game = next;
       if (update) next.updateReady(takeDelivery);
