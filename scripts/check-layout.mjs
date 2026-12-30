@@ -2013,6 +2013,40 @@ async function checkNewItemOffer(browser, viewport, day, save, results) {
 }
 
 /**
+ * #258: with every row open at 390×844, the foot of Việc stays on top of the
+ * sheet from its top to its end: a tap on the edges and the centre of
+ * "Mở cửa" reaches the button, and no row shows over the rest of the foot.
+ */
+async function checkFootOnTop(page, name, results) {
+  const viewport = { width: 390, height: 844 };
+  await page.setViewportSize(viewport);
+  await settle(page);
+  const m = await page.evaluate(() => {
+    const body = document.querySelector('#ui > .panel:not([hidden]) .panel-body');
+    const foot = body.querySelector('.panel-foot');
+    const button = foot.querySelector('[data-action="open"]');
+    // A cross, not a grid: the rounded corners of the button belong to the foot.
+    const at = (r) => [[0.03, 0.5], [0.25, 0.5], [0.5, 0.1], [0.5, 0.5], [0.5, 0.9], [0.75, 0.5], [0.97, 0.5]].map(([x, y]) => [r.left + r.width * x, r.top + r.height * y]);
+    const out = new Set();
+    let stops = 0;
+    const end = body.scrollHeight - body.clientHeight;
+    for (let top = 0; ; top = Math.min(end, top + 24)) {
+      body.scrollTop = top;
+      stops++;
+      for (const e of [foot, button]) {
+        for (const [x, y] of at(e.getBoundingClientRect())) {
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || !e.contains(hit)) out.add(`cuộn ${top} px: ${hit?.className || hit?.tagName} nhận chạm trên ${e === button ? 'nút Mở cửa' : 'chân bảng'}`);
+        }
+      }
+      if (top >= end) break;
+    }
+    return { out: [...out].slice(0, 5), stops, open: body.querySelectorAll('.regular-row.is-open').length };
+  });
+  results.push({ viewport: `${viewport.width}×${viewport.height}`, screen: `Việc: ${name}, chân bảng luôn trên cùng`, pass: m.out.length === 0, detail: `${m.stops} vị trí cuộn, ${m.open} trang khách quen đang mở`, fails: m.out });
+}
+
+/**
  * #196: no word of Việc as "Chuẩn bị ngày N" is cut in the middle at
  * 768×1024 and across PREP_WORD_WIDTHS, first with the rows folded, then
  * with every row and the first mission open.
@@ -2049,6 +2083,7 @@ async function checkPrepWords(browser, name, save, results) {
         await checkScreen(page, results, `${width}×1024`, `Việc: ${name}${open ? ', mở hết dòng gập' : ''}`, PANEL_FRAME);
         if (width === 768) await shot(page, `prep-words-${save.shot}-${open ? 'open' : 'folded'}-${width}`);
       }
+      if (open) await checkFootOnTop(page, name, results);
     }
   } finally {
     await context.close();
