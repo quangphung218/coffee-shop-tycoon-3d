@@ -159,19 +159,6 @@ describe('#202 no keyboard hint on a touch screen', () => {
     expect(shownKeyHints('LOADING_TIPS', line)).toEqual([]);
   });
 
-  it('the menu line never shows a key tip, whatever index the boot screen left', () => {
-    stubInput(true);
-    for (const lang of ['vi', 'en'] as const) {
-      setLocale(lang);
-      for (let i = 0; i < 10; i++) {
-        (globalThis as TipWindow).__cstTip = i;
-        const line = new SceneGate({ status: 'loading', progress: 0, slow: false }).statusLine();
-        expect(shownKeyHints(`loading line, tip ${i}`, line)).toEqual([]);
-        expect(line.querySelector('.scene-load-tip')!.textContent).toMatch(/: \S/);
-      }
-    }
-  });
-
   it('every catalogue text that names a key is one known to be hidden on touch, or never drawn there', () => {
     // A new key hint fails here even on a screen the walk above does not open:
     // wrap it in keyHint(), then add its key.
@@ -226,60 +213,49 @@ describe('#202 the hints stay where there is a keyboard and a mouse', () => {
     expect(SCREENS['HUD serve button']!().querySelector('kbd')!.textContent).toBe('F');
   });
 
-  it('the menu line still shows the key tip the boot screen picked', () => {
-    stubInput(false);
+  it('the boot screen has the key tip in both languages', () => {
     const texts = tips.bootTexts();
-    const all = [...texts.vi.tips, ...texts.vi.keyTips];
     expect(texts.vi.keyTips).toEqual(['Mẹo: Nhấn 1, 2, 3 để đổi tốc độ, Space để tạm dừng.']);
     expect(texts.en.keyTips).toEqual(['Tip: Press 1, 2, 3 to change speed and Space to pause.']);
-    all.forEach((want, i) => {
-      (globalThis as TipWindow).__cstTip = i;
-      const line = new SceneGate({ status: 'loading', progress: 0, slow: false }).statusLine();
-      expect(line.querySelector('.scene-load-tip')!.textContent).toBe(want);
-    });
   });
 });
 
 describe('#201 the boot screen tip', () => {
   const SCRIPT = /<script>([\s\S]*?)<\/script>/.exec(INDEX_HTML)![1]!.replace('/*CST_BOOT*/ {}', JSON.stringify(tips.bootTexts()));
 
-  /** Runs index.html's boot script with Math.random at `random`; the tip it writes and the index it leaves. */
-  function boot(matchMedia: ((q: string) => { matches: boolean }) | undefined, random: number): { tip: string; index: unknown } {
+  /** Runs index.html's boot script with Math.random at `random`; the tip it writes. */
+  function boot(matchMedia: ((q: string) => { matches: boolean }) | undefined, random: number): string {
     const page = document.createElement('div');
-    page.innerHTML = '<div id="boot"><p class="boot-text"></p><p class="boot-pct"></p><p class="boot-tip"></p><button class="boot-retry"></button></div>';
+    page.innerHTML = '<div id="boot"><p class="boot-text"></p><p class="boot-tip"></p><button class="boot-retry"></button></div>';
     const win: Record<string, unknown> = { addEventListener: () => undefined, matchMedia };
     const doc = { getElementById: () => page.firstElementChild, documentElement: { lang: '' } };
     const math = Object.create(Math, { random: { value: () => random } }) as Math;
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
     const run = new Function('window', 'document', 'localStorage', 'navigator', 'location', 'setTimeout', 'Math', SCRIPT);
     run(win, doc, createMemoryStorage(), { languages: ['vi'] }, { origin: 'http://x' }, () => 0, math);
-    return { tip: page.querySelector('.boot-tip')!.textContent!, index: win.__cstTip };
+    return page.querySelector('.boot-tip')!.textContent!;
   }
   const touch = (q: string) => ({ matches: q === TOUCH_MEDIA });
   const mouse = () => ({ matches: false });
   const rolls = Array.from({ length: 50 }, (_, i) => i / 50);
 
-  it('never names a key on a touch screen, and the menu goes on with the same tip', () => {
+  it('never names a key on a touch screen', () => {
     stubInput(true);
     for (const r of rolls) {
-      const { tip, index } = boot(touch, r);
+      const tip = boot(touch, r);
       expect(tip).toMatch(/^Mẹo: \S/);
       expect(tip).not.toMatch(KEY_TEXT);
-      (globalThis as TipWindow).__cstTip = index;
-      expect(`Mẹo: ${tips.loadingTip(tips.currentTipIndex())}`).toBe(tip);
     }
   });
 
-  it('shows all tips with a keyboard, or where matchMedia is missing, and the menu goes on with the same tip', () => {
+  it('shows all tips with a keyboard, or where matchMedia is missing', () => {
     stubInput(false);
     const { vi: texts } = tips.bootTexts();
     for (const media of [mouse, undefined]) {
       const seen = new Set<string>();
       for (const r of rolls) {
-        const { tip, index } = boot(media, r);
+        const tip = boot(media, r);
         seen.add(tip);
-        (globalThis as TipWindow).__cstTip = index;
-        expect(`Mẹo: ${tips.loadingTip(tips.currentTipIndex())}`).toBe(tip);
       }
       expect([...seen].sort()).toEqual([...texts.tips, ...texts.keyTips].sort());
     }

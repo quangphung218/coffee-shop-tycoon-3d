@@ -15,6 +15,7 @@ Lõi mô phỏng (`src/sim`) tất định và tách khỏi phần vẽ; chữ t
 | `npm run perf:frames` | Build rồi đo frame time; `-- --base <commit>` để so bản cũ, `-- --scene dusk-rain` hoặc `noon-sunny` để đo cảnh P29. Giữ lockfile chung cả máy: hai lượt đo (kể cả ở hai worktree) không chạy song song. |
 | `npm run media -- --scenario <id>` | Build rồi chụp theo kịch bản `scripts/scenarios/<id>.mjs` (`p29`, `p30`…); `media:p29`, `media:p30` là tên tắt. Xem `docs/media.md` mục Kịch bản chụp. |
 | `npm run sw` | Kiểm Service Worker trên Chrome thật, khoảng 20 giây: cập nhật, hai tab, mất mạng, link `#save=`, bản gỡ. Chạy khi sửa `src/sw`, `src/ui/core/appUpdate.ts` hoặc phần build trong `vite.config.ts`. |
+| `npm run opening` | Build rồi kiểm mấy giây mở game trên Chrome thật, khoảng 1 phút: CLS, font, bóng đèn, chạm sớm, mất mạng, mạng chậm, ảnh hoặc cảnh lỗi, safe area. Chạy khi sửa `index.html`, `sceneGate.ts` hoặc màn menu. |
 | `npm run dev` | Dev server; `/?preview=actors` xem nhân vật riêng. |
 | `node scripts/release.mjs --dry-run` | Xem version kế tiếp, không sửa gì. |
 

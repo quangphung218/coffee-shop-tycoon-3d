@@ -932,7 +932,7 @@ describe('no emoji on the screens', () => {
     const boot = doc.getElementById('boot');
     expect(boot?.getAttribute('role')).toBe('status');
     expect(boot?.querySelector('svg.boot-mark[aria-hidden="true"]')).toBeTruthy();
-    expect(boot?.querySelector('.boot-bar > span')).toBeTruthy();
+    expect(doc.querySelectorAll('#street .bulbs circle')).toHaveLength(18);
     expect(doc.querySelector('canvas#scene')).toBeTruthy();
     expect(INDEX_HTML).toContain('#boot.is-done');
     expect(INDEX_HTML).toContain('#scene.is-ready');

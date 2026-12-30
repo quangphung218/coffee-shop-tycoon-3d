@@ -1,7 +1,7 @@
 import { listSlotSummaries, slotMoment, type SaveSlot, type SlotInfo } from '../../save/slots';
 import { isPersistentStorage, type StorageLike } from '../../save/storage';
 import { VERSION_LABEL } from '../../version';
-import { h, isAriaDisabled, uid } from '../core/dom';
+import { h, uid } from '../core/dom';
 import { formatClock } from '../core/format';
 import { t } from '../core/i18n';
 import { icon } from '../core/icons';
@@ -100,7 +100,7 @@ const OPEN_PHASES: ReadonlySet<string> = new Set(['opening', 'peak', 'closing'])
  * Under "Tiếp tục": "Quán · Ngày 3", or "Quán · Ngày 3 · 12:30 · đang mở cửa"
  * for a save made with the doors open, so the player knows they land mid-day (UX-215).
  * A no-break space goes before each "·", so a wrapped line never starts with
- * it (the column narrows beside "Đang chuẩn bị", #140).
+ * it (the column is narrow on a phone, #140).
  */
 export function continueDetailText(slot: Pick<SlotInfo, 'shopName' | 'day'>, moment: { phase: string; minute: number } | null = null): string {
   const parts = [slot.shopName ?? '', t('screens.common.day', { day: slot.day ?? 1 })];
@@ -124,13 +124,13 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     {
       class: 'btn btn-primary btn-lg btn-block',
       attrs: { type: 'button' },
-      on: { click: () => continueSlot && !isAriaDisabled(continueBtn) && actions.onContinue(continueSlot) },
+      on: { click: () => scene.enter(continueBtn, () => continueSlot && actions.onContinue(continueSlot)) },
     },
     icon('i-speed-1'),
     menuLabel(t('screens.menu.continue')),
     continueDetail,
   );
-  // Continuing drops straight into the shop, so it waits for the 3D scene.
+  // Continuing drops straight into the shop, so the tap waits for the 3D scene.
   scene.bind(continueBtn);
   const giftId = uid('r-gift');
   const giftLine = h('p', { class: 'card-sub', id: giftId, attrs: { 'data-menu-line': 'gift' } });
@@ -167,7 +167,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
 
   // #193: under the buttons, so it does not push one away from a tap when it comes in.
   // Outside `list`: ↑ ↓ keep to the four buttons, Tab reaches this one.
-  const updateText = h('span', { attrs: { role: 'status' } });
+  const updateText = h('span', { attrs: { role: 'status', 'data-text': t('screens.update.ready') } });
   const updateLine = h(
     'div',
     { class: 'menu-update', attrs: { 'data-menu-line': 'update' } },
@@ -191,9 +191,8 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     // Above the buttons: on a short phone the card's end is below the fold.
     notes.languageFailed ? languageFailedLine() : null,
     list,
-    updateLine,
+    h('div', { class: 'menu-status' }, updateLine, scene.statusLine()),
     persistent ? null : storageBlockedLine(),
-    scene.statusLine(),
     h(
       'div',
       { class: 'menu-foot' },

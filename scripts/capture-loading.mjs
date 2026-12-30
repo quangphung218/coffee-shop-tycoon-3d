@@ -2,9 +2,9 @@
 // emulated Slow 4G (the mobile profile of scripts/measure-startup.mjs: 150 ms
 // RTT, 1.6 Mbps, CPU 4x), into docs/media/loading-*.png:
 //
-//   loading-boot.png       boot screen with the real percent and a tip
+//   loading-boot.png       the street and its bulbs before the menu
 //   loading-menu.png       Main Menu while the 3D scene downloads
-//   loading-start.png      New Game: "Bắt đầu ngày 1" waits with its percent,
+//   loading-start.png      New Game: "Bắt đầu ngày 1" tapped and waiting,
 //                          and the slow-network note
 //   loading-error.png      Main Menu after the 3D files failed: Thử lại
 //   loading-retried.png    the same page after Thử lại with the network back
@@ -133,15 +133,14 @@ async function main() {
       void page.goto(URL_BASE);
       await page.waitForFunction(
         () => {
-          const boot = document.querySelector('#boot:not(.is-done)');
-          return /^[1-9]\d*%$/.test(boot?.querySelector('.boot-pct')?.textContent ?? '');
+          return document.querySelector('#boot:not(.is-done)') && document.querySelector('#bulbs .is-lit');
         },
         null,
         { timeout: 30_000 },
       );
       await shot(page, 'loading-boot.png');
       await page.locator('#boot').waitFor({ state: 'detached', timeout: 30_000 });
-      await page.locator('.ui-screen.is-menu .scene-load:not([hidden])').waitFor();
+      await page.locator('.ui-screen.is-menu .menu-list').waitFor();
       await shot(page, 'loading-menu.png');
       await page.getByRole('button', { name: /Ván mới/ }).click();
       // The slow-network note comes 8 s after the scene started loading.
@@ -150,6 +149,7 @@ async function main() {
       // The form is taller than the phone and scrolls inside its layer: bring the
       // start button (and the status line above it) into view.
       await page.locator('.ui-screen:not([hidden]) button[type="submit"]').scrollIntoViewIfNeeded();
+      await page.locator('.ui-screen:not([hidden]) button[type="submit"]').click();
       await sleep(300);
       await shot(page, 'loading-start.png');
       await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
@@ -226,10 +226,8 @@ async function main() {
       }
       await start.waitFor({ timeout: 10_000 });
       // Every screen's status line follows the same gate.
-      const lines = await page
-        .locator('.scene-load')
-        .evaluateAll((els) => els.map((el) => el.hidden && el.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow') === '100'));
-      check(lines.length > 0 && lines.every(Boolean), 'Thử lại: the loading lines reach 100% and hide');
+      const lines = await page.locator('.scene-load').evaluateAll((els) => els.map((el) => el.hidden));
+      check(lines.length > 0 && lines.every(Boolean), 'Thử lại: the loading lines hide');
       check((await start.getAttribute('aria-disabled')) === null, 'Thử lại: Bắt đầu ngày 1 is unlocked');
       await sleep(500);
       await markedShot(page, 'loading-game-retried.png', [{ locator: start, text: 'Đã mở khoá' }]);

@@ -155,9 +155,9 @@ describe('description, link preview, theme colour and manifest (#92)', () => {
     expect(meta('og:description')).toBe(text);
   });
 
-  it('colours the mobile browser bar with the cream of the loading screen', () => {
+  it('colours the mobile browser bar with the cream of the page', () => {
     expect(meta('theme-color')).toBe('#f6e7d2');
-    expect(html).toMatch(/#boot \{[^}]*background: #f6e7d2;/);
+    expect(html).toMatch(/html,\s*body \{[^}]*background: #f6e7d2;/);
   });
 
   it('has Open Graph and Twitter card tags with absolute URLs to the Pages site', () => {

@@ -16,7 +16,6 @@ import { initialComponents } from '../../src/ui/core/loadProgress';
 import { overwriteBox, slotOverwrite } from '../../src/ui/core/overwrite';
 import { PHASE_STEPS, phaseLabel } from '../../src/ui/core/phase';
 import { SceneGate } from '../../src/ui/core/sceneGate';
-import { loadingTip } from '../../src/ui/core/tips';
 import { Toasts } from '../../src/ui/core/toast';
 import { openWarnings } from '../../src/ui/openGuard';
 import { createBankrupt } from '../../src/ui/screens/bankrupt';
@@ -169,15 +168,17 @@ describe('#134 screens area in English', () => {
     expectEnglish(allText(screen.el), [runLabel(state)]);
   });
 
-  it('the loading line: components, a slow network, a failure and the tip', () => {
+  it('the loading line: components, a slow network, a tap that waits and a failure', () => {
     const gate = new SceneGate({ status: 'loading', progress: 0, slow: true, components: initialComponents() });
     const line = gate.statusLine();
     const btn = document.createElement('button');
+    document.body.append(btn);
     gate.bind(btn);
+    gate.enter(btn, vi.fn());
+    expect(btn.textContent).toBe('Opening…');
     expectEnglish(allText(line) + allText(btn));
     gate.setComponent('shaders', { status: 'error' });
     expectEnglish(allText(line) + allText(btn));
-    expect(loadingTip(0)).toMatch(/^Stock up/);
   });
 
   it('toasts, the assist row and mark, phases and the open-day warnings', () => {

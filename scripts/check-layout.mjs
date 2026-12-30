@@ -2514,25 +2514,24 @@ async function checkChallengeBar(browser, viewport, save, results) {
 }
 
 /** #140: phone widths of the issue (390, 402, 430), the narrowest phone and a desktop, all with the card at its widest or narrower. */
-const PREPARING_VIEWPORTS = [
+const WAITING_VIEWPORTS = [
   { width: 360, height: 780 },
   { width: 390, height: 844 },
   { width: 402, height: 874 },
   { width: 430, height: 932 },
   { width: 1280, height: 720 },
 ];
-/** three.js, held back so Tiếp tục stays in its loading state (scripts/capture-loading.mjs). */
+/** three.js, held back so Tiếp tục waits after a tap (scripts/capture-loading.mjs). */
 const THREE_CHUNK = /\/assets\/three-[^/]+\.js$/;
 
 /**
- * Runs in the page: the Tiếp tục button while the scene loads. Every child
- * must lie inside its padding box, the button must not clip (overflow
- * visible: the old overflow: hidden cut the third line), and the progress
- * note must sit on one line of its own.
+ * Runs in the page: Tiếp tục after a tap while the scene loads (#263). The
+ * button keeps the box it had (`before`), does not clip, and "Đang mở cửa…"
+ * lies inside its padding box on one line.
  */
-function preparingProbe({ eps }) {
-  const btn = document.querySelector('nav.w-menu .menu-list .btn.is-preparing');
-  if (!btn) return { fails: ['no Tiếp tục button in its loading state'], detail: '' };
+function waitingProbe({ eps, before }) {
+  const btn = document.querySelector('nav.w-menu .menu-list [data-tapped]');
+  if (!btn) return { fails: ['no Tiếp tục button after the tap'], detail: '' };
   const cs = getComputedStyle(btn);
   const r = btn.getBoundingClientRect();
   const inner = {
@@ -2542,7 +2541,8 @@ function preparingProbe({ eps }) {
     bottom: r.bottom - parseFloat(cs.borderBottomWidth),
   };
   const fails = [];
-  if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') fails.push(`button overflow ${cs.overflowX}/${cs.overflowY}, expected visible (only ::before is cut)`);
+  if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') fails.push(`button overflow ${cs.overflowX}/${cs.overflowY}, expected visible`);
+  if (['x', 'y', 'width', 'height'].some((k) => Math.abs(r[k] - before[k]) > eps)) fails.push(`the button moved: ${JSON.stringify(before)} → ${JSON.stringify(r)}`);
   for (const el of btn.children) {
     const b = el.getBoundingClientRect();
     if (b.width <= 1 || b.height <= 1) continue;
@@ -2556,13 +2556,11 @@ function preparingProbe({ eps }) {
   const lines = note ? new Set([...range.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size : 0;
   if (!note) fails.push('no .btn-prep note');
   else if (lines !== 1) fails.push(`"${note.textContent}" on ${lines} lines, expected 1`);
-  const detail = btn.querySelector(':scope > .btn-sm-text');
-  if (note && detail && note.getBoundingClientRect().top < detail.getBoundingClientRect().bottom - eps) fails.push('the note is not on a row below the save line');
   return { fails, detail: `nút cao ${r.height.toFixed(0)} px; "${note?.textContent ?? ''}" ${lines} dòng` };
 }
 
-/** #140: Tiếp tục while three.js is held back, at each of PREPARING_VIEWPORTS. */
-async function checkContinuePreparing(browser, viewport, save, results) {
+/** #140: Tiếp tục tapped while three.js is held back, at each of WAITING_VIEWPORTS. */
+async function checkContinueWaiting(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   let release = () => {};
@@ -2583,13 +2581,21 @@ async function checkContinuePreparing(browser, viewport, save, results) {
     });
     await page.goto(URL_BASE);
     await page.locator('#boot').waitFor({ state: 'detached' });
-    await page.locator('nav.w-menu .menu-list .btn.is-preparing > .btn-prep').waitFor();
     await settle(page);
-    const m = await page.evaluate(preparingProbe, { eps: EPS });
-    // #142 review (lỗi lặp #4): the narrower detail column beside the note wrapped "· Ngày 1" onto a line of its own.
-    const dots = await page.evaluate(dotLineStarts, { root: 'nav.w-menu .menu-list .btn.is-preparing > .btn-sm-text' });
+    const btn = page.locator('nav.w-menu .menu-list .btn-primary');
+    await btn.evaluate((el) => el.setAttribute('data-tapped', ''));
+    // Before the tap the save line is on show.
+    const dots = await page.evaluate(dotLineStarts, { root: 'nav.w-menu .menu-list [data-tapped] > .btn-sm-text' });
+    // Under the mouse already, so the lift of :hover is over.
+    await btn.hover();
+    await sleep(300);
+    const before = await btn.evaluate((el) => el.getBoundingClientRect().toJSON());
+    await btn.click();
+    await page.locator('nav.w-menu .menu-list [data-tapped] > .btn-prep').waitFor();
+    await sleep(300);
+    const m = await page.evaluate(waitingProbe, { eps: EPS, before });
     const fails = [...m.fails, ...dots];
-    results.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục lúc đang tải 3D', pass: fails.length === 0, detail: m.detail, fails });
+    results.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục chờ cảnh 3D', pass: fails.length === 0, detail: m.detail, fails });
   } finally {
     release();
     await context.close();
@@ -4358,10 +4364,10 @@ const JOBS = [
         overflow.push({ viewport: size, screen: 'Tải game: link #save= trên máy chưa có save', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
-    for (const viewport of PREPARING_VIEWPORTS) {
+    for (const viewport of WAITING_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
-        await checkContinuePreparing(browser, viewport, menu, overflow);
+        await checkContinueWaiting(browser, viewport, menu, overflow);
       } catch (err) {
         out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục lúc đang tải 3D', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });

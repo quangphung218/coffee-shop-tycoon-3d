@@ -10,7 +10,6 @@ import {
   type LoadComponentId,
   type LoadComponentStatus,
 } from './loadProgress';
-import { currentTipIndex, loadingTip } from './tips';
 
 export type SceneStatus = 'loading' | 'ready' | 'error';
 
@@ -48,7 +47,6 @@ const STATUS_TEXT: Record<LoadComponentStatus, MessageKey> = {
 };
 
 /** The status line's messages in Vietnamese, for tests; the line itself calls t(). */
-export const SCENE_LOADING_TEXT = formatMessage('vi', 'screens.load.scene');
 export const SCENE_SLOW_TEXT = formatMessage('vi', 'screens.load.slow');
 export const SCENE_ERROR_TEXT = formatMessage('vi', 'screens.load.sceneError');
 
@@ -63,15 +61,17 @@ export type SceneLoadInit = Omit<SceneLoadState, 'components'> & { components?: 
 
 /**
  * Whether the 3D scene is ready to play in. Buttons that enter the shop
- * (bind) stay aria-disabled with "Đang chuẩn bị N%" until it is, and status
- * lines (statusLine) show the progress, the slow-network note and one row
- * with "Thử lại" per component that failed. Starts ready, so a shell
+ * (bind, enter) take a tap at any time: one before the scene is ready waits
+ * for it (#263). Status lines (statusLine) show the slow-network note and one
+ * row with "Thử lại" per component that failed. Starts ready, so a shell
  * without a loader (tests) is not gated.
  */
 export class SceneGate {
   private s: SceneLoadState;
   private readonly buttons = new Set<HTMLButtonElement>();
   private readonly views = new Set<(s: SceneLoadState) => void>();
+  /** The tap on a play button that waits for the scene. */
+  private waiting: { btn: HTMLButtonElement; run: () => void } | null = null;
   /** Called by "Thử lại": with the failed component's id, or none from the line without components. */
   onRetry: ((id?: LoadComponentId) => void) | null = null;
 
@@ -91,12 +91,12 @@ export class SceneGate {
     const s = derive({ ...this.s, ...next, components: copyComponents(next.components ?? this.s.components) });
     if (s.status !== 'error') delete s.message;
     this.s = s;
-    for (const btn of this.buttons) {
-      // Screens rebuild some buttons (load slots); drop the ones no longer on the page.
-      if (btn.isConnected) applyButton(btn, s);
-      else this.buttons.delete(btn);
-    }
-    for (const view of this.views) view(s);
+    // Apart from this call, so an error of the game is not taken for one of the scene's loading.
+    // A tap that waited: gone after a failure, run once when ready, if its button is still there to see.
+    const tap = this.waiting;
+    if (s.status !== 'loading') this.waiting = null;
+    this.render();
+    if (tap && s.status === 'ready' && tap.btn.isConnected && !tap.btn.closest('[hidden]')) queueMicrotask(tap.run);
   }
 
   /** Updates one component; status and overall progress follow. */
@@ -104,51 +104,79 @@ export class SceneGate {
     this.set({ components: this.s.components.map((c) => (c.id === id ? { ...c, ...next } : c)) });
   }
 
-  /** Gates a button that enters the shop. Its click handler should still check isAriaDisabled(). */
+  /** Calls `fn` with the state now and after each change. */
+  watch(fn: (s: SceneLoadState) => void): void {
+    this.views.add(fn);
+    fn(this.s);
+  }
+
+  /** Shows the gate on a button that enters the shop. Its click handler goes through enter(). */
   bind(btn: HTMLButtonElement): void {
     this.buttons.add(btn);
-    applyButton(btn, this.s);
+    applyButton(btn, this.s, false);
   }
 
   /**
-   * Progress bar, message, one row per failed component (status icon, label,
-   * "Thử lại") and a tip for a screen; hidden while ready.
+   * A tap on the bound button `btn`: `run` at once when the scene is ready. While it
+   * loads the tap waits, the button says "Đang mở cửa…", and `run` is called
+   * once when the scene is ready; a second tap, on it or on another button,
+   * takes the place of the first. Nothing happens after a failure.
+   */
+  enter(btn: HTMLButtonElement, run: () => void): void {
+    if (this.s.status === 'ready') return run();
+    if (this.s.status === 'error') return;
+    this.waiting = { btn, run };
+    this.render();
+  }
+
+  /** Forgets the tap that waits: the player went to another screen. */
+  cancel(): void {
+    if (!this.waiting) return;
+    this.waiting = null;
+    this.render();
+  }
+
+  private render(): void {
+    for (const btn of this.buttons) {
+      // Screens rebuild some buttons (load slots); drop the ones no longer on the page.
+      if (btn.isConnected) applyButton(btn, this.s, this.waiting?.btn === btn);
+      else this.buttons.delete(btn);
+    }
+    for (const view of this.views) view(this.s);
+  }
+
+  /**
+   * What the player must know while the scene loads: that the network is slow,
+   * or what failed, with one row per failed component (status icon, label,
+   * "Thử lại"); hidden otherwise. The progress is on the bulbs only (bulbs.ts).
+   * A tap that waits is read out here, as the button shows it.
    */
   statusLine(): HTMLElement {
-    const msg = h('span', { class: 'scene-load-msg', attrs: { role: 'status' } });
-    const pct = h('span', { class: 'scene-load-pct', attrs: { 'aria-hidden': 'true' } });
-    const fill = h('span');
-    const bar = h('div', { class: 'scene-load-bar', attrs: { role: 'progressbar', 'aria-label': t('screens.load.bar'), 'aria-valuemin': 0, 'aria-valuemax': 100 } }, fill);
+    const msg = h('span', { class: 'scene-load-msg', attrs: { role: 'status', 'data-text': t('screens.load.slow') } });
+    const said = h('span', { class: 'sr-only', attrs: { role: 'status' } });
     const list = h('ul', { class: 'scene-load-list', attrs: { 'aria-label': t('screens.load.list') } });
-    const tip = h('p', { class: 'scene-load-tip' }, icon('i-tip', { size: 16 }), t('screens.load.tip', { tip: loadingTip(currentTipIndex()) }));
     // Without components (a bare error) the line keeps one Thử lại of its own.
     const retry = h('button', { class: 'btn btn-secondary', attrs: { type: 'button' }, on: { click: () => this.onRetry?.() } }, icon('i-retry'), t('screens.common.retry'));
-    const el = h('div', { class: 'scene-load' }, h('div', { class: 'scene-load-head' }, msg, pct), bar, list, tip, retry);
+    const line = h('div', { class: 'scene-load' }, msg, list, retry);
     const rows = new Map<LoadComponentId, (c: LoadComponent) => void>();
-    const render = (s: SceneLoadState): void => {
-      el.hidden = s.status === 'ready';
+    this.watch((s) => {
       const failed = s.status === 'error';
-      el.classList.toggle('is-failed', failed);
-      el.classList.toggle('is-slow', s.slow && !failed);
-      const text = failed ? (s.message ?? t('screens.load.sceneError')) : t(s.slow ? 'screens.load.slow' : 'screens.load.scene');
+      line.hidden = !failed && !(s.slow && s.status === 'loading');
+      line.classList.toggle('is-failed', failed);
+      line.classList.toggle('is-slow', s.slow && !failed);
+      const text = line.hidden ? '' : failed ? (s.message ?? t('screens.load.sceneError')) : t('screens.load.slow');
       if (msg.textContent !== text) msg.textContent = text;
-      const p = progressPercent(s);
-      pct.textContent = failed ? '' : `${p}%`;
-      bar.hidden = failed;
-      bar.setAttribute('aria-valuenow', String(p));
-      fill.style.transform = `scaleX(${p / 100})`;
+      const waits = this.waiting ? t('screens.load.entering') : '';
+      if (said.textContent !== waits) said.textContent = waits;
       if (s.components.map((c) => c.id).join() !== [...rows.keys()].join()) {
         rows.clear();
         list.replaceChildren(...s.components.map((c) => this.componentRow(c, rows)));
       }
       for (const c of s.components) rows.get(c.id)?.(c);
       list.hidden = !s.components.some((c) => c.status === 'error');
-      tip.hidden = failed;
       retry.hidden = !failed || s.components.length > 0;
-    };
-    render(this.s);
-    this.views.add(render);
-    return el;
+    });
+    return h('div', { class: 'scene-status' }, line, said);
   }
 
   /** One `<li>` of the list; registers its update in `rows`. */
@@ -192,23 +220,28 @@ function derive(s: SceneLoadState): SceneLoadState {
   return s;
 }
 
-function applyButton(btn: HTMLButtonElement, s: SceneLoadState): void {
-  const waiting = s.status !== 'ready';
+/**
+ * A button of the gate. Loading: as when ready, or "Đang mở cửa…" over its own
+ * texts once tapped, at the same size. Failed: locked, with "Chưa tải được".
+ */
+function applyButton(btn: HTMLButtonElement, s: SceneLoadState, waits: boolean): void {
+  const failed = s.status === 'error';
+  btn.classList.toggle('is-entering', waits);
+  btn.classList.toggle('is-failed', failed);
+  if (waits) btn.setAttribute('aria-busy', 'true');
+  else btn.removeAttribute('aria-busy');
   let note = btn.querySelector<HTMLElement>(':scope > .btn-prep');
-  btn.classList.toggle('is-preparing', waiting);
-  btn.classList.toggle('is-failed', s.status === 'error');
-  if (!waiting) {
+  if (!waits && !failed) {
     note?.remove();
     btn.removeAttribute('aria-disabled');
-    btn.style.removeProperty('--prep');
     return;
   }
-  btn.setAttribute('aria-disabled', 'true');
-  btn.style.setProperty('--prep', String(progressPercent(s) / 100));
+  if (failed) btn.setAttribute('aria-disabled', 'true');
+  else btn.removeAttribute('aria-disabled');
   if (!note) {
     note = h('span', { class: 'btn-prep' });
     btn.append(note);
   }
-  const text = s.status === 'error' ? t('screens.load.notLoaded') : t('screens.load.preparing', { pct: progressPercent(s) });
+  const text = t(failed ? 'screens.load.notLoaded' : 'screens.load.entering');
   if (note.textContent !== text) note.textContent = text;
 }

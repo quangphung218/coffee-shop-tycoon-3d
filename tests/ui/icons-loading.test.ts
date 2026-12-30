@@ -307,8 +307,9 @@ describe('html.icons-hd (@2x atlas)', () => {
     const calls = [...src.matchAll(/enableHdIcons\(\)/g)].map((m) => m.index!);
     expect(calls).toHaveLength(1);
     const call = calls[0]!;
-    // The scene is ready once its last steps are marked done.
-    const ready = src.lastIndexOf("scene.setComponent('labels', { status: 'done' })", call);
+    // The scene is ready once prepare() is through; the gate opens after the mark (#263).
+    const ready = src.lastIndexOf('await w.prepare(', call);
+    expect(src.indexOf("scene.setComponent('labels', { status: 'done' })")).toBeGreaterThan(call);
     const world = src.lastIndexOf("performance.mark('cst:world')", call);
     expect(ready).toBeGreaterThan(-1);
     expect(world).toBeGreaterThan(ready);
