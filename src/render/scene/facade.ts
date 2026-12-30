@@ -526,10 +526,10 @@ function signTexture(name: string, colors: FacadeColors): CanvasTexture<Offscree
   }
   const text = name.trim() || 'Coffee';
   let size = 64;
-  ctx.font = `700 ${size}px Nunito, sans-serif`;
+  ctx.font = `700 ${size}px 'Nunito Canvas', sans-serif`;
   while (size > 24 && ctx.measureText(text).width > w - 100) {
     size -= 4;
-    ctx.font = `700 ${size}px Nunito, sans-serif`;
+    ctx.font = `700 ${size}px 'Nunito Canvas', sans-serif`;
   }
   ctx.fillStyle = cssColor(colors.signInk);
   ctx.textAlign = 'center';

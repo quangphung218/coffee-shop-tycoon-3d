@@ -2,7 +2,7 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Coffee Shop Tycoon 3D</title>
     <meta name="description" content="Game quản lý quán cà phê 3D low-poly: pha chế, thuê nhân viên, nâng cấp quán. Chơi ngay trên trình duyệt. A low-poly 3D coffee shop management game: brew drinks, hire staff and upgrade your shop, right in the browser." />
     <meta name="theme-color" content="#f6e7d2" />
@@ -28,8 +28,90 @@
         margin: 0;
         height: 100%;
         overflow: hidden;
+        /* No pull to reload and no bounce at the end of a scroll. */
+        overscroll-behavior: none;
         background: #f6e7d2;
         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      /* The street behind the menu (#263), under the canvas: a gradient first,
+         then a still picture of the real scene (npm run media:street), until
+         the live scene fades in over both. No picture, no harm: the gradient
+         stays. The boot script picks day or evening. */
+      #street {
+        --art-w: max(100vw, 75vh);
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background: linear-gradient(#a9d6e8, #f3dcc0 22%, #b2ce84 24%);
+      }
+      #street.is-evening {
+        background: linear-gradient(#3a3f78, #c97b7a 22%, #7b834b 24%);
+      }
+      /* 900 × 1200, always covering the screen; the door is in the middle. */
+      .street-pic {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        width: var(--art-w);
+        aspect-ratio: 3 / 4;
+        transform: translateX(-50%);
+        opacity: 0;
+      }
+      .street-pic.is-in {
+        opacity: 1;
+      }
+      /* Strung over the sign. */
+      .bulbs {
+        position: absolute;
+        top: calc(var(--art-w) * 0.15);
+        left: 50%;
+        width: min(92vw, var(--art-w) * 0.62);
+        transform: translateX(-50%);
+      }
+      .bulbs svg {
+        display: block;
+        width: 100%;
+        overflow: visible;
+      }
+      .bulbs path {
+        fill: none;
+        stroke: #3a2216;
+        stroke-width: 2.5;
+      }
+      .bulbs circle {
+        fill: #8a7a66;
+        stroke: #3a2216;
+        stroke-width: 2;
+        transition: fill 0.2s ease;
+      }
+      .bulbs circle.is-lit {
+        fill: #ffd27a;
+        filter: drop-shadow(0 0 5px #ffc145);
+      }
+      /* The menu stands on the left (ui.css): the door in the middle of the rest. */
+      @media (orientation: landscape) {
+        #street {
+          --door-x: calc(54vw + 220px);
+          --art-w: max(75vh, 108vw + 440px);
+        }
+        .street-pic {
+          left: var(--door-x);
+          transform: translate(-50%, -9%);
+        }
+        .bulbs {
+          top: max(12px, env(safe-area-inset-top, 0px));
+          left: var(--door-x);
+          width: min(92vw - 480px, 560px);
+        }
+      }
+      /* Small screens, where the menu would cover them: at the top, over the
+         card (ui.css keeps the room). */
+      @media (max-width: 640px) and (orientation: landscape), (max-height: 700px) and (orientation: portrait) {
+        .bulbs {
+          top: calc(env(safe-area-inset-top, 0px) + 10px);
+          left: 50%;
+          width: min(92vw, 400px);
+        }
       }
       #scene {
         position: fixed;
@@ -45,18 +127,25 @@
       #scene.is-ready {
         opacity: 1;
       }
+      /* Inside the safe area (notch, rounded corners, home bar) in both
+         orientations: the HUD, the dock, the sheets and the toasts are placed
+         from its edges. The full-screen layers reach past it (ui.css). */
       #ui {
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
         position: fixed;
-        inset: 0;
+        inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
         pointer-events: none;
       }
       #ui > * {
         pointer-events: auto;
       }
-      /* Loading screen: plain CSS + inline SVG, painted before any JS or font
-         arrives (the build moves the stylesheet below it); main.ts fades it
-         out. The script under #boot fills the bar from the files really
-         loaded. Colours are the hex values of src/ui/styles/tokens.css
+      /* Before the menu: the street and its bulbs above, painted before any JS or
+         font arrives (the build moves the stylesheet below them). #boot is only
+         read out until the network is slow or a file fails; then its card
+         shows. main.ts fades it out. Colours are the hex values of src/ui/styles/tokens.css
          (cream 100/50/200, ink, honey 400, coffee 700, berry 400, warning
          700, danger 700, neutral 700). */
       #boot {
@@ -65,17 +154,28 @@
         z-index: 1000;
         display: grid;
         place-items: center;
-        background: #f6e7d2;
         color: #3a2216;
-        font-family: 'Nunito', ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        /* Not Nunito: it would arrive while this text is on the screen. */
+        font-family: ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        opacity: 0;
+        pointer-events: none;
         transition: opacity 0.3s ease;
+      }
+      #boot.is-slow,
+      #boot.is-failed {
+        opacity: 1;
+        pointer-events: auto;
       }
       #boot.is-done {
         opacity: 0;
         pointer-events: none;
       }
       .boot-card {
-        width: min(320px, 80vw);
+        box-sizing: border-box;
+        width: min(360px, 88vw);
+        padding: 20px;
+        border-radius: 20px;
+        background: #fffaf2;
         text-align: center;
       }
       .boot-mark {
@@ -108,39 +208,11 @@
         font-weight: 800;
         line-height: 1.25;
       }
-      /* Ink-outlined track with a hard sticker shadow, honey fill. */
-      .boot-bar {
-        height: 16px;
-        border: 3px solid #3a2216;
-        border-radius: 999px;
-        background: #fffaf2;
-        box-shadow: 0 4px 0 0 #3a2216;
-        overflow: hidden;
-      }
-      /* --boot-p (0–1) is set by the boot script as files arrive. */
-      .boot-bar > span {
-        display: block;
-        height: 100%;
-        border-radius: inherit;
-        background: #ffc145;
-        transform-origin: left;
-        transform: scaleX(max(0.04, var(--boot-p, 0)));
-        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      #boot.is-done .boot-bar > span {
-        transform: none;
-      }
-      .boot-row {
-        display: flex;
-        justify-content: space-between;
-        gap: 8px;
+      .boot-text {
         margin: 12px 0 0;
         font-size: 14px;
         font-weight: 700;
         color: #6e4f3c;
-      }
-      .boot-pct {
-        font-variant-numeric: tabular-nums;
       }
       #boot.is-slow .boot-text {
         color: #7a4a00;
@@ -175,8 +247,6 @@
       #boot.is-failed .boot-text {
         color: #b3261e;
       }
-      #boot.is-failed .boot-bar,
-      #boot.is-failed .boot-pct,
       #boot.is-failed .boot-tip {
         display: none;
       }
@@ -210,7 +280,7 @@
       @media (prefers-reduced-motion: reduce) {
         .boot-mark,
         .boot-steam,
-        .boot-bar > span {
+        .bulbs circle {
           animation: none;
           transition: none;
         }
@@ -218,6 +288,19 @@
     </style>
   </head>
   <body>
+    <div id="street">
+      <img id="street-pic" class="street-pic" alt="" decoding="async" fetchpriority="low" />
+      <!-- The only progress display (#263): 18 bulbs, all lit = 100 %. __cstBulbs in the
+           boot script lights them, then src/ui/core/bulbs.ts through it. -->
+      <div id="bulbs" class="bulbs" role="progressbar" aria-label="Tải quán 3D" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <svg viewBox="0 0 500 60" aria-hidden="true" focusable="false">
+          <path d="M8 8Q129 68 250 8Q371 68 492 8" />
+          <circle cx="21" cy="23" r="8" /> <circle cx="48" cy="34" r="8" /> <circle cx="75" cy="41" r="8" /> <circle cx="102" cy="46" r="8" /> <circle cx="129" cy="47" r="8" /> <circle cx="156" cy="46" r="8" />
+          <circle cx="183" cy="41" r="8" /> <circle cx="210" cy="34" r="8" /> <circle cx="237" cy="23" r="8" /> <circle cx="263" cy="23" r="8" /> <circle cx="290" cy="34" r="8" /> <circle cx="317" cy="41" r="8" />
+          <circle cx="344" cy="46" r="8" /> <circle cx="371" cy="47" r="8" /> <circle cx="398" cy="46" r="8" /> <circle cx="425" cy="41" r="8" /> <circle cx="452" cy="34" r="8" /> <circle cx="479" cy="23" r="8" />
+        </svg>
+      </div>
+    </div>
     <div id="boot" role="status">
       <div class="boot-card">
         <!-- Cup mascot, same drawing as the Main Menu logo (design/t237-cartoon #mascot). -->
@@ -234,8 +317,7 @@
           <path class="ln" d="M40 63q6 7 12 0" />
         </svg>
         <p class="boot-title">Coffee Shop Tycoon 3D</p>
-        <div class="boot-bar" aria-hidden="true"><span></span></div>
-        <p class="boot-row"><span class="boot-text">Đang mở quán…</span><span class="boot-pct" aria-hidden="true"></span></p>
+        <p class="boot-text">Đang mở quán…</p>
         <p class="boot-tip"></p>
         <button class="boot-retry" type="button" hidden>Thử lại</button>
       </div>
@@ -248,7 +330,7 @@
       // languages come from the catalogue (bootTexts in src/ui/core/tips.ts).
       // A failed script or stylesheet shows "Thử lại".
       (function () {
-        var assets = (window.__cstAssets = /*CST_ASSETS*/ { boot: [], scene: [], en: [] });
+        var assets = (window.__cstAssets = /*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] });
         var texts = /*CST_BOOT*/ {};
         // The language (#134): the one saved in Settings, else the browser's
         // first (detectLanguage in src/save/settings.ts); set before the first paint.
@@ -277,6 +359,60 @@
             document.head.appendChild(link);
           });
         }
+        // The street picture (#263): the hour of the shop when the newest save is of an open
+        // day (latestSave and OPEN_PHASES in mainMenu.ts), else the hour of the device.
+        var now = new Date();
+        var minute = now.getHours() * 60 + now.getMinutes();
+        try {
+          var newest = 0;
+          var inShop = null;
+          for (var i = 0; i < localStorage.length; i++) {
+            var key = localStorage.key(i);
+            if (key.indexOf('cst3d:save:') !== 0) continue;
+            try {
+              var file = JSON.parse(localStorage.getItem(key));
+              var s = file.state;
+              if (!(file.savedAt > newest) || !s) continue;
+              newest = file.savedAt;
+              inShop = /^(opening|peak|closing)$/.test(s.phase) && typeof s.minute === 'number' ? s.minute : null;
+            } catch (e) {} // a broken slot: the next one
+          }
+          if (inShop !== null) minute = inShop;
+        } catch (e) {}
+        // Dusk is half way at 17:45 (dayCycle.ts).
+        var evening = minute >= 1065 || minute < 300;
+        if (evening) document.getElementById('street').classList.add('is-evening');
+        var pic = document.getElementById('street-pic');
+        pic.addEventListener('load', function () {
+          pic.classList.add('is-in');
+        });
+        // From the second visit on the Service Worker holds every file (#193). A first visit
+        // spends its network on the game: the picture waits until the menu is up, and the text
+        // stays in the device's font (tokens.css), so two of Nunito's files are not asked for.
+        var worker;
+        try {
+          worker = navigator.serviceWorker;
+        } catch (e) {} // an iframe with sandbox: no worker there
+        var cached = !!(worker && worker.controller);
+        var showPicture = function () {
+          pic.src = evening ? './street-evening.webp' : './street-day.webp';
+        };
+        if (cached) {
+          showPicture();
+          // `optional` faces (fonts.css) are used only when they are there for the menu's first paint.
+          document.documentElement.classList.add('has-nunito');
+          (assets.fonts || []).forEach(function (file) {
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'font';
+            link.type = 'font/woff2';
+            link.crossOrigin = '';
+            link.setAttribute('data-optional', '');
+            link.href = './' + file;
+            document.head.appendChild(link);
+          });
+        } else window.addEventListener('DOMContentLoaded', showPicture); // after main.ts
+
         var T = texts[lang] || {};
         var tips = T.tips || [];
         // Tips about keys only where there is a keyboard (#201): the query of TOUCH_MEDIA in src/ui/core/keyHint.ts.
@@ -284,29 +420,36 @@
         if (!touch) tips = tips.concat(T.keyTips || []);
         var boot = document.getElementById('boot');
         var text = boot.querySelector('.boot-text');
-        var pct = boot.querySelector('.boot-pct');
         var retry = boot.querySelector('.boot-retry');
         var failed = false;
         if (T.opening) text.textContent = T.opening;
         if (T.retry) retry.textContent = T.retry;
         var tip = Math.floor(Math.random() * tips.length) || 0;
-        window.__cstTip = tip;
         if (tips.length) boot.querySelector('.boot-tip').textContent = tips[tip];
 
+        // Bulbs: share p (0–1) of the whole load, at `now` percent. All 18 only when the shop is ready.
+        var bulbs = document.getElementById('bulbs');
+        var bulb = bulbs ? bulbs.querySelectorAll('circle') : [];
+        if (bulbs && T.bar) bulbs.setAttribute('aria-label', T.bar);
+        window.__cstBulbs = function (percent) {
+          if (!bulbs) return;
+          bulbs.setAttribute('aria-valuenow', String(percent));
+          for (var i = 0; i < bulb.length; i++) bulb[i].setAttribute('class', i < Math.floor((percent * bulb.length) / 100) ? 'is-lit' : '');
+        };
+
+        // Until the menu is up: the bytes of its files, as the 'code' part (55 of 100) of
+        // the whole list, the way codeAssets and LOAD_COMPONENTS in loadProgress.ts go on.
+        var CODE_WEIGHT = 0.55;
         var total = 0;
         var got = 0;
         var done = {};
-        assets.boot.forEach(function (f) {
+        assets.boot.concat(assets.scene).forEach(function (f) {
           total += f[1];
         });
-        function show() {
-          var p = total ? got / total : 0;
-          boot.style.setProperty('--boot-p', String(p));
-          if (total) pct.textContent = Math.round(p * 100) + '%';
-        }
         if (total && window.PerformanceObserver) {
           try {
-            new PerformanceObserver(function (list) {
+            var watch = new PerformanceObserver(function (list) {
+              if (gone()) return watch.disconnect();
               list.getEntries().forEach(function (e) {
                 var path = e.name.split(/[?#]/)[0];
                 assets.boot.forEach(function (f) {
@@ -316,13 +459,13 @@
                   }
                 });
               });
-              show();
-            }).observe({ type: 'resource', buffered: true });
+              window.__cstBulbs(Math.floor((got / total) * CODE_WEIGHT * 100));
+            });
+            watch.observe({ type: 'resource', buffered: true });
           } catch (e) {}
         }
-        show();
 
-        // Once the menu is up (is-done) the menu's own loading line takes over.
+        // Once the menu is up (is-done) the menu says what goes wrong.
         function gone() {
           return !boot.isConnected || boot.classList.contains('is-done');
         }
@@ -369,8 +512,8 @@
         setTimeout(function () {
           if (failed || gone()) return;
           boot.classList.add('is-slow');
-          text.textContent = T.slow || 'Mạng đang chậm, game vẫn đang tải…';
-        }, 5000);
+          text.textContent = T.slow || 'Mạng đang chậm, quán vẫn đang mở.';
+        }, 8000);
       })();
     </script>
     <canvas id="scene"></canvas>

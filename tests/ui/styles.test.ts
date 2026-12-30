@@ -194,8 +194,8 @@ describe('tokens.css', () => {
     expect(token('--size-hud-row')).toBe('48px');
   });
 
-  it('puts Nunito first in the base font stack', () => {
-    expect(token('--font-family-base')).toMatch(/^'Nunito',/);
+  it('puts Nunito first in the base font stack once it is in the cache', () => {
+    expect(tokensCss).toMatch(/:root\.has-nunito \{\s*--font-family-base: 'Nunito',/);
   });
 
   it('zeroes the long animations for reduced motion', () => {

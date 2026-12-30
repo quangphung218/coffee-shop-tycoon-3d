@@ -132,7 +132,7 @@ describe('renderWeekCard', () => {
       for (const s of [DATA.shopName, 'Tuần 2 · Khó · Cấp 3 · Quán nhỏ', 'Ngày 8–14', '82/100', '+500.000đ', '28.000.000đ', ' / 25.000.000đ', '112% mục tiêu', '−1.200.000đ', '0% mục tiêu', '4,4', ' / 4,0 sao', 'Ngày 8', '4200k', 'Coffee Shop Tycoon 3D · example.test/cafe']) {
         expect(drawn, s).toContain(s);
       }
-      expect(calls.filter((c) => c.name === 'fillText').every((c) => c.font.endsWith("px 'Nunito', sans-serif"))).toBe(true);
+      expect(calls.filter((c) => c.name === 'fillText').every((c) => c.font.endsWith("px 'Nunito Canvas', 'Nunito', sans-serif"))).toBe(true);
     } finally {
       document.documentElement.style.removeProperty('--font-family-base');
     }

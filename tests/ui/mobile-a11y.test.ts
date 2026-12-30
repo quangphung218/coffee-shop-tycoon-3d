@@ -120,19 +120,22 @@ describe('#139 long press and tap on game chrome', () => {
   });
 });
 
-describe('#140 Tiếp tục while the 3D scene loads', () => {
-  it('the button itself never clips (only its ::before fill is cut)', () => {
-    const preparing = ALL.filter((r) => r.selectors.some((s) => s.startsWith('.btn.is-preparing') && !s.includes('::before')));
-    expect(preparing.length).toBeGreaterThan(0);
-    for (const r of preparing) expect(r.decls.get('overflow'), r.selectors.join(', ')).toBeUndefined();
-    expect(valuesOf('.btn.is-preparing::before', 'clip-path')).toEqual(['inset(0 calc(100% - var(--prep, 0) * 100%) 0 0)']);
-    expect(valuesOf('.btn.is-preparing::before', 'border-radius')).toEqual(['inherit']);
+describe('#140 Tiếp tục and the note on it', () => {
+  it('the button itself never clips', () => {
+    const noted = ALL.filter((r) => r.selectors.some((s) => /^\.btn\.is-(entering|failed)/.test(s)));
+    expect(noted.length).toBeGreaterThan(0);
+    for (const r of noted) expect(r.decls.get('overflow'), r.selectors.join(', ')).toBeUndefined();
   });
 
-  it('beside a detail line the note takes its own whole row', () => {
-    expect(valuesOf('.btn.is-preparing:has(> .btn-sm-text + .btn-prep)', 'flex-wrap')).toEqual(['wrap']);
-    expect(valuesOf('.btn-sm-text + .btn-prep', 'flex-basis')).toEqual(['100%']);
-    expect(valuesOf('.btn-sm-text + .btn-prep', 'white-space')).toEqual(['nowrap']);
+  it('"Đang mở cửa…" lies over the texts, which keep their room (#263)', () => {
+    expect(valuesOf('.btn.is-entering > .btn-prep', 'position')).toEqual(['absolute']);
+    expect(valuesOf('.btn.is-entering > :not(.btn-prep)', 'visibility')).toEqual(['hidden']);
+  });
+
+  it('beside a detail line "Chưa tải được" takes its own whole row', () => {
+    expect(valuesOf('.btn.is-failed:has(> .btn-sm-text + .btn-prep)', 'flex-wrap')).toEqual(['wrap']);
+    expect(valuesOf('.btn.is-failed > .btn-sm-text + .btn-prep', 'flex-basis')).toEqual(['100%']);
+    expect(valuesOf('.btn.is-failed > .btn-sm-text + .btn-prep', 'white-space')).toEqual(['nowrap']);
   });
 });
 

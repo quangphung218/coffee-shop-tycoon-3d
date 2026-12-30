@@ -101,10 +101,14 @@ button:not([aria-disabled='true'], :disabled):active .ic,
   border-top: var(--size-border-thin) solid var(--border-subtle);
 }
 
-/* Full-screen layers: menu screens and the pause overlay. */
+/* Full-screen layers: menu screens and the pause overlay. #ui ends at the safe
+   area (index.html): the background reaches the screen's edges, under a clear
+   border as wide as the insets that keeps the content and the scroll inside. */
 .ui-screen {
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--safe-top, 0px)) calc(-1 * var(--safe-right, 0px)) calc(-1 * var(--safe-bottom, 0px)) calc(-1 * var(--safe-left, 0px));
+  border: 0 solid transparent;
+  border-width: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
   overflow: auto;
   display: flex;
   align-items: center;
@@ -114,9 +118,37 @@ button:not([aria-disabled='true'], :disabled):active .ic,
 .ui-screen.is-scrim {
   background: var(--surface-scrim);
 }
+/* The menu fades over the opening shop (menuShell.ts); it is `hidden`, so out
+   of reach, from the start. */
+.ui-screen.is-leaving {
+  display: flex !important;
+  pointer-events: none;
+  animation: screen-leave 200ms linear forwards;
+}
+@keyframes screen-leave {
+  to {
+    opacity: 0;
+  }
+}
+/* A long press on the menu selects nothing (it has no input and no code to copy). */
+.ui-screen.is-menu {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 .ui-screen.is-menu {
   justify-content: flex-start;
   padding-left: max(var(--space-4), 8vw);
+}
+/* Held upright, the menu stands at the bottom and the shop front shows over it (#263). */
+@media (orientation: portrait) {
+  .ui-screen.is-menu {
+    justify-content: center;
+    padding: var(--space-4);
+  }
+  .ui-screen.is-menu > .card {
+    margin: auto 0 0;
+  }
 }
 .card {
   background: var(--surface-panel-solid);
@@ -369,8 +401,8 @@ kbd {
   flex-direction: column;
   gap: var(--space-3);
 }
-/* 3D scene loading (src/ui/core/sceneGate.ts): a line under the menu, New
-   Game and Load cards, and the play buttons filling with the real progress. */
+/* 3D scene loading (src/ui/core/sceneGate.ts): what is slow or failed, on the
+   menu, New Game and Load cards. The progress is on the bulbs (index.html). */
 .scene-load {
   margin-top: var(--space-4);
   display: grid;
@@ -378,36 +410,14 @@ kbd {
   font-size: var(--font-size-sm);
   color: var(--text-muted);
 }
-.scene-load-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
+.scene-load-msg {
   font-weight: var(--font-weight-bold);
-  color: var(--text-primary);
 }
 .scene-load.is-slow .scene-load-msg {
   color: var(--text-warning);
 }
 .scene-load.is-failed .scene-load-msg {
   color: var(--text-danger);
-}
-.scene-load-pct {
-  font-variant-numeric: tabular-nums;
-}
-.scene-load-bar {
-  height: 12px;
-  border: var(--size-outline-sm) solid var(--border-outline);
-  border-radius: var(--radius-pill);
-  background: var(--data-track);
-  overflow: hidden;
-}
-.scene-load-bar > span {
-  display: block;
-  height: 100%;
-  background: var(--data-bar);
-  transform-origin: left;
-  transform: scaleX(0);
-  transition: transform var(--duration-slow) var(--easing-out);
 }
 .scene-load-list {
   display: grid;
@@ -439,61 +449,84 @@ kbd {
   padding: 0 var(--space-3);
   font-size: var(--font-size-sm);
 }
-.scene-load-tip {
-  display: flex;
-  gap: var(--space-1);
-  align-items: flex-start;
-}
 .scene-load > .btn {
   justify-self: start;
 }
-/* #140: only the progress fill is clipped (to the button's inner corners),
-   never the text: a third wrapped line used to lose its descenders and the
-   dot of "bị". */
-.btn.is-preparing {
+/* A tap that waits for the scene (#263): "Đang mở cửa…" lies over the button's
+   own texts, which keep their room, so nothing moves. */
+.btn.is-entering {
   position: relative;
-  isolation: isolate;
+  color: transparent;
 }
-.btn.is-preparing::before {
-  content: '';
+.btn.is-entering > :not(.btn-prep) {
+  visibility: hidden;
+}
+.btn.is-entering > .btn-prep {
   position: absolute;
   inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--data-bar);
-  opacity: 0.55;
-  /* Cut from the right, not scaled: a scaled box would squeeze its rounded
-     left corners out past the button's own. */
-  clip-path: inset(0 calc(100% - var(--prep, 0) * 100%) 0 0);
-  transition: clip-path var(--duration-slow) var(--easing-out);
-}
-.btn.is-failed::before {
-  display: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-tight);
+  text-align: center;
 }
 .btn-prep {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
-  font-variant-numeric: tabular-nums;
+}
+.btn.is-failed > .btn-prep {
   margin-left: auto;
 }
-/* #140: beside a detail line (Tiếp tục and its save) the note takes its own
-   row under it, whole, instead of a third column broken word by word. The
-   menu card is at most 440 px wide at every viewport, so this is the layout
-   on a phone and on a desktop alike. */
-.btn.is-preparing:has(> .btn-sm-text + .btn-prep) {
+/* #140: beside a detail line (Tiếp tục and its save) "Chưa tải được" takes its
+   own row under it, whole, instead of a third column broken word by word. */
+.btn.is-failed:has(> .btn-sm-text + .btn-prep) {
   flex-wrap: wrap;
   row-gap: var(--space-1);
   padding-block: var(--space-2);
 }
 /* Basis 0 keeps the detail on the label's row (wrapping inside it), as without the note. */
-.btn.is-preparing > .btn-sm-text:has(+ .btn-prep) {
+.btn.is-failed > .btn-sm-text:has(+ .btn-prep) {
   flex: 1 1 0;
 }
-.btn-sm-text + .btn-prep {
+.btn.is-failed > .btn-sm-text + .btn-prep {
   flex-basis: 100%;
   margin-left: 0;
   text-align: right;
   white-space: nowrap;
+}
+/* The lines under the buttons share one place, kept from the start: one that
+   comes or goes moves nothing (#263). Only a failed scene next to a newer
+   build shows both, one under the other. */
+.menu-status {
+  display: grid;
+  align-items: start;
+}
+.menu-status > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.menu-status > .menu-update {
+  display: flex !important;
+  visibility: hidden;
+}
+.menu-status > .menu-update:not([hidden]) {
+  visibility: visible;
+}
+.menu-status .scene-load {
+  display: grid !important;
+  visibility: hidden;
+}
+.menu-status .scene-load:not([hidden]) {
+  visibility: visible;
+}
+.menu-status:has(> .menu-update:not([hidden])) > .scene-status:has(> .scene-load:not([hidden])) {
+  grid-row: 2;
+}
+/* Holds the text's room while the status line is still empty. */
+.menu-status [data-text]:empty::before {
+  content: attr(data-text);
 }
 /* "Có bản mới" + Tải lại (#193). The button goes under the text when the two do not fit one line. */
 .menu-update {
@@ -2793,6 +2826,12 @@ legend {
 .phase-pill:focus-visible {
   border-color: transparent;
 }
+/* The menu puts the focus on its main button by itself, which a touch screen
+   showed as a ring: no ring before a key press (.has-keys, menuShell.ts). */
+html:not(.has-keys) .ui-screen.is-menu .btn:focus-visible {
+  border-color: var(--border-outline);
+  outline-color: transparent;
+}
 .input:focus-visible {
   caret-color: var(--focus-ring);
 }
@@ -3708,6 +3747,19 @@ legend {
     max-width: calc(100% - 2 * var(--space-2));
   }
 }
+/* A wider phone whose notch leaves #ui under 800 px (844 px less 2 × 47): the
+   same, as a media query cannot read the safe area. --ui-short is over 0 then. */
+@media (min-width: 800px) and (max-height: 500px) {
+  #ui {
+    --ui-short: calc((800px - (100vw - var(--safe-left, 0px) - var(--safe-right, 0px))) * 999);
+  }
+  #ui > .panel {
+    bottom: clamp(var(--space-2), var(--ui-short), var(--dock-h, var(--dock-space)) + var(--space-2));
+  }
+  .dock {
+    max-width: max(100% - min(var(--size-panel), 42vw) - var(--space-3) - 2 * var(--space-2), min(var(--ui-short), 100% - 2 * var(--space-2)));
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   #ui *,
@@ -3800,7 +3852,7 @@ html.reduce-motion .range::-moz-range-thumb {
    before the screens, so Pause and Settings still show above it. */
 .skip-overlay {
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--safe-top, 0px)) calc(-1 * var(--safe-right, 0px)) calc(-1 * var(--safe-bottom, 0px)) calc(-1 * var(--safe-left, 0px));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3831,5 +3883,13 @@ html.reduce-motion .range::-moz-range-thumb {
       'main main'
       'pause menu'
       'skip skip';
+  }
+}
+
+/* Small screens: room over the card for the bulbs (index.html, #263). Last, so
+   it wins over the paddings above. */
+@media (max-width: 640px) and (orientation: landscape), (max-height: 700px) and (orientation: portrait) {
+  .ui-screen.is-menu {
+    padding-top: 64px;
   }
 }
