@@ -35,6 +35,8 @@ const CAMERA = { yaw: 0.3, pitch: 0.13, target: { x: 0, y: 2.12, z: 6 }, distanc
 const PASSES = [
   // The grass, up to the horizon just over the wall.
   [['y', 1, -0.05], ['z', -1, 14]],
+  // What grows behind the house (lawn.ts).
+  [['y', 1, 0.4], ['z', 1, -5.8], ['z', -1, 14]],
   // Pavements and road, without what stands on them.
   [['z', -1, -9.4], ['z', 1, 12.5], ['y', 1, 0.125]],
   [['z', -1, -12.5], ['z', 1, 19.6], ['y', 1, 0.03]],
@@ -107,6 +109,8 @@ function streetView() {
         scene.traverse((o) => {
           if (!o.visible) return;
           const at = o.isInstancedMesh ? Array.from({ length: o.count }, (_, i) => o.instanceMatrix.array[i * 16 + 14]) : [];
+          // A guest who came in since the save was made, a passer-by: #263 draws the people of the live scene.
+          if (o.children.some((c) => c.isSkinnedMesh)) hidden.push(o);
           // Traffic: its shadow would lie on an empty road.
           if (o.isSprite || (at.length > 0 && o.castShadow && at.every((z) => z > v.road[0] && z < v.road[1]))) hidden.push(o);
         });

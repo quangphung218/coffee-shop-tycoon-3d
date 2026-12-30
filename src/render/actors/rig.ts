@@ -232,7 +232,7 @@ function buildBody(d: Detail): BodyMesh {
     // A short sleeve down to the elbow, and the bare arm out of it.
     const ax = (y: number): number => side * (SHOULDER_X + ((SHOULDER_Y - y) / (SHOULDER_Y - ELBOW_Y)) * (ELBOW_X - SHOULDER_X));
     const ring = (y: number, r: number): [number, number, number, number] => [y, ax(y), 0, r];
-    s.on(SLOT.shirt, arm, elbow).tube([ring(0.956, 0.001), ring(0.944, 0.034), ring(0.915, 0.053), ring(0.78, 0.055), ring(0.735, 0.054), ring(0.705, 0.052), ...(d.fine ? [ring(0.703, 0.038)] : [])], d.sides);
+    s.on(SLOT.shirt, arm, elbow).tube([ring(0.956, 0.001), ring(0.944, 0.034), ring(0.915, 0.053), ring(0.78, 0.055), ...(d.fine ? [ring(0.735, 0.054), ring(0.705, 0.052), ring(0.703, 0.038)] : [ring(0.705, 0.052)])], d.sides);
     s.on(SLOT.skin, arm, elbow).tube([ring(0.76, 0.04), ring(0.73, 0.04), ring(0.69, 0.04), ring(0.57, 0.036)], d.sides);
     s.on(SLOT.skin, arm + 1).blob([side * HAND_X, HAND_Y, 0], [0.05, 0.053, 0.05], [0.05, 0.053, 0.05], d.small);
   }

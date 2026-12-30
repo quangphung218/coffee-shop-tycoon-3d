@@ -138,13 +138,15 @@ describe('triangles of one person', () => {
   });
 
   it('keeps every head, with its hair, under the tags', () => {
-    for (let look = 0; look < 8; look++) {
-      const ch = createCharacter({ role: 'customer', look });
+    // The knit beanie is the only thing a guest wears on the head.
+    for (const [look, persona] of [0, 1, 2, 3, 4, 5, 6, 7].flatMap((l) => [[l, undefined], [l, 'regular']] as const)) {
+      const ch = createCharacter({ role: 'customer', look, persona });
       posed(ch, restPose());
       let top = 0;
       eachVertex(ch, (p) => (top = Math.max(top, p.y)));
       expect(top).toBeGreaterThan(1.25);
       const box = new Box3().setFromObject(slots(ch).hair, true);
+      if (persona) box.expandByObject(slots(ch).accessory, true);
       expect(Math.max(top, box.max.y)).toBeLessThan(ch.labelAnchor.position.y - 0.08);
     }
   });

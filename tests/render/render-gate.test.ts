@@ -461,6 +461,8 @@ describe('World.update with the game paused (#111)', () => {
       frames(w, render, state, 80);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(scene.getObjectByName('contact-shadows')).toBeUndefined();
+      // The plain lawn stays.
+      expect(scene.getObjectByName('lawn')!.visible).toBe(true);
       expect(shadowDraws()).toBeGreaterThan(0);
       expect(sun.shadow.intensity).toBeCloseTo(0.62);
     } finally {
