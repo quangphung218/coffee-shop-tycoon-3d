@@ -41,7 +41,7 @@ import type { DayStats, GameState, MenuItemId, SellWay, StreetPart, StreetReason
  * way to sell would bring, the goal that follows from the best one, the
  * numbers the Monday screen reads and the reason the report gives. Pure reads
  * of the state, but for the functions that keep `week.street` and `week.goal`:
- * refreshStreetGoal, sampleStreetDay and bookStreetDay.
+ * refreshStreetGoal, bookStreetDay and rebookStreetDays.
  */
 
 /** A smooth minimum: close to the smaller of the two, a little under it where they meet. */
@@ -176,7 +176,7 @@ function partOf(state: GameState, index: number, stories: readonly StreetStoryId
   const options = optionsOf(size, stories);
   const best = options[bestOf(options)];
   const big = Math.pow(Math.max(1, (best.revenue * WEEK_LENGTH) / STREET_GOAL_BIG_REVENUE), STREET_GOAL_BIG_POWER);
-  const share = streetGoalShare(index, stories.length) * STREET_GOAL_DIFFICULTY[state.difficulty] * big;
+  const share = streetGoalShare(index, stories) * STREET_GOAL_DIFFICULTY[state.difficulty] * big;
   const revenue = Math.round(best.revenue * share);
   return {
     capacity: Math.round(size.capacity),
@@ -309,7 +309,7 @@ export function streetResult(state: GameState, result: Omit<WeekResult, 'street'
   let reason: StreetReasonCode;
   if (result.cups >= 3) reason = way === best ? 'full_best' : 'full';
   else if (result.stars < result.starsTarget) reason = 'stars_low';
-  else if (mine.profit < WRONG_WAY_SHARE * booked.ways[best].profit) {
+  else if (way !== best && mine.profit < WRONG_WAY_SHARE * booked.ways[best].profit) {
     if (wanted < capacity) reason = 'wrong_few_guests';
     else if (best === 'high') reason = 'wrong_price_low';
     else reason = best === 'hands' ? 'wrong_need_hands' : 'wrong_other';

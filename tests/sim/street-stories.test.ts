@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalRate } from '../../src/sim/customers';
-import { SELL_WAYS, STREET_STORIES, guestShare, wayArrivalMult, wayPriceMult, type WayOrUsual } from '../../src/sim/data/street';
+import { SELL_WAYS, STREET_GOAL_DIFFICULTY, STREET_GOAL_STORIES, STREET_STORIES, guestShare, storySet, streetGoalShare, wayArrivalMult, wayPriceMult, type StorySet, type WayOrUsual } from '../../src/sim/data/street';
 import { serviceCapacity } from '../../src/sim/demand';
 import { totalWages } from '../../src/sim/economy';
 import { bestSellWay, canSetSellWay, dispatch, nextWeekStories, sellWayOptions, shopCapacity, step, weekStories } from '../../src/sim/index';
@@ -9,9 +9,9 @@ import { itemPriceBand, itemWalkoutArrivalMult } from '../../src/sim/menuPrice';
 import { policyLevel, priceArrivalMult, priceStarBonus, priceWalkoutChance, sellPriceMult, staffSpeedMult, upgradePriceMult, wageMult } from '../../src/sim/policies';
 import { createNewGame } from '../../src/sim/state';
 import { streetResult } from '../../src/sim/streetWeek';
-import type { DayStats, GameState, SellWay, StreetStoryId, StreetWeek, WeekResult } from '../../src/sim/types';
+import type { Command, DayStats, Difficulty, GameState, SellWay, StreetStoryId, StreetWeek, WeekResult } from '../../src/sim/types';
 import { nextWeekGoal, scoreWeek, weekUpgradeCharge } from '../../src/sim/week';
-import { playDay } from '../integration/helpers';
+import { playDay, runOpenDay } from '../integration/helpers';
 
 /** The Monday of week `index`, reached without playing: the evening before, then next_day. */
 function monday(index: number, opts: { on?: boolean; seed?: number; staff?: number } = {}): GameState {
@@ -117,13 +117,13 @@ describe('share of guests who come in (#268)', () => {
   const WAYS: WayOrUsual[] = ['soft', 'usual', 'hands', 'high'];
   const shares = (stories: StreetStoryId[]) => WAYS.map((way) => Number(guestShare(way, stories).toFixed(4)));
 
-  it('follows the table of the issue', () => {
-    expect(shares(['rival'])).toEqual([1, 0.35, 0.35, 0.06]);
+  it('follows the table of docs/reports/street-stories.md', () => {
+    expect(shares(['rival'])).toEqual([1, 0.44, 0.44, 0.06]);
     expect(shares(['rush'])).toEqual([1, 1, 1, 0.12]);
     expect(shares(['feast'])).toEqual([1, 1, 1, 1]);
-    expect(shares(['rival', 'rush'])).toEqual([1, 0.26, 0.26, 0.0072]);
-    expect(shares(['feast', 'rival'])).toEqual([1, 0.408, 0.408, 0.248]);
-    expect(shares(['rush', 'feast'])).toEqual([1, 1, 1, 0.296]);
+    expect(shares(['rival', 'rush'])).toEqual([1, 0.32, 0.32, 0.0072]);
+    expect(shares(['feast', 'rival'])).toEqual([1, 0.4424, 0.4424, 0.2292]);
+    expect(shares(['rush', 'feast'])).toEqual([1, 1, 1, 0.2784]);
   });
 
   it('brings the crowd of the rush and the pull of the soft price', () => {
@@ -168,6 +168,16 @@ describe('the ways to sell', () => {
     };
     expect(minute(null)).toBeCloseTo(1);
     expect(minute('hands')).toBeCloseTo(1.3);
+  });
+
+  it('count in the capacity of a player who works alone', () => {
+    const alone = (way: SellWay | null) => {
+      const s = withStories(['rush'], way);
+      s.staff = [];
+      return serviceCapacity(s);
+    };
+    expect(alone('hands') / alone(null)).toBeCloseTo(1.3);
+    expect(alone('soft')).toBe(alone(null));
   });
 
   it('are picked on the first morning only', () => {
@@ -264,21 +274,21 @@ describe('the numbers of the Monday screen', () => {
     expect(JSON.stringify(s)).toBe(copy);
   });
 
-  it('give the capacity of the issue: brewing and serving under a soft minimum, brewing alone without a server', () => {
+  it('give the capacity of the shop: brewing and serving under a soft minimum, brewing alone without a server', () => {
     const alone = monday(3, { staff: 1 });
     for (const m of alone.menu) m.enabled = true;
     alone.shopLevel = 10;
-    expect(shopCapacity(alone)).toBe(Math.round(0.97 * serviceCapacity({ ...alone, weather: 'sunny' })));
+    expect(shopCapacity(alone)).toBe(Math.round(1.09 * serviceCapacity({ ...alone, weather: 'sunny' })));
 
     const s = monday(3);
     for (const m of s.menu) m.enabled = true;
     s.shopLevel = 10;
-    const brew = 0.97 * serviceCapacity({ ...s, weather: 'sunny' });
+    const brew = 1.09 * serviceCapacity({ ...s, weather: 'sunny' });
     const server = s.staff.find((m) => m.role === 'server')!;
     server.trait = undefined;
     const serve = shopCapacity(s);
     expect(serve).toBeLessThan(brew);
-    expect(serve).toBeGreaterThan(0.6 * Math.min(brew, 475 * server.speed));
+    expect(serve).toBeGreaterThan(0.6 * Math.min(brew, 530 * server.speed));
   });
 
   it('lead to the way the model counts as best: heads that fit in the shop times the profit of each', () => {
@@ -322,6 +332,104 @@ describe('the goal by the size of the shop', () => {
     const fired = s.week!.goal.revenue;
     expect(fired).toBeGreaterThan(bought.revenue);
     expect(fired).toBeLessThan(hired.revenue);
+  });
+
+  it('books a day at the largest crew it had, for staff sent off just before the doors close', () => {
+    const s = monday(3, { staff: 3 });
+    dispatch(s, { type: 'apply_restock' });
+    dispatch(s, { type: 'start_day' });
+    runOpenDay(s, { untilMinute: 19 * 60 + 30 });
+    const peak = structuredClone(street(s).peak!);
+    for (const m of s.staff) expect(dispatch(s, { type: 'assign_role', staffId: m.id, role: 'none' })).toBe(true);
+    expect(shopCapacity(s)).toBeLessThan(0.5 * peak.capacity);
+    runOpenDay(s);
+    expect(s.phase).toBe('report');
+    // The day is booked by now: at the crew of the morning, not at the empty shop that closed.
+    expect(street(s).peak).toBeUndefined();
+    expect(street(s).booked.capacity).toBe(peak.capacity);
+    expect(street(s).booked.profit).toBeGreaterThanOrEqual(peak.profit);
+  });
+
+  /** What the goal asks of the revenue of the best way's week. */
+  function asked(s: GameState): number {
+    const best = sellWayOptions(s).find((o) => o.way === bestSellWay(s))!;
+    return s.week!.goal.revenue / (7 * best.revenue);
+  }
+  /** Sets the week's goal again, as any command that changes the size of the shop does. */
+  const look = (s: GameState) => {
+    delete street(s).peak;
+    expect(dispatch(s, { type: 'set_auto_assign', enabled: false })).toBe(true);
+  };
+
+  it('asks its share of the best way by the story, and by the difficulty', () => {
+    const sets: Record<StorySet, StreetStoryId[]> = { feast: ['feast'], rival: ['rival'], rush: ['rush'], 'feast+rival': ['rival', 'feast'], 'feast+rush': ['rush', 'feast'], 'rival+rush': ['rush', 'rival'] };
+    for (const [key, stories] of Object.entries(sets) as [StorySet, StreetStoryId[]][]) {
+      expect(storySet(stories)).toBe(key);
+      for (const difficulty of ['easy', 'normal', 'hard'] as Difficulty[]) {
+        // One staff member: a shop below the revenue from which the size counts.
+        const s = monday(stories.length > 1 ? 5 : 3, { staff: 1 });
+        s.difficulty = difficulty;
+        street(s).stories = stories;
+        look(s);
+        const week = stories.length > 1 ? 1.02 : 1.08;
+        expect(streetGoalShare(stories.length > 1 ? 5 : 3, stories)).toBeCloseTo(week * STREET_GOAL_STORIES[key]);
+        expect(asked(s), `${key}, ${difficulty}`).toBeCloseTo(week * STREET_GOAL_STORIES[key] * STREET_GOAL_DIFFICULTY[difficulty], 2);
+      }
+    }
+    expect(STREET_GOAL_DIFFICULTY.easy).toBeLessThan(STREET_GOAL_DIFFICULTY.normal);
+    expect(STREET_GOAL_DIFFICULTY.hard).toBeGreaterThan(STREET_GOAL_DIFFICULTY.normal);
+  });
+
+  it('asks a little more of a large shop', () => {
+    const s = withStories(['feast']);
+    s.upgrades = { better_machine: 3, fast_machine: 3, tables: 3, expand_area: 1 };
+    for (const m of s.staff) m.speed = 3;
+    s.rating = 5;
+    look(s);
+    const revenue = 7 * sellWayOptions(s).find((o) => o.way === bestSellWay(s))!.revenue;
+    expect(revenue).toBeGreaterThan(130_000_000);
+    expect(asked(s) / streetGoalShare(3, ['feast'])).toBeCloseTo((revenue / 100_000_000) ** 0.04, 3);
+  });
+
+  it('asks for a profit of a tenth of the revenue at least, for a shop whose every way loses money', () => {
+    const s = withStories(['rival']);
+    for (const m of s.staff) m.wagePerDay = 50_000_000;
+    look(s);
+    expect(sellWayOptions(s).every((o) => o.profit < 0)).toBe(true);
+    expect(s.week!.goal.profit! / s.week!.goal.revenue).toBeCloseTo(0.1, 1);
+    expect(s.week!.goal.profit).toBeGreaterThan(0);
+  });
+
+  it('is set again by every command that changes the size of the shop', () => {
+    const commands: Record<string, (s: GameState) => Command> = {
+      hire_staff: (s) => ({ type: 'hire_staff', candidateId: s.candidates[0]!.id, role: 'barista' }),
+      fire_staff: (s) => ({ type: 'fire_staff', staffId: s.staff[0]!.id }),
+      assign_role: (s) => ({ type: 'assign_role', staffId: s.staff[0]!.id, role: 'none' }),
+      set_auto_assign: () => ({ type: 'set_auto_assign', enabled: true }),
+      buy_upgrade: () => ({ type: 'buy_upgrade', upgradeId: 'fast_machine' }),
+      remove_decor: () => ({ type: 'remove_decor', upgradeId: 'plants' }),
+      train_staff: (s) => ({ type: 'train_staff', staffId: s.staff[0]!.id }),
+    };
+    for (const [name, command] of Object.entries(commands)) {
+      const s = monday(3);
+      s.upgrades.plants = 1;
+      s.staff[0]!.exp = 10_000;
+      s.retention = { ...s.retention!, tickets: 100 };
+      street(s).peak = undefined;
+      s.week!.goal = { revenue: 1, stars: 4, profit: 1 };
+      expect(dispatch(s, command(s)), name).toBe(true);
+      expect(s.week!.goal.revenue, name).toBeGreaterThan(1_000_000);
+    }
+
+    // The morning hands out roles after the day has begun: the goal is that of the staff at work.
+    const s = monday(3);
+    dispatch(s, { type: 'apply_restock' });
+    playDay(s);
+    s.autoAssign = true;
+    for (const m of s.staff) m.role = 'none';
+    expect(dispatch(s, { type: 'next_day' })).toBe(true);
+    expect(s.staff.some((m) => m.role === 'barista')).toBe(true);
+    expect(street(s).peak!.capacity).toBe(shopCapacity(s));
   });
 
   it('sees staff called back during the day at the next hour, without a command', () => {
@@ -436,8 +544,15 @@ describe('the reason of the report', () => {
     expect(reasonOf('soft', { hands: [900, 100], soft: [900, 92.9] }).reason).toBe('wrong_need_hands');
   });
 
+  it('never calls the best way wrong, not even when every way loses money', () => {
+    const loss = { soft: [390, -10], high: [60, -50], hands: [390, -60], usual: [390, -40] } as const;
+    const ways = loss as unknown as Parameters<typeof reasonOf>[1];
+    expect(reasonOf('soft', ways)).toMatchObject({ best: 'soft', reason: 'profit_short' });
+    expect(reasonOf('high', ways)).toMatchObject({ best: 'soft', reason: 'wrong_few_guests' });
+  });
+
   it('carries the numbers, no text', () => {
     const r = reasonOf('hands', { soft: [900, 100], hands: [190, 40] }, {}, [day({ outOfStock: { latte: 6 }, missedDemand: { mocha: 4, latte: -4 } }), day({ customersServed: 200 })], 350);
-    expect(r).toEqual({ stories: ['rival'], way: 'hands', best: 'soft', reason: 'wrong_few_guests', capacity: 497, wanted: 190, served: 300, profitPerGuest: 0, stockouts: 10, stockoutShare: 0.013, rainDays: 0, profitShort: 40 });
+    expect(r).toEqual({ stories: ['rival'], way: 'hands', best: 'soft', reason: 'wrong_few_guests', capacity: 431, wanted: 190, served: 300, profitPerGuest: 0, stockouts: 10, stockoutShare: 0.013, rainDays: 0, profitShort: 40 });
   });
 });

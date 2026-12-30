@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cups, isPair, mean, medianGain, rowsOf, stockouts, streetSuite, topWay } from './street-suite';
+import { STORY_KEYS, cups, isPair, mean, medianGain, rowsOf, stockouts, streetSuite, topWay } from './street-suite';
 
 const SETS: [from: number, to: number][] = [[3, 6], [8, 12]];
 
@@ -19,6 +19,22 @@ streetSuite('good and casual player', [['good', 'normal'], ['casual', 'normal'],
       expect(got, pair ? 'two stories' : 'one story').toBeLessThanOrEqual(0.8);
     }
     expect(cups(rowsOf(plays('good'), 7, 7), 3)).toBeLessThanOrEqual(0.8);
+  });
+
+  it('good player: 3 cups in 40-75% of the weeks with each story and each pair, weeks 3-12', () => {
+    for (const key of STORY_KEYS) {
+      const got = cups(rowsOf(plays('good'), 3, 12, (r) => r.key === key), 3);
+      expect.soft(got, key).toBeGreaterThanOrEqual(0.4);
+      expect.soft(got, key).toBeLessThanOrEqual(0.75);
+    }
+  });
+
+  it('one way is best in at most 60% of the two-story weeks of the good player', () => {
+    expect(topWay(rowsOf(plays('good'), 5, 12, isPair))).toBeLessThanOrEqual(0.6);
+  });
+
+  it('the Monday numbers lead the good player to a way within 7% of the best one, on every Monday', () => {
+    expect(Math.min(...rowsOf(plays('good'), 3, 12).map((r) => r.readShare!))).toBeGreaterThanOrEqual(0.93);
   });
 
   it('casual player: a cup in 80% of weeks 3-6 and of the two-story weeks, in 75% of weeks 7-12', () => {

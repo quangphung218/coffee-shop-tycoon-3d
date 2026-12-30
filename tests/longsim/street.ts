@@ -4,13 +4,14 @@ import { UPGRADES } from '../../src/sim/data/upgrades';
 import { WEEK_LENGTH } from '../../src/sim/data/week';
 import { dailyRent, totalWages } from '../../src/sim/economy';
 import { bestSellWay, dispatch, nextUpgradeCost, sellWayOptions } from '../../src/sim/index';
-import { autoRestockSuggestion } from '../../src/sim/inventory';
+import { getIngredient } from '../../src/sim/data/ingredients';
+import { autoRestockSuggestion, restockPlan } from '../../src/sim/inventory';
 import { policyLevel } from '../../src/sim/policies';
 import { isUnlocked, weekDay, weekIndex } from '../../src/sim/progression';
 import { maxStaff } from '../../src/sim/staffGrowth';
 import { createNewGame } from '../../src/sim/state';
 import { nextUpgradeTicketCost, upgradeBlockedReason } from '../../src/sim/upgrades';
-import type { Difficulty, GameState, SellWay, StaffRole, StreetPart, StreetStoryId, UpgradeId } from '../../src/sim/types';
+import type { Difficulty, GameState, SellWay, Staff, StaffRole, StreetPart, StreetStoryId, UpgradeId } from '../../src/sim/types';
 import { runOpenDay } from '../integration/helpers';
 
 /**
@@ -88,7 +89,7 @@ export const TABLE: Record<string, SellWay> = {
   rush: 'hands',
   feast: 'high',
   'rival,rush': 'hands',
-  'feast,rival': 'high',
+  'feast,rival': 'soft',
   'feast,rush': 'high',
 };
 
@@ -162,21 +163,37 @@ function hire(state: GameState, roles: readonly StaffRole[], perDay: number): vo
   }
 }
 
+/** The shop as `crew` would staff it. */
+function staffedBy(state: GameState, crew: readonly Staff[]): GameState {
+  return { ...structuredClone(state), staff: structuredClone([...crew]) };
+}
+
+/**
+ * Buys what "Nhập gợi ý" would plan for `crew`. A player who sent the staff off
+ * knows who will work today; planned for an empty shop, the stock ran out and
+ * the trick lost for that, not for the rule that stops it.
+ */
+function restockFor(state: GameState, crew: readonly Staff[]): void {
+  for (const line of restockPlan(staffedBy(state, crew)).buy) {
+    dispatch(state, { type: 'buy_ingredient', ingredientId: line.id, packs: line.qty / getIngredient(line.id).packSize });
+  }
+}
+
 export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot, stories: boolean, weeks = 12): StreetRun {
   const state = createNewGame('Quán phố', difficulty, seed);
   if (stories) state.streetStories = true;
   const run: StreetRun = { rows: [] };
   let readShare: number | undefined;
+  /** The staff before a trick sent them off, until the shop has as many again. */
+  let crew: Staff[] = [];
   for (let day = 1; day <= weeks * WEEK_LENGTH; day++) {
     const trick = weekIndex(state) + (day % WEEK_LENGTH === 1 && day > 1 ? 1 : 0) >= 3 ? bot.trick : undefined;
     // Sent off on the evening before the goal is set, called back once the doors are open.
     const monday = day > 1 && day % WEEK_LENGTH === 1;
-    let away: { id: number; role: StaffRole }[] = [];
-    if (monday && trick === 'leave') {
-      away = state.staff.map((m) => ({ id: m.id, role: m.role }));
-      for (const m of away) dispatch(state, { type: 'assign_role', staffId: m.id, role: 'none' });
+    if (monday && (trick === 'leave' || trick === 'dismiss')) {
+      crew = structuredClone(state.staff);
+      for (const m of [...state.staff]) dispatch(state, trick === 'leave' ? { type: 'assign_role', staffId: m.id, role: 'none' } : { type: 'fire_staff', staffId: m.id });
     }
-    if (monday && trick === 'dismiss') for (const m of [...state.staff]) dispatch(state, { type: 'fire_staff', staffId: m.id });
     if (day > 1) dispatch(state, { type: 'next_day' });
     state.events = [];
     const week = weekIndex(state);
@@ -185,8 +202,7 @@ export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot,
     const street = state.week?.street;
     if (street && today === 1) {
       // A player who sent the staff off still knows what the shop is worth with them.
-      const shop = structuredClone(state);
-      for (const m of shop.staff) m.role = away.find((x) => x.id === m.id)?.role ?? m.role;
+      const shop = crew.length ? staffedBy(state, crew) : state;
       const read = readWay(shop);
       const best = bestSellWay(shop)!;
       const options = Object.fromEntries(sellWayOptions(shop).map((o) => [o.way, o.profit]));
@@ -205,14 +221,16 @@ export function playStreet(difficulty: Difficulty, seed: number, bot: StreetBot,
       if (campaign) dispatch(state, { type: 'start_campaign', campaignId: campaign.id });
     }
     hire(state, bot.roles, trick === 'dismiss' ? 3 : 1);
-    dispatch(state, { type: 'apply_restock' });
+    if (crew.length) restockFor(state, crew);
+    else dispatch(state, { type: 'apply_restock' });
     const saving = (trick === 'save_monday' && today !== 1) || (trick === 'save_tuesday' && today !== 2);
     if (!saving && week <= (bot.buyUntilWeek ?? Infinity)) {
       if (!bot.slowBuyer) buyCheapest(state, 100);
       else if (day % 3 === 0) buyCheapest(state, 1);
     }
     dispatch(state, { type: 'start_day' });
-    for (const m of away) dispatch(state, { type: 'assign_role', staffId: m.id, role: m.role });
+    if (trick === 'leave') for (const m of crew) dispatch(state, { type: 'assign_role', staffId: m.id, role: m.role });
+    if (trick === 'leave' || state.staff.length >= crew.length) crew = [];
     runOpenDay(state, { playEvery: bot.tapEvery });
     if (state.bankrupt) {
       run.bankruptDay = state.day;
