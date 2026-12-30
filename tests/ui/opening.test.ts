@@ -330,7 +330,8 @@ describe('the live scene goes on from the picture (#263)', () => {
     expect(main).toContain("getElementById('street')?.classList.contains('is-evening')");
     expect(main.match(/createMenuScene\(/g)).toEqual(main.match(/createMenuScene\(evening\)/g)!.map(() => 'createMenuScene('));
     expect(main.match(/createStreetScene\(/g)).toHaveLength(1);
-    expect(main).toContain('createStreetScene(evening, storage)');
+    // By day behind the picture of the night an update came in (#265).
+    expect(main).toContain('createStreetScene(evening && !mark?.next, storage)');
   });
 });
 

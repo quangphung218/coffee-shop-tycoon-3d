@@ -19,8 +19,14 @@ describe('the return mark', () => {
     const session = createMemoryStorage();
     leaveMark({ ...mark, next: true, panel: 'staff' }, session);
     expect(takeMark(session)).toEqual({ ...mark, next: true, panel: 'staff' });
-    session.setItem(RETURN_KEY, JSON.stringify({ ...mark, next: 1, panel: 3, more: 'x' }));
+    session.setItem(RETURN_KEY, JSON.stringify({ ...mark, next: 1, panel: 3, name: 7, card: '402px', more: 'x' }));
     expect(takeMark(session)).toEqual(mark);
+  });
+
+  it('carries the name and the height of the card of that night', () => {
+    const session = createMemoryStorage();
+    leaveMark({ ...mark, next: true, name: 'Quán Mây', card: 402 }, session);
+    expect(takeMark(session)).toEqual({ ...mark, next: true, name: 'Quán Mây', card: 402 });
   });
 
   it.each(['', '{', 'null', '[]', '"line:abc"', '{"slot":"line:abc"}', '{"slot":"line:","from":"1"}', '{"slot":"1","from":"1"}', '{"slot":3,"from":"1"}'])('a broken mark (%s) counts as none, and goes', (text) => {

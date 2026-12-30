@@ -1168,6 +1168,20 @@ Màn đêm là cảnh phố buổi tối giữa hai ngày, có thùng hàng ở 
 
 Quán phá sản không có màn đêm. Dòng ở Main Menu vẫn hiện.
 
+#### Sáng hôm sau (#265)
+
+Trang mới vẽ tiếp đúng con phố mà trang cũ để lại, rồi trời sáng dần trong lúc trang tải.
+
+1. Script inline trong `index.html` đọc dấu quay lại, không xoá. Nếu dấu có `next: true`, `#street` có class `is-dawn` và dùng ảnh tối ở mọi giờ. Tên quán (`name`) và chiều cao thẻ (`card`) lấy từ dấu.
+2. Thùng hàng là SVG `#street-box`. Hình này chiếu từ `boxParts` (`src/render/scene/opening.ts`) theo `STREET_VIEW`. Nếu đổi cỡ hoặc chỗ của thùng 3D, vẽ lại SVG.
+3. Ảnh ngày `#street-dawn` nằm trên ảnh tối. Độ mờ của ảnh ngày là `--dawn`, bằng phần trăm đã tải. Giá trị này chỉ tăng.
+4. Cảnh 3D phía sau dùng giờ ban ngày ngay từ khung đầu, và không có thùng. Khi cảnh xong, `next_day` chạy và camera vào cửa.
+5. Nếu Main Menu phải hiện ra, `endDawn` trong `main.ts` đổi `is-dawn` thành `is-day`: ảnh ngày, không có thùng, phố về chỗ cũ.
+
+Khi bật giảm chuyển động, trời không sáng dần. Ảnh tối đứng yên, rồi cảnh ngày hiện trong 200 ms.
+
+`npm run perf:delivery` đo từ lúc bấm tới sáng hôm sau và tìm khung trống. Trên Chrome 159, worker mới nhận sự kiện `activate` 1 giây sau `skipWaiting()`. Trang mới chỉ tải sau sự kiện đó.
+
 #### Ghi chú cho người chơi (#265)
 
 Ghi chú cho người chơi là 1–3 dòng ngắn về điều người chơi nhìn thấy được trong một version. File nguồn là `src/data/player-notes.json`, người viết tay. Cách viết: [deploy.md](deploy.md#ghi-chú-cho-người-chơi).
@@ -1181,7 +1195,7 @@ Không `fetch` một file JSON để lấy ghi chú. Worker cũ có thể trả 
 
 #### Quay lại đúng chỗ sau khi tải lại (#265)
 
-Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`). Khi nhận hàng ở màn đêm, dấu có thêm `next: true` và bảng cần mở (`panel`).
+Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`). Khi nhận hàng ở màn đêm, dấu có thêm `next: true`, bảng cần mở (`panel`), tên quán (`name`) và chiều cao thẻ (`card`).
 
 1. Lưu xong, trang cũ ghi dấu, rồi gọi `apply()`. Khi không có ván đang chạy hoặc quán đã phá sản, trang không ghi dấu.
 2. Trang mới đọc dấu và xoá ngay (`takeMark`). Dấu chỉ dùng được một lần.

@@ -19,6 +19,9 @@ export interface ReturnMark {
   next?: boolean;
   /** Panel to open on that next day: the player left the report by a link to it. */
   panel?: string;
+  /** The shop's name and the height of the card (px) of that night: index.html paints the same street with them. */
+  name?: string;
+  card?: number;
 }
 
 type Session = Pick<StorageLike, 'getItem' | 'setItem' | 'removeItem'>;
@@ -49,7 +52,7 @@ export function takeMark(session: Session | null = sessionStore()): ReturnMark |
     session!.removeItem(RETURN_KEY);
     const mark: unknown = JSON.parse(text);
     if (!isObject(mark) || typeof mark.slot !== 'string' || !isLineSlot(mark.slot) || typeof mark.from !== 'string') return null;
-    return { slot: mark.slot, from: mark.from, ...(mark.next === true ? { next: true } : {}), ...(typeof mark.panel === 'string' ? { panel: mark.panel } : {}) };
+    return { slot: mark.slot, from: mark.from, ...(mark.next === true ? { next: true } : {}), ...(typeof mark.panel === 'string' ? { panel: mark.panel } : {}), ...(typeof mark.name === 'string' ? { name: mark.name } : {}), ...(typeof mark.card === 'number' ? { card: mark.card } : {}) };
   } catch {
     return null;
   }

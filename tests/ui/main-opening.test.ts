@@ -15,7 +15,7 @@ import type { GameState } from '../../src/sim/types';
 const world = { poses: [] as (StreetPose | null)[], states: [] as GameState[], resets: 0 };
 const fake = {
   update: (s: GameState) => void world.states.push(s),
-  prepare: async () => undefined,
+  prepare: async (s: GameState) => void world.states.push(s),
   setOpening: (p: StreetPose | null) => void world.poses.push(p),
   resetCamera: () => void world.resets++,
   reducedMotion: () => false,
@@ -40,11 +40,16 @@ const html = document.documentElement;
 const moving = (): boolean => html.classList.contains('is-opening');
 const focused = (): Element | null => document.activeElement;
 
-/** Loads the page as a browser does and waits for the scene; `save` is in the first slot. */
-async function openPage(save?: GameState): Promise<void> {
+/** Loads the page as a browser does; `street` is what the boot script made of the picture. */
+async function loadPage(street = ''): Promise<void> {
   document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(INDEX_HTML)![1]!.replace(/<script[\s\S]*?<\/script>/g, '');
-  if (save) saveGame(save, '1', localStorage);
+  document.getElementById('street')!.className = street;
   await import('../../src/main');
+}
+/** Loads the page and waits for the scene; `save` is in the first slot. */
+async function openPage(save?: GameState, street?: string): Promise<void> {
+  if (save) saveGame(save, '1', localStorage);
+  await loadPage(street);
   await vi.waitFor(
     async () => {
       await run(1);
@@ -163,5 +168,50 @@ describe('main.ts on the way in', () => {
     await run(80);
     expect(moving()).toBe(false);
     expect(world.states.at(-1)!.shopName).toBe('Quán Mây');
+  });
+
+  describe('after "Nhận hàng" at the end of a day (#265)', () => {
+    /** The day that was saved for the reload, and the mark. */
+    function leaveNight(): void {
+      const s = Object.assign(openDay(), { phase: 'report', minute: 1200, branchId: 'abc12345' });
+      saveGame(s, lineSlot('abc12345'), localStorage);
+      leaveMark({ slot: lineSlot('abc12345'), from: '0.0.1', next: true, card: 402 }, sessionStorage);
+    }
+    const street = (): HTMLElement => document.getElementById('street')!;
+
+    it('the next day opens over the evening picture, by daylight from the first frame on', async () => {
+      leaveNight();
+      await openPage(undefined, 'is-dawn is-evening');
+      expect(moving()).toBe(true);
+      expect(world.states.map((s) => s.minute).filter((m) => m >= 1065)).toEqual([]);
+      expect(world.poses.every((p) => !(p as { box?: boolean } | null)?.box)).toBe(true);
+      await run(80);
+      expect(moving()).toBe(false);
+      expect([world.states.at(-1)!.day, world.states.at(-1)!.phase]).toEqual([2, 'preparation']);
+      // Never the menu: the dawn goes on under the scene as it fades in.
+      expect(street().classList.contains('is-day')).toBe(false);
+    });
+
+    it('a scene that fails shows the menu before the street by day, in its place and with no box', async () => {
+      leaveNight();
+      vi.doMock('../../src/render/scene', () => ({
+        createWorld: () => {
+          throw new Error('no WebGL');
+        },
+      }));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await loadPage('is-dawn is-evening');
+      street().style.setProperty('--night-card', '402px');
+      expect(street().className).toBe('is-dawn is-evening');
+      await vi.waitFor(
+        async () => {
+          await run(1);
+          expect(street().className).toBe('is-day');
+        },
+        { timeout: 30_000, interval: 5 },
+      );
+      expect(street().style.getPropertyValue('--night-card')).toBe('');
+      expect(button('continue')).not.toBeNull();
+    });
   });
 });
