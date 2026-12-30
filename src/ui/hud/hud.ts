@@ -1128,9 +1128,15 @@ export function createHud(actions: HudActions): Hud {
   // The panel sits between the HUD and the dock (ui.css): --hud-h is the HUD's
   // bottom edge from the top of #ui, --dock-h the dock's top edge from its
   // bottom. Re-measured whenever either one changes size (wrapping, the note).
+  // While they slide in (#263, hud-in in ui.css) their boxes are off their
+  // places, and the end of a slide is no change of size: update() measures then.
+  let unmeasured = false;
+  const sliding = (): boolean => el.ownerDocument.documentElement.classList.contains('hud-in');
   function measureEdges(): void {
     const host = el.parentElement;
     if (!host || el.hidden) return;
+    unmeasured = sliding();
+    if (unmeasured) return;
     const box = host.getBoundingClientRect();
     const hudH = Math.max(0, Math.ceil(bar.getBoundingClientRect().bottom - box.top));
     const dockH = Math.max(0, Math.ceil(box.bottom - dock.getBoundingClientRect().top));
@@ -1218,6 +1224,7 @@ export function createHud(actions: HudActions): Hud {
     el,
     panelEl,
     update(state) {
+      if (unmeasured && !sliding()) measureEdges();
       w.run(state);
       dockWatch.run(state);
       handle?.update?.(state);

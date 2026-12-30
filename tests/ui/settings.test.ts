@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, loadSettings, sanitizeSettings, type Settings } from '../../src/save/settings';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { createSettings } from '../../src/ui/screens/settings';
+import { menuButton } from './menuButton';
 
 function mount(el: HTMLElement): HTMLElement {
   document.body.append(el);
@@ -17,7 +18,7 @@ function q<T extends Element = HTMLElement>(root: ParentNode, selector: string):
 }
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
+  const b = menuButton(root, text) ?? [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }

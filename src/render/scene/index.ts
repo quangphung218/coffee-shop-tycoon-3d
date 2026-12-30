@@ -1,14 +1,15 @@
-import { Raycaster, Vector2, Vector3 } from 'three';
+import { type Object3D, Raycaster, Vector2, Vector3 } from 'three';
 import type { CameraKeys, CameraRotateSpeed, Quality } from '../../save/settings';
 import type { Command, GameState, StyleSlot } from '../../sim/types';
 import { createActors } from '../actors';
 import { HEAD_TOP_Y } from '../actors/rig';
 import { createStreet } from '../street';
 import { AmbientView } from './ambient';
-import { CameraController } from './camera';
+import { CameraController, type StreetFrame } from './camera';
 import { createDayCycle } from './dayCycle';
 import { BACK_COUNTER_HEIGHT } from './equipment';
 import type { GroundShadows } from './ground';
+import { OpeningView, roofProgress, smooth, type OpeningPose } from './opening';
 import { Picker } from './picking';
 import { RenderGate } from './renderGate';
 import { SHADOWS, createRenderer } from './renderer';
@@ -56,6 +57,11 @@ export interface World {
    */
   setStylePreview(slot: StyleSlot, id: string | null): void;
   resetCamera(): void;
+  /**
+   * The shop from the street, or on the way in (#263), drawn from the next
+   * update(); null: the normal view, at once. `frame` says where the page wants the door.
+   */
+  setOpening(pose: (OpeningPose & { frame: StreetFrame }) | null): void;
   /** Turns the camera around the shop by `dYaw` radians, e.g. the slow spin behind the main menu. */
   rotateCamera(dYaw: number): void;
   /** Reduced motion applies: forced by the setting, or the OS media query when not forced. */
@@ -118,6 +124,20 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   let lastTime = -1;
   let firstLayout = true;
   let relaid = false;
+  /** The street view just ended: the shop that comes next may have another middle than the one shown behind the menu. */
+  let recentre = false;
+  /** Built when the street is first asked for. */
+  let openingView: OpeningView | null = null;
+  let opening: (OpeningPose & { frame: StreetFrame }) | null = null;
+  /** Hour of the street before the way in: the light goes from it to the hour of the day that opens. */
+  let streetMinute = 0;
+  /** Bubbles, tags and coins, which draw over everything: hidden by hideSprites for one frame. */
+  const hidden: Object3D[] = [];
+  const hideSprites = (o: Object3D): void => {
+    if (!('isSprite' in o) || !o.visible) return;
+    o.visible = false;
+    hidden.push(o);
+  };
   const gate = new RenderGate();
   const pose = new Float64Array(23);
 
@@ -155,23 +175,36 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     const dt = lastTime < 0 ? 0 : Math.min(now - lastTime, MAX_FRAME_DT);
     lastTime = now;
     camera.update(dt);
+    shop.setOpening(opening);
     relaid = shop.update(state, now, dt, camera.yaw);
     if (relaid) {
       const e = shop.extent;
       camera.setBounds(e.minX, e.maxX, e.minZ, e.maxZ);
       camera.setHome(shop.center.x, shop.center.z);
-      if (firstLayout) camera.reset(true);
+      if (firstLayout || recentre) camera.reset(true);
       firstLayout = false;
     }
+    recentre = false;
+    let lit = state;
+    if (opening) {
+      if (opening.k === 0) streetMinute = state.minute;
+      else if (streetMinute !== state.minute) lit = { ...state, minute: streetMinute + (state.minute - streetMinute) * smooth(opening.k) };
+      openingView ??= new OpeningView(view.scene);
+      openingView.update(shop.current!, opening, lit.minute);
+      const { x, y, perMetre } = opening.frame;
+      camera.setOpening({ k: opening.k, doorX: shop.current!.door.x, frame: { x, y, perMetre: perMetre * opening.grow } });
+    }
     upgradeFx.update(state, now);
-    ambient.update(state, alpha, dt);
+    ambient.update(lit, alpha, dt);
     actors.update(state, alpha);
-    street.update(state, alpha, dt);
-    dayCycle.update(state, alpha, shop.center.x, shop.center.z);
+    street.setOpening(opening?.k ?? null);
+    street.update(lit, alpha, dt);
+    dayCycle.update(lit, alpha, shop.center.x, shop.center.z);
     shop.tintLawn(dayCycle.light.evening);
     ground?.update(actors, dayCycle.light.sunDir);
     if (relaid || shop.giftsChanged) shadowClock.mark();
-    wallsStopped = shadowClock.walls(shop.wallsMoving);
+    // On the way in the roof, the walls and the sun move, all under the still map.
+    wallsStopped = shadowClock.walls(shop.wallsMoving || (opening !== null && opening.k > 0));
     fading = shadowsReady && shadowSeconds < SHADOW_FADE;
     if (fading) shadowSeconds += dt;
     const fade = shadowFade(shadowSeconds);
@@ -197,7 +230,16 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     shadowsReady = true;
   }
 
-  const draw = (): void => view.renderer.render(view.scene, camera.camera);
+  /** Draws the scene; under the roof without the sprites that would show through it. */
+  function draw(): void {
+    if (opening && roofProgress(opening.k) < 1) view.scene.traverse(hideSprites);
+    try {
+      view.renderer.render(view.scene, camera.camera);
+    } finally {
+      for (const o of hidden) o.visible = true;
+      hidden.length = 0;
+    }
+  }
   /** Draws the scene; when the still shadow map is due, that too, without what moves or stands across the street. */
   function render(state: GameState): void {
     const clock = state.day * 1440 + state.minute;
@@ -220,7 +262,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       pose[20] = cam.quaternion.y;
       pose[21] = cam.quaternion.z;
       pose[22] = cam.quaternion.w;
-      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active || wallsStopped || fading;
+      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active || wallsStopped || fading || opening !== null;
       if (gate.shouldDraw({ frozen: state.paused, pose, moving })) render(state);
     },
     async prepare(state: GameState, onStep?: (id: PrepareStep, fraction: number) => void): Promise<void> {
@@ -298,6 +340,14 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       shop.setStylePreview(slot, id);
     },
     resetCamera: () => camera.reset(),
+    setOpening: (pose) => {
+      gate.invalidate();
+      opening = pose;
+      if (pose) return;
+      openingView?.hide();
+      camera.setOpening(null);
+      recentre = true;
+    },
     rotateCamera: (dYaw) => camera.rotate(dYaw),
     reducedMotion,
     onCommand(handler) {
@@ -310,6 +360,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       street.dispose();
       actors.dispose();
       ambient.dispose();
+      openingView?.dispose();
       upgradeFx.dispose();
       disposed = true;
       ground?.dispose();

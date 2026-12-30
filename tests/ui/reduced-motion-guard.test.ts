@@ -118,7 +118,7 @@ const MAIN_DT_ALLOWED = [
   // A skip (#132) steps on a time budget instead and leaves the world unrendered under its overlay (gameFrame, startup.ts).
   's.step(state, dt * GAME_MINUTES_PER_SECOND * state.speed)',
   // Menu scene clock: same sim as the game.
-  'sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);',
+  's.step(menuScene, dt * GAME_MINUTES_PER_SECOND);',
   // The menu camera spin: spinMenuCamera checks reducedMotion().
   'spinMenuCamera(world, dt);',
 ].map(squash);

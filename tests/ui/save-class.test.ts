@@ -10,6 +10,7 @@ import { createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
 import { QUOTA_SAVE } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { menuButton } from './menuButton';
 
 /**
  * The save class of bugs (#83–#86, #112, #120): a run is never lost or
@@ -50,7 +51,7 @@ function close(...ts: Tab[]): void {
 }
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text) && !x.closest('[hidden]'));
+  const b = menuButton(root, text) ?? [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text) && !x.closest('[hidden]'));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }

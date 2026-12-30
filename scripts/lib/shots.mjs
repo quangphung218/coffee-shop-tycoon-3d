@@ -5,7 +5,7 @@
 // the same camera point, so the two frames of a board compare. Every shot
 // returns `png` (a Buffer of the whole viewport at the session's dpr) or
 // writes `file`, plus what it measured for the captions.
-import { DESK, HIDE_TOASTS, hudClock, newContext, observeThree, openMenu, sleep } from './capture.mjs';
+import { DESK, HIDE_TOASTS, MENU_MAIN, hudClock, newContext, observeThree, openMenu, sleep } from './capture.mjs';
 import { ringOverlay, writeShot } from './board.mjs';
 import * as probes from './probes.mjs';
 
@@ -44,7 +44,7 @@ export async function session(browser, url, save, { viewport = DESK, dpr = 1, qu
   try {
     await openMenu(page, url);
     if (!save) return await fn(page, Date.now());
-    const btn = page.getByRole('button', { name: /^Tiếp tục/ });
+    const btn = page.locator(`${MENU_MAIN}[data-action="continue"]`);
     await btn.waitFor({ timeout: 10_000 }).catch(() => {
       throw new Error(`no Tiếp tục on the Main Menu: the save in ${save.key} did not load`);
     });

@@ -9,6 +9,7 @@ import { progressPercent, SCENE_ERROR_TEXT, SCENE_SLOW_TEXT, SceneGate } from '.
 import { KEYBOARD_TIPS, LOADING_TIPS } from '../../src/ui/core/tips';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import INDEX_HTML from '../../index.html?raw';
+import { menuButton } from './menuButton';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 
@@ -234,7 +235,7 @@ describe('Shell with a loading scene', () => {
 
   it('does not open the shop from New Game until the scene is ready', async () => {
     const { root, scene, shell } = boot();
-    const newGame = [...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Ván mới'))!;
+    const newGame = menuButton(root, 'Ván mới')!;
     // Ván mới only opens the form, so it is not gated.
     expect(newGame.hasAttribute('aria-disabled')).toBe(false);
     newGame.click();
@@ -259,7 +260,7 @@ describe('Shell with a loading scene', () => {
     const { root, scene, shell } = boot(storage);
     const menu = visibleScreen(root);
     const cont = q<HTMLButtonElement>(menu, '.btn-primary');
-    expect(cont.textContent).toContain('Tiếp tục');
+    expect(cont).toBe(menuButton(root, 'Tiếp tục'));
     cont.click();
     expect(cont.getAttribute('aria-busy')).toBe('true');
     expect(shell.state).toBeNull();

@@ -31,6 +31,8 @@ export const BOARD_WIDTH = 1900;
 /** Toasts would cover the shop and the panels in still images. */
 export const HIDE_TOASTS = '.toasts { display: none !important; }';
 export const RED = '#e5383b';
+/** The main button of the Main Menu, whatever its words, so it is right for a base build too. */
+export const MENU_MAIN = '.w-menu .btn-primary:visible';
 
 const START = Date.now();
 /** `[12 s] what`: a progress line with the seconds since the script started. */
@@ -138,12 +140,12 @@ export async function newContext(browser, { settings = {}, ...options } = {}) {
 /** Opens `url` and waits for the Main Menu with the 3D scene ready behind it; returns the Ván mới button. */
 export async function openMenu(page, url) {
   await page.goto(url);
-  const newGame = page.getByRole('button', { name: 'Ván mới', exact: true });
-  await newGame.waitFor();
+  await page.locator(MENU_MAIN).waitFor();
   // The menu comes up before the 3D scene; wait for the loading screen to go and the scene to fade in.
   await page.locator('#boot').waitFor({ state: 'detached' });
   await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
-  return newGame;
+  // To the form of Ván mới; by its words on an older build.
+  return page.locator('.w-menu [data-action="difficulty"]:visible, .w-menu [data-action="new-game"]:visible').or(page.getByRole('button', { name: 'Ván mới', exact: true })).first();
 }
 
 /** HUD clock text, e.g. '12:04' ('' before the HUD is up). */

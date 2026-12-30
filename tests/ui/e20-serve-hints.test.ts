@@ -9,6 +9,7 @@ import { createNewGame } from '../../src/sim/state';
 import { SERVE_HINT_KEY, SERVE_HINT_STEPS, SERVE_HINT_TEXT, type ServeHintTarget } from '../../src/ui/hud/serveHints';
 import { ANGRY_HINT_DAY1 } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { menuButton } from './menuButton';
 
 const FRAME = 2 / 60;
 
@@ -67,7 +68,7 @@ function openShop(root: HTMLElement, s: Shell): void {
 }
 
 function loadSlot1(root: HTMLElement): void {
-  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Tiếp tục'))!.click();
+  menuButton(root, 'Tiếp tục')!.click();
 }
 
 describe('E-20 collect-payment and clean labels', () => {

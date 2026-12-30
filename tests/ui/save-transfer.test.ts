@@ -11,6 +11,7 @@ import { saveFileName } from '../../src/ui/core/download';
 import { INVALID_SAVE } from '../../src/ui/screens/game';
 import { createLoadGame } from '../../src/ui/screens/loadGame';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { menuButton } from './menuButton';
 
 // #130 on Tải game: "Xuất file" on every entry that loads, "Nhập file" into Ô lưu 1–3.
 
@@ -52,7 +53,7 @@ function open(storage: StorageLike) {
 
 const q = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string): T | null => root.querySelector<T>(sel);
 function button(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text) && !x.closest('[hidden]'));
+  const b = menuButton(root, text) ?? [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text) && !x.closest('[hidden]'));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }
