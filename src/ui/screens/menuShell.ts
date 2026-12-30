@@ -391,7 +391,8 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       }, LEAVE_MS);
     }
     if (name === null) {
-      void nunitoInShop(html);
+      // After the fade: the menu keeps its font to the end.
+      setTimeout(() => void nunitoInShop(html, () => screens.current === null), LEAVE_MS);
       tellTransfer();
       tellUpdate();
     } else

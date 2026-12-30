@@ -856,7 +856,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
    - Khi có menu, `showOnBulbs` (`src/ui/core/bulbs.ts`) vẽ tiếp từ `SceneGate` bằng cùng công thức (`codeAssets`), nên số bóng không lùi. Khi có lỗi, số bóng dừng lại.
    - Sau 8 s chưa có menu, thẻ `#boot` hiện "Mạng đang chậm, quán vẫn đang mở.". Nếu script hoặc stylesheet tải lỗi, thẻ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
 3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
-   - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
+   - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137; script inline đặt thuộc tính này trước, để dãy bóng đèn đứng yên). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
    - Ngôn ngữ là `en`: `main.ts` chờ `loadLocale('en')` rồi mới dựng menu (#191). Script inline đã thêm `modulepreload` cho chunk `en-*.js`, nên chunk đó tải song song với chunk chính.
    - Chunk `en-*.js` không tới: menu hiện bằng tiếng Việt và có dòng báo lỗi. Lựa chọn `en` đã lưu vẫn giữ, lần mở sau tải lại.
    - Đổi sang English trong Cài đặt: màn cũ giữ nguyên tới khi chunk tới, rồi mọi màn đổi trong một bước. Tải lỗi thì giữ tiếng Việt và báo ở dòng trạng thái.

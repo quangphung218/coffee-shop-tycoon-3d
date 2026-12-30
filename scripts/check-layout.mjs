@@ -2602,6 +2602,8 @@ async function checkContinueWaiting(browser, viewport, save, results) {
   }
 }
 
+/** Phones held upright where the card once covered the bulbs (#263), between the heights of the CSS queries too. */
+const BULB_SIZES = [[360, 640], [360, 720], [390, 720], [412, 732], [390, 844], [412, 915]];
 /** Widths of the no-wrap check on the Main Menu (UX-309). */
 const MENU_VIEWPORTS = [
   { width: 390, height: 844 },
@@ -2651,6 +2653,20 @@ async function checkMainMenu(browser, viewport, save, results) {
     if (!(detail ?? '').includes(L('screens.menu.openNow'))) fails.push(`"Tiếp tục" detail "${detail}" is not the open-door one`);
     results.push({ viewport: size, screen: 'Màn hình chính: nhãn nút một dòng', pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
     await checkScreen(page, results, size, 'Màn hình chính', { frame: root, scrollers: [root] });
+    if (viewport.width !== 390) return;
+    // The bulbs are the only progress display: the card covers none.
+    const covered = [];
+    for (const [width, height] of BULB_SIZES) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      const m = await page.evaluate((root) => {
+        const top = document.querySelector(root).getBoundingClientRect().top;
+        const bulbs = [...document.querySelectorAll('#bulbs circle')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
+        return { shown: bulbs.length, under: bulbs.filter((r) => r.bottom > top).length };
+      }, root);
+      if (m.shown !== 18 || m.under > 0) covered.push(`${width}×${height}: ${m.shown} bulbs, ${m.under} under the card`);
+    }
+    results.push({ viewport: '360–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: covered.length === 0, detail: `${BULB_SIZES.length} cỡ màn`, fails: covered });
   } finally {
     await context.close();
   }

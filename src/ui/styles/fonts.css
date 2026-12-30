@@ -34,7 +34,8 @@
   font-weight: 700;
   src: url('@fontsource/nunito/files/nunito-vietnamese-700-normal.woff2') format('woff2');
 }
-/* The same files for canvases (sign, bubbles, the shared picture), which are
+/* The same files for the shop's text on a first visit (tokens.css) and for
+   canvases (sign, bubbles, the shared picture), which are
    drawn once document.fonts.load() is through. A face that came too late for
    the first paint stays unused under `optional`, also on a canvas. */
 @font-face {

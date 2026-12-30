@@ -155,13 +155,14 @@ export async function loadFonts(fonts: FontFaceSet | undefined = globalThis.docu
 /**
  * A first visit opens in the device's font (tokens.css). Once the player goes
  * into the shop, the text changes to Nunito when both weights are there; with
- * no network it stays as it is.
+ * no network it stays as it is. `inShop` is asked once they are: back on the
+ * menu, the text waits for the next way into the shop.
  */
-export async function nunitoInShop(html: HTMLElement, fonts: FontFaceSet | undefined = globalThis.document?.fonts): Promise<void> {
+export async function nunitoInShop(html: HTMLElement, inShop: () => boolean, fonts: FontFaceSet | undefined = globalThis.document?.fonts): Promise<void> {
   if (!fonts || html.classList.contains('has-nunito') || html.classList.contains('nunito-late')) return;
   try {
     await Promise.all([fonts.load(`400 1em 'Nunito Canvas'`, FONT_SAMPLE), fonts.load(`700 1em 'Nunito Canvas'`, FONT_SAMPLE)]);
-    html.classList.add('nunito-late');
+    if (inShop()) html.classList.add('nunito-late');
   } catch {
     // The device's font has the same metrics (fonts.css): nothing to repair.
   }
