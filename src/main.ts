@@ -25,6 +25,8 @@ declare const __SERVICE_WORKER__: boolean;
 
 /** Fade-out of the #boot loading screen in index.html, ms. */
 const BOOT_FADE_MS = 300;
+/** The canvas has faded in over the street picture by then (#scene in index.html), ms. */
+const STREET_GONE_MS = 1000;
 /** Still loading the 3D scene after this long: say the network is slow, ms. */
 const SCENE_SLOW_MS = 8000;
 
@@ -239,6 +241,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         scene.set({ slow: false });
         world = w;
         canvas.classList.add('is-ready');
+        // Covered from here on, and not to show again when the WebGL context is lost.
+        setTimeout(() => document.getElementById('street')?.remove(), STREET_GONE_MS);
         performance.mark('cst:world');
         prepareAudioWhenIdle(document, () => audio);
         void enableHdIcons();

@@ -20,6 +20,7 @@ Mỗi lệnh dưới đây có một mục riêng:
 | `npm run media -- --scenario p31` | Bảng trước/sau Tháp cold brew và Lò nướng. | [Ảnh P31](#ảnh-p31) |
 | `npm run media -- --scenario e17` | Ảnh Phong cách quán. | [Ảnh E-17 (Phong cách quán)](#ảnh-e-17-phong-cách-quán) |
 | `npm run media:loading` | Ảnh màn tải qua mạng chậm và lúc lỗi. | [Ảnh màn tải](#ảnh-màn-tải) |
+| `npm run media:street` | Hai ảnh phố sau Main Menu: `public/street-day.webp`, `public/street-evening.webp`. | [Ảnh phố sau menu](#ảnh-phố-sau-menu) |
 | `npm run layout` | Kiểm tràn ngang và CLS. | [Kiểm lề và CLS](#kiểm-lề-và-cls) |
 | `npm run icons` | Atlas icon 3D. | [Icon 3D](#icon-3d) |
 
@@ -99,6 +100,26 @@ Sau ngày chơi, lệnh chạy cùng một kịch bản Kho trên bản hiện t
 
 - Lệnh quay lại cả ngày. ffmpeg nén phần từ mở cửa tới báo cáo còn khoảng 12 giây. Đoạn xoay camera ở 1x giữ nguyên, tổng khoảng 21 giây.
 - Cuối cùng, lệnh in dung lượng từng file. File nào trên 5 MB bị đánh dấu `!!` và lệnh trả mã lỗi 1.
+
+## Ảnh phố sau menu
+
+Main Menu hiện một ảnh tĩnh của con phố trong lúc cảnh 3D đang tải. Ảnh dựng từ cảnh 3D thật.
+
+Khi đổi hình quán, con phố hay ánh sáng, chạy:
+
+```sh
+npm run media:street
+```
+
+Lệnh làm các bước sau:
+
+1. Build game và mở quán ở ngày 2, trời nắng, lúc 10:00 rồi 19:00.
+2. Vẽ cảnh bằng camera nhìn từ phố. Các số của camera nằm ở `CAMERA` trong `scripts/capture-street.mjs`.
+3. Ghi `public/street-day.webp` và `public/street-evening.webp`, khổ 900×1200.
+
+Mỗi ảnh nặng tối đa 20 KB. Lệnh chọn chất lượng cao nhất còn vừa mức này. Nếu không có mức nào vừa, lệnh báo lỗi.
+
+Để xem ảnh PNG gốc, đặt `STREET_PNG=<thư mục>`. Service Worker tự giữ hai ảnh này vì chúng nằm trong `public/`.
 
 ## File tạo ra
 

@@ -140,6 +140,16 @@ button:not([aria-disabled='true'], :disabled):active .ic,
   justify-content: flex-start;
   padding-left: max(var(--space-4), 8vw);
 }
+/* Held upright, the menu stands at the bottom and the shop front shows over it (#263). */
+@media (orientation: portrait) {
+  .ui-screen.is-menu {
+    justify-content: center;
+    padding: var(--space-4);
+  }
+  .ui-screen.is-menu > .card {
+    margin: auto 0 0;
+  }
+}
 .card {
   background: var(--surface-panel-solid);
   border-radius: var(--radius-lg);

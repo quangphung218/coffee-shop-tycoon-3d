@@ -33,6 +33,44 @@
         background: #f6e7d2;
         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       }
+      /* The street behind the menu (#263), under the canvas: a gradient first,
+         then a still picture of the real scene (npm run media:street), until
+         the live scene fades in over both. No picture, no harm: the gradient
+         stays. The boot script picks day or evening. */
+      #street {
+        --art-w: max(100vw, 75vh);
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background: linear-gradient(#a9d6e8, #f3dcc0 22%, #b2ce84 24%);
+      }
+      #street.is-evening {
+        background: linear-gradient(#3a3f78, #c97b7a 22%, #7b834b 24%);
+      }
+      /* 900 × 1200, always covering the screen; the door is in the middle. */
+      .street-pic {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        width: var(--art-w);
+        aspect-ratio: 3 / 4;
+        transform: translateX(-50%);
+        opacity: 0;
+      }
+      .street-pic.is-in {
+        opacity: 1;
+      }
+      /* The menu stands on the left (ui.css): the door in the middle of the rest. */
+      @media (orientation: landscape) {
+        #street {
+          --door-x: calc(54vw + 220px);
+          --art-w: max(75vh, 108vw + 440px);
+        }
+        .street-pic {
+          left: var(--door-x);
+          transform: translate(-50%, -9%);
+        }
+      }
       #scene {
         position: fixed;
         inset: 0;
@@ -74,7 +112,6 @@
         z-index: 1000;
         display: grid;
         place-items: center;
-        background: #f6e7d2;
         color: #3a2216;
         /* Not Nunito: it would arrive while this text is on the screen. */
         font-family: ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -85,7 +122,11 @@
         pointer-events: none;
       }
       .boot-card {
-        width: min(320px, 80vw);
+        box-sizing: border-box;
+        width: min(360px, 88vw);
+        padding: 20px;
+        border-radius: 20px;
+        background: #fffaf2;
         text-align: center;
       }
       .boot-mark {
@@ -228,6 +269,9 @@
     </style>
   </head>
   <body>
+    <div id="street">
+      <img id="street-pic" class="street-pic" alt="" decoding="async" fetchpriority="low" />
+    </div>
     <div id="boot" role="status">
       <div class="boot-card">
         <!-- Cup mascot, same drawing as the Main Menu logo (design/t237-cartoon #mascot). -->
@@ -287,6 +331,35 @@
             document.head.appendChild(link);
           });
         }
+        // The street picture (#263): the hour of the shop when the newest save is of an open
+        // day (latestSave and OPEN_PHASES in mainMenu.ts), else the hour of the device.
+        var now = new Date();
+        var minute = now.getHours() * 60 + now.getMinutes();
+        try {
+          var newest = 0;
+          var inShop = null;
+          for (var i = 0; i < localStorage.length; i++) {
+            var key = localStorage.key(i);
+            if (key.indexOf('cst3d:save:') !== 0) continue;
+            try {
+              var file = JSON.parse(localStorage.getItem(key));
+              var s = file.state;
+              if (!(file.savedAt > newest) || !s) continue;
+              newest = file.savedAt;
+              inShop = /^(opening|peak|closing)$/.test(s.phase) && typeof s.minute === 'number' ? s.minute : null;
+            } catch (e) {} // a broken slot: the next one
+          }
+          if (inShop !== null) minute = inShop;
+        } catch (e) {}
+        // Dusk is half way at 17:45 (dayCycle.ts).
+        var evening = minute >= 1065 || minute < 300;
+        if (evening) document.getElementById('street').classList.add('is-evening');
+        var pic = document.getElementById('street-pic');
+        pic.addEventListener('load', function () {
+          pic.classList.add('is-in');
+        });
+        pic.src = evening ? './street-evening.webp' : './street-day.webp';
+
         var T = texts[lang] || {};
         var tips = T.tips || [];
         // Tips about keys only where there is a keyboard (#201): the query of TOUCH_MEDIA in src/ui/core/keyHint.ts.
