@@ -115,7 +115,7 @@ npm run media:street
 Lệnh làm các bước sau:
 
 1. Build game và mở quán ở ngày 2, trời nắng, lúc 10:00 rồi 19:00.
-2. Vẽ cảnh bằng camera nhìn từ phố. Các số của camera nằm ở `CAMERA` trong `scripts/capture-street.mjs`.
+2. Chụp cảnh phố sau menu của một save, đặt cửa quán đúng chỗ của `#street-door`. Các số nằm ở `FRAME` trong `scripts/capture-street.mjs`.
 3. Ghi `public/street-day.webp` và `public/street-evening.webp`, khổ 900×1200.
 
 Mỗi ảnh nặng tối đa 20 KB. Lệnh chọn chất lượng cao nhất còn vừa mức này. Nếu không có mức nào vừa, lệnh báo lỗi.

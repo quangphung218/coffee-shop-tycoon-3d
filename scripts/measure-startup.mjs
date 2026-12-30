@@ -278,7 +278,7 @@ const PLAY_TO_PEAK = `(async () => {
   };
   const button = (text) => [...document.querySelectorAll('button')].find((b) => b.offsetParent !== null && b.textContent.replace(/\\s+/g, ' ').trim().endsWith(text));
   const ready = () => document.querySelector('#scene.is-ready') && !document.getElementById('boot');
-  (await until('Main Menu', () => ready() && button('Ván mới'), ${TIMEOUT_MS})).click();
+  (await until('Main Menu', () => ready() && (document.querySelector('.w-menu [data-action="difficulty"]') ?? button('Ván mới')), ${TIMEOUT_MS})).click();
   (await until('difficulty', () => document.querySelector('label.choice input[value="easy"]')?.closest('label'), 10000)).click();
   (await until('start', () => button('Bắt đầu ngày 1'), 10000)).click();
   (await until('open', () => document.querySelector('[data-action="open"]'), 10000)).click();

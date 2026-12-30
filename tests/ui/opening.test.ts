@@ -367,6 +367,8 @@ describe('guards of the page start (#263)', () => {
     const labels = main.indexOf("setComponent('labels', { status: 'done' })");
     expect(world).toBeGreaterThan(0);
     expect(labels).toBeGreaterThan(world);
+    // prepare() reports it too, before the scene is on the page: that is not the end.
+    expect(main).toContain("fraction >= 1 && id !== 'labels' ? 'done'");
     expect(main.match(/setComponent\('labels', \{ status: 'done' \}\)/g)).toHaveLength(1);
   });
 
