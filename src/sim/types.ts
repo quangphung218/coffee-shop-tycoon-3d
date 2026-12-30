@@ -872,7 +872,6 @@ export type StreetReasonCode =
   | 'wrong_other'
   | 'stockout'
   | 'underserved'
-  | 'rain'
   | 'profit_short';
 
 /** Numbers behind the week's reason, for the report; guests are per day, no text. */
@@ -893,7 +892,6 @@ export interface StreetResult {
   /** Guests of the week who met an empty item, and their share of all arrivals. */
   stockouts: number;
   stockoutShare: number;
-  rainDays: number;
   /** Profit missing to the target, đồng; 0 when reached. */
   profitShort: number;
 }

@@ -31,7 +31,7 @@ export type WayOrUsual = SellWay | 'usual';
 export const WAYS_AND_USUAL: readonly WayOrUsual[] = [...SELL_WAYS, 'usual'];
 
 /** Every reason the report can give, in the order they are tried (streetResult). */
-export const STREET_REASONS: readonly StreetReasonCode[] = ['full_best', 'full', 'stars_low', 'wrong_few_guests', 'wrong_price_low', 'wrong_need_hands', 'wrong_other', 'stockout', 'underserved', 'rain', 'profit_short'];
+export const STREET_REASONS: readonly StreetReasonCode[] = ['full_best', 'full', 'stars_low', 'wrong_few_guests', 'wrong_price_low', 'wrong_need_hands', 'wrong_other', 'stockout', 'underserved', 'profit_short'];
 
 export interface SellWayDef {
   /** Multiplier on every sell price. */
@@ -169,9 +169,6 @@ export const WRONG_WAY_SHARE = 0.93;
 export const STOCKOUT_SHARE = 0.05;
 /** Share of the guests the shop could serve, hour by hour, below which the report blames the service. */
 export const UNDERSERVED_SHARE = 0.85;
-/** Rain days from which the report blames the rain, in a week whose demand is below RAIN_DEMAND_MULT × the capacity. */
-export const RAIN_DAYS_MIN = 3;
-export const RAIN_DEMAND_MULT = 1.2;
 
 /** A story alone, or a pair whatever its order. */
 export type StorySet = StreetStoryId | 'feast+rival' | 'feast+rush' | 'rival+rush';

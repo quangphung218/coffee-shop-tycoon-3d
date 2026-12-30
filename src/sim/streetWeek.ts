@@ -9,8 +9,6 @@ import {
   HANDS_CAPACITY_MULT,
   HOUR_MIN_POWER,
   MEAN_DAY,
-  RAIN_DAYS_MIN,
-  RAIN_DEMAND_MULT,
   SELL_WAYS,
   SELL_WAY_DEFS,
   SOFT_MIN_POWER,
@@ -265,7 +263,7 @@ export function openStreetWeek(state: GameState, index: number): { street: Stree
 
 /**
  * Today's part so far, `now` when it asks for at least as much as the largest
- * seen (a day counts at the largest shop it had). By revenue and not by
+ * seen (an open day counts at the largest shop it had). By revenue and not by
  * capacity: an oven brings dearer guests and a little less room for them, and
  * the day it was bought counted as the shop without it.
  */
@@ -275,8 +273,9 @@ function largest(street: StreetWeek, now: StreetPart): StreetPart {
 
 /**
  * Takes one look at the shop and sets the week's goal again: the finished days
- * as booked, today at the largest shop seen, the days left at the size of
- * now. Called in the morning, at the opening, every open hour and after each
+ * as booked, today at the largest shop seen since the doors opened, the days
+ * left at the size of now. Before the doors open nobody has worked yet: someone
+ * hired and let go in the same morning does not count. Called in the morning, at the opening, every open hour and after each
  * purchase, hire or role change. A goal fixed on Monday could be beaten by
  * saving the money and buying everything right after (#268). Does nothing in a
  * week without stories or once the week is scored.
@@ -285,7 +284,9 @@ export function refreshStreetGoal(state: GameState): void {
   const street = streetOf(state);
   if (!street || state.week!.result || state.phase === 'report') return;
   const index = weekIndex(state);
-  street.peak = largest(street, partOf(state, street.stories, demandToday(state)));
+  const now = partOf(state, street.stories, demandToday(state));
+  // openShop looks once more before it leaves 'preparation': the crew at the opening is where the day starts.
+  street.peak = state.phase === 'preparation' ? now : largest(street, now);
   state.week!.goal = goalOf(state, index, street.booked, street.peak, partOf(state, street.stories), Math.max(0, WEEK_LENGTH - weekDay(state)));
 }
 
@@ -346,7 +347,6 @@ export function streetResult(state: GameState, result: Omit<WeekResult, 'street'
   const servedTotal = days.reduce((s, d) => s + d.customersServed, 0);
   const served = Math.round(servedTotal / n);
   const share = stockoutShare(days);
-  const rainDays = result.days.filter((d) => d.weather === 'rainy').length;
   const profitShort = Math.max(0, (result.profitTarget ?? 0) - (result.profit ?? 0));
 
   let reason: StreetReasonCode;
@@ -358,7 +358,6 @@ export function streetResult(state: GameState, result: Omit<WeekResult, 'street'
     else reason = best === 'hands' ? 'wrong_need_hands' : 'wrong_other';
   } else if (share > STOCKOUT_SHARE) reason = 'stockout';
   else if (served < UNDERSERVED_SHARE * servedOf(wanted, capacity)) reason = 'underserved';
-  else if (rainDays >= RAIN_DAYS_MIN && wanted < RAIN_DEMAND_MULT * capacity) reason = 'rain';
   else reason = 'profit_short';
 
   return {
@@ -372,7 +371,6 @@ export function streetResult(state: GameState, result: Omit<WeekResult, 'street'
     profitPerGuest: servedTotal > 0 ? Math.round((result.profit ?? 0) / servedTotal) : 0,
     stockouts: stockoutGuests(days),
     stockoutShare: Math.round(share * 1000) / 1000,
-    rainDays,
     profitShort,
   };
 }

@@ -497,7 +497,7 @@ function cleanStreet(state: GameState): void {
   const result = week.result;
   if (isObject(result) && result.street !== undefined) {
     const s = result.street;
-    const numbers = ['capacity', 'wanted', 'served', 'profitPerGuest', 'stockouts', 'stockoutShare', 'rainDays', 'profitShort'];
+    const numbers = ['capacity', 'wanted', 'served', 'profitPerGuest', 'stockouts', 'stockoutShare', 'profitShort'];
     const ok = isObject(s) && known(s.stories) && knownWay(s.way) && s.best !== null && knownWay(s.best) && (STREET_REASONS as readonly unknown[]).includes(s.reason) && numbers.every((key) => isFiniteNumber(s[key]));
     if (!ok) delete result.street;
   }

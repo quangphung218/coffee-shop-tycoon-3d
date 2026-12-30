@@ -10,7 +10,7 @@ import { itemPriceBand, itemWalkoutArrivalMult } from '../../src/sim/menuPrice';
 import { policyLevel, priceArrivalMult, priceStarBonus, priceWalkoutChance, sellPriceMult, staffSpeedMult, upgradePriceMult, wageMult } from '../../src/sim/policies';
 import { createNewGame } from '../../src/sim/state';
 import { streetResult } from '../../src/sim/streetWeek';
-import type { Command, DayStats, Difficulty, GameState, SellWay, StreetStoryId, StreetWeek, WeekResult } from '../../src/sim/types';
+import type { Command, DayEventId, DayStats, Difficulty, GameState, SellWay, StreetStoryId, StreetWeek, WeekResult } from '../../src/sim/types';
 import { nextWeekGoal, rollWeekPlan, scoreWeek, weekUpgradeCharge } from '../../src/sim/week';
 import { playDay, runOpenDay } from '../integration/helpers';
 
@@ -353,7 +353,7 @@ describe('the numbers of the Monday screen', () => {
 });
 
 describe('the goal by the size of the shop', () => {
-  it('grows with a purchase and a hire, and never books a day below the largest crew it had', () => {
+  it('grows with a purchase and a hire, and forgets a hire let go again before the doors open', () => {
     const s = monday(3);
     const first = { ...s.week!.goal };
     expect(first.profit).toBeGreaterThan(0);
@@ -364,11 +364,39 @@ describe('the goal by the size of the shop', () => {
     const hired = { ...s.week!.goal };
     expect(hired.revenue).toBeGreaterThan(bought.revenue);
 
-    // Letting the last one go again takes the size off the six days left, not off today.
-    dispatch(s, { type: 'fire_staff', staffId: s.staff.at(-1)!.id });
-    const fired = s.week!.goal.revenue;
-    expect(fired).toBeGreaterThan(bought.revenue);
-    expect(fired).toBeLessThan(hired.revenue);
+    // Nobody has worked yet: the day asks for the crew that opens the shop.
+    const extra = s.staff.at(-1)!.id;
+    const opened = structuredClone(s);
+    dispatch(s, { type: 'fire_staff', staffId: extra });
+    expect(s.week!.goal).toEqual(bought);
+    dispatch(s, { type: 'start_day' });
+    expect(s.week!.goal).toEqual(bought);
+
+    // Once the doors are open it takes the size off the six days left, not off today.
+    dispatch(opened, { type: 'start_day' });
+    dispatch(opened, { type: 'fire_staff', staffId: extra });
+    expect(opened.week!.goal.revenue).toBeGreaterThan(bought.revenue);
+    expect(opened.week!.goal.revenue).toBeLessThan(hired.revenue);
+  });
+
+  it('asks the same of a day whether or not somebody was hired and let go that morning', () => {
+    const morning = (hire: boolean) => {
+      const s = monday(3);
+      for (let day = 1; day <= 3; day++) {
+        if (hire) {
+          expect(dispatch(s, { type: 'hire_staff', candidateId: s.candidates[0]!.id, role: 'barista' })).toBe(true);
+          expect(dispatch(s, { type: 'fire_staff', staffId: s.staff.at(-1)!.id })).toBe(true);
+        }
+        dispatch(s, { type: 'start_day' });
+        const { peak } = street(s);
+        runOpenDay(s);
+        expect(street(s).booked.capacity, `day ${day}`).toBeGreaterThanOrEqual(day * peak!.capacity);
+        dispatch(s, { type: 'next_day' });
+      }
+      return street(s).booked.capacity / 3;
+    };
+    // Letting someone go costs nothing else the model reads.
+    expect(morning(true) / morning(false)).toBeCloseTo(1, 2);
   });
 
   it('books a day at the largest crew it had, for staff sent off just before the doors close', () => {
@@ -452,7 +480,7 @@ describe('the goal by the size of the shop', () => {
     // Few guests, so what the day brings is what the shop sells.
     const s = withStories(['feast']);
     s.rating = 3;
-    const goalOn = (weather: GameState['weather'], event: 'none' | 'supplier_hike') => {
+    const goalOn = (weather: GameState['weather'], event: DayEventId) => {
       s.weather = weather;
       s.week!.plan![0] = { ...s.week!.plan![0]!, weather, event };
       look(s);
@@ -462,6 +490,7 @@ describe('the goal by the size of the shop', () => {
     const sunny = goalOn('sunny', 'none');
     const rainy = goalOn('rainy', 'none');
     const dear = goalOn('sunny', 'supplier_hike');
+    const fair = goalOn('sunny', 'fair');
     expect(sellWayOptions(s)).toEqual(before);
     // Rain takes a quarter of today's guests, about 1/7 of a quarter of the week.
     expect(rainy.revenue / sunny.revenue).toBeGreaterThan(0.95);
@@ -470,6 +499,33 @@ describe('the goal by the size of the shop', () => {
     // Dear ingredients take from the profit only.
     expect(dear.revenue).toBe(sunny.revenue);
     expect(dear.profit!).toBeLessThan(sunny.profit!);
+    // A fair brings more, up to 1/7 of the 40% it adds: at noon the shop is full.
+    expect(fair.revenue / sunny.revenue).toBeGreaterThan(1.02);
+    expect(fair.profit!).toBeGreaterThan(sunny.profit!);
+  });
+
+  it('books a rainy day and the day of a fair as they were, not as a mean day', () => {
+    const bookedOn = (weather: GameState['weather'], event: DayEventId) => {
+      const s = withStories(['feast']);
+      // Room for more guests than come, and a rating that cannot rise: the last look sees the shop of the morning.
+      for (let i = 0; i < 3; i++) expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'tables' })).toBe(true);
+      for (const m of s.staff) m.speed = 4;
+      s.rating = 5;
+      s.weather = weather;
+      s.week!.plan![0] = { ...s.week!.plan![0]!, weather, event };
+      look(s);
+      dispatch(s, { type: 'apply_restock' });
+      dispatch(s, { type: 'start_day' });
+      runOpenDay(s, { untilMinute: 19 * 60 + 30 });
+      const peak = street(s).peak!.revenue;
+      runOpenDay(s);
+      expect(s.phase).toBe('report');
+      return { peak, booked: street(s).booked.revenue };
+    };
+    const [rain, sun, fair] = [bookedOn('rainy', 'none'), bookedOn('sunny', 'none'), bookedOn('sunny', 'fair')];
+    for (const day of [rain, sun, fair]) expect(day.booked / day.peak).toBeCloseTo(1, 2);
+    expect(rain.booked).toBeLessThan(0.85 * sun.booked);
+    expect(fair.booked).toBeGreaterThan(1.1 * sun.booked);
   });
 
   it('counts on the days a week really brings: weather, fairs and supplier prices', () => {
@@ -631,8 +687,8 @@ describe('the reason of the report', () => {
     // As many guests as the shop can serve: the peak hours cost a fifth of them, whoever is at work.
     expect(reasonOf('soft', { soft: [400, 100] }, {}, [day({ customersServed: 310 })]).reason).toBe('profit_short');
     expect(reasonOf('soft', { soft: [400, 100] }, {}, [day({ customersServed: 240 })]).reason).toBe('underserved');
-    expect(reasonOf('soft', { soft: [450, 100] }, rainy).reason).toBe('rain');
-    expect(reasonOf('soft', { soft: [900, 100] }, rainy).reason).toBe('profit_short');
+    // The goal already asks less of a rainy day, so the rain is no reason to miss it.
+    for (const guests of [450, 900]) expect(reasonOf('soft', { soft: [guests, 100] }, rainy).reason).toBe('profit_short');
   });
 
   it('waits for the last day to be booked: the score read during day 7 has none', () => {
@@ -657,6 +713,6 @@ describe('the reason of the report', () => {
 
   it('carries the numbers, no text', () => {
     const r = reasonOf('hands', { soft: [900, 100], hands: [190, 40] }, {}, [day({ outOfStock: { latte: 6 }, missedDemand: { mocha: 4, latte: -4 } }), day({ customersServed: 200 })], 350);
-    expect(r).toEqual({ stories: ['rival'], way: 'hands', best: 'soft', reason: 'wrong_few_guests', capacity: 417, wanted: 190, served: 300, profitPerGuest: 0, stockouts: 10, stockoutShare: 0.013, rainDays: 0, profitShort: 40 });
+    expect(r).toEqual({ stories: ['rival'], way: 'hands', best: 'soft', reason: 'wrong_few_guests', capacity: 417, wanted: 190, served: 300, profitPerGuest: 0, stockouts: 10, stockoutShare: 0.013, profitShort: 40 });
   });
 });

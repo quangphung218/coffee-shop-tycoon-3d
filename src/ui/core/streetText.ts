@@ -39,7 +39,7 @@ export function guestCount(n: number): string {
 }
 
 /** Reasons that open with "Chọn đúng cách bán": they have a second wording for a player who picked none. */
-const RIGHT_WAY: ReadonlySet<StreetReasonCode> = new Set(['stockout', 'underserved', 'rain', 'profit_short']);
+const RIGHT_WAY: ReadonlySet<StreetReasonCode> = new Set(['stockout', 'underserved', 'profit_short']);
 
 /** The one sentence that says why the week ended as it did (streetResult's reason). */
 export function reasonText(street: StreetResult, result: Pick<WeekResult, 'revenue' | 'revenueTarget'>): string {
@@ -51,9 +51,9 @@ export function reasonText(street: StreetResult, result: Pick<WeekResult, 'reven
     capacity: guestCount(street.capacity),
     wanted: guestCount(street.wanted),
     served: guestCount(street.served),
-    n: street.reason === 'rain' ? street.rainDays : street.stockouts,
+    n: street.stockouts,
     short: onRevenue ? Math.max(0, result.revenueTarget - result.revenue) : street.profitShort,
   };
-  if (street.way === null && RIGHT_WAY.has(street.reason)) return t(`street.reason.${code as 'stockout' | 'underserved' | 'rain' | 'profit_short' | 'revenue_short'}.noWay`, params);
+  if (street.way === null && RIGHT_WAY.has(street.reason)) return t(`street.reason.${code as 'stockout' | 'underserved' | 'profit_short' | 'revenue_short'}.noWay`, params);
   return t(`street.reason.${code}`, params);
 }
