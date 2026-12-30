@@ -8,9 +8,10 @@ import { AmbientView } from './ambient';
 import { CameraController } from './camera';
 import { createDayCycle } from './dayCycle';
 import { BACK_COUNTER_HEIGHT } from './equipment';
+import { GroundShadows, ShadowClock, withoutCasters } from './ground';
 import { Picker } from './picking';
 import { RenderGate } from './renderGate';
-import { createRenderer } from './renderer';
+import { SHADOWS, createRenderer } from './renderer';
 import { ShopView } from './shop';
 import { UpgradeFx } from './upgradeFx';
 
@@ -95,6 +96,11 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   const dayCycle = createDayCycle(view.scene, view.sun, options.quality ?? 'medium');
   const ambient = new AmbientView(view.scene, shop, { quality: options.quality ?? 'medium', reducedMotion });
   const upgradeFx = new UpgradeFx(view.scene, shop, { quality: options.quality ?? 'medium', reducedMotion });
+  const ground = new GroundShadows(view.scene, shop, options.quality ?? 'medium');
+  const shadowClock = new ShadowClock();
+  const actorsRoot = view.scene.getObjectByName('actors');
+  const uncast = actorsRoot ? [actorsRoot, ...street.uncast] : street.uncast;
+  let shadowRig = SHADOWS[options.quality ?? 'medium'];
   const ray = new Raycaster();
   const projected = new Vector3();
   const handlers = new Set<(cmd: Command) => void>();
@@ -128,7 +134,10 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     gate.invalidate();
   });
   // A lost and restored WebGL context comes back blank; createRenderer builds the environment map again.
-  canvas.addEventListener('webglcontextrestored', () => gate.invalidate());
+  canvas.addEventListener('webglcontextrestored', () => {
+    shadowClock.mark();
+    gate.invalidate();
+  });
 
   function sync(state: GameState, alpha: number): void {
     lastState = state;
@@ -149,6 +158,18 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     actors.update(state, alpha);
     street.update(state, alpha, dt);
     dayCycle.update(state, alpha, shop.center.x, shop.center.z);
+    ground.update(actors, dayCycle.light.sunDir);
+    if (relaid || shop.wallsMoving || shop.giftsChanged) shadowClock.mark();
+  }
+
+  const draw = (): void => view.renderer.render(view.scene, camera.camera);
+  /** Draws the scene; when the still shadow map is due, that too, without what moves or stands across the street. */
+  function render(state: GameState): void {
+    const clock = state.day * 1440 + state.minute;
+    if (!shadowRig || shadowRig.live || !shadowClock.due(clock)) return draw();
+    view.renderer.shadowMap.needsUpdate = true;
+    withoutCasters(uncast, draw);
+    shadowClock.drawn(clock);
   }
 
   return {
@@ -164,7 +185,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       pose[21] = cam.quaternion.z;
       pose[22] = cam.quaternion.w;
       const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active;
-      if (gate.shouldDraw({ frozen: state.paused, pose, moving })) view.renderer.render(view.scene, cam);
+      if (gate.shouldDraw({ frozen: state.paused, pose, moving })) render(state);
     },
     async prepare(state: GameState, onStep?: (id: PrepareStep, fraction: number) => void): Promise<void> {
       sync(state, state.tickAccumulator);
@@ -181,7 +202,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       });
       // One frame on the still hidden canvas uploads the geometry, the
       // remaining textures and the shadow-pass shaders compile() skips.
-      actors.drawWarm(() => view.renderer.render(view.scene, camera.camera));
+      actors.drawWarm(() => render(state));
       shop.gifts.warm(false);
       onStep?.('labels', 1);
     },
@@ -194,6 +215,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       upgradeFx.setQuality(q);
       street.setQuality(q);
       actors.setQuality(q);
+      ground.setQuality(q);
+      shadowRig = SHADOWS[q];
+      shadowClock.mark();
     },
     setCameraKeys: (mode) => camera.setCameraKeys(mode),
     setCameraRotateSpeed: (speed) => camera.setRotateSpeed(speed),
@@ -249,6 +273,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       actors.dispose();
       ambient.dispose();
       upgradeFx.dispose();
+      ground.dispose();
       shop.dispose();
       view.dispose();
     },

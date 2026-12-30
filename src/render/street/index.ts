@@ -6,6 +6,7 @@ import {
   Matrix4,
   Mesh,
   MeshLambertMaterial,
+  type Object3D,
   type Scene,
   Vector3,
 } from 'three';
@@ -59,6 +60,8 @@ export interface Street {
   /** Moves traffic and walkers by `dt` real seconds (frozen while paused) and sets the lamp glow for the game clock. */
   update(state: GameState, alpha: number, dt: number): void;
   setQuality(quality: Quality): void;
+  /** What must stay out of the still shadow map of medium quality (scene/ground.ts): the traffic, the people and the buildings. */
+  readonly uncast: readonly Object3D[];
   /** Visible counts (tests, debugging). */
   stats(): StreetStats;
   dispose(): void;
@@ -268,6 +271,8 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
   placeWalkers();
 
   return {
+    uncast: [buildingBody, buildingDetail, walkerRoot, ...VEHICLE_KINDS.flatMap((kind) => [vehicles[kind].body, vehicles[kind].detail])],
+
     update(state: GameState, alpha: number, dt: number): void {
       if (!state.paused && Number.isFinite(dt) && dt > 0) time += dt;
       // Keep the clock small so float precision holds over a long session; every motion repeats well within this.

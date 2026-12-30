@@ -1089,8 +1089,8 @@ Chất lượng đồ họa:
 | Mức | `pixelRatio` tối đa | Bóng đổ | Ánh sáng môi trường | Mật độ phố | Chi tiết quán | Chuyển động nhẹ | Đèn điểm trong quán |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Thấp | 1 | Tắt | Tắt | Thấp | Bỏ lọ hạt, đèn thả, diềm mái hiên, song cửa sổ | Tắt | 0 |
-| Vừa | 1,5 | Tắt | Bật | Vừa | Đủ, trừ hộp hoa dưới cửa sổ | Bật | 0 |
-| Cao | 2 | Bật | Bật | Cao | Đủ | Bật | 2 |
+| Vừa | 1,5 | Một shadow map tĩnh, bóng tiếp xúc | Bật | Vừa | Đủ, trừ hộp hoa dưới cửa sổ | Bật | 0 |
+| Cao | 2 | Shadow map vẽ mỗi khung, bóng tiếp xúc | Bật | Cao | Đủ | Bật | 2 |
 
 Hiệu ứng theo mức:
 
@@ -1108,10 +1108,22 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 - Mỗi mức có một bộ đèn trong `LIGHTING` (Thấp hemi 1,6 + sun 1,8; Vừa và Cao hemi 1 + sun 1,8 + env 0,1). Tổng `totalLightOf` không vượt `LIGHT_BUDGET` (3,4), env tính bằng `ENV_AS_HEMI` (6) lần hemi.
 - Ánh sáng theo giờ (`createDayCycle` trong `dayCycle.ts`, gọi mỗi khung sau `street.update`): `lightingAt(minute, weather)` (`src/render/street/layout.ts`) nội suy 7 mốc 06:00–21:00. Kết quả là hệ số tương đối so với trưa nắng (`sunScale`, `fillScale`; trưa nắng là 1), màu nắng, màu trời và `lamps`. `scaleLighting` nhân hệ số với `LIGHTING` của mức: sun × `sunScale`, hemi và env × `fillScale`, nên không giờ nào vượt `LIGHT_BUDGET`.
 - Mưa: nắng × 0,72, fill × 0,9, trời pha xám, `lamps` tối thiểu 0,4. Nóng: nắng × 1,08 nhưng fill × 0,9 (tương phản gắt hơn, tổng vẫn trong ngân sách) và tông nắng ấm hơn.
-- Hướng nắng `sunDir`: mặt trời mọc ở đông (+x) lúc 06:00, cao nhất 62° lúc trưa, lặn ở tây (−x) lúc 21:00. Góc thấp nhất là 22°. Nắng luôn nghiêng về phía phố (+z) để mặt tiền có nắng. `DirectionalLight` đặt cách tâm quán `SUN_DISTANCE` (20) theo hướng đó, nên bóng đổ (mức Cao) đổi theo giờ; shadow camera giữ nguyên.
+- Hướng nắng `sunDir`: mặt trời mọc ở đông (+x) lúc 06:00, cao nhất 62° lúc trưa, lặn ở tây (−x) lúc 21:00. Góc thấp nhất là 22°. Nắng luôn nghiêng về phía phố (+z) để mặt tiền có nắng. `DirectionalLight` đặt cách tâm quán `SUN_DISTANCE` (20) theo hướng đó, nên bóng đổ đổi theo giờ; shadow camera giữ nguyên.
 - Đồ trong quán và ngoài phố dùng chung một `MeshStandardMaterial` phẳng (flatShading, roughness cao). Vật liệu này bắt ánh sáng môi trường mà vẫn giữ nét hoạt hình. Một `CanvasTexture` vân nhỏ (≤ 128 px) vẽ lúc chạy, lát lên mọi mặt làm map màu.
 - Mỗi máy và dụng cụ (`espresso`, `fast`, `grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`) là một mesh gộp (`machineGeometry` trong `equipment.ts`), một draw call. Quầy (`counterGeometry`) cũng vậy.
 - Máy và quầy đổi hình theo bậc `upgradeTier` (0..3, `getShopLayout` ghi vào `tier`). Bậc 0 và 1 là hình gốc. Bậc 2 thêm chi tiết chức năng và đế thép. Bậc 3 có đế vàng và huy hiệu sao vàng. Số tam giác bậc 3 không quá 1,6 lần bậc 1. Bàn ghế, dù và trang trí cũng đổi hình theo bậc ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
+
+Bóng đổ (`src/render/scene/ground.ts`, `SHADOWS` trong `renderer.ts`, #264):
+
+- Mức Vừa dùng một shadow map tĩnh 1536 px (`shadowMap.autoUpdate = false`). `ShadowClock` cho vẽ lại khi bố cục, tường, đồ khách tặng, mức đồ họa hoặc WebGL context đổi, và sau mỗi `SHADOW_MINUTES` (6) phút game.
+- Yêu cầu vẽ lại giữ nguyên tới khi có một khung được vẽ, vì `RenderGate` có thể bỏ khung lúc tạm dừng.
+- Người, xe và toà nhà không vào map tĩnh. `withoutCasters` tắt `castShadow` của chúng trong đúng khung vẽ map, rồi bật lại. Thêm vật biết đi trên phố thì thêm nó vào `Street.uncast`.
+- Mức Cao vẽ map 2048 px mỗi khung, có cả người và xe.
+- `GroundShadows` vẽ mọi bóng tiếp xúc bằng một mesh instanced, một draw call, tối đa `MAX_CONTACTS` (160). Mỗi bàn và các ghế của nó là một bản (`chairs`). Đồ đạc được ghi trước, rồi tới bóng chân của mọi người, sau cùng là bóng ngược nắng. Quán lớn nhất đủ 56 khách ngồi và 15 người đứng vẫn vừa giới hạn này.
+- Phần đứng yên (tường, bàn, ghế, chậu cây, quầy, máy, đồ khách tặng) chỉ ghi lại khi nó đổi. Phần người ghi mỗi khung từ `Actors.eachPerson`.
+- Người đứng có thêm một bóng mềm ngược hướng nắng ở mức Vừa. Mức Cao đã có bóng thật nên không vẽ bóng này.
+- Bóng tiếp xúc vẽ trước mọi vật trong suốt (`renderOrder` −1), nên không làm tối nhãn, bong bóng hay vùng sáng dưới đèn.
+- Mức Thấp không có shadow map và không có mesh bóng tiếp xúc trong cảnh.
 
 Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 

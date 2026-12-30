@@ -72,9 +72,27 @@ export function pixelRatioFor(quality: Quality, devicePixelRatio: number): numbe
   return Math.min(devicePixelRatio > 0 ? devicePixelRatio : 1, PIXEL_RATIO_CAP[quality]);
 }
 
-/** Shadows cost a second render pass, so only high quality draws them. */
+/** The sun's shadow map at one graphics quality. */
+export interface ShadowRig {
+  /** Side of the map, px. */
+  size: number;
+  /** Blur of the edge (PCF radius, map pixels). */
+  radius: number;
+  /** Darkness, 0..1. */
+  intensity: number;
+  /** Drawn again every frame, people and traffic included; false: a still map, drawn when index.ts asks (ground.ts ShadowClock). */
+  live: boolean;
+}
+
+/** Medium keeps one still map of the shop and the trees, so its cost is not paid every frame; low has none. */
+export const SHADOWS: Readonly<Record<Quality, Readonly<ShadowRig> | null>> = {
+  low: null,
+  medium: { size: 1536, radius: 5, intensity: 0.62, live: false },
+  high: { size: 2048, radius: 4, intensity: 1, live: true },
+};
+
 export function shadowsFor(quality: Quality): boolean {
-  return quality === 'high';
+  return SHADOWS[quality] !== null;
 }
 
 export interface SceneRenderer {
@@ -105,10 +123,8 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
   scene.add(hemi);
   const sun = new DirectionalLight(0xfff1dc, P19_LIGHTING.sun);
   sun.position.set(8, 16, 10);
-  sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.04;
-  sun.shadow.radius = 4;
   const shadowCam = sun.shadow.camera;
   shadowCam.left = -18;
   shadowCam.right = 18;
@@ -136,7 +152,15 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
     hemi.intensity = lights.hemi;
     sun.intensity = lights.sun;
     scene.environmentIntensity = scene.environment ? lights.env : 0;
-    const shadows = shadowsFor(quality);
+    const rig = SHADOWS[quality];
+    if (rig) {
+      // three resizes the map to mapSize the next time it draws it.
+      sun.shadow.mapSize.set(rig.size, rig.size);
+      sun.shadow.radius = rig.radius;
+      sun.shadow.intensity = rig.intensity;
+      renderer.shadowMap.autoUpdate = rig.live;
+    }
+    const shadows = rig !== null;
     if (renderer.shadowMap.enabled !== shadows) {
       renderer.shadowMap.enabled = shadows;
       sun.castShadow = shadows;

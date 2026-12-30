@@ -833,6 +833,16 @@ export class ShopView {
     return this.giftsBuilt;
   }
 
+  /** Height of wall `index` (wallSpans() order) now, between WALL_LOW and WALL_HEIGHT. */
+  wallHeight(index: number): number {
+    return this.walls[index]?.height ?? WALL_HEIGHT;
+  }
+
+  /** Scale of the counter now: 1, or off it while a purchase makes it bounce (UpgradeFx). */
+  get counterScale(): number {
+    return this.counter?.scale.x ?? 1;
+  }
+
   /** Layout of the current build (a new object after every rebuild), or null before the first update. */
   get current(): ShopLayout | null {
     return this.layout;

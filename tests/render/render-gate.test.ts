@@ -96,7 +96,18 @@ describe('World.update with the game paused (#111)', () => {
   });
 
   async function world(width = 800, height = 600) {
-    const render = vi.fn();
+    const shadowMap = { needsUpdate: false };
+    let shadowDraws = 0;
+    /** Meshes of the people that cast into the still shadow map. */
+    let peopleCast = 0;
+    // As three does: a draw takes the request for the still shadow map.
+    const render = vi.fn((...args: unknown[]) => {
+      if (shadowMap.needsUpdate) {
+        shadowDraws++;
+        (args[0] as Scene).getObjectByName('actors')!.traverse((o) => void (peopleCast += o.castShadow ? 1 : 0));
+      }
+      shadowMap.needsUpdate = false;
+    });
     let onResize: ((w: number, h: number) => void) | null = null;
     const setQuality = vi.fn();
     vi.resetModules();
@@ -105,7 +116,7 @@ describe('World.update with the game paused (#111)', () => {
       createRenderer: () => ({
         scene: new Scene(),
         sun: new DirectionalLight(),
-        renderer: { render },
+        renderer: { render, shadowMap },
         quality: 'medium',
         setQuality,
         onResize: (fn: (w: number, h: number) => void) => {
@@ -122,7 +133,7 @@ describe('World.update with the game paused (#111)', () => {
     const canvas = target({ clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left: 0, top: 0, width, height }) });
     const { createWorld } = await import('../../src/render/scene');
     const w = createWorld(canvas as unknown as HTMLCanvasElement, { quality: 'medium' });
-    return { w, render, canvas, win, resize: (width: number, height: number) => onResize?.(width, height) };
+    return { w, render, shadowDraws: () => shadowDraws, peopleCast: () => peopleCast, canvas, win, resize: (width: number, height: number) => onResize?.(width, height) };
   }
 
   function game(): GameState {
@@ -231,6 +242,41 @@ describe('World.update with the game paused (#111)', () => {
       frames(w, render, state, 10);
       expect(buyUpgrade(state, 'tables').ok).toBe(true);
       expect(frames(w, render, state, 1)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws the still shadow map only when the shop, a wall, the quality or the context changes, or six game minutes pass (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, canvas, shadowDraws, peopleCast } = await world();
+      const state = game();
+      state.money = 1_000_000_000;
+      w.setReducedMotion(true);
+      frames(w, render, state, 120);
+      const during = (n: number, change: () => void): number => {
+        const before = shadowDraws();
+        change();
+        frames(w, render, state, n);
+        return shadowDraws() - before;
+      };
+      expect(during(300, () => undefined), 'nothing changed').toBe(0);
+      expect(during(60, () => (state.minute += 5.9))).toBe(0);
+      expect(during(60, () => (state.minute += 0.2)), 'six minutes').toBe(1);
+      expect(during(60, () => expect(buyUpgrade(state, 'tables').ok).toBe(true)), 'layout').toBe(1);
+      expect(during(60, () => (state.namedGuests = { suong: { visits: 3, good: 3, last: 'good', item: 'latte', lastDay: 1, nextDay: 5, gift: 1 } })), 'an object of a guest').toBe(1);
+      expect(during(60, () => w.setStylePreview('wall', 'wall_brick')), 'a colour').toBe(0);
+      expect(during(60, () => canvas.send('webglcontextrestored')), 'context').toBe(1);
+      expect(during(60, () => w.rotateCamera(0.05)), 'camera, no wall').toBe(0);
+      expect(during(60, () => w.setQuality('low')), 'low').toBe(0);
+      expect(during(60, () => (state.minute += 30)), 'low, later').toBe(0);
+      expect(during(60, () => w.setQuality('medium')), 'medium').toBe(1);
+      // Paused, half a turn: drawn with each step of the walls, then no more.
+      dispatch(state, { type: 'set_paused', paused: true });
+      expect(during(300, () => w.rotateCamera(Math.PI)), 'walls').toBeGreaterThan(10);
+      expect(during(300, () => undefined), 'walls at rest').toBe(0);
+      expect(peopleCast()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
