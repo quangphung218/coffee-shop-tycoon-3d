@@ -92,12 +92,12 @@
          day over it as far as the page has loaded (--dawn, 0 to 1). Not with less motion: the
          evening stays until the shop fades in. The box shows with the picture, never before it. */
       .street-dawn,
-      .street-box {
+      .door-box {
         position: absolute;
         display: none;
         opacity: 0;
       }
-      .is-dawn :is(.street-dawn, .street-box),
+      .is-dawn :is(.street-dawn, .door-box),
       .is-day .street-dawn {
         display: block;
       }
@@ -138,13 +138,13 @@
         opacity: var(--dawn, 0);
       }
       /* Where boxParts (src/render/scene/opening.ts) stands in the street view. */
-      .street-box {
+      .door-box {
         left: 61.76%;
         top: 61.21%;
         width: 8.06%;
         filter: brightness(calc(0.74 + 0.26 * var(--dawn, 0)));
       }
-      .is-dawn .street-pic.is-in ~ .street-box {
+      .is-dawn .street-pic.is-in ~ .door-box {
         opacity: 1;
       }
       #street.is-dawn .bulbs {
@@ -427,7 +427,7 @@
         <img id="street-pic" class="street-pic" alt="" decoding="async" fetchpriority="low" />
         <div id="street-name" class="street-name" aria-hidden="true"></div>
         <img id="street-dawn" class="street-dawn" alt="" decoding="async" />
-        <svg id="street-box" class="street-box" viewBox="108 149.5 74 81" aria-hidden="true" focusable="false">
+        <svg id="door-box" class="door-box" viewBox="108 149.5 74 81" aria-hidden="true" focusable="false">
           <path fill="#c48f4f" d="M108.0 228.1 167.2 230.5 167.2 184.9 108.0 182.5z" /> <path fill="#d6a15f" d="M167.2 230.5 182.0 224.3 182.0 178.7 167.2 184.9z" /> <path fill="#e0b273" d="M108.0 182.5 167.2 184.9 182.0 178.7 122.8 176.3z" />
           <path fill="#f6e7d2" d="M173.8 228.5 176.4 227.3 176.4 180.7 173.8 181.9z" /> <path fill="#f6e7d2" d="M113.6 179.4 173.8 181.9 176.4 180.7 116.3 178.3z" /> <path fill="#f76b5a" d="M145.5 214.4 161.7 215.0 161.7 202.1 145.5 201.5z" />
           <path fill="#c48f4f" d="M117.3 181.2 151.7 182.6 151.7 154.9 117.3 153.5z" /> <path fill="#d6a15f" d="M151.7 182.6 161.1 178.7 161.1 150.9 151.7 154.9z" /> <path fill="#e0b273" d="M117.3 153.5 151.7 154.9 161.1 150.9 126.8 149.5z" />

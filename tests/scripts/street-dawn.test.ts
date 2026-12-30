@@ -99,3 +99,15 @@ describe('the street after "Nhận hàng"', () => {
     expect(byId('street').style.getPropertyValue('--night-card')).toBe('');
   });
 });
+
+describe('the classes of the street in index.html', () => {
+  it('are used nowhere in the panels and screens, whose elements would take its styles', () => {
+    const style = /<style>([\s\S]*?)<\/style>/.exec(INDEX_HTML)![1]!.replace(/\/\*[\s\S]*?\*\//g, '');
+    const mine = new Set([...style.matchAll(/\.((?:street|door)-[a-z-]+)/g)].map((m) => m[1]!));
+    expect([...mine]).toEqual(expect.arrayContaining(['street-art', 'street-pic', 'street-dawn', 'door-box']));
+    const sources = import.meta.glob<string>(['../../src/ui/**/*.{ts,css}'], { query: '?raw', import: 'default', eager: true });
+    expect(Object.keys(sources).length).toBeGreaterThan(50);
+    const used = Object.entries(sources).flatMap(([file, text]) => [...mine].filter((c) => new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(text) && !text.includes(`getElementById('${c}')`)).map((c) => `${file}: ${c}`));
+    expect(used).toEqual([]);
+  });
+});

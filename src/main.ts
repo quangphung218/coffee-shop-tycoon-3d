@@ -58,7 +58,7 @@ function clearStreet(): void {
   const street = document.getElementById('street');
   if (!street) return;
   street.style.background = 'none';
-  for (const id of ['street-pic', 'street-name', 'street-dawn', 'street-box', 'bulbs']) document.getElementById(id)?.remove();
+  for (const id of ['street-pic', 'street-name', 'street-dawn', 'door-box', 'bulbs']) document.getElementById(id)?.remove();
 }
 
 /** True when the site answers, i.e. the network is back. */

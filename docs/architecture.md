@@ -1189,7 +1189,7 @@ Quán phá sản không có màn đêm. Dòng ở Main Menu vẫn hiện.
 Trang mới vẽ tiếp đúng con phố mà trang cũ để lại, rồi trời sáng dần trong lúc trang tải.
 
 1. Script inline trong `index.html` đọc dấu quay lại, không xoá. Nếu dấu có `next: true`, `#street` có class `is-dawn` và dùng ảnh tối ở mọi giờ. Tên quán (`name`) và chiều cao thẻ (`card`) lấy từ dấu.
-2. Thùng hàng là SVG `#street-box`. Hình này chiếu từ `boxParts` (`src/render/scene/opening.ts`) theo `STREET_VIEW`. Nếu đổi cỡ hoặc chỗ của thùng 3D, vẽ lại SVG.
+2. Thùng hàng là SVG `#door-box`. Hình này chiếu từ `boxParts` (`src/render/scene/opening.ts`) theo `STREET_VIEW`. Nếu đổi cỡ hoặc chỗ của thùng 3D, vẽ lại SVG.
 3. Ảnh ngày `#street-dawn` nằm trên ảnh tối. Độ mờ của ảnh ngày là `--dawn`, bằng phần trăm đã tải. Giá trị này chỉ tăng.
 4. Cảnh 3D phía sau dùng giờ ban ngày ngay từ khung đầu, và không có thùng. Khi cảnh xong, `next_day` chạy và camera vào cửa.
 5. Nếu Main Menu phải hiện ra, `endDawn` trong `main.ts` đổi `is-dawn` thành `is-day`: ảnh ngày, không có thùng, phố về chỗ cũ.
