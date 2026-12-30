@@ -1,6 +1,6 @@
 import { appendPlayLog, type PlayLogAnswer, type PlayLogKind, type PlayLogPhase } from '../../save/playlog';
 import { isAutosaveSlot, latestLineConsent, newRunId, openSave, saveGame, slotConsent, slotText, writeLine, type LineParent, type ManualSlot, type SaveError, type SaveSlot } from '../../save/save';
-import { isValidState } from '../../save/slots';
+import { isValidState, lineSlot } from '../../save/slots';
 import { isPersistentStorage } from '../../save/storage';
 import type { GameSpeed, Settings } from '../../save/settings';
 import { dispatch as simDispatch } from '../../sim';
@@ -915,6 +915,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       if (state && screens.current === null) openPause();
     },
     savesOnReload,
+    savedSlot: () => (state && savesOnReload() && state.branchId ? lineSlot(state.branchId) : null),
     saveForReload,
     setConsent: chooseConsent,
     assist: () => (state ? state.assist?.patience === true : null),

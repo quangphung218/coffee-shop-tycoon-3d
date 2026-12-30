@@ -1,6 +1,6 @@
 import { TEXT_SCALES, loadSettings, type Language, type Settings } from '../../save/settings';
 import { migrateLayout } from '../../save/lines';
-import type { SaveSlot } from '../../save/slots';
+import { listSlotSummaries, type LineSlot, type SaveSlot } from '../../save/slots';
 import { defaultStorage, type StorageLike } from '../../save/storage';
 import { readTransfer } from '../../save/transferLink';
 import type { GameState, StyleSlot } from '../../sim/types';
@@ -53,6 +53,10 @@ export interface ShellOptions {
   onTransferTaken?(): void;
   /** Moves to the newer build updateReady() told about and reloads the page (#193, appUpdate.ts); called once the running game is saved. */
   applyUpdate?(): void;
+  /** That game was saved in `slot`: the page of the newer build should open it (#265, returnMark.ts). Called before applyUpdate(). */
+  onLeaveForUpdate?(slot: LineSlot): void;
+  /** The save that mark names: opens once the scene is ready, with no menu. The menu shows when it does not load or the scene fails. */
+  returnTo?: SaveSlot | null;
   /** Tải game refused a save of a newer build (#193): that build should be the one the next reload opens. */
   onNewerSave?(): void;
   /** Puts a `#save=` payload Tải game took back on the address, so it is offered again after the reload (#193). */
@@ -81,6 +85,8 @@ export interface GameMount {
   beforeSceneLost(): void;
   /** A game is running that saveForReload() would autosave. */
   savesOnReload(): boolean;
+  /** The slot saveForReload() writes the running game to; null when there is none to save. */
+  savedSlot(): LineSlot | null;
   /** Autosaves the running game before the page reloads; null when it is kept (or there is none), else why not. */
   saveForReload(): string | null;
   /** A changed setting, before it is applied outside the UI. */
@@ -166,7 +172,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   }
   /** Tells a player in the shop, once per link, that it waits; under an open screen the notice waits too, as that covers it. */
   function tellTransfer(): void {
-    if (!game || !untold || screens.current !== null) return;
+    if (!game || !untold || screens.current !== null || returnTo !== null) return;
     untold = false;
     game.transferWaiting();
   }
@@ -187,10 +193,31 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     }
     const link = game?.linkPending() ?? null;
     if (link !== null) options.keepTransfer?.(link);
+    const slot = game?.savedSlot() ?? null;
+    if (slot !== null) options.onLeaveForUpdate?.(slot);
     options.applyUpdate?.();
   }
   const root = options.root;
   const scene = options.scene ?? new SceneGate();
+  // #265: the save to go back to after a reload for an update, until it opens or the menu takes over.
+  let returnTo = listSlotSummaries(storage).find((s) => s.slot === options.returnTo && !s.empty && !s.error)?.slot ?? null;
+  // A link that comes along was offered before the reload: it waits for the Main Menu again.
+  if (returnTo !== null) untold = transfer !== null;
+  /** Opens it once the game part is in and the scene is ready; a scene that fails or is slow shows the menu, which says so. */
+  function goBack(): void {
+    if (returnTo === null) return;
+    const slot = returnTo;
+    const { status, slow } = scene.state;
+    if (status === 'error' || (status === 'loading' && slow)) {
+      returnTo = null;
+      screens.show('menu');
+      options.onMenu?.();
+    } else if (game && status === 'ready') {
+      returnTo = null;
+      // Apart from the scene's loading, as a tap that waited (sceneGate.ts).
+      queueMicrotask(() => game?.continueGame(slot));
+    }
+  }
 
   const screens = new ScreenManager<ShellScreen>(root);
 
@@ -396,8 +423,10 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   // Scroll areas show their thin bar while scrolling (scrollbar.css).
   const stopScrollActivity = trackScrollActivity(root.ownerDocument);
 
-  screens.show('menu');
-  options.onMenu?.();
+  if (returnTo === null) {
+    screens.show('menu');
+    options.onMenu?.();
+  } else scene.watch(goBack);
 
   return {
     root,
@@ -423,6 +452,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       // The link the player opened wins over a button pressed while loading.
       if (transfer !== null) offerTransfer();
       else if (open && screens.current === 'menu') screens.show(open);
+      goBack();
     },
     dispose() {
       window.removeEventListener('keydown', onAnyKey, true);

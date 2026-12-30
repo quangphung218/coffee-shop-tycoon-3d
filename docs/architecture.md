@@ -1016,7 +1016,18 @@ Khi có bản mới:
 2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại. Lượt cài đó không hiện thông báo.
 3. Worker mới chờ. Main Menu hiện dòng "Có bản mới" kèm nút **Tải lại**. Trong quán, toast "Có bản mới" chỉ hiện sau **Sang ngày mới** và đóng khi quán mở cửa (#265).
 4. Người chơi bấm **Tải lại**. Nút chuyển ngay sang trạng thái bận (`showBusy`). Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang không tải lại: toast ghi lý do và có nút **Thử lại**.
-5. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
+5. Trang bản mới mở lại đúng save đó, không qua Main Menu (#265). Xem [Quay lại đúng chỗ](#quay-lại-đúng-chỗ-sau-khi-tải-lại-265).
+6. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
+
+#### Quay lại đúng chỗ sau khi tải lại (#265)
+
+Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`).
+
+1. Lưu xong, trang cũ ghi dấu, rồi gọi `apply()`. Khi không có ván đang chạy hoặc quán đã phá sản, trang không ghi dấu.
+2. Trang mới đọc dấu và xoá ngay (`takeMark`). Dấu chỉ dùng được một lần.
+3. Menu shell nhận slot qua `returnTo`. Màn hình giữ ảnh phố và dây đèn cho tới khi cảnh 3D xong, rồi mở save.
+4. Nếu không có dấu, dấu hỏng, hoặc save không mở được, Main Menu mở như thường.
+5. Nếu cảnh 3D lỗi hoặc tải quá 8 giây, Main Menu hiện ra cùng dòng báo. **Tiếp tục** mở đúng save đó. Khi **Thử lại** phải tải lại cả trang, `recover` ghi lại dấu.
 
 Các luật khác:
 

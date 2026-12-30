@@ -7,6 +7,10 @@
 //   update    a new build is deployed during an open day: nothing shows until the
 //             day is over (#265), then "Tải lại" saves the game and starts the
 //             new build, one cache left
+//   mark      the way back after "Tải lại" works one time: a plain reload, or a
+//             broken mark, opens the menu
+//   nonet     no room for a cache and the server gone before the press: the old
+//             build opens again on the same save
 //   later     the notice is closed: the day opens without it, in the old build
 //   nosave    the storage takes no save: "Tải lại" says so and never reloads
 //   tabs      two tabs: one reloads, the other keeps its day, can still import
@@ -222,6 +226,12 @@ async function main() {
         ({ save, settings }) => {
           // The sandboxed iframe has no storage.
           if (self.origin === 'null') return;
+          // Was the Main Menu on the screen at any frame of this load?
+          const look = () => {
+            if (document.querySelector('nav.w-menu')?.checkVisibility()) globalThis.__menuSeen = true;
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
           if (!localStorage.getItem('cst3d:settings')) localStorage.setItem('cst3d:settings', JSON.stringify(settings));
           // Once per profile: later loads must see what the game saved itself.
           if (!localStorage.getItem('check-sw:seeded')) {
@@ -251,6 +261,11 @@ async function main() {
       };
       const toastOf = (page) => page.locator('.toast', { hasText: 'Có bản mới' });
       const ready = (page) => until(page, 'the new build to wait', async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+      /** After "Tải lại": the game is open again by itself, the menu never showed. */
+      const back = async (page) => {
+        await page.locator('.hud [data-action="pause"]').waitFor({ timeout: WAIT_MS });
+        check(!(await page.evaluate(() => globalThis.__menuSeen)), 'the save opens by itself, without the menu');
+      };
       /** Plays the late save to its report, then "Sang ngày mới"; no notice before that. */
       const toMorning = async (page) => {
         // Hidden while another tab was in front: the day is paused.
@@ -335,7 +350,7 @@ async function main() {
       const notes = [];
       const check = (ok, what) => (ok ? notes : fails).push(what);
       try {
-        await run({ server, context, open, firstVisit, resume, check, errors, notes, cramped, takeUpdate, keepsSave, toastOf, ready, toMorning, press });
+        await run({ server, context, open, firstVisit, resume, check, errors, notes, cramped, takeUpdate, keepsSave, toastOf, ready, toMorning, press, back });
         check(errors.length === 0, `page errors: ${errors.join(' | ') || 'none'}`);
       } catch (err) {
         fails.push(String(err?.message ?? err).split('\n')[0]);
@@ -382,7 +397,7 @@ async function main() {
       void context;
     });
 
-    runCase('update', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning, press }) => {
+    runCase('update', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning, press, back }) => {
       const page = await firstVisit();
       await resume(page);
       await page.evaluate(() => (window.__sameLoad = true));
@@ -400,9 +415,51 @@ async function main() {
       await world(page);
       check((await buildOf(page)) === 'v2', 'Tải lại starts the new build');
       check(await oneCache(page), `one cache left (${JSON.stringify((await held(page)).caches)})`);
-      await resume(page);
+      await back(page);
       const after = await clock(page);
-      check(after >= pressedAt, `the game was saved: ${pressedAt} at the click, ${after} after Tiếp tục`);
+      check(after >= pressedAt, `the game was saved: ${pressedAt} at the click, ${after} after the reload`);
+      check((await page.locator('.hud [data-action="open"]').isVisible()) && (await page.evaluate(() => sessionStorage.length)) === 0, 'the morning goes on, the mark is gone');
+    }, { late: true });
+
+    runCase('mark', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning, press, back }) => {
+      const page = await firstVisit();
+      await resume(page);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await toMorning(page);
+      await press(page, toastOf(page).locator('[data-action="update"]'));
+      await world(page);
+      await back(page);
+      for (const mark of [null, '{"slot":"line:gone","from":"v1"}', '{']) {
+        await page.evaluate((m) => m && sessionStorage.setItem('cst3d:return', m), mark);
+        await page.reload();
+        await world(page);
+        await page.locator('nav.w-menu .btn-primary').waitFor({ timeout: WAIT_MS });
+        await sleep(500);
+        check(await page.locator('nav.w-menu').isVisible(), `${mark ?? 'no mark'}: the menu opens`);
+      }
+      await resume(page);
+      check(await page.locator('.hud [data-action="open"]').isVisible(), 'and Tiếp tục opens the same morning');
+    }, { late: true });
+
+    runCase('nonet', async ({ server, context, firstVisit, resume, check, toastOf, ready, toMorning, press, back }) => {
+      const limit = await limiter(context, new URL(server.url).origin);
+      const page = await firstVisit();
+      server.state.maxAge = 0;
+      await limit(SPARE);
+      await resume(page);
+      server.state.dir = dirs.v2;
+      await askForUpdate(page);
+      await ready(page);
+      await toMorning(page);
+      await toastOf(page).waitFor({ timeout: WAIT_MS });
+      await server.stop();
+      await press(page, toastOf(page).locator('[data-action="update"]'));
+      await world(page);
+      check((await buildOf(page)) === 'v1', 'the old build opens from its cache');
+      await back(page);
+      check(await page.locator('.hud [data-action="open"]').isVisible(), 'on the same morning');
     }, { late: true });
 
     runCase('later', async ({ server, firstVisit, resume, check, toastOf, ready, toMorning }) => {
@@ -630,7 +687,7 @@ async function main() {
       errors.length = 0;
     });
 
-    runCase('full', async ({ server, context, firstVisit, open, resume, check, toastOf, ready, toMorning, press }) => {
+    runCase('full', async ({ server, context, firstVisit, open, resume, check, toastOf, ready, toMorning, press, back }) => {
       const limit = await limiter(context, new URL(server.url).origin);
       const page = await firstVisit();
       // Offline must mean the worker's caches, not the browser's HTTP cache.
@@ -664,9 +721,9 @@ async function main() {
       await sleep(3000);
       check(loads === 1, `one reload (${loads})`);
       check(await page.locator('[data-menu-line="update"]').isHidden(), 'no notice on the new build');
-      await resume(page);
+      await back(page);
       const after = await clock(page);
-      check(after >= at, `the game was saved: ${at} at the click, ${after} after Tiếp tục`);
+      check(after >= at, `the game was saved: ${at} at the click, ${after} after the reload`);
       await page.close();
       await server.stop();
       const off = await open();
@@ -798,7 +855,7 @@ async function main() {
       check(true, 'the menu and the 3D scene open');
     });
 
-    runCase('kill', async ({ server, firstVisit, open, resume, check, toastOf, toMorning, press }) => {
+    runCase('kill', async ({ server, firstVisit, open, resume, check, toastOf, toMorning, press, back }) => {
       // The HTTP cache of the visit before has expired, as 10 minutes later.
       server.state.maxAge = 0;
       const page = await firstVisit();
@@ -813,7 +870,7 @@ async function main() {
       await toMorning(visit);
       await press(visit, toastOf(visit).locator('[data-action="update"]'));
       await world(visit);
-      await resume(visit);
+      await back(visit);
       check((await buildOf(visit)) === 'off', 'Tải lại opens the build without a worker, the game goes on');
       await visit.close();
       const at = server.state.requests.length;
