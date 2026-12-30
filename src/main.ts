@@ -1,11 +1,4 @@
-// Nunito, latin + vietnamese subsets only, 400 and 700 (600 and 800 render with
-// 700; 800 alone would add ~23 KB woff2). The @font-face rules use
-// font-display: swap and nothing is preloaded, so the menu paints with the
-// system font and swaps when ready.
-import '@fontsource/nunito/latin-400.css';
-import '@fontsource/nunito/vietnamese-400.css';
-import '@fontsource/nunito/latin-700.css';
-import '@fontsource/nunito/vietnamese-700.css';
+import './ui/styles/fonts.css';
 import './ui/styles/tokens.css';
 import './ui/styles/ui.css';
 import './ui/styles/scrollbar.css';
@@ -110,6 +103,9 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   let game: ReturnType<GameModule['mountGame']> | null = null;
   let menuScene: ReturnType<GameModule['createMenuScene']> | null = null;
 
+  // The canvas fills the screen; #ui stays inside the safe area (index.html).
+  const inUi = <P extends { x: number; y: number }>(p: P | null | undefined): P | null => (p ? { ...p, x: p.x - ui.offsetLeft, y: p.y - ui.offsetTop } : null);
+
   const options: ShellOptions = {
     root: ui,
     storage,
@@ -122,8 +118,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
       audio?.setVolumes(s.musicVolume, s.sfxVolume);
     },
     onResetCamera: () => world?.resetCamera(),
-    locateHint: (target) => world?.screenPoint(target) ?? null,
-    locateGuest: (target) => world?.screenPoint(target) ?? null,
+    locateHint: (target) => inUi(world?.screenPoint(target)),
+    locateGuest: (target) => inUi(world?.screenPoint(target)),
     previewStyle: (slot, id) => world?.setStylePreview(slot, id),
     onGameStart: () => {
       // "Mới" marks belong to the game that opened them.

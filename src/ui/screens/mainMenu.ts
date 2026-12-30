@@ -167,7 +167,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
 
   // #193: under the buttons, so it does not push one away from a tap when it comes in.
   // Outside `list`: ↑ ↓ keep to the four buttons, Tab reaches this one.
-  const updateText = h('span', { attrs: { role: 'status' } });
+  const updateText = h('span', { attrs: { role: 'status', 'data-text': t('screens.update.ready') } });
   const updateLine = h(
     'div',
     { class: 'menu-update', attrs: { 'data-menu-line': 'update' } },
@@ -191,9 +191,8 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     // Above the buttons: on a short phone the card's end is below the fold.
     notes.languageFailed ? languageFailedLine() : null,
     list,
-    updateLine,
+    h('div', { class: 'menu-status' }, updateLine, scene.statusLine()),
     persistent ? null : storageBlockedLine(),
-    scene.statusLine(),
     h(
       'div',
       { class: 'menu-foot' },

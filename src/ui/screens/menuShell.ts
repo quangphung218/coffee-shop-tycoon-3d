@@ -131,6 +131,11 @@ export interface MenuShell {
   dispose(): void;
 }
 
+/** Screens the shop opens from: they fade out over it (#263). */
+const DOOR_SCREENS: ReadonlySet<ShellScreen | null> = new Set(['menu', 'newGame', 'load']);
+/** Length of that fade, ms (screen-leave in ui.css). */
+export const LEAVE_MS = 200;
+
 export function createMenuShell(options: ShellOptions): MenuShell {
   const storage = options.storage ?? defaultStorage();
   // Before the menu reads a slot: the older builds' shared autosave and rescue copies move to line slots (#120).
@@ -359,12 +364,25 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     offerTransfer();
     tellTransfer();
   }
+  // The focus ring of the menu shows once a key is in use, and goes with the next tap (ui.css).
+  const html = root.ownerDocument.documentElement;
+  const onAnyKey = (): void => html.classList.add('has-keys');
+  const onPointer = (): void => html.classList.remove('has-keys');
+  window.addEventListener('keydown', onAnyKey, true);
+  window.addEventListener('pointerdown', onPointer, true);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('hashchange', onHashChange);
   // A link that waited is offered on every way back to the Main Menu, once show() and its
   // caller are done (it shows another screen), and told on every way into the shop.
+  let shown: ShellScreen | null = null;
   screens.onChange((name) => {
+    const left = name === null && DOOR_SCREENS.has(shown) ? screens.get(shown!)?.el : undefined;
+    shown = name;
+    if (left) {
+      left.classList.add('is-leaving');
+      setTimeout(() => left.classList.remove('is-leaving'), LEAVE_MS);
+    }
     if (name === null) {
       tellTransfer();
       tellUpdate();
@@ -405,6 +423,8 @@ export function createMenuShell(options: ShellOptions): MenuShell {
       else if (open && screens.current === 'menu') screens.show(open);
     },
     dispose() {
+      window.removeEventListener('keydown', onAnyKey, true);
+      window.removeEventListener('pointerdown', onPointer, true);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('hashchange', onHashChange);

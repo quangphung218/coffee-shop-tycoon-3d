@@ -101,10 +101,14 @@ button:not([aria-disabled='true'], :disabled):active .ic,
   border-top: var(--size-border-thin) solid var(--border-subtle);
 }
 
-/* Full-screen layers: menu screens and the pause overlay. */
+/* Full-screen layers: menu screens and the pause overlay. #ui ends at the safe
+   area (index.html): the background reaches the screen's edges, under a clear
+   border as wide as the insets that keeps the content and the scroll inside. */
 .ui-screen {
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--safe-top, 0px)) calc(-1 * var(--safe-right, 0px)) calc(-1 * var(--safe-bottom, 0px)) calc(-1 * var(--safe-left, 0px));
+  border: 0 solid transparent;
+  border-width: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
   overflow: auto;
   display: flex;
   align-items: center;
@@ -113,6 +117,24 @@ button:not([aria-disabled='true'], :disabled):active .ic,
 }
 .ui-screen.is-scrim {
   background: var(--surface-scrim);
+}
+/* The menu fades over the opening shop (menuShell.ts); it is `hidden`, so out
+   of reach, from the start. */
+.ui-screen.is-leaving {
+  display: flex !important;
+  pointer-events: none;
+  animation: screen-leave 200ms linear forwards;
+}
+@keyframes screen-leave {
+  to {
+    opacity: 0;
+  }
+}
+/* A long press on the menu selects nothing (it has no input and no code to copy). */
+.ui-screen.is-menu {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .ui-screen.is-menu {
   justify-content: flex-start;
@@ -494,6 +516,35 @@ kbd {
   margin-left: 0;
   text-align: right;
   white-space: nowrap;
+}
+/* The lines under the buttons share one place, kept from the start: one that
+   comes or goes moves nothing (#263). Only a failed scene next to a newer
+   build shows both, one under the other. */
+.menu-status {
+  display: grid;
+  align-items: start;
+}
+.menu-status > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.menu-status > .menu-update {
+  display: flex !important;
+  visibility: hidden;
+}
+.menu-status > .scene-load {
+  display: grid !important;
+  visibility: hidden;
+}
+.menu-status > :not([hidden]) {
+  visibility: visible;
+}
+.menu-status:has(> .menu-update:not([hidden])) > .scene-load:not([hidden]) {
+  grid-row: 2;
+}
+/* Holds the text's room while the status line is still empty. */
+.menu-update > [data-text]:empty::before {
+  content: attr(data-text);
 }
 /* "Có bản mới" + Tải lại (#193). The button goes under the text when the two do not fit one line. */
 .menu-update {
@@ -2749,6 +2800,12 @@ legend {
 .phase-pill:focus-visible {
   border-color: transparent;
 }
+/* The menu puts the focus on its main button by itself, which a touch screen
+   showed as a ring: no ring before a key press (.has-keys, menuShell.ts). */
+html:not(.has-keys) .ui-screen.is-menu .btn:focus-visible {
+  border-color: var(--border-outline);
+  outline-color: transparent;
+}
 .input:focus-visible {
   caret-color: var(--focus-ring);
 }
@@ -3755,7 +3812,7 @@ html.reduce-motion .range::-moz-range-thumb {
    before the screens, so Pause and Settings still show above it. */
 .skip-overlay {
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--safe-top, 0px)) calc(-1 * var(--safe-right, 0px)) calc(-1 * var(--safe-bottom, 0px)) calc(-1 * var(--safe-left, 0px));
   display: flex;
   align-items: center;
   justify-content: center;
