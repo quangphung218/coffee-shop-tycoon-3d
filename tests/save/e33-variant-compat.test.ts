@@ -20,8 +20,8 @@ function load(raw: unknown): GameState {
 }
 
 describe('E-33 seasonal variants save compatibility', () => {
-  it('keeps SAVE_VERSION 9', () => {
-    expect(SAVE_VERSION).toBe(9);
+  it('keeps SAVE_VERSION 10', () => {
+    expect(SAVE_VERSION).toBe(10);
   });
 
   it('a v0.43.0 save keeps its bought base and seasonal styles and what it wears', () => {

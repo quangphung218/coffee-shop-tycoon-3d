@@ -135,6 +135,24 @@ export function itemWalkoutChance(state: GameState, id: MenuItemId): number {
 }
 
 /**
+ * Arrival multiplier of the walk-outs of single items: 1 less the average
+ * itemWalkoutChance of the enabled items, weighted by popularity. It replaces
+ * the walk-out in a week with stories (#268), where a guest who minds a price
+ * does not come in. Exactly 1 up to ITEM_WALKOUT_FROM_RATIO.
+ */
+export function itemWalkoutArrivalMult(state: GameState): number {
+  let weight = 0;
+  let out = 0;
+  for (const m of state.menu) {
+    if (!m.enabled) continue;
+    const pop = getMenuItem(m.id).popularity * itemDemandMult(state, m.id);
+    weight += pop;
+    out += pop * itemWalkoutChance(state, m.id);
+  }
+  return weight > 0 ? 1 - out / weight : 1;
+}
+
+/**
  * Walk-out chance at the counter from the price policy (`policy`) and the
  * item's own price together. Returns `policy` itself while the item adds
  * nothing, so a base-priced item rolls exactly as before.
