@@ -7,6 +7,7 @@ import { viData } from './vi/data';
 import { viSimNames } from './vi/simNames';
 import type { viRegulars } from './vi/regulars';
 import { viLoadGame } from './vi/loadGame';
+import type { viStreet } from './vi/street';
 
 /**
  * The Vietnamese string catalogue (#134), the source of truth for the keys.
@@ -25,7 +26,7 @@ const strings = {
   ...viLoadGame,
 } as const;
 
-/** With the `regulars.*` keys, which are in it once viRegulars.ts has run: they are not the menu's to load. */
-export const vi = strings as typeof strings & typeof viRegulars;
+/** With the `regulars.*` and `street.*` keys, which are in it once viRegulars.ts and viStreet.ts have run: they are not the menu's to load. */
+export const vi = strings as typeof strings & typeof viRegulars & typeof viStreet;
 
 export type MessageKey = keyof typeof vi;

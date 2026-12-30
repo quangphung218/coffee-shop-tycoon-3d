@@ -122,7 +122,11 @@
 // #257 an object of a guest: part "guests" waits for the line, the toast after
 // it (never both) and the story behind "Xem chuyện" at GIFT_VIEWPORTS; part
 // "prep" measures "Bạn của quán" with all six rows at every sheet width.
-// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, guests, menu, reset, small, landscape, rail, lost, update, hire, comma-separated) runs those parts
+// #268 street stories: part "street" opens the Monday of a two-story week
+// (streetStories on in that save only) at STREET_VIEWPORTS: each story and
+// each way's name on one line, the picture inside its button, Mở cửa always on
+// top, also with the rows open; Menu, Nhân viên and Kho; then Tổng kết tuần.
+// LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, guests, menu, reset, small, landscape, rail, lost, update, hire, street, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything. A part name that does not exist
 // stops the run.
@@ -4160,6 +4164,119 @@ function weekEndSave(mods) {
   return saveText(mods.save, s, FIXED_NOW);
 }
 
+/** #268: the two smallest phones, phones, the tablet's side panel and desktop. */
+const STREET_VIEWPORTS = [
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
+  { width: 360, height: 740 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+];
+
+/** #268: the Monday of week 5 with two stories, and the report of its Sunday, in a game with the stories on. */
+function streetSaves(mods) {
+  const s = newGame(mods, FIXED_NOW >>> 0);
+  s.streetStories = true;
+  playDay(mods, s);
+  playToReport(mods, s, 28);
+  s.events = [];
+  if (!mods.sim.dispatch(s, { type: 'next_day' })) throw new Error('next_day refused after day 28');
+  if (s.week.street?.stories.length !== 2) throw new Error(`week 5 has ${s.week.street?.stories.length ?? 0} stories, expected 2`);
+  // The two longest names, and regulars whose pages open over the foot (#258).
+  s.week.street.stories = ['rival', 'rush'];
+  s.regulars = { chi_hoa: { visits: 220, firstDay: 1, lastDay: 1, keptMilestones: 0 } };
+  s.events = [];
+  const monday = saveText(mods.save, s, FIXED_NOW);
+  mods.sim.dispatch(s, { type: 'set_sell_way', way: 'hands' });
+  playDay(mods, s);
+  playToReport(mods, s, 35);
+  if (!s.week.result?.street) throw new Error('week 5 has no story result');
+  return { monday, end: saveText(mods.save, s, FIXED_NOW) };
+}
+
+/** Runs in the page: each story and each name of a way takes one line, and no picture is wider than its button. */
+function streetFaults(root) {
+  const out = [];
+  let count = 0;
+  for (const el of document.querySelectorAll(`${root} :is(.street-story > span:last-child, .way-name, .way-effect)`)) {
+    if (el.getClientRects().length === 0) continue;
+    count++;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    if (lines > 1) out.push(`"${el.textContent}" ${lines} dòng`);
+  }
+  for (const pic of document.querySelectorAll(`${root} .way-pic`)) {
+    const box = pic.getBoundingClientRect();
+    for (const head of pic.querySelectorAll('.way-head')) {
+      const r = head.getBoundingClientRect();
+      if (r.right > box.right + 1 || r.top < box.top - 1) out.push(`${pic.parentElement.dataset.way}: khách vẽ ra ngoài hình`);
+    }
+  }
+  return { out, count };
+}
+
+async function checkStreet(browser, viewport, saves, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const panel = '#ui > .panel:not([hidden])';
+  const lines = async (page, screen, root, want) => {
+    await settle(page);
+    const m = await page.evaluate(streetFaults, root);
+    const small = await page.evaluate(smallButtons, { root, target: 44, eps: EPS });
+    const fails = [...m.out, ...small.out];
+    if (m.count < want) fails.push(`${m.count} dòng chuyện và cách bán, cần ít nhất ${want}`);
+    results.push({ viewport: size, screen, pass: fails.length === 0, detail: `${m.count} dòng, ${small.count} nút`, fails });
+  };
+  const monday = await resumeSave(browser, viewport, saves.monday, 'nav.dock');
+  try {
+    const { page } = monday;
+    if (!(await page.locator(`${panel} [data-block="street"]`).isVisible())) await openPanel(page, 'tasks');
+    await page.locator(`${panel} [data-way]`).first().waitFor();
+    const open = await page.locator(`${panel} .panel-foot [data-action="open"]`).boundingBox();
+    results.push({ viewport: size, screen: 'Việc: nút Mở cửa khi có chuyện', pass: open !== null && open.y >= 0 && open.y + open.height <= viewport.height, detail: open ? `${Math.round(open.y)}–${Math.round(open.y + open.height)} px` : 'không thấy', fails: open && open.y + open.height <= viewport.height ? [] : ['nút nằm ngoài màn hình'] });
+    await checkScreen(page, results, size, 'Việc: ba cách bán', PANEL_FRAME);
+    await lines(page, 'Việc: ba cách bán, mỗi thứ một dòng', `${panel} [data-block="street"]`, 8);
+    await shot(page, `street-monday-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
+    if (viewport.width === 390) {
+      await checkFootOnTop(page, 'tuần có chuyện', results);
+      for (const sel of ['.fold-head', '.regular-row .regular-head']) {
+        await page.evaluate((q) => document.querySelectorAll(`#ui > .panel:not([hidden]) ${q}[aria-expanded="false"]`).forEach((b) => b.click()), sel);
+      }
+      await checkFootOnTop(page, 'tuần có chuyện, mở hết các hàng', results);
+      await page.setViewportSize(viewport);
+    }
+    await page.locator(`${panel} [data-way="hands"]`).click();
+    await page.locator(`${panel} [data-action="change-way"]`).waitFor();
+    await checkScreen(page, results, size, 'Việc: đã chọn cách bán', PANEL_FRAME);
+    await lines(page, 'Việc: đã chọn, mỗi thứ một dòng', `${panel} [data-block="street"]`, 3);
+    await shot(page, `street-chosen-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
+    for (const id of ['menu', 'staff', 'inventory']) {
+      // In phone landscape the open panel covers the dock.
+      await page.locator(`${panel} .panel-head button`).click();
+      await openPanel(page, id);
+      if (id !== 'inventory') await page.locator(`${panel} [data-block="sell-way"]`).waitFor();
+      await checkScreen(page, results, size, `${id}: tuần có chuyện`, PANEL_FRAME);
+      await shot(page, `street-${id}-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
+    }
+  } finally {
+    await monday.context.close();
+  }
+  const end = await resumeSave(browser, viewport, saves.end, '.rpt-layer:not([hidden]) [data-action="week-end"]');
+  try {
+    const { page } = end;
+    await page.locator('.rpt-layer:not([hidden]) [data-action="week-end"]').click();
+    const layer = '[data-screen="weekEnd"]:not([hidden])';
+    await page.locator(`${layer} [data-block="street"]`).waitFor();
+    await checkScreen(page, results, size, 'Tổng kết tuần có chuyện', { frame: `${layer} .rpt-dialog`, scrollers: [`${layer} .rpt-dialog`, `${layer} .rpt-body`] });
+    await lines(page, 'Tổng kết tuần: mỗi chuyện một dòng', layer, 3);
+    await page.locator(`${layer} [data-block="street"]`).scrollIntoViewIfNeeded();
+    await shot(page, `street-week-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
+  } finally {
+    await end.context.close();
+  }
+}
+
 /**
  * #109 in phone landscape: the Daily Report of day 7, then Tổng kết tuần.
  * On each the shown .rpt-body is at least half the viewport height, the
@@ -4381,6 +4498,18 @@ const JOBS = [
       } catch (err) {
         out.error(`${size}: ${err.stack ?? err}`);
         overflow.push({ viewport: size, screen: 'Việc: thử thách tuần', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+  }),
+  job('street', async ({ browser, mods, overflow, out }) => {
+    const saves = streetSaves(mods);
+    for (const viewport of STREET_VIEWPORTS) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkStreet(browser, viewport, saves, overflow);
+      } catch (err) {
+        out.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'Tuần có chuyện của phố', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
   }),
@@ -4698,7 +4827,7 @@ async function main() {
   const part = (name) => !ONLY || ONLY.includes(name);
   let rows;
   try {
-    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') || part('update') || part('guests') || part('hire') ? await loadTree() : null;
+    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') || part('update') || part('guests') || part('hire') || part('street') ? await loadTree() : null;
     const report = part('day') || part('consent') || part('report') || part('guests') ? firstDaySave(mods) : null;
     rows = await runJobs(jobs, { limit: LIMIT, ctx: { browser, mods, report } });
   } finally {
