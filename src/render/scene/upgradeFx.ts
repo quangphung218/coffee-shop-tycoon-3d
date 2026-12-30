@@ -1,14 +1,18 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, type Object3D, Points, PointsMaterial, SRGBColorSpace, type Scene, type Texture } from 'three';
 import type { Quality } from '../../save/settings';
 import { UPGRADES } from '../../sim/data/upgrades';
+import type { ShopObjectId } from '../../sim/data/shopObjects';
 import type { GameState, UpgradeId } from '../../sim/types';
 import { Pool } from '../actors/pool';
-import type { ShopView } from './shop';
+import { SHOP_OBJECT_IDS } from './gifts';
+import type { ShopView, UpgradeAnchor } from './shop';
 
 /**
  * Sparkle and bounce on the piece the player just upgraded. Watches
  * state.upgrades: a level going up fires a burst of star sparkles over the
- * piece and, for a single mesh (machines, counter), a short bounce. All
+ * piece and, for a single mesh (machines, counter), a short bounce. An object
+ * a guest gives, or changes at the second touch (#257), sparkles the same way
+ * in its place; putting it away or out again does not. All
  * bursts share one Points object and a pool of at most MAX_BURSTS, so firing
  * and the per-frame update never allocate.
  */
@@ -117,6 +121,8 @@ export class UpgradeFx {
   /** Live bursts, oldest first. */
   private readonly live: Burst[] = [];
   private readonly levels = new Map<UpgradeId, number>();
+  /** Stage of each guest's object at the last call, in SHOP_OBJECT_IDS order. */
+  private readonly giftStages = new Uint8Array(SHOP_OBJECT_IDS.length);
   private watched: GameState | null = null;
   private perBurst: number;
   private readonly reducedMotion: () => boolean;
@@ -157,9 +163,10 @@ export class UpgradeFx {
   }
 
   /**
-   * Fires for every upgrade whose level went up since the last call, then
-   * moves the live bursts. The first call (and the first after a different
-   * state object, e.g. a loaded save) only records the levels. `time` is in
+   * Fires for every upgrade whose level and every guest's object whose stage
+   * went up since the last call, then moves the live bursts. The first call
+   * (and the first after a different state object, e.g. a loaded save) only
+   * records the levels and stages. `time` is in
    * seconds. Call after ShopView.update so the anchors match the new layout.
    */
   update(state: GameState, time: number): void {
@@ -172,7 +179,15 @@ export class UpgradeFx {
       const prev = this.levels.get(id);
       if (prev === level) continue;
       this.levels.set(id, level);
-      if (!fresh && prev !== undefined && level > prev && !calm) this.fire(id, time);
+      if (!fresh && prev !== undefined && level > prev && !calm) this.fire(this.shop.upgradeAnchor(id), time);
+    }
+    const stages = this.shop.gifts.stages;
+    for (let i = 0; i < SHOP_OBJECT_IDS.length; i++) {
+      const stage = stages[i]!;
+      const prev = this.giftStages[i]!;
+      if (prev === stage) continue;
+      this.giftStages[i] = stage;
+      if (!fresh && stage > prev && !calm) this.fire(this.giftAnchor(SHOP_OBJECT_IDS[i]!), time);
     }
     this.step(time);
   }
@@ -196,8 +211,13 @@ export class UpgradeFx {
     this.material.dispose();
   }
 
-  private fire(id: UpgradeId, time: number): void {
-    const anchor = this.shop.upgradeAnchor(id);
+  /** Where a guest's object stands; it only sparkles, since all of them share one mesh. */
+  private giftAnchor(id: ShopObjectId): UpgradeAnchor | null {
+    const spot = this.shop.gifts.anchor(id);
+    return spot && { x: spot.x, y: spot.y, z: spot.z, object: null, pivotY: 0 };
+  }
+
+  private fire(anchor: UpgradeAnchor | null, time: number): void {
     if (!anchor) return;
     if (this.live.length >= MAX_BURSTS) {
       const oldest = this.live.shift()!;

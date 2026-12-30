@@ -163,7 +163,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       pose[20] = cam.quaternion.y;
       pose[21] = cam.quaternion.z;
       pose[22] = cam.quaternion.w;
-      const moving = relaid || shop.wallsMoving || upgradeFx.active;
+      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active;
       if (gate.shouldDraw({ frozen: state.paused, pose, moving })) view.renderer.render(view.scene, cam);
     },
     async prepare(state: GameState, onStep?: (id: PrepareStep, fraction: number) => void): Promise<void> {
@@ -171,6 +171,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       onStep?.('shaders', 0);
       // Tags, pooled people and coins first, so the compile covers their materials.
       const textures = actors.prebuild();
+      shop.gifts.warm(true);
       await view.renderer.compileAsync(view.scene, camera.camera);
       onStep?.('shaders', 1);
       onStep?.('labels', 0);
@@ -181,6 +182,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       // One frame on the still hidden canvas uploads the geometry, the
       // remaining textures and the shadow-pass shaders compile() skips.
       actors.drawWarm(() => view.renderer.render(view.scene, camera.camera));
+      shop.gifts.warm(false);
       onStep?.('labels', 1);
     },
     setQuality: (q) => {
