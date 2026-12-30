@@ -231,7 +231,7 @@ describe('walkers, buildings and props', () => {
       s.money = 1e9;
       s.shopLevel = 20;
       for (let i = 0; i < level; i++) expect(buyUpgrade(s, 'expand_area').ok).toBe(true);
-      buyUpgrade(s, 'outdoor_seating');
+      expect(buyUpgrade(s, 'outdoor_seating').ok).toBe(true);
       expect(s.tables.length).toBeGreaterThanOrEqual(3 + 3 * level);
       const hidden: string[] = [];
       for (const { pos } of s.tables) {
