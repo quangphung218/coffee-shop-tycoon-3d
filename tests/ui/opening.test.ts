@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import INDEX_HTML from '../../index.html?raw';
+import { createMenuScene } from '../../src/game';
+import { createLighting, lightingAt } from '../../src/render/street/layout';
 import { saveGame } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
@@ -286,5 +288,25 @@ describe('a tap before the scene is ready (#263, rule 3)', () => {
     gate.set({ status: 'ready' });
     await Promise.resolve();
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the live scene goes on from the picture (#263)', () => {
+  it.each([
+    ['evening', true, 18 * 60 + 30],
+    ['day', false, 11 * 60],
+  ] as const)('%s picture', (_, evening, minute) => {
+    const scene = createMenuScene(evening);
+    expect(scene.minute).toBe(minute);
+    expect(scene.phase).not.toBe('preparation');
+    // The same side of dusk as the picture, as the scene's light sees it.
+    expect(lightingAt(scene.minute, 'sunny', createLighting()).lamps > 0).toBe(evening);
+  });
+
+  it('main.ts reads the choice from the page, for the first scene and for each later one', () => {
+    const main = readFileSync('src/main.ts', 'utf8');
+    expect(main).toContain("getElementById('street')?.classList.contains('is-evening')");
+    expect(main.match(/createMenuScene\(/g)).toHaveLength(2);
+    expect(main.match(/createMenuScene\(evening\)/g)).toHaveLength(2);
   });
 });

@@ -14,12 +14,15 @@ export { registerPrepPanels } from './ui/panels';
 export { registerReviewsPanel } from './ui/report';
 export { mountGame } from './ui/screens/game';
 
-/** A busy lunchtime shop that plays itself behind the main menu. */
-export function createMenuScene(): GameState {
+/**
+ * A busy shop that plays itself behind the main menu: at lunchtime, or at
+ * 18:30 after the evening picture (#263), so the sky does not jump to noon.
+ */
+export function createMenuScene(evening: boolean): GameState {
   const state = createNewGame('Coffee Shop', 'normal', Date.now() >>> 0);
   state.rating = 4.5;
   dispatch(state, { type: 'start_day' });
-  state.minute = 11 * 60;
+  state.minute = evening ? 18 * 60 + 30 : 11 * 60;
   state.events.length = 0;
   return state;
 }

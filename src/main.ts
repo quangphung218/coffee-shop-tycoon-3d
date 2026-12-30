@@ -109,6 +109,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   let sim: GameModule | null = null;
   let audio: ReturnType<GameModule['createAudio']> | null = null;
   let game: ReturnType<GameModule['mountGame']> | null = null;
+  /** The picture the boot script (index.html) chose; the live scene takes over at the same time of day. */
+  const evening = document.getElementById('street')?.classList.contains('is-evening') ?? false;
   let menuScene: ReturnType<GameModule['createMenuScene']> | null = null;
 
   // The canvas fills the screen; #ui stays inside the safe area (index.html).
@@ -170,7 +172,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     audio = m.createAudio({ music: s.musicVolume, sfx: s.sfxVolume });
     audio.setHidden(document.hidden);
     audio.setMusic(true);
-    menuScene = m.createMenuScene();
+    menuScene = m.createMenuScene(evening);
     game = m.mountGame(shell, options);
     shell.attachGame(game);
     return game;
@@ -198,7 +200,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
       });
     } else if (sim && menuScene) {
       sim.step(menuScene, dt * GAME_MINUTES_PER_SECOND);
-      if (menuScene.phase === 'report') menuScene = sim.createMenuScene();
+      if (menuScene.phase === 'report') menuScene = sim.createMenuScene(evening);
       spinMenuCamera(world, dt);
       const scene = menuScene;
       runEvents(scene.events, [() => world?.update(scene, scene.tickAccumulator)]);

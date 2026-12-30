@@ -838,6 +838,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
 1. `index.html` vẽ ảnh phố `#street` ngay khi HTML tới (#263). Lớp này có màu nền trời, một ảnh tĩnh và dãy 18 bóng đèn `#bulbs`. CSS và SVG đều inline. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên lần vẽ đầu không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
    - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Lần đầu mở trang, ảnh chỉ được tải sau khi menu hiện. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
+   - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì bắt đầu lúc 18:30, ảnh ngày thì lúc 11:00 (`createMenuScene` trong `src/game.ts`).
    - `main.ts` xoá `#street` một giây sau khi canvas có `is-ready`.
    - `#boot` chỉ dành cho trình đọc màn hình cho tới khi mạng chậm hoặc file lỗi. Khi đó thẻ của nó hiện, với một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng.
 2. Bóng đèn là chỗ duy nhất hiện tiến độ. Số bóng sáng bằng `floor(% × 18 / 100)`, nên đủ 18 bóng chỉ khi quán đã sẵn sàng. Trình đọc màn hình đọc % qua `role="progressbar"`.
