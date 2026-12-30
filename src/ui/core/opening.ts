@@ -1,7 +1,7 @@
 /**
  * The way from the street into the shop (#263): the door swings, the camera
- * goes in, then the HUD slides in. Part of the game chunk, so the menu does not
- * wait for it. It knows the 3D world only through `show`. The sim waits while `moving` (main.ts).
+ * goes in, then the HUD slides in. Part of the shop chunk (shopScene.ts), so the menu
+ * does not wait for it. It knows the 3D world only through `show`. The sim waits while `moving` (main.ts).
  */
 
 /** Seconds of each step, for a new game and for a saved one. The move starts `wait` after the tap. */
