@@ -59,25 +59,46 @@ export const STORY_ARRIVALS: Readonly<Record<StreetStoryId, number>> = { rival: 
 
 type PriceLevel = 'soft' | 'usual' | 'high';
 
-/** Share of the guests who come in at each price, in a week with this story alone. */
+/**
+ * Share of the guests who come in at each price, in a week with this story
+ * alone. The trial of the issue had 0.35 for the usual price under `rival`: a
+ * casual player on Hard, who never picks a way, then got no cup in nearly
+ * every such week.
+ */
 export const STORY_SHARES: Readonly<Record<StreetStoryId, Readonly<Record<PriceLevel, number>>>> = {
-  rival: { soft: 1, usual: 0.35, high: 0.06 },
+  rival: { soft: 1, usual: 0.44, high: 0.06 },
   rush: { soft: 1, usual: 1, high: 0.12 },
   feast: { soft: 1, usual: 1, high: 1 },
 };
-/** `rival` in a week with a second story. */
-export const RIVAL_PAIR_SHARES: Readonly<Record<PriceLevel, number>> = { soft: 1, usual: 0.26, high: 0.06 };
-/** Share of the guests who never look at the price in a pair with `feast`. */
-export const FEAST_PAIR_CAREFREE = 0.2;
+/** `rival` in a week with a second story (0.26 at the usual price in the issue). */
+export const RIVAL_PAIR_SHARES: Readonly<Record<PriceLevel, number>> = { soft: 1, usual: 0.32, high: 0.06 };
+/**
+ * Share of the guests who never look at the price in a pair with `feast`. At
+ * the 0.2 of the issue 'high' was the best way of a large shop in both pairs
+ * with `feast`: 63 to 78% of its two-story weeks.
+ */
+export const FEAST_PAIR_CAREFREE = 0.18;
 
-/** Share of serviceCapacity a shop keeps up over a whole day. */
-export const CAPACITY_BREW_SHARE = 0.97;
+/**
+ * Share of serviceCapacity a shop keeps up over a whole day. With the 0.97 and
+ * the 475 of the issue the good player earned 1.10 to 1.17 times the profit of
+ * the model in a full shop and 1.04 times in one short of guests, so the model
+ * leaned to the ways that leave the shop half empty. Both numbers are 1.12
+ * times those of the issue: every way then earns about what the model says.
+ */
+export const CAPACITY_BREW_SHARE = 1.09;
 /** Guests a day one server at speed 1 can carry drinks to. */
-export const CAPACITY_PER_SERVER = 475;
+export const CAPACITY_PER_SERVER = 530;
 /** Power of the soft minimum between two limits: the higher, the closer to the smaller one. */
 export const SOFT_MIN_POWER = 4;
-/** Capacity × with 'hands'. */
-export const HANDS_CAPACITY_MULT = 1.42;
+/**
+ * Capacity × with 'hands'. Measured, not read off speedMult: a full shop serves
+ * about 1.17 times its capacity at the usual pace, and 1.01 times 1.42 of it
+ * (the number of the issue) with 'hands', so 1.42 × 1.01 / 1.17. At 1.42 the
+ * Monday numbers and the goal promised a profit no shop could make, and a
+ * `rush` week was all but lost.
+ */
+export const HANDS_CAPACITY_MULT = 1.23;
 /**
  * Demand × in the goal, over a neutral day. The trial of the issue had 1.2, for
  * fairs and hot days. A shop short of guests serves about 0.9 of a neutral
@@ -86,19 +107,34 @@ export const HANDS_CAPACITY_MULT = 1.42;
  */
 export const GOAL_DEMAND_MULT = 1;
 
-/** Share of the best way's week the goal asks for, week STREET_FIRST_WEEK first. Over 1: the player helps, fairs come. */
-export const STREET_GOAL_SHARES: readonly number[] = [1.17, 1.19];
-/** The same past the end of STREET_GOAL_SHARES, by the number of stories. */
-export const STREET_GOAL_LATE_SHARES: Readonly<Record<1 | 2, number>> = { 1: 1.21, 2: 1.12 };
-export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.03 };
 /**
- * Week revenue from which a larger shop is asked for a little more than its
- * size, and the power of that: it serves about 1.19 times its capacity, a shop
- * that stopped upgrading 1.07. The trial of the issue asked large shops for
- * less (-0.08), so a small one got 3 cups in 1 week of 600.
+ * Share of the best way's week the goal asks for, by the week's story or pair
+ * (storySet). Over 1: the player helps, fairs come. One share for every story
+ * gave 3 cups in 5% of the `rush` weeks and 94% of the `rival` ones. 1% of the
+ * goal is worth about 6 points of that share, so keep the third digit.
+ */
+export const STREET_GOAL_SHARES: Readonly<Record<StorySet, number>> = {
+  feast: 1.075,
+  rival: 1.085,
+  rush: 1.065,
+  'feast+rival': 0.99,
+  'feast+rush': 0.94,
+  'rival+rush': 0.945,
+};
+/** The same × in the weeks before STREET_PAIR_FIRST_WEEK. */
+export const STREET_GOAL_EARLY_MULT = 1.02;
+export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.04 };
+/**
+ * Week revenue from which a larger shop is asked for more than its size, and
+ * the power of that by the number of stories. A small shop earns about 0.88
+ * of what the model says and the good player's about 1.00, so without it a
+ * small one never got 3 cups. In a pair the power is higher: there the best
+ * way of a small shop is another one than that of a large shop, and picking it
+ * has to be worth the third cup. The trial of the issue asked large shops for
+ * less (-0.08).
  */
 export const STREET_GOAL_BIG_REVENUE = 100_000_000;
-export const STREET_GOAL_BIG_POWER = 0.04;
+export const STREET_GOAL_BIG_POWER: Readonly<Record<1 | 2, number>> = { 1: 0.06, 2: 0.12 };
 /** Least profit asked for, as a share of the revenue asked for: a shop whose best way loses money still has a goal. */
 export const STREET_GOAL_MIN_PROFIT_SHARE = 0.1;
 
@@ -112,9 +148,21 @@ export const UNDERSERVED_SHARE = 0.85;
 export const RAIN_DAYS_MIN = 3;
 export const RAIN_DEMAND_MULT = 1.2;
 
-/** Share the goal of week `index` asks of the best way's week. */
-export function streetGoalShare(index: number, stories: number): number {
-  return STREET_GOAL_SHARES[index - STREET_FIRST_WEEK] ?? STREET_GOAL_LATE_SHARES[stories >= 2 ? 2 : 1];
+/** A story alone, or a pair whatever its order. */
+export type StorySet = StreetStoryId | 'feast+rival' | 'feast+rush' | 'rival+rush';
+
+export function storySet(stories: readonly StreetStoryId[]): StorySet {
+  return [...stories].sort().join('+') as StorySet;
+}
+
+/** Share the goal of week `index` asks of the best way's week, for a shop below STREET_GOAL_BIG_REVENUE. */
+export function streetGoalShare(index: number, stories: readonly StreetStoryId[]): number {
+  return STREET_GOAL_SHARES[storySet(stories)] * (index < STREET_PAIR_FIRST_WEEK ? STREET_GOAL_EARLY_MULT : 1);
+}
+
+/** Goal × of a shop whose best way takes `weekRevenue` in the week. */
+export function streetSizeMult(weekRevenue: number, stories: readonly StreetStoryId[]): number {
+  return Math.pow(Math.max(1, weekRevenue / STREET_GOAL_BIG_REVENUE), STREET_GOAL_BIG_POWER[stories.length >= 2 ? 2 : 1]);
 }
 
 /** Price multiplier of a way in a week with these stories. */

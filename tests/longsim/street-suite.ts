@@ -31,6 +31,9 @@ export const cups = (rows: readonly StreetRow[], n: number): number => share(row
 export const mean = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0) / values.length;
 export const isPair = (r: StreetRow): boolean => (r.key ?? '').includes(',');
 
+/** The three stories and the three pairs, as StreetRow.key spells them. */
+export const STORY_KEYS = ['feast', 'rival', 'rush', 'feast,rival', 'feast,rush', 'rival,rush'] as const;
+
 /** Share of the weeks whose best way is the most frequent one. */
 export function topWay(rows: readonly StreetRow[]): number {
   const counts = new Map<string, number>();
@@ -58,6 +61,14 @@ export function stockouts(play: Play): Record<string, number> {
   return Object.fromEntries(Object.entries(sums).map(([key, list]) => [key, mean(list)]));
 }
 const storyKeyOf = (r: StreetRow) => storyKey(r.key!.split(',') as never);
+
+/** One line per story and pair: weeks, share with 3 cups, share with none, mean profit over its goal. */
+export function storyLines(play: Play, label: string): string[] {
+  return STORY_KEYS.map((key) => {
+    const rows = rowsOf(play, 3, 12, (r) => r.key === key);
+    return [label, key, rows.length, percent(cups(rows, 3)), percent(1 - cups(rows, 1)), mean(rows.map((r) => r.profit / r.profitTarget)).toFixed(2)].join(' | ');
+  });
+}
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -92,6 +103,8 @@ export function streetSuite(title: string, wanted: readonly (readonly [bot: stri
     criteria(get(true), get(false));
     afterAll(() => {
       const table = [...done].map(([label, play]) => line(play, label));
+      const byStory = [...done].filter(([label]) => label.endsWith('true')).flatMap(([label, play]) => storyLines(play, label));
+      console.log(['player | story | weeks 3-12 | 3 cups | no cup | profit / goal', ...byStory].join('\n'));
       console.log(['player | w3-6: 3, 2+, 1+ cups | w8-12: 3, 2+, 1+ cups | mean cups | money w12 (M) | bankrupt', ...table].join('\n'));
     });
   });
