@@ -2,14 +2,21 @@
   {
     "version": "next",
     "vi": [
-      "Màn mở đầu có con phố và quán cà phê",
-      "Khách và nhân viên gập được tay và chân",
       "Hết ngày game mới báo có bản mới"
     ],
     "en": [
-      "The first screen shows the street and shop",
-      "People bend their elbows and knees",
       "A new version waits until the day is over"
+    ]
+  },
+  {
+    "version": "0.63.0",
+    "vi": [
+      "Màn mở đầu có con phố và quán cà phê",
+      "Khách và nhân viên gập được tay và chân"
+    ],
+    "en": [
+      "The first screen shows the street and shop",
+      "People bend their elbows and knees"
     ]
   },
   {
