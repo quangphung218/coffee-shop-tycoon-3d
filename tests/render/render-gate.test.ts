@@ -128,6 +128,7 @@ describe('World.update with the game paused (#111)', () => {
       }
       shadowMap.needsUpdate = false;
     });
+    const compileAsync = vi.fn(() => Promise.resolve());
     let onResize: ((w: number, h: number) => void) | null = null;
     const setQuality = vi.fn();
     vi.resetModules();
@@ -136,7 +137,7 @@ describe('World.update with the game paused (#111)', () => {
       createRenderer: () => ({
         scene: (scene = new Scene()),
         sun,
-        renderer: { render, shadowMap, compileAsync: () => Promise.resolve() },
+        renderer: { render, shadowMap, compileAsync },
         quality: 'medium',
         setQuality,
         onResize: (fn: (w: number, h: number) => void) => {
@@ -153,7 +154,7 @@ describe('World.update with the game paused (#111)', () => {
     const canvas = target({ clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left: 0, top: 0, width, height }) });
     const { createWorld } = await import('../../src/render/scene');
     const w = createWorld(canvas as unknown as HTMLCanvasElement, { quality });
-    return { w, render, scene, sun, shadowDraws: () => shadowDraws, peopleCast: () => peopleCast, streetCast: () => streetCast, canvas, win, resize: (width: number, height: number) => onResize?.(width, height) };
+    return { w, render, scene, sun, compileAsync, shadowDraws: () => shadowDraws, peopleCast: () => peopleCast, streetCast: () => streetCast, canvas, win, resize: (width: number, height: number) => onResize?.(width, height) };
   }
 
   function game(): GameState {
@@ -308,6 +309,28 @@ describe('World.update with the game paused (#111)', () => {
     }
   });
 
+  it('draws the map of a wall that has just stopped while paused, not at the next change (#264)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, shadowDraws, resize } = await world();
+      const state = game();
+      frames(w, render, state, 1);
+      await groundLoaded();
+      frames(w, render, state, 120);
+      dispatch(state, { type: 'set_paused', paused: true });
+      frames(w, render, state, 10);
+      // As above: the camera is at rest before the wall is.
+      w.rotateCamera(Math.asin(0.25) - 1e-8 - Math.PI / 4);
+      frames(w, render, state, 400);
+      const maps = shadowDraws();
+      resize(640, 480);
+      expect(frames(w, render, state, 10)).toBe(1);
+      expect(shadowDraws()).toBe(maps);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens without the shadows of Vừa, then lets them come in slowly, also while paused (#264)', async () => {
     vi.useFakeTimers({ toFake: ['performance'] });
     try {
@@ -322,7 +345,9 @@ describe('World.update with the game paused (#111)', () => {
       dispatch(state, { type: 'set_paused', paused: true });
       const seen: number[] = [];
       for (let i = 0; i < 80; i++) {
-        frames(w, render, state, 1);
+        const drawn = frames(w, render, state, 1);
+        // Each step of the fade is on screen, though the game is paused.
+        if ((seen.at(-1) ?? 0) < 1) expect(drawn, `frame ${i}`).toBe(1);
         expect(sun.shadow.intensity).toBeCloseTo(0.62 * contacts()!.material.opacity, 6);
         seen.push(contacts()!.material.opacity);
       }
@@ -393,6 +418,18 @@ describe('World.update with the game paused (#111)', () => {
       low.w.setQuality('medium');
       frames(low.w, low.render, state, 1);
       expect(mesh.geometry.instanceCount, 'a second one for each who stands').toBe(high + people);
+
+      // Thấp chosen while their shader compiles.
+      const late = await world();
+      late.compileAsync.mockImplementationOnce(() => {
+        late.w.setQuality('low');
+        return Promise.resolve();
+      });
+      frames(late.w, late.render, state, 1);
+      await groundLoaded();
+      expect(late.compileAsync).toHaveBeenCalledTimes(1);
+      frames(late.w, late.render, state, 2);
+      expect(late.scene.getObjectByName('contact-shadows')).toBeUndefined();
 
       const gone = await world();
       const disposed = vi.spyOn(BufferGeometry.prototype, 'dispose');
