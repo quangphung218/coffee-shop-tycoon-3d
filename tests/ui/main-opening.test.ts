@@ -73,8 +73,17 @@ const sceneReady = (): Promise<void> =>
     { timeout: 30_000, interval: 5 },
   );
 
+/** The timers of the page of this test. A later test has the same ids in its page: main.ts would take that one's street away. */
+let timers: ReturnType<typeof setTimeout>[] = [];
+const startTimer = globalThis.setTimeout;
+
 beforeEach(() => {
   vi.resetModules();
+  vi.stubGlobal('setTimeout', (...args: Parameters<typeof setTimeout>) => {
+    const id = startTimer(...args);
+    timers.push(id);
+    return id;
+  });
   vi.doMock('../../src/render/scene', () => ({ createWorld }));
   Object.assign(world, { poses: [], states: [], resets: 0, models: [] });
   performance.clearMarks();
@@ -89,6 +98,7 @@ beforeEach(() => {
   localStorage.setItem('cst3d:settings', JSON.stringify({ musicVolume: 0, sfxVolume: 0, language: 'vi' }));
 });
 afterEach(() => {
+  for (const id of timers.splice(0)) clearTimeout(id);
   vi.doUnmock('../../src/render/scene');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -184,11 +194,7 @@ describe('main.ts and the game chunk, which comes behind the scene', () => {
       { timeout: 30_000, interval: 5 },
     );
 
-  /** Lets the pages of the tests before take their own picture away: their timers find the one of this test. */
-  const settled = (): Promise<unknown> => new Promise((r) => setTimeout(r, 1100));
-
   it('keeps the bulbs until it is in, after the picture has gone', async () => {
-    await settled();
     const game = holdGame();
     await loadPage();
     await shown();
@@ -202,7 +208,6 @@ describe('main.ts and the game chunk, which comes behind the scene', () => {
   });
 
   it('in before the picture has gone: the bulbs go with it', async () => {
-    await settled();
     await openPage();
     expect(document.getElementById('bulbs')).not.toBeNull();
     await vi.waitFor(() => expect(document.getElementById('street-pic')).toBeNull(), { timeout: 5000 });
