@@ -1,5 +1,6 @@
 import { canSetSellWay, nextWeekStories, sellWayOptions, streetOf, type SellWayOption } from '../../sim';
 import { planSource, restockedFor } from '../../sim/inventory';
+import { isSandbox } from '../../sim/custom';
 import { WEEK_LENGTH } from '../../sim/data/week';
 import { bookedGroupItem, highPriceDaysLeft, highWageDaysLeft } from '../../sim/policies';
 import { weekDay } from '../../sim/progression';
@@ -150,6 +151,8 @@ export function streetBox(w: Watcher<GameState>, send: (cmd: Command) => boolean
       booked ? h('p', { class: 'reason', id: whyId }, ...withIcon('i-lock', t('street.booked', { item: itemName(booked) }))) : null,
       h('div', { class: 'way-list', attrs: { role: 'group', 'aria-label': t('street.pick') } }, ...rows),
       h('p', { class: 'item-meta street-ads' }, icon('i-marketing', { size: 16 }), h('span', { text: t('street.ads') })),
+      // Once a way is picked the Mục tiêu tuần block says it (weekGoalView); Chơi tự do has no week goal.
+      street.way === null && !isSandbox(s) ? h('p', { class: 'item-meta', attrs: { 'data-line': 'goal-moves' }, text: t('street.goalMoves') }) : null,
     );
     refocus();
   }

@@ -398,7 +398,7 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 
 - **Bảng Việc sáng thứ Hai:** `streetBox` hiện chuyện của tuần và ba nút, mỗi nút một cách bán. Chọn xong, hộp chỉ còn chuyện và tên cách bán. Nút **Đổi** còn tới lúc mở cửa. Hộp không đánh dấu cách nào lời nhất.
 - **Hình của mỗi cách:** `wayRows` đổi `sellWayOptions` ra 16 cột. Sức làm lớn nhất nằm ở cột 13. Mỗi khách bên trong đứng trên chồng xu cao 0 đến 10 xu, làm tròn 0,1 xu. Chiều cao tính lại theo số cột đã làm tròn. Khách màu xám là khách đứng ngoài. Vì vậy diện tích phần xu tỉ lệ với tiền còn lại của một ngày. Hai cách lãi gần nhau có diện tích gần nhau.
-- **Mục tiêu đổi theo ngày:** khối Mục tiêu tuần có câu `street.goalMoves` trong tuần có chuyện. Câu này nói mục tiêu đổi theo thời tiết, hội chợ và giá nguyên liệu. Ván chơi tự do không có khối này.
+- **Mục tiêu đổi theo ngày:** câu `street.goalMoves` nói mục tiêu đổi theo thời tiết, hội chợ và giá nguyên liệu. Khi chưa chọn cách bán, câu này nằm ở hộp ba nút. Sau đó câu này nằm ở khối Mục tiêu tuần. Ván chơi tự do không có mục tiêu tuần, nên không có câu này.
 - **Menu và Nhân viên:** `wayRow` thay hàng Mức giá và Mức lương. `highExpiry.ts` và `weekGoal.ts` không mời đặt mức Cao trong tuần có chuyện.
 - **Tuần ngay trước tuần có chuyện:** sáng thứ Hai cả hai mức về Chuẩn. Vì vậy `highDaysLeft` không đếm qua Chủ nhật. Bảng Menu, Nhân viên và gợi ý mục tiêu (`sizeGoalHint`) đều đọc hàm này.
 - **Khách đoàn sáng thứ Hai:** khi chưa chọn cách bán, lời mời đoàn nhắc chọn trước. Trả lời đoàn xong (Nhận hay Bỏ qua) thì câu nhắc mất.

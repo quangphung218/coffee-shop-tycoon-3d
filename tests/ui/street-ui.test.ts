@@ -170,12 +170,17 @@ describe('Monday on Việc', () => {
   it('Việc says once that the goal moves with the day, and not in Chơi tự do, which has no week goal', () => {
     const line = 'Mục tiêu tuần đổi theo thời tiết, hội chợ và giá nguyên liệu của từng ngày.';
     const times = (state: GameState) => mount(state).body.textContent!.split(line).length - 1;
-    expect(times(mondayWith(['rival']))).toBe(1);
+    const s = mondayWith(['rival']);
+    expect(times(s)).toBe(1);
+    expect(document.querySelectorAll('[data-line="goal-moves"]')).toHaveLength(1);
+    simDispatch(s, { type: 'set_sell_way', way: 'soft' });
+    expect(times(s)).toBe(1);
+    expect(document.querySelectorAll('[data-goal="moves"]')).toHaveLength(1);
     expect(times(monday(3, { on: false }))).toBe(0);
     const free = mondayWith(['rival']);
     free.mode = 'sandbox';
     expect(times(free)).toBe(0);
-    expect(document.querySelectorAll('[data-block="street"]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-block="street"]')).toHaveLength(3);
   });
 
   it('closes to the stories and the way, moves the focus to Đổi, and can change on day 1', () => {
