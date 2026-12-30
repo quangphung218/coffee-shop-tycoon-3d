@@ -360,7 +360,7 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 1. `sizeOf` tính quán ở một ngày trung tính: trời nắng, giá gốc, đủ món đã mở, không chiến dịch.
 2. Sức làm là min mềm (mũ −4) của 0,97 × `serviceCapacity` và 475 × tổng tốc độ phục vụ.
 3. Mỗi cách bán có số khách, lãi mỗi khách và lãi ngày. Số khách tính cả chiến dịch mạnh nhất.
-4. Cách lời nhất cho doanh thu và lãi của một ngày. Kết quả nhân `streetGoalShare`, độ khó và hệ số cỡ quán.
+4. Cách lời nhất cho doanh thu và lãi của một ngày. Kết quả nhân `streetGoalShare`, hệ số độ khó và hệ số cỡ quán (`STREET_GOAL_BIG_POWER`).
 5. Mục tiêu = các ngày đã ghi (`booked`) + hôm nay + các ngày còn lại theo cỡ quán hiện tại.
 
 `refreshStreetGoal` tính lại lúc sang ngày, lúc mở cửa, mỗi giờ, và sau mỗi lệnh đổi cỡ quán (`SIZE_COMMANDS`). Hôm nay tính theo sức làm lớn nhất đã thấy (`peak`). Vì vậy người chơi không hạ được mục tiêu bằng cách cho nhân viên nghỉ hay để dành tiền nâng cấp.

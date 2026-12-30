@@ -61,12 +61,13 @@ Cách cũ nhập theo số bán của hôm qua. Với cách đó, vài tuần ha
 | Con số | Issue | Trong code | Lý do |
 | --- | --- | --- | --- |
 | Hệ số khách trong mục tiêu | 1,2 | 1 | Quán ít khách chỉ phục vụ khoảng 0,9 lần số khách của ngày trung tính. Hệ số 1,2 làm các tuần đó khó hơn hẳn tuần quán kín. |
-| Tỉ lệ tuần 3, 4, 5, 6 | 1,20; 1,20; 1,22; 1,20 | 1,30; 1,34; 1,30; 1,38 | Bù cho hệ số trên. |
-| Tỉ lệ từ tuần 7, một chuyện | 1,26 | 1,45 | Như trên. |
-| Tỉ lệ từ tuần 7, hai chuyện | 1,31–1,36 | 1,35 | Như trên. |
-| Mức Khó | 0,99 | 1,03 | Với 0,99, người giỏi ở mức Khó được nhiều cúp hơn mức Thường trong tuần 8–12. |
+| Mũ của cỡ quán | −0,08 | 0,04 | Quán lớn vượt sức làm nhiều hơn quán nhỏ (1,19 so với 1,07 lần). Với −0,08, quán nhỏ không bao giờ được 3 cúp, dù chọn đúng. |
+| Tỉ lệ tuần 3; tuần 4 | 1,20; 1,20 | 1,17; 1,19 | Chỉnh lại theo hai số trên. |
+| Tỉ lệ từ tuần 5, một chuyện | 1,20–1,26 | 1,21 | Như trên. Một số cho mọi tuần. |
+| Tỉ lệ từ tuần 5, hai chuyện | 1,22–1,36 | 1,12 | Như trên. |
+| Mức Khó | 0,99 | 1,03 | Với 0,99, người giỏi ở mức Khó được nhiều cúp hơn mức Thường từ tuần 8. |
 
-Với số gốc của issue, người giỏi được 3 cúp ở 90 % tuần một chuyện và 22 % tuần hai chuyện từ tuần 7. Số ở màn thứ Hai khi đó chỉ đúng cách tốt nhất ở 87–95 % tuần.
+Với số gốc của issue, người giỏi được 3 cúp ở 90 % tuần một chuyện và 22 % tuần hai chuyện từ tuần 7. Khi đó số ở màn thứ Hai chỉ đúng cách tốt nhất ở khoảng 90 % tuần.
 
 Hai luật không có trong issue:
 
