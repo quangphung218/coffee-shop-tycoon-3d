@@ -173,7 +173,7 @@ interface Detail {
   head: Round;
   trunk: Round;
   small: Round;
-  /** A lock of hair, an eye, a cheek. */
+  /** A lock of hair, an eye, a cheek, the nose, an ear. */
   dot: Round;
   /** Locks of the curly hair. */
   curls: number;
@@ -184,7 +184,7 @@ interface Detail {
   fine: boolean;
 }
 const DETAILS: Readonly<Record<'full' | 'low', Detail>> = {
-  full: { head: { lon: 4, lat: 5 }, trunk: { lon: 4, lat: 4 }, small: { lon: 2, lat: 3 }, dot: { lon: 2, lat: 3 }, curls: 13, sides: 10, sheet: 6, fine: true },
+  full: { head: { lon: 4, lat: 5 }, trunk: { lon: 4, lat: 4 }, small: { lon: 2, lat: 2 }, dot: { lon: 2, lat: 2 }, curls: 13, sides: 10, sheet: 6, fine: true },
   low: { head: { lon: 2, lat: 3 }, trunk: { lon: 2, lat: 2 }, small: { lon: 1, lat: 2 }, dot: { lon: 1, lat: 1 }, curls: 7, sides: 6, sheet: 3, fine: false },
 };
 
@@ -205,10 +205,10 @@ function buildBody(d: Detail): BodyMesh {
   const s = new Shape();
   s.on(SLOT.face, HEAD).blob([0, HEAD_Y + HEAD_MID, 0], HEAD_HALF, [HEAD_R, HEAD_R, HEAD_R], d.head);
   s.on(SLOT.shirt, TORSO).blob([0, 0.755, 0], [0.164, 0.237, 0.125], [0.164, 0.152, 0.125], d.trunk);
-  s.on(SLOT.pants, HIPS).blob([0, 0.575, 0], [0.155, 0.1, 0.135], [0.155, 0.1, 0.135], d.trunk);
-  if (d.fine) s.on(SLOT.face, HEAD).blob([0, HEAD_Y + 0.145, 0.195], [0.02, 0.017, 0.02], [0.02, 0.017, 0.02], d.small);
+  s.on(SLOT.pants, HIPS).blob([0, 0.575, 0], [0.155, 0.1, 0.135], [0.155, 0.1, 0.135], { lon: d.trunk.lon, lat: 2 });
+  if (d.fine) s.on(SLOT.face, HEAD).blob([0, HEAD_Y + 0.145, 0.195], [0.02, 0.017, 0.02], [0.02, 0.017, 0.02], d.dot);
   for (const side of [-1, 1]) {
-    if (d.fine) s.on(SLOT.face, HEAD).blob([side * 0.21, HEAD_Y + 0.15, 0], [0.025, 0.045, 0.035], [0.025, 0.045, 0.035], d.small);
+    if (d.fine) s.on(SLOT.face, HEAD).blob([side * 0.21, HEAD_Y + 0.15, 0], [0.025, 0.045, 0.035], [0.025, 0.045, 0.035], d.dot);
     const leg = side < 0 ? LEG_L : LEG_R;
     const arm = side < 0 ? ARM_L : ARM_R;
     const knee: Joint = { y: KNEE_Y, child: leg + 1 };
@@ -520,6 +520,8 @@ export class Character {
     this.eyes.position.y = EYE_Y;
     // Flat on the head, whose shadow covers theirs.
     this.face.castShadow = false;
+    // The shadow of the head is there already; the live map of Cao draws every caster once more.
+    this.hair.castShadow = false;
     this.eyes.castShadow = false;
     this.head.add(this.hair, this.hat, this.face, this.eyes);
 
