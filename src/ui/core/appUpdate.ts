@@ -49,6 +49,11 @@ export interface AppUpdate {
    * reload opens it. Reloads nothing.
    */
   takeLatest(): void;
+  /**
+   * What the worker of the newer build carries about its versions (#265), as it
+   * came; undefined with no answer in ASK_MS (an older worker, the kill switch).
+   */
+  notes(): Promise<unknown>;
   /** A build from the cache failed to load though the site answers: drops the worker, then reloads from the network. */
   recover(): Promise<void>;
 }
@@ -75,7 +80,7 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
    * which may be a deploy ahead of it (#235).
    */
   async function tell(worker: ServiceWorker | null): Promise<void> {
-    if (!(await runs(worker))) host.onReady();
+    if ((await ask(worker, { type: 'RUNS', entry: host.entry })) !== true) host.onReady();
     clean(worker);
   }
 
@@ -86,18 +91,19 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
    */
   const clean = (worker: ServiceWorker | null | undefined): void => worker?.postMessage({ type: 'CLEAN', entry: host.entry, ran: host.ran(), waits: worker === registration?.waiting });
 
-  function runs(worker: ServiceWorker | null): Promise<boolean> {
+  /** The answer of `worker`, or undefined when none comes in ASK_MS. */
+  function ask(worker: ServiceWorker | null | undefined, message: object): Promise<unknown> {
     return new Promise((resolve) => {
-      if (!worker) return resolve(false);
+      if (!worker) return resolve(undefined);
       const { port1, port2 } = new MessageChannel();
-      const done = (same: boolean): void => {
+      const done = (answer: unknown): void => {
         clearTimeout(timer);
         port1.close();
-        resolve(same);
+        resolve(answer);
       };
-      const timer = setTimeout(done, ASK_MS, false);
-      port1.onmessage = (e) => done(e.data === true);
-      worker.postMessage({ type: 'RUNS', entry: host.entry }, [port2]);
+      const timer = setTimeout(done, ASK_MS, undefined);
+      port1.onmessage = (e) => done(e.data);
+      worker.postMessage(message, [port2]);
     });
   }
 
@@ -178,6 +184,8 @@ export function createAppUpdate(host: UpdateHost): AppUpdate {
       if (registration?.waiting && registration.active) letIn(registration.waiting);
       check();
     },
+    // No worker waits when another tab let it in: it is in charge then.
+    notes: () => ask(registration?.waiting ?? container?.controller, { type: 'NOTES' }),
     async recover() {
       try {
         if (container?.controller) await (await container.getRegistration())?.unregister();

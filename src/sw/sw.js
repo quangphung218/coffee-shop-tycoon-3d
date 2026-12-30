@@ -1,6 +1,6 @@
 /*
  * The Service Worker (#193). scripts/lib/service-worker.mjs writes it to
- * dist/sw.js after each build, with the two placeholders below filled in.
+ * dist/sw.js after each build, with the three placeholders below filled in.
  * Plain JS: it runs outside the app bundle, as is.
  *
  * One cache holds one whole build: the page and every file it can ask for.
@@ -17,6 +17,8 @@
 const CACHE = '__CST_CACHE__';
 /** [path from the scope, 'sha256-…'] of every file of the build; '' is the page. */
 const FILES = /*CST_FILES*/ [];
+/** What players see in the last versions, newest first (src/data/player-notes.json); the page of an older build asks for it (NOTES, #265). */
+const NOTES = /*CST_NOTES*/ [];
 /** Every cache of the game starts with this; other caches of the origin are left alone. */
 const PREFIX = 'cst3d-';
 
@@ -212,6 +214,7 @@ self.addEventListener('message', (e) => {
     waits = data.waits === true;
     e.waitUntil(inTurn(() => settle(data)));
   }
+  if (data.type === 'NOTES') e.ports[0]?.postMessage(NOTES);
   // Does the page run this very build? Not when an older cache holds its main chunk: another file changed then.
   if (data.type === 'RUNS') {
     e.waitUntil((async () => e.ports[0]?.postMessage(URLS.has(data.entry) && !(await heldElsewhere(data.entry))))());

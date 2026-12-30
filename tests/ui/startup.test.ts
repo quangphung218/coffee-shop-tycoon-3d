@@ -77,7 +77,11 @@ describe('openInLanguage (#191)', () => {
     expect(src).toMatch(/^ *container: import\.meta\.env\.PROD && __SERVICE_WORKER__ \? workerContainer\(\) : undefined,$/m);
     expect(src).toMatch(/^ *whenIdle\(\(\) => void appUpdate\.start\(\)\);$/m);
     expect(src).toMatch(/^ *if \(workerContainer\(\)\?\.controller\) void appUpdate\.start\(\);$/m);
-    expect(src).toMatch(/^ *const recover = \(\): void => void appUpdate\.recover\(\);$/m);
+    expect(src).toMatch(/const recover = \(\): void => \{[^}]*if \(mark && !game\?\.state\) leaveMark\(mark\);\s*void appUpdate\.recover\(\);\s*\};/);
+    // #265: the mark of an update is taken once, and handed to the menu shell.
+    expect(src.match(/takeMark\(/g)).toHaveLength(1);
+    expect(src).toMatch(/^ *returnTo: mark\?\.slot,$/m);
+    expect(src).toMatch(/^ *onLeaveForUpdate: \(slot\) => leaveMark\(\{ slot, from: APP_VERSION \}\),$/m);
     expect(src.match(/retryModule\(\(\) => import\('[^']+'\), online, recover\)/g)).toHaveLength(2);
     const html = readFileSync('index.html', 'utf8');
     expect(html).toMatch(/if \(!sw \|\| !sw\.controller\) return reload\(\);[\s\S]*?fetch\('\.\/', \{ method: 'HEAD', cache: 'no-store' \}\)[\s\S]*?\.unregister\(\)/);

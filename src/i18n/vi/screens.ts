@@ -257,9 +257,10 @@ export const viScreens = {
   'screens.pause.run': 'Seed {seed} · {label}',
 
   'screens.update.ready': 'Có bản mới',
-  'screens.update.text': 'Game tự lưu ván trước khi tải lại.',
+  'screens.update.noNotes': 'Quán chạy êm hơn.',
   'screens.update.reload': 'Tải lại',
-  'screens.update.notSaved': 'Tải lại lúc này sẽ mất tiến độ',
+  'screens.update.reloading': 'Đang mở bản mới…',
+  'screens.update.notSaved': 'Chưa lưu được ván',
 
   'screens.sceneLost.title': 'Cảnh 3D đã dừng',
   'screens.sceneLost.text': 'Trình duyệt vừa ngắt cảnh 3D. Nếu vài giây nữa cảnh chưa hiện lại, bấm Tải lại trang.',

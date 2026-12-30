@@ -57,6 +57,10 @@ const ALLOWED: Record<string, [count: number, why: string]> = {
   'src/save/storage.ts#createMemoryStorage#setItem': [1, 'the in-memory StorageLike'],
   'src/save/storage.ts#createMemoryStorage#removeItem': [1, 'the in-memory StorageLike'],
   'src/save/settings.ts#saveSettings#setItem': [1, 'cst3d:settings only'],
+  'src/save/returnMark.ts#<top>#setItem': [1, 'the type of sessionStorage'],
+  'src/save/returnMark.ts#<top>#removeItem': [1, 'the type of sessionStorage'],
+  'src/save/returnMark.ts#leaveMark#setItem': [1, 'cst3d:return in sessionStorage only'],
+  'src/save/returnMark.ts#takeMark#removeItem': [1, 'cst3d:return in sessionStorage only'],
   'src/save/playlog.ts#appendPlayLog#setItem': [1, 'cst3d:playlog only'],
   'src/save/playlog.ts#clearPlayLog#removeItem': [1, 'cst3d:playlog only'],
   'src/ui/screens/game.ts#hintSpeed#setItem': [1, 'cst3d:hint:speed only'],
@@ -153,6 +157,7 @@ const ALLOWED_SAVE_CALLS: Record<string, [count: number, why: string]> = {
 
 const ALLOWED_BROWSER_STORES: Record<string, [count: number, why: string]> = {
   'src/save/storage.ts#defaultStorage#localStorage': [2, 'the one place that hands the browser store out, as a StorageLike (no clear)'],
+  'src/save/returnMark.ts#sessionStore#sessionStorage': [2, 'the one-time mark of an update (#265), no save in it'],
 };
 
 const counts = (allowed: Record<string, [number, string]>): Record<string, number> => Object.fromEntries(Object.entries(allowed).map(([k, [n]]) => [k, n]));

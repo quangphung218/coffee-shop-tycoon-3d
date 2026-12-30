@@ -1106,9 +1106,31 @@ Khi có bản mới:
 
 1. Trình duyệt tải `sw.js` mỗi lần mở trang. Tab đang mở hỏi lại mỗi giờ.
 2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại. Lượt cài đó không hiện thông báo.
-3. Worker mới chờ. Trang hiện "Có bản mới" kèm nút **Tải lại**: một dòng ở Main Menu và một toast trong quán.
-4. Người chơi bấm **Tải lại**. Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang giữ nguyên và hỏi trước.
-5. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
+3. Worker mới chờ. Main Menu hiện dòng "Có bản mới" kèm nút **Tải lại**. Trong quán, toast "Có bản mới" chỉ hiện sau **Sang ngày mới** và đóng khi quán mở cửa (#265).
+4. Người chơi bấm **Tải lại**. Nút chuyển ngay sang trạng thái bận (`showBusy`). Game tự lưu ván (`saveForReload`), gửi `SKIP_WAITING`, rồi tải lại trang khi worker mới nhận quyền. Nếu lưu lỗi, trang không tải lại: toast ghi lý do và có nút **Thử lại**.
+5. Trang bản mới mở lại đúng save đó, không qua Main Menu (#265). Xem [Quay lại đúng chỗ](#quay-lại-đúng-chỗ-sau-khi-tải-lại-265).
+6. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
+
+#### Ghi chú cho người chơi (#265)
+
+Ghi chú cho người chơi là 1–3 dòng ngắn về điều người chơi nhìn thấy được trong một version. File nguồn là `src/data/player-notes.json`, người viết tay. Cách viết: [deploy.md](deploy.md#ghi-chú-cho-người-chơi).
+
+1. `vite build` chép ghi chú của 10 version mới nhất vào `sw.js`. Ghi chú không nằm trong chunk nào của game.
+2. Buổi sáng có bản mới, trang cũ gửi `NOTES` cho worker đang chờ (`appUpdate.notes()`).
+3. `newestLines` (`src/ui/core/playerNotes.ts`) chọn 3 dòng mới nhất của các version sau version của trang.
+4. Nếu worker không trả lời trong 1 giây hoặc không có dòng nào, toast ghi "Quán chạy êm hơn."
+
+Không `fetch` một file JSON để lấy ghi chú. Worker cũ có thể trả về file cũ.
+
+#### Quay lại đúng chỗ sau khi tải lại (#265)
+
+Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`).
+
+1. Lưu xong, trang cũ ghi dấu, rồi gọi `apply()`. Khi không có ván đang chạy hoặc quán đã phá sản, trang không ghi dấu.
+2. Trang mới đọc dấu và xoá ngay (`takeMark`). Dấu chỉ dùng được một lần.
+3. Menu shell nhận slot qua `returnTo`. Màn hình giữ ảnh phố và dây đèn cho tới khi cảnh 3D xong, rồi mở save.
+4. Nếu không có dấu, dấu hỏng, hoặc save không mở được, Main Menu mở như thường.
+5. Nếu cảnh 3D lỗi hoặc tải quá 8 giây, Main Menu hiện ra cùng dòng báo. **Tiếp tục** mở đúng save đó. Khi **Thử lại** phải tải lại cả trang, `recover` ghi lại dấu.
 
 Các luật khác:
 
@@ -1128,14 +1150,14 @@ Các luật khác:
   - `index.html` được ghi cuối cùng, nên cache có `index.html` là cache đủ file. Khi sửa `keep()`, giữ thứ tự này.
   - Chỉ đọc cache của bản này qua `own()`. `caches.open()` tạo một cache rỗng.
 - Trước khi báo "Có bản mới", trang gửi `RUNS` để hỏi worker mới: trang có đang chạy đúng bản đó không. Nếu đúng, trang không báo. Worker không trả lời trong 1 giây (bản cũ, bản gỡ) thì trang báo như thường.
-- Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và hiện thông báo.
+- Trang không tự tải lại. Khi một tab bấm **Tải lại**, tab khác chạy tiếp bản cũ và báo vào sáng hôm sau.
 - Cache bản cũ còn đó khi còn tab khác mở, vì tab cũ có thể cần chunk tải sau. Trang bản mới gửi `CLEAN`; worker xoá cache cũ khi mọi tab đang mở đều đã gửi.
 - Worker không trả lời `HEAD`. `main.ts` dùng `HEAD` để biết server có trả lời không.
 - Tải lại trang bằng trình duyệt vẫn mở bản trong cache, vì worker mới còn chờ. Khi viết chữ bảo người chơi tải lại trang để có bản mới, kiểm lại luồng này.
 - Hai nút **Thử lại** (màn chờ `#boot` và danh sách tải cảnh 3D) gỡ worker rồi tải lại khi server trả lời. Nhờ vậy, một bản hỏng trong cache không giữ người chơi lại. Khi mất mạng, worker còn nguyên. Lượt cài sau so hash của file lấy từ cache cũ; file hỏng thì tải lại từ server.
 - Trong iframe có `sandbox` mà không có `allow-same-origin`, đọc `navigator.serviceWorker` ném `SecurityError`. Dùng `workerContainer()` của `appUpdate.ts`, không đọc trực tiếp.
 - Bản lưu hoặc link `#save=` đến từ bản mới hơn: `takeLatest()` cho bản mới nhận quyền ngay khi cài xong. Payload của link trở lại địa chỉ. Khi người chơi tải lại trang, bản mới mở đúng link đó.
-- Toast trong quán hiện một lần khi có bản mới, rồi hiện lại mỗi sáng. Dòng ở Main Menu còn tới khi tải lại.
+- Từ lúc mở cửa tới lúc hết ngày, game không báo gì về bản mới (#265). Toast hiện lại mỗi sáng. Dòng ở Main Menu còn tới khi tải lại.
 - Danh sách có mọi file của `dist/`, trừ `sw.js` và `og.jpg`. `scripts/check-dist.mjs` so danh sách với `dist/`; thiếu một file thì `npm run check` lỗi.
 - `npm run dev` không có worker. Script đo và script chụp chặn worker (`serviceWorkers: 'block'` trong `scripts/lib/browser.mjs`), nên số đo so được với báo cáo cũ.
 

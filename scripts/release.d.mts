@@ -16,3 +16,5 @@ export function bumpLevel(commits: readonly (Commit | null)[]): BumpLevel | null
 export function nextVersion(current: string, commits: readonly (Commit | null)[]): string;
 export function changelogSection(version: string, date: string, commits: readonly (Commit | null)[]): string;
 export function insertChangelog(existing: string, section: string): string;
+export function releaseNotes(text: string, version: string): string;
+export function describeNotes(text: string): string[];

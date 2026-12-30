@@ -4,6 +4,7 @@ import './ui/styles/ui.css';
 import './ui/styles/scrollbar.css';
 import type { World } from './render/scene';
 import { browserLanguages, detectLanguage, loadSettings, storedLanguage, type Settings } from './save/settings';
+import { leaveMark, takeMark } from './save/returnMark';
 import { defaultStorage, type StorageLike } from './save/storage';
 import { clearTransfer, keepTransfer, readTransfer } from './save/transferLink';
 import { loadLocale, localeReady } from './i18n/format';
@@ -16,6 +17,7 @@ import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui
 import { SceneGate } from './ui/core/sceneGate';
 import { gameFrame, guardFrame, once, openInLanguage, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss, whenIdle } from './ui/core/startup';
 import { createMenuShell, type ShellOptions } from './ui/screens/menuShell';
+import { APP_VERSION } from './version';
 
 /** Game minutes per real second at 1x: a 07:00–21:00 day in about 7 minutes. */
 const GAME_MINUTES_PER_SECOND = 2;
@@ -116,6 +118,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   // The canvas fills the screen; #ui stays inside the safe area (index.html).
   const inUi = <P extends { x: number; y: number }>(p: P | null | undefined): P | null => (p ? { ...p, x: p.x - ui.offsetLeft, y: p.y - ui.offsetTop } : null);
 
+  // #265: this load is the reload of an update, and the game was saved for it.
+  const mark = takeMark();
   const options: ShellOptions = {
     root: ui,
     storage,
@@ -143,6 +147,9 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     onTransferTaken: () => clearTransfer(location, history),
     reload,
     applyUpdate: () => appUpdate.apply(),
+    updateNotes: () => appUpdate.notes(),
+    onLeaveForUpdate: (slot) => leaveMark({ slot, from: APP_VERSION }),
+    returnTo: mark?.slot,
     onNewerSave: () => appUpdate.takeLatest(),
     keepTransfer: (payload) => keepTransfer(location, history, payload),
   };
@@ -275,7 +282,11 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
       });
   };
   // #193: from the cache, a plain reload would open the same build again.
-  const recover = (): void => void appUpdate.recover();
+  const recover = (): void => {
+    // The game did not open yet: the mark holds for this one more load (#265).
+    if (mark && !game?.state) leaveMark(mark);
+    void appUpdate.recover();
+  };
   scene.onRetry = (id) => {
     if (id === 'fonts') fetchFonts();
     else if (id === 'icons') retryIconAtlas();
