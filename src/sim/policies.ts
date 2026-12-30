@@ -1,5 +1,7 @@
 import { totalUpgradeEffect } from './data/upgrades';
+import { SELL_WAY_DEFS } from './data/street';
 import { msg, notify, type Message } from './notify';
+import { playerSpeedMult, sellWayOf, streetArrivalMult, streetOf, streetPriceMult } from './street';
 import type { GameState, MenuItemId, PolicyId, PolicyLevel, Policies } from './types';
 
 export const POLICY_LEVELS: readonly PolicyLevel[] = ['low', 'standard', 'high'];
@@ -71,12 +73,14 @@ export function upgradePriceMult(state: GameState): number {
   return (1 + effect.priceBonus) * (1 + ratingBonusPrice(effect.ratingBonus));
 }
 
-/** Sell price multiplier: the price policy times the upgrades' (upgradePriceMult). */
+/** Sell price multiplier: the price policy, or the way to sell in a week with stories (#268), times the upgrades' (upgradePriceMult). */
 export function sellPriceMult(state: GameState): number {
-  return PRICE_POLICY[policyLevel(state, 'price')].priceMult * upgradePriceMult(state);
+  return (streetPriceMult(state) ?? PRICE_POLICY[policyLevel(state, 'price')].priceMult) * upgradePriceMult(state);
 }
 
+/** Stars of the price policy; the ways to sell of a week with stories (#268) move none. */
 export function priceStarBonus(state: GameState): number {
+  if (streetOf(state)) return 0;
   return PRICE_POLICY[policyLevel(state, 'price')].stars;
 }
 
@@ -100,25 +104,39 @@ export function pricePremium(state: GameState): number {
   return Math.min(1, stars + gear);
 }
 
-/** Arrival multiplier of the price policy; the high-price loss shrinks with pricePremium. */
+/**
+ * Arrival multiplier of the price policy; the high-price loss shrinks with
+ * pricePremium. In a week with stories (#268) it is that of the stories and
+ * the way to sell, and pricePremium does not count.
+ */
 export function priceArrivalMult(state: GameState): number {
+  const street = streetArrivalMult(state);
+  if (street !== null) return street;
   const level = policyLevel(state, 'price');
   const base = PRICE_POLICY[level].arrivals;
   if (level !== 'high') return base;
   return base + (1 - base) * pricePremium(state);
 }
 
-/** Chance that a customer walks out at the counter over the price: only at high prices, shrinking with pricePremium. */
+/**
+ * Chance that a customer walks out at the counter over the price: only at high
+ * prices, shrinking with pricePremium. None in a week with stories (#268): a
+ * guest who minds the price does not come in.
+ */
 export function priceWalkoutChance(state: GameState): number {
+  if (streetOf(state)) return 0;
   if (policyLevel(state, 'price') !== 'high') return 0;
   return HIGH_PRICE_WALKOUT * (1 - pricePremium(state));
 }
 
 export function wageMult(state: GameState): number {
+  const way = sellWayOf(state);
+  if (way) return SELL_WAY_DEFS[way].wageMult;
   return WAGE_POLICY[policyLevel(state, 'wage')].wageMult;
 }
 
 export function staffSpeedMult(state: GameState): number {
+  if (streetOf(state)) return playerSpeedMult(state);
   return WAGE_POLICY[policyLevel(state, 'wage')].speedMult;
 }
 
@@ -149,9 +167,13 @@ export function policyRefusal(state: GameState, policy: PolicyId): Message | nul
   return item ? msg('policy.groupBooked', { item }) : null;
 }
 
-/** Sets a policy level. Refused for an unknown policy or level, and (with a notice) while policyRefusal gives a reason. */
+/**
+ * Sets a policy level. Refused for an unknown policy or level, in a week with
+ * stories (#268), whose way to sell replaces both policies, and (with a notice)
+ * while policyRefusal gives a reason.
+ */
 export function setPolicy(state: GameState, policy: PolicyId, level: PolicyLevel): boolean {
-  if (!(policy in DEFAULT_POLICIES) || !POLICY_LEVELS.includes(level)) return false;
+  if (!(policy in DEFAULT_POLICIES) || !POLICY_LEVELS.includes(level) || streetOf(state)) return false;
   const refusal = policyRefusal(state, policy);
   if (refusal) {
     notify(state, 'error', refusal);
@@ -171,6 +193,15 @@ export function setPolicy(state: GameState, policy: PolicyId, level: PolicyLevel
     delete state.highWageEndedDay;
   }
   return true;
+}
+
+/** Puts both policies back to standard, with no notice: a week with stories (#268) starts, and its way to sell replaces them. */
+export function clearPolicies(state: GameState): void {
+  if (state.policies) state.policies = { ...DEFAULT_POLICIES };
+  delete state.highPriceSinceDay;
+  delete state.highPriceEndedDay;
+  delete state.highWageSinceDay;
+  delete state.highWageEndedDay;
 }
 
 /** In-game days the High price policy lasts before it reverts to Standard (E-28). */

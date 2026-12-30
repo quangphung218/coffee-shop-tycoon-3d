@@ -17,6 +17,7 @@ import { DIFFICULTIES } from './data/difficulty';
 import { wageMult } from './policies';
 import type { DailyReport, GameState, Insights, MenuItemId, StaffRole, Suggestion, SuggestionKind, UpgradeId } from './types';
 import { nextUpgradeCost, nextUpgradeTicketCost } from './upgrades';
+import { bookStreetDay, streetResult } from './streetWeek';
 import { isLastWeekDay, scoreWeek, summarizeWeek } from './week';
 
 export const TOP_SELLERS = 3;
@@ -210,10 +211,16 @@ export function closeDay(state: GameState): DailyReport {
   const prog = scoreProgression(state);
   const report = buildDailyReport(state, prog);
   state.lastReport = report;
+  bookStreetDay(state);
   if (state.week && !state.week.result && isLastWeekDay(state)) {
     const result = scoreWeek(state);
     const summary = result && summarizeWeek(state, result);
-    if (result) state.week.result = result;
+    if (result) {
+      // Only here: a score read before the last day is booked (weekGoalView) has no reason yet.
+      const street = streetResult(state, result);
+      if (street) result.street = street;
+      state.week.result = result;
+    }
     if (summary) (state.week.archive ??= []).push(summary);
     // The week's cup reward lands tonight, so the report shows the money with it.
     // The result keeps the amount paid; the week summary shows that, never a recount.

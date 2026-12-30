@@ -20,7 +20,8 @@ import { profit } from './economy';
 import { weekDay, weekIndex } from './progression';
 import { shownRating } from './rating';
 import { weightedIndex, type RngHolder } from './rng';
-import type { DayEventId, DayPlan, DayStats, GameState, WeekGoal, WeekResult, WeekSummary } from './types';
+import { openStreetWeek } from './streetWeek';
+import type { DayEventId, DayPlan, DayStats, GameState, StreetWeek, WeekGoal, WeekResult, WeekSummary } from './types';
 
 type RolledEvent = Exclude<DayEventId, 'grand_opening'>;
 
@@ -301,10 +302,12 @@ export function weekProfit(days: readonly DayStats[], upgradeCharge = days.reduc
  * before the spread (week 1 before E-11, later weeks before E-07) and paid its
  * upgrades in full, so it carries nothing.
  * Rounded to whole đồng.
+ * A week with stories (#268) pays none of it: its goal grows with the shop
+ * instead (refreshStreetGoal).
  */
 export function weekUpgradeCharge(state: GameState): number {
   const week = state.week;
-  if (!week) return 0;
+  if (!week || week.street) return 0;
   const index = weekIndex(state);
   const lastDay = week.startedDay + week.length - 1;
   const spread = upgradeAmortizeWeeks(state.difficulty);
@@ -376,7 +379,7 @@ export function scoreWeek(state: GameState): WeekResult | null {
     stars,
     starsTarget: goal.stars,
   });
-  return {
+  const result: WeekResult = {
     revenue,
     revenueTarget: goal.revenue,
     profit: weekProfitSum,
@@ -389,6 +392,7 @@ export function scoreWeek(state: GameState): WeekResult | null {
     // Shown only ("Có hỗ trợ"): the score above is counted the same with or without it.
     ...(stats.some((d) => d.assisted) ? { assisted: true as const } : {}),
   };
+  return result;
 }
 
 /**
@@ -448,10 +452,15 @@ export function sizeGoalRowOf(state: GameState, index: number): number {
  * its non-decor levels (E-29) and the week, scaled by its staff's training
  * (sizeGoalTargets; revenue and profit; stars of weekGoal). Otherwise scaledWeekGoal: from shop level 10 they follow the
  * revenue of the archived weeks, and `scaled` is true when that revenue set
- * the target. Call before next_day to preview the next week.
+ * the target. Call before next_day to preview the next week. With street
+ * stories on (#268) a week with stories asks for its share of the best way to
+ * sell at today's size instead (openStreetWeek), and the goal then follows the
+ * shop day by day.
  */
-export function nextWeekGoal(state: GameState): { goal: WeekGoal; scaled: boolean } {
+export function nextWeekGoal(state: GameState): { goal: WeekGoal; scaled: boolean; street?: StreetWeek } {
   const index = weekIndex(state) + 1;
+  const open = openStreetWeek(state, index);
+  if (open) return { ...open, scaled: false };
   if (state.shopLevel >= SCALED_GOAL_MIN_LEVEL && index >= SIZE_GOAL_FIRST_WEEK) {
     const levels = totalUpgradeLevels(state);
     const rowIndex = sizeGoalRowOf(state, index);

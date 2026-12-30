@@ -62,8 +62,8 @@ function play(g: GameState, days: number): GameEvent[] {
 const reachedOf = (g: GameState) => Object.fromEntries(regularBook(g).map((p) => [p.regular.id, p.reached]));
 
 describe('E-32 season 3+ regulars: save compatibility', { timeout: 120_000 }, () => {
-  it('keeps SAVE_VERSION 9: no new field', () => {
-    expect(SAVE_VERSION).toBe(9);
+  it('keeps SAVE_VERSION 10: no new field', () => {
+    expect(SAVE_VERSION).toBe(10);
   });
 
   it('loads a v0.42.0 save with every reached milestone kept, nothing paid, chains untouched', () => {
