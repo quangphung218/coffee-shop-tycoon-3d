@@ -319,10 +319,10 @@ describe('an English player whose chunk did not arrive at startup (#191)', () =>
     expect(note()!.textContent).toContain('English did not load');
     expect(visible(root).textContent).toContain(vt('screens.menu.difficulty'));
     expect(document.documentElement.lang).toBe('vi');
+    click(root, vt('screens.menu.settings'));
     setMusic(root, 20);
     expect(saved()).toBe('en');
     // Settings shows the language on the page, so English can be picked again.
-    click(root, vt('screens.menu.settings'));
     expect(radio(root, 'vi').checked).toBe(true);
     pick(root, 'en');
     await asked();

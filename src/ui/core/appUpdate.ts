@@ -33,7 +33,7 @@ export interface UpdateHost {
   doc: Pick<Document, 'hidden' | 'addEventListener'>;
   /** URL of the main chunk, which tells the worker what build this page runs. */
   entry: string;
-  /** The 3D scene came up: this build runs, so the worker may give up an older one for it (#235). */
+  /** The 3D scene came up and the game is in: this build runs, so the worker may give up an older one for it (#235). */
   ran(): boolean;
   reload(): void;
   /** Whether the site answers for the page; stops asking at `signal`. */

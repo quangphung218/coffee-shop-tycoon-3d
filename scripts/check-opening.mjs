@@ -213,7 +213,8 @@ const cases = [
       for (const visit of ['first visit', 'second visit']) {
         const page = await open();
         await world(page);
-        check((await lit(page)) === 18, `${visit}: 18 bulbs lit with the scene`);
+        await page.waitForFunction(() => document.querySelectorAll('#bulbs .is-lit').length === 18, null, { timeout: 1500 }).catch(() => undefined);
+        check((await lit(page)) === 18, `${visit}: 18 bulbs lit once the shop opens`);
         await sleep(1500);
         await still(page, check, visit);
         await page.close();

@@ -10,7 +10,7 @@
 //   loading-retried.png    the same page after Thử lại with the network back
 //   loading-boot-error.png boot screen when the game script fails: Thử lại
 //   loading-game-error.png    Main Menu after the game chunk failed: the error
-//                             line and Thử lại on "Mã cảnh 3D", marked
+//                             line and Thử lại on "Mã game", marked
 //   loading-game-retried.png  New Game after Thử lại with the network back:
 //                             "Bắt đầu ngày 1" unlocked, marked
 //
@@ -192,7 +192,7 @@ async function main() {
       progress('game chunk failed');
       check(await menu.locator('nav.w-menu').isVisible(), 'game chunk failed: Main Menu still shows');
       check(await menu.locator('.scene-load.is-failed').isVisible(), 'game chunk failed: the status line reports the error');
-      check(await codeRetry.isVisible(), 'game chunk failed: "Mã cảnh 3D" has Thử lại');
+      check(await codeRetry.isVisible(), 'game chunk failed: "Mã game" has Thử lại');
       const continueBtn = menu.locator('.menu-list button', { hasText: 'Tiếp tục' });
       // No save yet, so Tiếp tục is hidden, but the scene gate still holds it.
       check(
@@ -207,7 +207,7 @@ async function main() {
       check((await start.count()) === 0 && (await menu.isVisible()), 'Ván mới before Thử lại: stays on the Main Menu until the game chunk is in');
       await markedShot(page, 'loading-game-error.png', [
         { locator: menu.locator('.scene-load-msg'), text: 'Dòng lỗi' },
-        { locator: codeRetry, text: 'Thử lại "Mã cảnh 3D"' },
+        { locator: codeRetry, text: 'Thử lại "Mã game"' },
       ]);
       await page.unroute(GAME);
       // Thử lại may import the chunk again or, when the browser kept the failed module, reload the page.

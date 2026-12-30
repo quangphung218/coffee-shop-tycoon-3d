@@ -50,6 +50,11 @@
       #street.is-evening {
         background: linear-gradient(#3a3f78, #c97b7a 22%, #5d6d6a 24%);
       }
+      /* The 3D scene shows and the game still loads: only the bulbs are left, over the canvas. */
+      #street.is-gone {
+        z-index: 1;
+        pointer-events: none;
+      }
       html[data-text-size='medium'] #street {
         --card-h: 306px;
       }

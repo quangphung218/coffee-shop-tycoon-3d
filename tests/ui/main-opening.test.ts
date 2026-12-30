@@ -173,6 +173,113 @@ describe('main.ts and the game chunk, which comes behind the scene', () => {
     await run(80);
   });
 
+  /** Until the row of the code says that it failed. */
+  const failed = (): Promise<void> =>
+    vi.waitFor(
+      async () => {
+        await run(1);
+        expect(document.querySelector<HTMLElement>('.w-menu [data-component="code"]')!.hidden).toBe(false);
+      },
+      { timeout: 30_000, interval: 5 },
+    );
+
+  /** Lets the pages of the tests before take their own picture away: their timers find the one of this test. */
+  const settled = (): Promise<unknown> => new Promise((r) => setTimeout(r, 1100));
+
+  it('keeps the bulbs until it is in, after the picture has gone', async () => {
+    await settled();
+    const game = holdGame();
+    await loadPage();
+    await shown();
+    await vi.waitFor(() => expect(document.getElementById('street-pic')).toBeNull(), { timeout: 5000 });
+    expect(document.getElementById('bulbs')).not.toBeNull();
+    // Over the canvas, which hid the street until now.
+    expect(document.getElementById('street')!.classList.contains('is-gone')).toBe(true);
+    game.open();
+    await sceneReady();
+    expect(document.getElementById('bulbs')).toBeNull();
+  });
+
+  it('in before the picture has gone: the bulbs go with it', async () => {
+    await settled();
+    await openPage();
+    expect(document.getElementById('bulbs')).not.toBeNull();
+    await vi.waitFor(() => expect(document.getElementById('street-pic')).toBeNull(), { timeout: 5000 });
+    expect(document.getElementById('bulbs')).toBeNull();
+  });
+
+  it('tells the worker that the build runs only once the game is in too: an older one that plays stays in the cache', async () => {
+    let ran = (): boolean => true;
+    vi.doMock('../../src/ui/core/appUpdate', async (original) => ({
+      ...(await original<object>()),
+      createAppUpdate: (h: { ran(): boolean }) => {
+        ran = () => h.ran();
+        return { start: async () => undefined };
+      },
+    }));
+    try {
+      const game = holdGame();
+      await loadPage();
+      expect(ran()).toBe(false);
+      await shown();
+      expect(ran()).toBe(false);
+      game.open();
+      await sceneReady();
+      expect(ran()).toBe(true);
+    } finally {
+      vi.doUnmock('../../src/ui/core/appUpdate');
+    }
+  });
+
+  it('a tap that waits is dropped when it fails; Thử lại does not open the shop by itself', async () => {
+    holdGame(1).open();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    saveGame(openDay(), '1', localStorage);
+    await loadPage();
+    button('continue').click();
+    await failed();
+    expect(button('continue').classList.contains('is-entering')).toBe(false);
+    document.querySelector<HTMLElement>('.w-menu [data-component="code"] button')!.click();
+    await sceneReady();
+    await run(5);
+    expect(moving()).toBe(false);
+    button('continue').click();
+    expect(moving()).toBe(true);
+    await run(80);
+  });
+
+  it('Quán khác opens although the 3D scene failed', async () => {
+    vi.doMock('../../src/render/scene', () => ({
+      createWorld: () => {
+        throw new Error('no WebGL');
+      },
+    }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    saveGame(openDay(), '1', localStorage);
+    await loadPage();
+    await vi.waitFor(async () => {
+      await run(1);
+      expect(document.querySelector<HTMLElement>('.w-menu [data-component="world"]')!.hidden).toBe(false);
+    });
+    button('load').click();
+    await vi.waitFor(async () => {
+      await run(1);
+      expect(document.querySelector('.ui-screen:not([hidden]) .w-menu')).toBeNull();
+    });
+  });
+
+  it('after Nhận hàng, a game chunk that fails leaves the menu on the page, by day', async () => {
+    holdGame(9).open();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    saveGame(openDay(), '1', localStorage);
+    leaveMark({ slot: lineSlot('1'), from: '0.0.1', paused: true });
+    await loadPage('is-dawn is-evening');
+    await failed();
+    expect(document.querySelector('.ui-screen:not([hidden]) .w-menu')).not.toBeNull();
+    expect(document.getElementById('street')!.classList.contains('is-evening')).toBe(false);
+    expect(moving()).toBe(false);
+  });
+
   it.each([
     ['comes in', 0],
     ['fails', 9],

@@ -18,7 +18,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.seed.copied': 'Copied seed {seed}',
   'screens.seed.copyFailed': 'Could not copy. Seed: {seed}',
 
-  'screens.load.code': '3D scene code',
+  'screens.load.code': 'Game code',
   'screens.load.fonts': 'Fonts',
   'screens.load.icons': 'Icons',
   'screens.load.world': 'Building the shop',
@@ -31,7 +31,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.load.slow': 'Slow network. The shop is still opening.',
   'screens.boot.opening': 'Opening the shop…',
   'screens.boot.failed': 'The game did not load. Check the network, then press Retry.',
-  'screens.load.sceneError': 'Could not load the 3D shop. Check your network, then press Retry.',
+  'screens.load.sceneError': 'Could not load the shop. Check your network, then press Retry.',
   'screens.load.webglError': 'This browser cannot draw the 3D shop. Retry, or open the game in another browser.',
   'screens.load.bar': 'Loading the 3D shop',
   'screens.load.list': 'Parts being loaded',

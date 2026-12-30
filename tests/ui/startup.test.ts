@@ -78,7 +78,7 @@ describe('openInLanguage (#191)', () => {
     expect(src).toMatch(/^ *onNewerSave: \(\) => appUpdate\.takeLatest\(\),$/m);
     expect(src).toMatch(/^ *online,\s*onReady: \(\) => \{\s*boxAtDoor = true;\s*shell\.updateReady\(\);\s*\},$/m);
     expect(src).toMatch(/^ *updateKept: \(\) => appUpdate\.kept\(\),\s*updateReachable: \(\) => appUpdate\.reachable\(\),$/m);
-    expect(src).toMatch(/^ *ran: \(\) => performance\.getEntriesByName\('cst:world'\)\.length > 0,$/m);
+    expect(src).toMatch(/^ *ran: \(\) => world !== null && game !== null,$/m);
     expect(src).toMatch(/^ *container: import\.meta\.env\.PROD && __SERVICE_WORKER__ \? workerContainer\(\) : undefined,$/m);
     expect(src).toMatch(/^ *whenIdle\(\(\) => void appUpdate\.start\(\)\);$/m);
     expect(src).toMatch(/^ *if \(workerContainer\(\)\?\.controller\) void appUpdate\.start\(\);$/m);

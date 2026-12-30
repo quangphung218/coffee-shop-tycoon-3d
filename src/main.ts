@@ -54,13 +54,16 @@ function hideBoot(): void {
   setTimeout(() => boot.remove(), BOOT_FADE_MS);
 }
 
-/** Takes the picture, its sign and the bulbs away; the marker of the door stays for the street view of the 3D scene. */
+/** Takes the picture and its sign away; the marker of the door stays for the street view of the 3D scene. The bulbs come over the canvas until clearBulbs(). */
 function clearStreet(): void {
   const street = document.getElementById('street');
   if (!street) return;
   street.style.background = 'none';
-  for (const id of ['street-pic', 'street-name', 'street-dawn', 'door-box', 'bulbs']) document.getElementById(id)?.remove();
+  for (const id of ['street-pic', 'street-name', 'street-dawn', 'door-box']) document.getElementById(id)?.remove();
+  street.classList.add('is-gone');
 }
+
+const clearBulbs = (): void => document.getElementById('bulbs')?.remove();
 
 /** True when the site answers, i.e. the network is back. */
 async function online(signal?: AbortSignal): Promise<boolean> {
@@ -108,6 +111,10 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const menuShare = downloadedFraction(code, new Set(assets.boot.map(([file]) => file))) ?? 0;
   scene.setComponent('code', { progress: menuShare });
   scene.watch(showOnBulbs);
+  // The game came in after the picture had gone.
+  scene.watch(() => {
+    if (scene.ready && !document.getElementById('street-pic')) clearBulbs();
+  });
   onIconAtlas((state) => scene.setComponent('icons', { status: state }));
   void painted.then(() => watchIconAtlas());
   const releaseHdAtlas = holdHdAtlas();
@@ -255,7 +262,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     container: import.meta.env.PROD && __SERVICE_WORKER__ ? workerContainer() : undefined,
     doc: document,
     entry: import.meta.url,
-    ran: () => performance.getEntriesByName('cst:world').length > 0,
+    // Both, or the worker could give up an older build that plays for one that does not.
+    ran: () => world !== null && game !== null,
     reload,
     online,
     onReady: () => {
@@ -389,7 +397,10 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     if (nightCard !== null) setNightCard(nightCard);
     canvas.classList.add('is-ready');
     // Covered from here on, and not to show again when the WebGL context is lost.
-    setTimeout(clearStreet, STREET_GONE_MS);
+    setTimeout(() => {
+      if (scene.ready) clearBulbs();
+      clearStreet();
+    }, STREET_GONE_MS);
     performance.mark('cst:world');
     return w;
   };

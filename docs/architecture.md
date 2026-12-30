@@ -1018,6 +1018,8 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
    - Khi hai chunk đầu đã tới, `loadGame` gọi `import('./game')`, rồi việc dựng cảnh bắt đầu ngay. `useGame` chạy sau `cst:world`, nên cảnh không chờ phần này.
    - Nếu Service Worker đang giữ file (lần mở lại), việc dựng cảnh chờ chunk game tới trước. Chờ như vậy tốn vài ms. Nếu không chờ, một khung hình 3D chạy trước `useGame` và quán mở chậm hơn khoảng 25 ms.
    - Người chơi bấm **Ván mới**, **Tải game** hoặc mở link `#save=` trước lúc đó: menu gọi `onGameWanted`, và chunk game được tải ngay. Màn ấy mở khi chunk tới, nếu người chơi vẫn ở Main Menu.
+   - Dây bóng đèn ở lại trên canvas tới khi quán sẵn sàng, kể cả khi ảnh phố đã bị xoá (`#street.is-gone`).
+   - `appUpdate` chỉ báo `ran` khi cảnh đã hiện và phần game đã gắn. Service Worker xoá cache của bản cũ theo tín hiệu này. Vì vậy một bản có chunk game lỗi không làm mất bản cũ còn chạy được.
    - Chunk game lỗi: cảnh vẫn hiện, mục `code` báo lỗi. Nút **Thử lại** tải lại chunk và không dựng lại cảnh.
 
    Các việc dựng cảnh chạy theo thứ tự:
@@ -1044,7 +1046,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 
 | Mục (`id`) | Trọng số | Tiến độ lấy từ |
 | --- | --- | --- |
-| Mã cảnh 3D (`code`) | 55 | `watchDownloads`: dung lượng file `boot` và `scene` (chunk game, chunk dùng chung, `src/render`, `three`) đã xong; lúc dev nhảy thẳng từ 0 lên xong |
+| Mã game (`code`) | 55 | `watchDownloads`: dung lượng file `boot` và `scene` (chunk game, chunk dùng chung, `src/render`, `three`) đã xong; lúc dev nhảy thẳng từ 0 lên xong |
 | Font (`fonts`) | 5 | `loadFonts()`: `document.fonts.load` cho `Nunito Canvas` 700, cả hai subset |
 | Icon (`icons`) | 5 | `onIconAtlas()`: atlas @1x của `watchIconAtlas()` |
 | Dựng quán (`world`) | 10 | `createWorld` xong |
@@ -1241,7 +1243,7 @@ Các luật khác:
 - Khi trình duyệt không còn chỗ cho cache thứ hai, bản mới vẫn cài xong nhưng không có cache (#235).
   - Thùng hàng hiện như thường. Thẻ ghi thêm "Máy sắp đầy, lần tới cần có mạng để mở quán." **Nhận hàng** mở bản mới từ mạng.
   - Trước khi trang bản mới chạy, cache cũ còn nguyên. Khi mất mạng hoặc server trả lỗi (kể cả 404), worker mở bản cũ từ cache đó.
-  - Mỗi trang gửi `CLEAN` cho mọi worker của game: tên chunk chính và `ran` (cảnh 3D đã hiện, tức là đã tới `cst:world`).
+  - Mỗi trang gửi `CLEAN` cho mọi worker của game: tên chunk chính và `ran` (cảnh 3D đã hiện và phần game đã gắn).
   - **Khi một trang bản mới đã `ran`, không bản cũ nào được mở nữa.** Bản cũ mở save của bản mới sẽ bỏ phần nó không biết, rồi tự lưu đè.
   - Khi mọi tab đều chạy bản mới, worker chép file dùng lại được vào bộ nhớ rồi xoá cache cũ. Sau đó, worker tải phần còn lại và ghi cache mới.
   - Khi còn tab bản cũ, worker chỉ xoá `index.html` khỏi cache cũ. Tab đó vẫn tải được chunk của nó.
