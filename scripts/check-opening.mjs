@@ -17,7 +17,7 @@ import { ROOT, sleep } from './lib/capture.mjs';
 import { startPages } from './lib/pages-server.mjs';
 import { loadSim, playToScene, saveText } from './lib/saves.mjs';
 
-const DIST = join(ROOT, 'dist');
+const DIST = process.env.OPENING_DIST ?? join(ROOT, 'dist');
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const SLOW = { rtt: 560, mbps: 1.44 };
 const WAIT = { timeout: 60_000 };

@@ -90,7 +90,8 @@ Font chữ:
 - Nunito từ `@fontsource/nunito` (SIL OFL 1.1, xem [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)), khai báo trong `src/ui/styles/fonts.css`.
 - Chỉ subset `latin` và `vietnamese`, weight 400 và 700; 600 và 800 hiển thị bằng 700.
 - `@font-face` của `Nunito` dùng `font-display: optional`. Lần đầu mở trang, chữ dùng font của máy với số đo của Nunito (`Nunito Fallback`). Font không đổi trong một lần mở.
-- Từ lần thứ hai, script inline `preload` bốn file font từ cache của Service Worker, và chữ dùng Nunito. Không bỏ bước `preload` này: thiếu nó, Chrome dùng font của máy ở mọi lần mở.
+- Lần đầu mở trang không tải Nunito cho chữ: `--font-family-base` chỉ có `Nunito` khi `<html>` có class `has-nunito`.
+- Từ lần thứ hai, script inline thêm class đó, `preload` bốn file font từ cache của Service Worker, và chữ dùng Nunito. Không bỏ bước `preload` này: thiếu nó, Chrome dùng font của máy ở mọi lần mở.
 - Canvas (biển tên, bong bóng, ảnh chia sẻ) dùng họ `Nunito Canvas`: cùng file, `font-display: swap`. Chờ `document.fonts.load()` rồi mới vẽ.
 - `#ui` nằm trong safe area (`env(safe-area-inset-*)` ở `index.html`); canvas phủ cả màn hình. Toạ độ từ `world.screenPoint` phải trừ `#ui.offsetLeft/offsetTop` (`inUi` trong `src/main.ts`).
 - Token `--font-family-base` nằm ở `src/ui/styles/tokens.css`.
@@ -836,7 +837,7 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 ### Khởi động
 
 1. `index.html` vẽ ảnh phố `#street` ngay khi HTML tới (#263). Lớp này có màu nền trời, một ảnh tĩnh và dãy 18 bóng đèn `#bulbs`. CSS và SVG đều inline. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên lần vẽ đầu không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
-   - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
+   - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Lần đầu mở trang, ảnh chỉ được tải sau khi menu hiện. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
    - `main.ts` xoá `#street` một giây sau khi canvas có `is-ready`.
    - `#boot` chỉ dành cho trình đọc màn hình cho tới khi mạng chậm hoặc file lỗi. Khi đó thẻ của nó hiện, với một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng.
 2. Bóng đèn là chỗ duy nhất hiện tiến độ. Số bóng sáng bằng `floor(% × 18 / 100)`, nên đủ 18 bóng chỉ khi quán đã sẵn sàng. Trình đọc màn hình đọc % qua `role="progressbar"`.
@@ -878,7 +879,7 @@ Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `sr
 | Mục (`id`) | Trọng số | Tiến độ lấy từ |
 | --- | --- | --- |
 | Mã cảnh 3D (`code`) | 55 | `watchDownloads`: dung lượng file `boot` và `scene` (chunk game, chunk dùng chung, `src/render`, `three`) đã xong; lúc dev nhảy thẳng từ 0 lên xong |
-| Font (`fonts`) | 5 | `loadFonts()`: `document.fonts.load` cho `Nunito Canvas` 400 và 700, cả hai subset |
+| Font (`fonts`) | 5 | `loadFonts()`: `document.fonts.load` cho `Nunito Canvas` 700, cả hai subset |
 | Icon (`icons`) | 5 | `onIconAtlas()`: atlas @1x của `watchIconAtlas()` |
 | Dựng quán (`world`) | 10 | `createWorld` xong |
 | Biên dịch shader (`shaders`) | 15 | `onStep('shaders', f)` của `world.prepare()` (`compileAsync`) |

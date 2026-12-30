@@ -3,9 +3,9 @@
    say font-display: swap, which redraws the menu in another font about 0.35 s
    in (#263), so they are written out here with `optional`: a font that is not
    there for the first paint (a first visit) is kept for the next one.
-   `optional` waits only for a face already on its way: without the preload the
-   boot script (index.html) adds once the Service Worker holds the files,
-   Chrome keeps the fallback on every visit. */
+   `optional` waits only for a face already on its way: without the preload
+   of the boot script (index.html), Chrome keeps the fallback on every visit.
+   A first visit does not ask for them at all (tokens.css). */
 @font-face {
   font-family: 'Nunito';
   font-style: normal;

@@ -141,12 +141,13 @@ export function watchDownloads(files: AssetList, onChange: (fraction: number) =>
 const FONT_SAMPLE = 'Aa Đang chuẩn bị quán';
 
 /**
- * Loads Nunito 400 and 700 for both subsets through the CSS Font Loading API,
- * as the family the canvases draw with (fonts.css); the page's text never waits.
+ * Loads Nunito 700 for both subsets through the CSS Font Loading API, as the
+ * family and weight the scene's canvases draw with (fonts.css). The page's text
+ * never waits; the shared picture loads 400 itself (weekCard.ts).
  * Resolves at once where there is no document.fonts (tests); rejects when a
  * face fails to load, so the caller can offer "Thử lại".
  */
 export async function loadFonts(fonts: FontFaceSet | undefined = globalThis.document?.fonts): Promise<void> {
   if (!fonts) return;
-  await Promise.all([fonts.load(`400 1em 'Nunito Canvas'`, FONT_SAMPLE), fonts.load(`700 1em 'Nunito Canvas'`, FONT_SAMPLE)]);
+  await fonts.load(`700 1em 'Nunito Canvas'`, FONT_SAMPLE);
 }

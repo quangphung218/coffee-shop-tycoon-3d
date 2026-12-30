@@ -10,6 +10,17 @@ type Save = { savedAt: number; state: { phase: string; minute: number } } | stri
 
 /** Runs the boot script at `hour` over `saves`; the picture asked for. */
 function pictureAt(hour: number, saves: Save[], broken = false): string {
+  const { early, late } = visit(hour, saves, broken);
+  // A first visit asks for it only after the menu's script has run.
+  expect(early).toBeUndefined();
+  return late;
+}
+
+/** The same: the picture asked for by the script itself (`early`) and in the end, and what goes on <html> and in <head>. */
+function visit(hour: number, saves: Save[], broken = false, controller: object | null = null): { early: unknown; late: string; root: string[]; preloads: string[] } {
+  const root: string[] = [];
+  const preloads: string[] = [];
+  let loaded = (): void => undefined;
   const el = (): Record<string, unknown> => ({
     classList: { add: () => undefined, contains: () => false, toggle: () => undefined },
     style: { setProperty: () => undefined },
@@ -20,7 +31,7 @@ function pictureAt(hour: number, saves: Save[], broken = false): string {
     setAttribute: () => undefined,
   });
   const pic = el();
-  const document = { getElementById: (id: string) => (id === 'street-pic' ? pic : el()), documentElement: {} };
+  const document = { getElementById: (id: string) => (id === 'street-pic' ? pic : el()), documentElement: { classList: { add: (c: string) => void root.push(c) } }, createElement: el, head: { appendChild: (l: { href: string }) => void preloads.push(l.href) } };
   const texts = saves.map((s) => (typeof s === 'string' ? s : JSON.stringify(s)));
   const storage = {
     get length() {
@@ -39,8 +50,15 @@ function pictureAt(hour: number, saves: Save[], broken = false): string {
     }
   }
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  new Function('window', 'document', 'localStorage', 'navigator', 'location', 'setTimeout', 'Date', SCRIPT)({ addEventListener: () => undefined }, document, storage, {}, { origin: 'http://x' }, () => 0, At);
-  return String(pic.src).replace(/^\.\/street-|\.webp$/g, '');
+  new Function('window', 'document', 'localStorage', 'navigator', 'location', 'setTimeout', 'Date', SCRIPT.replace('fonts: []', "fonts: ['assets/nunito-x.woff2']"))(
+    { addEventListener: (type: string, fn: () => void) => type === 'DOMContentLoaded' && (loaded = fn) },
+    document,
+    storage,
+    { serviceWorker: { controller } },
+    { origin: 'http://x' }, () => 0, At);
+  const early = pic.src;
+  loaded();
+  return { early, late: String(pic.src).replace(/^\.\/street-|\.webp$/g, ''), root, preloads };
 }
 const save = (savedAt: number, phase: string, minute: number): Save => ({ savedAt, state: { phase, minute } });
 
@@ -64,6 +82,11 @@ describe('street picture (#263)', () => {
     expect(pictureAt(10, [save(5, 'closing', 1140), save(1, 'peak', 720)])).toBe('evening');
     expect(pictureAt(22, [save(1, 'closing', 1140), save(5, 'peak', 720)])).toBe('day');
     expect(pictureAt(22, ['{oops', save(5, 'peak', 720), '"x"'])).toBe('day');
+  });
+
+  it('asks at once, and for Nunito, only when the Service Worker holds the files', () => {
+    expect(visit(10, [], false, {})).toEqual({ early: './street-day.webp', late: 'day', root: ['has-nunito'], preloads: ['./assets/nunito-x.woff2'] });
+    expect(visit(10, [])).toEqual({ early: undefined, late: 'day', root: [], preloads: [] });
   });
 
   it('still shows one with storage blocked', () => {

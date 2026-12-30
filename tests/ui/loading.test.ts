@@ -43,11 +43,11 @@ describe('loading progress', () => {
     expect(downloadedFraction([], new Set())).toBeNull();
   });
 
-  it('loads Nunito 400 and 700 with text from both subsets, and fails when a face fails', async () => {
+  it('loads Nunito 700 with text from both subsets, and fails when a face fails', async () => {
     const calls: [string, string | undefined][] = [];
     const fonts = { load: (font: string, text?: string) => (calls.push([font, text]), Promise.resolve([])) } as unknown as FontFaceSet;
     await loadFonts(fonts);
-    expect(calls.map(([f]) => f)).toEqual(["400 1em 'Nunito Canvas'", "700 1em 'Nunito Canvas'"]);
+    expect(calls.map(([f]) => f)).toEqual(["700 1em 'Nunito Canvas'"]);
     expect(calls[0]![1]).toMatch(/[A-Za-z]/);
     expect(calls[0]![1]).toMatch(/[Đđạ-ỹ]/);
     const broken = { load: () => Promise.reject(new Error('NetworkError')) } as unknown as FontFaceSet;

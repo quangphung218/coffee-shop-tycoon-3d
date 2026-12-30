@@ -53,7 +53,7 @@ describe('small fixes (#263, slice 1)', () => {
     const fallback = faces.filter((f) => f.includes('Nunito Fallback'));
     expect(fallback).toHaveLength(4);
     for (const f of fallback) for (const prop of ['size-adjust', 'ascent-override', 'descent-override', 'line-gap-override']) expect(f).toContain(prop);
-    expect(css('src/ui/styles/tokens.css')).toMatch(/--font-family-base:\s*'Nunito', 'Nunito Fallback', 'Nunito Fallback Android'/);
+    expect(css('src/ui/styles/tokens.css')).toMatch(/--font-family-base:\s*'Nunito Fallback', 'Nunito Fallback Android'[\s\S]*:root\.has-nunito \{\s*--font-family-base:\s*'Nunito', 'Nunito Fallback'/);
     // Canvases draw later, with a family that is not optional.
     const canvas = faces.filter((f) => f.includes("'Nunito Canvas'"));
     expect(canvas).toHaveLength(4);

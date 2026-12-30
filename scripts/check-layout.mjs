@@ -2482,9 +2482,13 @@ async function checkContinueWaiting(browser, viewport, save, results) {
     await btn.evaluate((el) => el.setAttribute('data-tapped', ''));
     // Before the tap the save line is on show.
     const dots = await page.evaluate(dotLineStarts, { root: 'nav.w-menu .menu-list [data-tapped] > .btn-sm-text' });
+    // Under the mouse already, so the lift of :hover is over.
+    await btn.hover();
+    await sleep(300);
     const before = await btn.evaluate((el) => el.getBoundingClientRect().toJSON());
     await btn.click();
     await page.locator('nav.w-menu .menu-list [data-tapped] > .btn-prep').waitFor();
+    await sleep(300);
     const m = await page.evaluate(waitingProbe, { eps: EPS, before });
     const fails = [...m.fails, ...dots];
     results.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục chờ cảnh 3D', pass: fails.length === 0, detail: m.detail, fails });
