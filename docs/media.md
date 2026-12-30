@@ -19,6 +19,7 @@ Mỗi lệnh dưới đây có một mục riêng:
 | `npm run media:p30` | Bảng trước/sau biểu cảm khách, đồng phục, mục Đồng phục, thẻ Khách quen và toast. | [Ảnh P30](#ảnh-p30) |
 | `npm run media -- --scenario p31` | Bảng trước/sau Tháp cold brew và Lò nướng. | [Ảnh P31](#ảnh-p31) |
 | `npm run media -- --scenario e17` | Ảnh Phong cách quán. | [Ảnh E-17 (Phong cách quán)](#ảnh-e-17-phong-cách-quán) |
+| `npm run media -- --scenario gifts --out <thư mục>` | Ảnh đồ khách tặng. | [Ảnh đồ khách tặng](#ảnh-đồ-khách-tặng) |
 | `npm run media:loading` | Ảnh màn tải qua mạng chậm và lúc lỗi. | [Ảnh màn tải](#ảnh-màn-tải) |
 | `npm run layout` | Kiểm tràn ngang và CLS. | [Kiểm lề và CLS](#kiểm-lề-và-cls) |
 | `npm run icons` | Atlas icon 3D. | [Icon 3D](#icon-3d) |
@@ -514,6 +515,7 @@ npm run perf:frames -- --skip
 - `dusk-rain`: 19:00 trời mưa.
 - `noon-sunny`: 12:00 trời nắng.
 - `tools-p31`: 12:00 trời nắng ở cấp quán 8 với Tháp cold brew và Lò nướng cấp 2. Bản không có hai công cụ này nhận cùng save và không mua gì.
+- `gifts-dusk`: 19:00 trời nắng, quầy 6 m, đủ 9 món đồ khách tặng ở dạng 2 (#257). Bản chưa có phần này nhận cùng save và không vẽ món nào.
 
 Sau `cst:world`, lệnh bấm **Tiếp tục**, chờ 1,5 s rồi đo 5 s ngày đang chạy. Không dùng `--scene` chung với `--fx`.
 
@@ -632,6 +634,7 @@ Một kịch bản xuất `default { id, out, base, tags, saves(mods, { isBase, 
 | `dusk` | Cảnh chạng vạng: ánh sáng, vũng sáng, bóng một vật bên đường | `settleMs`, `shadow` |
 | `levelup` | Thẻ Lên cấp của Daily Report, khoanh, ghi `file` | `file`, `settleMs` |
 | `report` | Daily Report lúc vừa hiện, còn nguyên toast: khung thẻ kết quả, thẻ gợi ý, nút chính, toast đè thân báo cáo, chiều cao thân (#164, #161) | `waitMs`, `settleMs` |
+| `close` | Quán đang chạy, camera phóng quanh `focus`; ghi `file` (JPEG) | `focus`, `ppm`, `settleMs`, `file` |
 | `clock` | Đồng hồ HUD lúc cảnh sẵn sàng và sau `waitMs` (save cũ còn chạy không) | `waitMs` |
 | `machines` (cặp) | Quầy sau cận cảnh: camera phóng quanh `focus`, đo khung trên màn của máy đứng ở từng x của `spots`; bản gốc chụp cùng điểm | `focus`, `ppm`, `spots`, `settleMs` |
 
@@ -1108,3 +1111,19 @@ Cuối cùng lệnh in số icon, ô 24 px yếu nhất theo từng số đo đ�
    - `tests/ui/icons.test.ts` kiểm mọi id có ô 48 px và ô 24 px.
 6. Xem ô 24 px trên trang xem icon. Nếu một chi tiết cần giữ bị mất ở 24 px, làm chi tiết đó to hơn trong mô hình. Cách khác: dựng mô hình riêng trong `models/small.ts` và khai vào `SMALL_MODELS`.
 7. Dùng icon trong UI bằng `icon('<id>')`, hoặc nối id của sim trong `src/ui/core/iconMap.ts`.
+
+## Ảnh đồ khách tặng
+
+```sh
+npm run media -- --scenario gifts --out /tmp/gift-shots
+```
+
+Kịch bản: `scripts/scenarios/gifts.mjs`, không có bản gốc. Mỗi save là ngày 2, trời nắng, có đủ 9 món đồ (`giveGifts` trong `scripts/lib/saves.mjs`).
+
+| File | Nội dung |
+| --- | --- |
+| `gifts-<quầy>-2-<giờ>-<màn>.jpg` | Quán như người chơi thấy, ở 390×844 và 844×390, lúc 12:00 và 19:00 |
+| `gifts-close-<quầy>-<dạng>-<giờ>.jpg` | Quầy và tường sau, camera phóng gần |
+| `gifts-long-name-390x844.jpg`, `gifts-long-name-close.jpg` | Dây cờ với tên quán 24 chữ |
+
+`<quầy>` là `w3`, `w45` hoặc `w6`: bề ngang quầy 3, 4,5 và 6 m. Dùng `--only w3,close,long` để chụp một phần.

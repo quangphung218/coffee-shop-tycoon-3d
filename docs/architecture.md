@@ -395,7 +395,7 @@ Phản hồi khi quán tiến bộ nằm ở render và UI; sim không đổi. S
 | --- | --- | --- |
 | Máy và quầy theo bậc | `src/render/scene/equipment.ts` | `machineGeometry(m)` và `counterGeometry(width, level, tier)` dựng một mesh gộp theo bậc: bậc 0 vẽ như bậc 1 (hình gốc), bậc 2 thêm chi tiết chức năng và đế thép, bậc 3 đế vàng và huy hiệu sao vàng. Màu máy pha vẫn theo `quality`. `ShopView` dựng lại khi chữ ký máy hay quầy (có bậc) đổi. |
 | Bàn ghế, dù, trang trí theo bậc | `src/render/scene/shop.ts` | `TIERED_GEOMETRY` (`table`, `chair`, `parasol`, `plant`, `painting`, `lamp`, `bulb`, `neon`, `neonTube`, `bookshelf`, `recordPlayer`, `sofa`) có hình cho từng bậc 1–3, cùng ngôn ngữ thép/vàng. Kệ sách, sofa và máy hát dựng theo `BOOKSHELF_SIZE`, `SOFA_SIZE`, `RECORD_PLAYER_MARGIN` của footprint. Biển neon treo bằng hai dây ngay trong tường trước (vẫn thấy khi tường hạ); bảng và ống neon là hai `InstancedMesh`, ống dùng `GLASS_MATERIAL`. Mỗi (vật, bậc) dựng một lần khi cần và giữ tới khi `ShopView` hủy; đổi bậc chỉ trỏ `InstancedMesh` sẵn có sang geometry khác (`setTier`), số mesh và draw call không đổi. Mỗi bậc không quá 1,6 lần số tam giác của bậc 1. |
-| Lấp lánh và nảy khi mua | `src/render/scene/upgradeFx.ts` | `UpgradeFx.update(state, time)` chạy sau `ShopView.update` mỗi khung. Lần gọi đầu, và lần đầu sau khi đổi sang object state khác (tải save, ván mới), chỉ ghi mốc cấp của mọi nâng cấp; sau đó chỉ cấp tăng mới bắn. Mỗi lần bắn: `SPARKLES` (32, mức Thấp `SPARKLES_LOW` = 12) hạt sao vàng trong `SPARKLE_SECONDS` (0,9 s) tại `ShopView.upgradeAnchor(id)`; máy và quầy còn nảy (`bounceScale`, `BOUNCE_SECONDS` = 0,45 s), đồ instanced chỉ lấp lánh. Mọi lần bắn dùng chung một `Points` và `Pool` tối đa `MAX_BURSTS` (3); lần thứ 4 lấy lại lần cũ nhất, khung hình không cấp phát. Giảm chuyển động (cài đặt hay `prefers-reduced-motion`) thì không bắn. |
+| Lấp lánh và nảy khi mua | `src/render/scene/upgradeFx.ts` | `UpgradeFx.update(state, time)` chạy sau `ShopView.update` mỗi khung. Lần gọi đầu, và lần đầu sau khi đổi sang object state khác (tải save, ván mới), chỉ ghi mốc cấp của mọi nâng cấp; sau đó chỉ cấp tăng mới bắn. Mỗi lần bắn: `SPARKLES` (32, mức Thấp `SPARKLES_LOW` = 12) hạt sao vàng trong `SPARKLE_SECONDS` (0,9 s) tại `ShopView.upgradeAnchor(id)`; máy và quầy còn nảy (`bounceScale`, `BOUNCE_SECONDS` = 0,45 s), đồ instanced chỉ lấp lánh. Món đồ khách tặng (#257) lấp lánh tại `gifts.anchor(id)` khi dạng của món tăng. Mọi lần bắn dùng chung một `Points` và `Pool` tối đa `MAX_BURSTS` (3); lần thứ 4 lấy lại lần cũ nhất, khung hình không cấp phát. Giảm chuyển động (cài đặt hay `prefers-reduced-motion`) thì không bắn. |
 | Icon theo bậc | `src/ui/core/icons.ts`, `src/ui/panels/upgrades.ts` | Mỗi hàng Nâng cấp vẽ `tierIcon(UPGRADE_ICONS[id], upgradeTier(...))` từ atlas `tiers` ([Icon và font](#icon-và-font)). Dòng phụ thêm `tierText`: "Bậc n/m" (m là bậc cao nhất nâng cấp đó đạt được ở cấp quán `MAX_SHOP_LEVEL`, vd Tháp cold brew 2), và "mua để lên bậc n+1" khi cấp kế tiếp đổi bậc. |
 | Thẻ lên cấp | `src/ui/report/report.ts` | `levelUpBand` ở đầu tab Tổng kết: huy hiệu cấp 40 px bật lên (CSS, tắt khi giảm chuyển động), tên cấp, tối đa `LEVELUP_CHIPS` (3) chip icon chia nhóm Món mới / Nâng cấp / Dụng cụ, phần dư ghi "+N". Từ 1024 px chip nằm một dòng, thẻ cao tối đa 56 px. Thẻ là `role="status"` tại chỗ, không chặn thao tác. |
 | Danh sách "mở gì" | `src/sim/progression.ts` | Bảng cấp và lịch tuần 1 có nhiều món trùng nhau. `stillLocked` bỏ thứ `isUnlocked` đã cho dùng. `levelUnlocks` (thẻ và toast lên cấp, dòng cấp sau ở Tổng kết tuần) và `tomorrowUnlocks` (thẻ Ngày mai) đều lọc qua hàm này. |
@@ -1094,6 +1094,18 @@ Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 - Tường, sàn và cửa sổ theo `buildingArea`, nên nối liền tới mép khu mở rộng ở mọi cấp (cấp 4 tới x = 13,5). Nhà bên phía quán ngoài phố đứng từ |x| ≥ `NEAR_BUILDINGS_MIN_X` (15), không đè quán cấp 4.
 - `FacadeView` gộp thành vài mesh, chỉ dựng lại khi `layoutKey` hoặc mức đồ họa đổi.
 - Đồ gắn tường co và ẩn theo tường khi tường hạ. Khung cửa, mái hiên và biển đứng riêng, nên vẫn thấy khi tường trước hạ.
+
+Đồ khách tặng (`src/render/scene/gifts.ts`, #257):
+
+- `GiftsView` vẽ các món của `objectsOnShow(state)`: 6 món của khách có tên, 3 món của khách quen. Mỗi món có dạng 1 và dạng 2, trừ đồng hồ và thiệp.
+- `giftSpot(id, layout)` cho chỗ của từng món theo bề ngang quầy (3, 4,5 và 6 m). Món đồ nằm trên quầy, trước mặt quầy hoặc trên tường sau.
+- Không món nào có footprint, nên đường đi của khách không đổi. `ShopView.pickables` không có đồ khách tặng, nên cú bấm đi xuyên qua tới vật phía sau.
+- Dây cờ, đồng hồ và thiệp co và ẩn theo tường sau (`syncWall`).
+- Mỗi khung chỉ so các số mà `shopObjects()` đọc, không cấp phát. Mesh chỉ dựng lại khi danh sách món, tên trên dây cờ, bề ngang quầy hay phòng đổi. Lần dựng lại bật `giftsChanged`, nên `RenderGate` vẽ một khung cả khi game tạm dừng.
+- `garlandLetters(name)` tách tên quán thành từng chữ viết hoa, giữ đủ dấu. Mọi chữ vẽ trên một canvas. Tên dài thì cờ nhỏ lại để vừa tường.
+- `UpgradeFx` so `gifts.stages` như so cấp nâng cấp. Cất đi hay bày lại không đổi `stages`, nên không lấp lánh.
+- Đèn nhỏ dùng `GLOW_MATERIAL`, mép chao đèn bàn dùng `GLASS_MATERIAL`. Vệt sáng trên quầy theo `setGlow`. Không món nào thêm `PointLight`.
+- `world.prepare()` gọi `gifts.warm(true)` để biên dịch sẵn hai vật liệu riêng (chữ và vệt sáng). Nhờ vậy, món đầu tiên tới không làm khựng khung hình.
 
 Đèn ấm và chuyển động (`src/render/scene/ambient.ts`):
 
