@@ -92,7 +92,7 @@ const FAN_SPACING = 4.5;
 const HANG_TOP = 3.4;
 
 /** A wall group is hidden once its wall is this low, so nothing shows squashed flat. */
-const WALL_HIDE = WALL_LOW + 0.25;
+export const WALL_HIDE = WALL_LOW + 0.25;
 
 /** Small details each quality keeps. */
 const DETAIL: Readonly<Record<Quality, { jars: boolean; pendants: boolean; valance: boolean; mullions: boolean; flowerBoxes: boolean }>> = {

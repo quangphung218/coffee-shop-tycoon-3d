@@ -1,5 +1,5 @@
 /**
- * Colours of the shop scene (shop.ts, facade.ts, ambient.ts). Every flat
+ * Colours of the shop scene (shop.ts, facade.ts, gifts.ts, ambient.ts). Every flat
  * colour a scene part uses comes from here, so the scene keeps one palette.
  */
 export const PALETTE = {
@@ -25,6 +25,10 @@ export const PALETTE = {
   glass: 0xbfe0e8,
   stone: 0xcfc4b3,
   chalkboard: 0x2e3a35,
+  // Objects guests gave the shop (gifts.ts): new and faded sign paint, cat glaze.
+  blue: 0x3d80b0,
+  blueFaded: 0x7f979c,
+  glaze: 0x74a9c6,
 } as const;
 
 /** A palette colour as a CSS string, for canvas drawing (e.g. '#fff9f0'). */

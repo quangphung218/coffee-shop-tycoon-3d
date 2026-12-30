@@ -5,8 +5,12 @@ export interface SceneSpec {
   minute: number;
   shopLevel?: number;
   money?: number;
+  /** Tem. */
+  tickets?: number;
   /** Upgrade id → levels bought at the scene's minute. */
   buy?: Readonly<Record<string, number>>;
+  /** Stage of the nine objects of the guests (giveGifts). */
+  gifts?: 1 | 2;
 }
 
 /** The build's sim modules, loaded through vite (or imported directly in tests). */
@@ -32,9 +36,10 @@ export interface LoadModule extends SaveModule {
 
 export type SaveText = { key: string; text: string };
 
+export function giveGifts(state: GameState, stage: 1 | 2): void;
 export const SCENE_DAY: number;
 export const SEED: number;
-export const SCENES: Readonly<Record<'dusk-rain' | 'noon-sunny' | 'tools-p31', SceneSpec>>;
+export const SCENES: Readonly<Record<'dusk-rain' | 'noon-sunny' | 'tools-p31' | 'gifts-dusk', SceneSpec>>;
 export const SCENE_IDS: readonly string[];
 export const SHOT_MINUTES: readonly number[];
 export const SHOT_WEATHERS: readonly Weather[];
