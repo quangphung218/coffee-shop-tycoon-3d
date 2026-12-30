@@ -495,9 +495,11 @@ export function restockPlan(state: GameState): RestockPlan {
   const { items, totalCost } = autoRestockSuggestion(state);
   const short = restockShort(state);
   const earlier = state.campaigns.filter((c) => c.daysLeft < getCampaign(c.id).days);
-  if (totalCost <= state.money || doorsClosed(state) || earlier.length === state.campaigns.length) return { ...payLines(state, items), short };
+  // A week with stories (#268) asks for the guests of the day, often far more than yesterday's: every line is cut alike there too.
+  const stories = planSource(state) === 'model' && streetOf(state) !== null;
+  if (totalCost <= state.money || doorsClosed(state) || (!stories && earlier.length === state.campaigns.length)) return { ...payLines(state, items), short };
   const full = expectedDemand(state);
-  const base = expectedDemand({ ...state, campaigns: earlier });
+  const base = stories ? {} : expectedDemand({ ...state, campaigns: earlier });
   for (let cut = 1; cut <= CAMPAIGN_CUTS; cut++) {
     const share = 1 - cut / CAMPAIGN_CUTS;
     const demand: Partial<Record<MenuItemId, number>> = {};

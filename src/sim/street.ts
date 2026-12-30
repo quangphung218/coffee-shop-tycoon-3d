@@ -84,15 +84,23 @@ export function playerSpeedMult(state: GameState): number {
 
 /**
  * Whether the way to sell can be picked or changed now: in a week with
- * stories, on its first day, before the doors open.
+ * stories, on its first day, before the doors open. A group that prepaid keeps
+ * today's price (#208), so accepting one before the pick refuses it for the
+ * day; the pick then stays open until the first morning without such a group,
+ * or the shop would sell the usual way all week.
  */
 export function canSetSellWay(state: GameState): boolean {
-  return streetOf(state) !== null && state.phase === 'preparation' && state.day === state.week!.startedDay;
+  const street = streetOf(state);
+  if (!street || state.phase !== 'preparation') return false;
+  const first = state.week!.startedDay;
+  if (state.day === first) return true;
+  const past = state.history.filter((d) => d.day >= first);
+  return street.way === null && past.length > 0 && past.every((d) => d.dayEvent?.groupItem !== undefined);
 }
 
 /**
- * Picks the week's way to sell. Refused in a week without stories, past its
- * first morning, for an unknown way, and once a group prepaid at today's price
+ * Picks the week's way to sell. Refused in a week without stories, when
+ * canSetSellWay says no, for an unknown way, and once a group prepaid at today's price
  * (#208), as the price policy is.
  */
 export function setSellWay(state: GameState, way: SellWay): boolean {

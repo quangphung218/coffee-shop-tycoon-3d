@@ -286,12 +286,13 @@ export function stockoutShare(days: readonly DayStats[]): number {
 /**
  * What the week's stories came to, for the report: the way chosen against the
  * best one over the days booked, and the first reason that applies. Call with
- * the scored result and the week's days, once the last day is booked. Null in
- * a week without stories.
+ * the scored result, once the last day is booked and while it is still
+ * `state.today`. Null in a week without stories.
  */
-export function streetResult(state: GameState, result: Omit<WeekResult, 'street'>, days: readonly DayStats[]): StreetResult | null {
+export function streetResult(state: GameState, result: Omit<WeekResult, 'street'>): StreetResult | null {
   const street = streetOf(state);
-  if (!street || days.length === 0) return null;
+  if (!street) return null;
+  const days: DayStats[] = [...state.history, state.today].filter((d) => d.day >= state.week!.startedDay);
   const n = days.length;
   const { booked, stories, way } = street;
   const best = bestOf(booked.ways);

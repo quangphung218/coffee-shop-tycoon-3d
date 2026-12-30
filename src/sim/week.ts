@@ -20,7 +20,7 @@ import { profit } from './economy';
 import { weekDay, weekIndex } from './progression';
 import { shownRating } from './rating';
 import { weightedIndex, type RngHolder } from './rng';
-import { openStreetWeek, streetResult } from './streetWeek';
+import { openStreetWeek } from './streetWeek';
 import type { DayEventId, DayPlan, DayStats, GameState, StreetWeek, WeekGoal, WeekResult, WeekSummary } from './types';
 
 type RolledEvent = Exclude<DayEventId, 'grand_opening'>;
@@ -392,9 +392,7 @@ export function scoreWeek(state: GameState): WeekResult | null {
     // Shown only ("Có hỗ trợ"): the score above is counted the same with or without it.
     ...(stats.some((d) => d.assisted) ? { assisted: true as const } : {}),
   };
-  // Mid-week reads of the score (weekGoalView) get no reason: the days are not all booked.
-  const street = weekDay(state) >= week.length ? streetResult(state, result, stats) : null;
-  return street ? { ...result, street } : result;
+  return result;
 }
 
 /**

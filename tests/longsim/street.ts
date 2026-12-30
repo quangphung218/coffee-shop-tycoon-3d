@@ -49,6 +49,12 @@ export interface StreetBot {
 
 const TEAM: readonly StaffRole[] = ['barista', 'server', 'cleaner', 'barista'];
 
+/**
+ * The good player: a job a minute, every upgrade it can afford. The fourth
+ * hire is the second barista: on day 29 this shop is the upgraded one of the
+ * issue (capacity 386 against 390, 374 million against 388), while with a
+ * marketer it is not (352, 299 million).
+ */
 export const GOOD: StreetBot = { pick: 'reader', roles: TEAM, campaign: true, highPolicies: true };
 /** Looks in every 10 game minutes, buys now and then, runs no campaign and never picks a way. */
 export const CASUAL: StreetBot = { pick: 'none', roles: ['barista', 'server'], slowBuyer: true, tapEvery: 10 };
@@ -58,7 +64,7 @@ export const SHOPS: Readonly<Record<string, StreetBot>> = {
   stops: { ...GOOD, buyUntilWeek: 1 },
   slow: { ...GOOD, slowBuyer: true },
   two_staff: { ...GOOD, roles: ['barista', 'server'] },
-  six_staff: { ...GOOD, roles: ['barista', 'server', 'cleaner', 'barista', 'server', 'marketer'] },
+  six_staff: { ...GOOD, roles: [...TEAM, 'server', 'marketer'] },
   no_server: { ...GOOD, roles: ['barista', 'barista'] },
 };
 

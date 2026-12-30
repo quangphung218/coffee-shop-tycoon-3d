@@ -81,10 +81,14 @@ export const HANDS_CAPACITY_MULT = 1.42;
 /** Demand × in the goal, over a neutral day: fairs and hot days bring more. */
 export const GOAL_DEMAND_MULT = 1.2;
 
-/** Share of the best way's week the goal asks for, week STREET_FIRST_WEEK first. */
-export const STREET_GOAL_SHARES: readonly number[] = [1.2, 1.2, 1.22, 1.2, 1.27, 1.24, 1.32, 1.24, 1.32, 1.24];
+/**
+ * Share of the best way's week the goal asks for, week STREET_FIRST_WEEK first.
+ * Two stories ask for less: with `rival` in a pair the guests, not the hands,
+ * are the limit, and a shop does not get the GOAL_DEMAND_MULT of them.
+ */
+export const STREET_GOAL_SHARES: readonly number[] = [1.26, 1.3, 1.16, 1.36, 1.18, 1.4, 1.18, 1.42, 1.18, 1.42];
 /** The same past the end of STREET_GOAL_SHARES, by the number of stories. */
-export const STREET_GOAL_LATE_SHARES: Readonly<Record<1 | 2, number>> = { 1: 1.24, 2: 1.32 };
+export const STREET_GOAL_LATE_SHARES: Readonly<Record<1 | 2, number>> = { 1: 1.42, 2: 1.18 };
 export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 0.99 };
 /** Week revenue from which a larger shop is asked for a little less than its size, and the power of that. */
 export const STREET_GOAL_BIG_REVENUE = 100_000_000;
