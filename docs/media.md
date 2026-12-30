@@ -25,6 +25,8 @@ Mỗi lệnh dưới đây có một mục riêng:
 | `npm run media:street` | Hai ảnh phố sau Main Menu: `public/street-day.webp`, `public/street-evening.webp`. | [Ảnh phố sau menu](#ảnh-phố-sau-menu) |
 | `npm run layout` | Kiểm tràn ngang và CLS. | [Kiểm lề và CLS](#kiểm-lề-và-cls) |
 | `npm run icons` | Atlas icon 3D. | [Icon 3D](#icon-3d) |
+| `npm run models` | Mẫu 3D làm bằng Blender: `src/render/scene/models/shop-models.glb`. | [Mẫu Blender](#mẫu-blender) |
+| `npm run media -- --scenario r266 --base <commit> --out <thư mục>` | Ảnh trước/sau của ghế Blender và số tam giác mỗi khung. | [Ảnh #266: ghế Blender](#ảnh-266-ghế-blender) |
 
 ## Trước khi bắt đầu
 
@@ -713,6 +715,21 @@ Kịch bản: `scripts/scenarios/light.mjs`. Lệnh chụp bản gốc và bản
 
 Tên file: `<khung>-<giờ>-<thời tiết>-<mức>-<màn>-<before|after>.jpg`. Ảnh không nằm trong repo.
 
+## Ảnh #266: ghế Blender
+
+```sh
+npm run media -- --scenario r266 --base 06391c8 --out /tmp/chair-shots
+```
+
+Kịch bản: `scripts/scenarios/r266.mjs`. Lệnh chụp bản gốc và bản hiện tại ở mức Vừa, lúc 12:00 và 18:45, ở 390×844, 768×1024 và 1440×900.
+
+- `whole`: cả quán, khoảng cách chơi bình thường.
+- `close`: khung gần ở một bàn có khách mang ba lô đang ngồi.
+- `tiers`: khung gần với ghế bậc 2 và bậc 3, chỉ ở 1440×900.
+- `cost`: không chụp ảnh. Bước này in số tam giác và draw call mỗi khung, cho cảnh trưa và cho quán đủ bàn. Cảnh trưa trên 150.000 tam giác thì lệnh in `!!`.
+
+Bản hiện tại chỉ được chụp sau mark `cst:models`, tức khi ghế Blender đã vào cảnh. Ảnh không nằm trong repo.
+
 ## Ảnh P29
 
 ```sh
@@ -1163,6 +1180,62 @@ Cuối cùng lệnh in số icon, ô 24 px yếu nhất theo từng số đo đ�
    - `tests/ui/icons.test.ts` kiểm mọi id có ô 48 px và ô 24 px.
 6. Xem ô 24 px trên trang xem icon. Nếu một chi tiết cần giữ bị mất ở 24 px, làm chi tiết đó to hơn trong mô hình. Cách khác: dựng mô hình riêng trong `models/small.ts` và khai vào `SMALL_MODELS`.
 7. Dùng icon trong UI bằng `icon('<id>')`, hoặc nối id của sim trong `src/ui/core/iconMap.ts`.
+
+## Mẫu Blender
+
+Ghế trong quán là mẫu 3D làm bằng Blender (#266). Script dựng mẫu, không ai mở Blender. `npm run build` không cần Blender, vì file `.glb` đã nằm trong repo.
+
+| File | Việc |
+| --- | --- |
+| `scripts/models/build.py` | Dựng mẫu bằng gói Python `bpy`, tính bóng nướng, xuất `.glb` thô. |
+| `scripts/models/pack.mjs` | Gộp đỉnh trùng, giảm độ chính xác của số (`KHR_mesh_quantization`), ghi file cuối. |
+| `scripts/models/requirements.txt` | Phiên bản và hash của `bpy` và các gói đi kèm. |
+| `src/render/scene/models/shop-models.glb` | File game tải. |
+| `src/render/scene/models.ts` | Đọc file và tô màu từng phần theo `palette.ts`. |
+
+### Cài Blender dạng gói Python
+
+Cần `uv` và khoảng 1 GB đĩa trống. Môi trường nằm ngoài repo.
+
+1. Tạo môi trường Python 3.13:
+
+   ```sh
+   uv venv --python 3.13 ~/.cache/coffee-models/venv
+   ```
+
+2. Cài các gói đúng hash:
+
+   ```sh
+   VIRTUAL_ENV=~/.cache/coffee-models/venv uv pip install --require-hashes -r scripts/models/requirements.txt
+   ```
+
+Phiên bản đang dùng là `bpy` 5.3.1. SHA-256 của gói cho Mac Apple Silicon là `d25e7d51d617d671bd759c62e28df5457beef92b0d250ed2d18aa900906983dd`. `requirements.txt` có hash cho cả Linux và Windows. Chưa ai chạy thử script trên hai hệ đó.
+
+### Dựng lại mẫu
+
+1. Chạy `npm run models`. Nếu môi trường ở chỗ khác, đặt `COFFEE_BPY` là đường dẫn tới `python` của nó.
+2. Kiểm bảng số tam giác và dung lượng mà lệnh in ra.
+3. Chạy `npx vitest run tests/render/models.test.ts`.
+4. Commit script và file `.glb` cùng nhau.
+
+`build.py` đọc số đo ghế từ `CHAIR` trong `src/render/scene/shop.ts`. Sau khi sửa `CHAIR`, dựng lại mẫu. Nếu quên, `tests/render/models.test.ts` báo lỗi.
+
+Trên cùng một máy và cùng phiên bản `bpy`, hai lần chạy ra hai file giống nhau từng byte. `pack.mjs` sắp xếp đỉnh và tam giác, nên thứ tự của Blender không ảnh hưởng.
+
+### Luật của file mẫu
+
+- Không dùng Draco hay meshopt. Cả hai cần `wasm-unsafe-eval` trong CSP.
+- Không dùng texture. Kênh đỏ của màu đỉnh là số của phần chia 32: 1 mặt ghế và lưng, 2 chân, 3 đệm. Kênh xanh lá là bóng nướng, 1 là chỗ thoáng.
+- Mẫu có tên kết thúc bằng `_shadow` là hình thô cho shadow map. Hình này nằm trong hình thật.
+- Test giữ các trần trong bảng dưới. Số lấy ở lần chạy cuối.
+
+| Mục | Hiện tại | Trần |
+| --- | --- | --- |
+| Dung lượng thô | 12.300 byte | 20.000 byte |
+| Dung lượng gzip | 6.305 byte | 10.000 byte |
+| Tam giác: ghế, đệm, hình thô cho bóng | 430 + 118 + 60 = 608 | 1.400 tổng cộng |
+
+Bộ đọc trong `models.ts` cùng phần tô màu nặng 1,6 kB gzip. `GLTFLoader` của three.js nặng 14,3 kB gzip. Vì vậy game dùng bộ đọc riêng. File vẫn là `.glb` hợp lệ, nên phần mềm xem mẫu 3D mở được.
 
 ## Ảnh đồ khách tặng
 

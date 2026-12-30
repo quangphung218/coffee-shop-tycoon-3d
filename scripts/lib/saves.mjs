@@ -30,6 +30,8 @@ export const SCENES = {
   'tools-p31': { weather: 'sunny', minute: 12 * 60, shopLevel: 8, money: 50_000_000, buy: { cold_brew_tower: 2, oven: 2 } },
   // #257: the evening with all nine objects of the guests, after the second touch. A build before it loads the same save and draws none.
   'gifts-dusk': { weather: 'sunny', minute: 19 * 60, shopLevel: 8, money: 1_000_000_000, tickets: 400, buy: { big_counter: 2, paintings: 2 }, gifts: 2 },
+  // #266: every table the shop can have, at their highest look tier: the most chairs in a frame.
+  'full-shop': { weather: 'sunny', minute: 12 * 60, shopLevel: 10, money: 1_000_000_000, tickets: 1000, buy: { tables: 6, expand_area: 4, outdoor_seating: 2 } },
 };
 export const SCENE_IDS = Object.keys(SCENES);
 /** Shot minutes of the P29 scene shots: 07:00, 12:00, 19:30. */

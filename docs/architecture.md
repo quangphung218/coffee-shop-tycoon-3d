@@ -1015,7 +1015,7 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
 
    Sau đó canvas `#scene` hiện dần (`is-ready`) và đánh dấu `cst:world`. Trước lúc đó vòng khung hình vẫn chạy sim, chỉ bỏ qua phần vẽ.
 5. Sau `cst:world`, `enableHdIcons()` tải atlas @2x cho icon trên màn 2x và nhãn 3D ([Icon và font](#icon-và-font)).
-6. Khi trang rảnh sau `cst:world`, `appUpdate.start()` đăng ký Service Worker ([Service Worker](#service-worker-193)).
+6. Khi trang rảnh sau `cst:world`, `world.loadModels()` tải mẫu Blender ([Mẫu Blender](#mẫu-blender-266)). Sau đó `appUpdate.start()` đăng ký Service Worker ([Service Worker](#service-worker-193)).
 
 Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách file và dung lượng vào `window.__cstAssets`. Có ba danh sách:
 
@@ -1082,6 +1082,7 @@ Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo d�
 | `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 146,9 kB | 49,4 kB | Sau khi Main Menu đã vẽ |
 | `index-*.js` (`src/render`) | 123,4 kB | 44,3 kB | Sau khi Main Menu đã vẽ |
 | `three-*.js` | 505,4 kB | 125,8 kB | Sau khi Main Menu đã vẽ; tách riêng để giữ cache giữa các lần deploy. Lớn hơn mức cảnh báo mặc định 500 kB của Vite, nên `build.chunkSizeWarningLimit` là 520 kB |
+| `models-*.js` (`src/render/scene/models.ts`, #266) + `shop-models-*.glb` | 3,2 kB + 12,3 kB | 1,6 kB + 6,3 kB | Khi trang rảnh sau `cst:world`, từ mức Vừa |
 | `confetti-*.js` (`src/ui/fx/confetti.ts`) | 2,3 kB | 1,2 kB | Daily Report đầu tiên có lên cấp, khi không giảm chuyển động |
 | `weekCard-*.js` (`src/ui/share/weekCard.ts`) | 5,7 kB | 2,6 kB | Lần đầu bấm **Chia sẻ** ở màn Tổng kết tuần |
 | `nunito-*.woff2` (4 file: latin, vietnamese × 400, 700) | 44,6 kB | (đã nén) | Khi trang dùng tới chữ; không chặn Main Menu |
@@ -1290,6 +1291,23 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 - Đồ trong quán và ngoài phố dùng chung một `MeshStandardMaterial` (`SHARED_MATERIAL`, roughness cao, không `flatShading`). Pháp tuyến của từng khối quyết định mặt phẳng hay mặt cong. Vật liệu này bắt ánh sáng môi trường mà vẫn giữ nét hoạt hình. Một `CanvasTexture` vân nhỏ (≤ 128 px) vẽ lúc chạy, lát lên mọi mặt làm map màu.
 - Mỗi máy và dụng cụ (`espresso`, `fast`, `grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`) là một mesh gộp (`machineGeometry` trong `equipment.ts`), một draw call. Quầy (`counterGeometry`) cũng vậy.
 - Máy và quầy đổi hình theo bậc `upgradeTier` (0..3, `getShopLayout` ghi vào `tier`). Bậc 0 và 1 là hình gốc. Bậc 2 thêm chi tiết chức năng và đế thép. Bậc 3 có đế vàng và huy hiệu sao vàng. Số tam giác bậc 3 không quá 1,6 lần bậc 1. Bàn ghế, dù và trang trí cũng đổi hình theo bậc ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
+
+#### Mẫu Blender (#266)
+
+Cảnh mở bằng ghế dựng từ code (`chairGeometry` trong `shop.ts`). Ghế Blender vào sau, theo thứ tự:
+
+1. Sau `cst:world`, khi trang rảnh, `main.ts` gọi `world.loadModels()`.
+2. `askModels` trong `scene/index.ts` gọi `import('./models')`, rồi tải `shop-models.glb` một lần. Mức Thấp không tải. Khi người chơi đổi từ Thấp lên mức cao hơn, game mới tải.
+3. `shopModels` kiểm file và dựng thử ghế của cả ba bậc. File sai thì hàm báo lỗi ở bước này, trước khi cảnh đổi.
+4. `ShopView.useModels` thay geometry trên cùng `InstancedMesh` và cùng `WOOD_MATERIAL`. Vì vậy không có shader mới, không thêm draw call.
+5. Game đánh dấu `cst:models`. Script đo và chụp chờ mark này.
+
+- Nếu file không tới hoặc bị hỏng, ghế từ code ở lại. Người chơi không thấy thông báo; console có một dòng `warn`.
+- Ba bậc ghế dùng chung một mẫu. Bậc 1 có chân gỗ. Bậc 2 có chân thép và đệm. Bậc 3 có chân vàng, đệm và lưng được kéo cao tới `CHAIR.backTop`.
+- Mỗi geometry có thêm một hình thô 60 tam giác ở cuối. `drawRoughShadow` đổi `drawRange` để shadow map chỉ vẽ hình đó. Nhờ vậy, mức Cao không vẽ ghế thật hai lần.
+- Ba lô ẩn ngay khi khách bắt đầu ngồi (`BACKPACK_DOWN` trong `rig.ts`) và hiện lại khi khách đã đứng hẳn. Lưng ghế mới hở, nên ba lô sẽ xuyên qua nếu còn hiện.
+- Service Worker giữ `.glb` trong cache như mọi file của bản build, kể cả khi máy đặt mức Thấp. Trang ở mức Thấp thì không xin file này.
+- Cách dựng lại mẫu: [media.md](media.md#mẫu-blender).
 
 Bóng đổ (`src/render/scene/shadows.ts`, `ground.ts`, `SHADOWS` trong `renderer.ts`, #264):
 

@@ -341,6 +341,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         performance.mark('cst:world');
         prepareAudioWhenIdle(document, () => audio);
         void enableHdIcons();
+        // Before the worker: it takes the file from the HTTP cache then.
+        whenIdle(() => w.loadModels());
         whenIdle(() => void appUpdate.start());
         // prepare() has finished every step, including any it did not report. Last: a tap that waited enters the shop here.
         scene.setComponent('shaders', { status: 'done' });

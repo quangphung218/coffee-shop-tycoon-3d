@@ -23,11 +23,12 @@ const TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
 };
 /** Sent gzipped, as GitHub Pages does. */
-const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.webmanifest']);
+const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.webmanifest', '.glb']);
 
 /**
  * Starts the server on `port` (0 = any free one). `maxAge` in seconds, `rtt`

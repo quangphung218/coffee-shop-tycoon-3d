@@ -16,6 +16,7 @@ import {
   Vector2,
 } from 'three';
 import type { Quality } from '../../save/settings';
+import type { ShadowRange, ShopModels } from './models';
 import { UPGRADES } from '../../sim/data/upgrades';
 import {
   ART_GALLERY_SIZE,
@@ -65,7 +66,9 @@ export { SHARED_MATERIAL, machineGeometry };
 
 /**
  * Measures of tables and chairs in metres: the only place that has them. The
- * models below, the people who sit (actors/index.ts) and the tests use these.
+ * models below, the people who sit (actors/index.ts), the script of the Blender
+ * chair (scripts/models/build.py reads this text) and the tests use these.
+ * After a change of CHAIR, run `npm run models`.
  */
 export const TABLE = {
   /** Height of the top, and of a marble slab laid on it. */
@@ -79,7 +82,7 @@ export const CHAIR = {
   seatBottom: 0.415,
   seatTop: 0.485,
   cushion: 0.05,
-  /** Front of the backrest (z), and its top at tier 3 with the gold rail. */
+  /** Front of the backrest (z), and its top at tier 3. */
   backFront: -0.17,
   backTop: 1.27,
 } as const;
@@ -669,6 +672,20 @@ export function layoutKey(state: GameState): number {
   return h >>> 0;
 }
 
+/** The models of Blender (models.ts) carry a rough shape for the shadow map, which draws it instead of the real one; other geometry draws as it is. */
+function drawRoughShadow(mesh: InstancedMesh): void {
+  let drawn = 0;
+  mesh.onBeforeShadow = (_renderer, _object, _camera, _light, geometry) => {
+    const shadow = geometry.userData.shadow as ShadowRange | undefined;
+    if (!shadow) return;
+    drawn = geometry.drawRange.count;
+    geometry.setDrawRange(shadow.start, shadow.count);
+  };
+  mesh.onAfterShadow = (_renderer, _object, _camera, _light, geometry) => {
+    if (geometry.userData.shadow) geometry.setDrawRange(0, drawn);
+  };
+}
+
 function growCapacity(needed: number, current: number): number {
   let cap = Math.max(current, 8);
   while (cap < needed) cap *= 2;
@@ -716,6 +733,8 @@ export class ShopView {
   private kit: Kit;
   /** Geometry per kit, tiered piece and look tier, kept for the life of the view (tiers 2 and 3 built when first shown). */
   private readonly tierGeo = new Map<string, BufferGeometry>();
+  /** The Blender models, once index.ts has loaded them (#266). */
+  private models: ShopModels | null = null;
 
   readonly lawn: Mesh;
   private readonly lawnColor = new Color(PALETTE.ground);
@@ -1034,6 +1053,15 @@ export class ShopView {
     this.syncFacadeWalls();
   }
 
+  /**
+   * Draws the Blender models from now on, where the quality is not low: the
+   * same meshes and material get another geometry, so there is no shader to compile and no draw call more.
+   */
+  useModels(models: ShopModels): void {
+    this.models = models;
+    if (this.layout) this.setTier(this.chairs, 'chair', this.layout.furnitureTier);
+  }
+
   /** Maps a raycast hit back to the shop element it belongs to. */
   resolveHit(object: Object3D, instanceId: number | undefined): SceneHit | null {
     const i = instanceId ?? -1;
@@ -1097,10 +1125,11 @@ export class ShopView {
 
   /** Cached geometry of a piece at a look tier. */
   private tiered(piece: TieredPiece, tier: LookTier): BufferGeometry {
-    const key = `${piece}${tier}${this.kit === PLAIN ? 'plain' : ''}`;
+    const models = piece === 'chair' && this.kit !== PLAIN ? this.models : null;
+    const key = `${piece}${tier}${this.kit === PLAIN ? 'plain' : models ? 'model' : ''}`;
     let geo = this.tierGeo.get(key);
     if (!geo) {
-      geo = TIERED_GEOMETRY[piece](tier, this.kit);
+      geo = models ? models.chair(tier) : TIERED_GEOMETRY[piece](tier, this.kit);
       this.tierGeo.set(key, geo);
     }
     return geo;
@@ -1240,6 +1269,7 @@ export class ShopView {
     // buildTables sets the tier geometry right after a reallocation.
     this.tables = instanced(this.tiered('table', 1), WOOD_MATERIAL, capacity, true);
     this.chairs = instanced(this.tiered('chair', 1), WOOD_MATERIAL, capacity * 2, true);
+    drawRoughShadow(this.chairs);
     this.parasols = instanced(this.tiered('parasol', 1), SHARED_MATERIAL, capacity, true);
     this.coins = instanced(this.geo.coin, SHARED_MATERIAL, capacity, false);
     this.cups = instanced(this.geo.cup, SHARED_MATERIAL, capacity * MAX_CUPS_PER_TABLE, false);
