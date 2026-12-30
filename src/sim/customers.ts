@@ -23,7 +23,8 @@ import {
   type NavGrid,
 } from './nav';
 import { priceArrivalMult, ratingBonusAppeal, sellPriceMult } from './policies';
-import { itemDemandMult, itemPrice, menuPriceArrivalMult } from './menuPrice';
+import { itemDemandMult, itemPrice, itemWalkoutArrivalMult, menuPriceArrivalMult } from './menuPrice';
+import { streetOf } from './street';
 import { friendId, friendRng, namedGuestOrder, nextNamedGuest, onNamedGuestIn, recordNamedVisit } from './namedGuests';
 import { randInt, randRange, weightedIndex, type RngHolder } from './rng';
 import { VIP_PATIENCE_MULT, isNextArrivalVip, onServed } from './specialOrders';
@@ -234,7 +235,7 @@ function seatPos(state: GameState, table: Table): Vec2 {
 /**
  * base × rating × marketing × weather × day event (× an accepted festival
  * stall, #133) × hour × difficulty (× the custom game's customerMult) × price
- * policy × menu prices (menuPriceArrivalMult) (× decor appeal plus the +sao past saturation, ratingBonusAppeal)
+ * policy (the stories and the way to sell in a week with them, #268) × menu prices (menuPriceArrivalMult) (× decor appeal plus the +sao past saturation, ratingBonusAppeal)
  * (× day-1 solo), in customers per minute. `peak` defaults to the current
  * phase; expectedArrivals (demand.ts) asks for both to add up a whole day.
  */
@@ -245,7 +246,7 @@ export function arrivalRate(state: GameState, peak: boolean = state.phase === 'p
   const event = dayArrivalMult(state) * eventArrivalMult(state);
   const hour = peak ? PEAK_MULT : 1;
   const difficulty = DIFFICULTIES[state.difficulty].customerMult * customMult(state, 'customerMult');
-  const price = priceArrivalMult(state) * menuPriceArrivalMult(state);
+  const price = priceArrivalMult(state) * menuPriceArrivalMult(state) * (streetOf(state) ? itemWalkoutArrivalMult(state) : 1);
   const effect = totalUpgradeEffect(state.upgrades);
   const appeal = 1 + effect.appeal + ratingBonusAppeal(effect.ratingBonus);
   const firstDay = state.day === 1 && state.staff.length === 0 ? FIRST_DAY_SOLO_ARRIVALS : 1;

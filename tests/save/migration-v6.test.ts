@@ -35,14 +35,14 @@ function load(text: string): GameState {
 }
 
 describe('migrate v5 → v6 (E-05 late-game upgrade levels)', { timeout: 120_000 }, () => {
-  it('loads a played week at SAVE_VERSION 9 without recomputing money, days, the week or its archive', () => {
-    expect(SAVE_VERSION).toBe(9);
+  it('loads a played week at SAVE_VERSION 10 without recomputing money, days, the week or its archive', () => {
+    expect(SAVE_VERSION).toBe(10);
     const s = played(7, WEEK_LENGTH);
     const raw = JSON.parse(v5Save(s)) as { state: GameState };
     const r = migrate(JSON.parse(v5Save(s)));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value.version).toBe(9);
+    expect(r.value.version).toBe(10);
     const g = r.value.state;
     expect(g.money).toBe(raw.state.money);
     expect(g.upgrades).toEqual(raw.state.upgrades);
@@ -77,6 +77,6 @@ describe('migrate v5 → v6 (E-05 late-game upgrade levels)', { timeout: 120_000
     playDay(g);
     const storage = createMemoryStorage();
     expect(saveGame(g, '1', storage).ok).toBe(true);
-    expect(JSON.parse(storage.getItem(saveKey('1'))!).version).toBe(9);
+    expect(JSON.parse(storage.getItem(saveKey('1'))!).version).toBe(10);
   });
 });

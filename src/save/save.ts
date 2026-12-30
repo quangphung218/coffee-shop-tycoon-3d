@@ -9,13 +9,16 @@ import { clampItemPrice, isValidItemPrice } from '../sim/menuPrice';
 import { e18MilestonesReached } from '../sim/data/regularMilestones';
 import { namedGuestById } from '../sim/data/namedGuests';
 import { REGULARS, isFirstRegular, regularById } from '../sim/data/regulars';
+import { SELL_WAYS, STREET_REASONS, STREET_STORY_IDS } from '../sim/data/street';
 import { STYLE_SLOTS, styleById } from '../sim/data/styles';
 import { DAY_EVENTS, WEEK_LENGTH } from '../sim/data/week';
 import { settleActors } from '../sim/index';
 import { isMessageKey, reviewTextIdOf, reviewTextKey } from '../sim/messageNames';
 import { coverLevel, deriveSeed, historyXp, rollMissions } from '../sim/progression';
 import { createDayStats } from '../sim/state';
-import type { DayStats, GameState, MenuEntry, ShopStyles, UpgradeId, WeekSummary } from '../sim/types';
+import { weekStories } from '../sim/street';
+import { rebookStreetDays } from '../sim/streetWeek';
+import type { DayStats, GameState, MenuEntry, ShopStyles, StreetPart, UpgradeId, WeekSummary } from '../sim/types';
 import { relayoutTables } from '../sim/upgrades';
 import { retire, type LineParent } from './lines';
 import { SAVE_VERSION, isLineSlot, isObject, isValidState, lineSlot, orderSlots, saveKey, saveSlots, type SaveErrorKind, type SaveSlot, type SlotInfo, type WritableSlot } from './slots';
@@ -185,6 +188,15 @@ const MIGRATIONS: Record<number, (file: Raw) => Raw> = {
     }
     return { ...file, version: 9, state };
   },
+  // #268: street stories. Nothing is rewritten: a week under way has no
+  // `week.street`, so it keeps its goal and its price and wage policies to its
+  // last day, and the next week is the first that can hold stories. The version
+  // is bumped so an older build, which would score such a week without them,
+  // refuses the save.
+  9: (file) => {
+    const state: Raw = isObject(file.state) ? { ...file.state } : {};
+    return { ...file, version: 10, state };
+  },
 };
 
 function num(v: unknown): number {
@@ -245,6 +257,7 @@ function migrateSteps(raw: unknown): Result<SaveFile> {
   dropUnknownItems(file.state);
   dropUnknownChallenge(file.state);
   cleanDayEvents(file.state);
+  cleanStreet(file.state);
   cleanStyles(file.state);
   cleanAssist(file.state);
   cleanNewItems(file.state);
@@ -456,6 +469,55 @@ function cleanDayEvents(state: GameState): void {
     delete run.bulkItem;
     delete run.bulkLeft;
   }
+}
+
+const STREET_PART_WAYS = ['soft', 'high', 'hands', 'usual'] as const;
+
+/** Whether a day's part of a street week (StreetPart) can be read. */
+function isStreetPart(v: unknown): v is StreetPart {
+  if (!isObject(v) || !isObject(v.ways)) return false;
+  const ways = v.ways;
+  return [v.capacity, v.revenue, v.profit].every(isFiniteNumber) && STREET_PART_WAYS.every((way) => isObject(ways[way]) && isFiniteNumber(ways[way].guests) && isFiniteNumber(ways[way].profit));
+}
+
+/**
+ * Keeps the week's street stories (#268) readable; saves from before them have
+ * none. Each broken field is mended alone: the stories come back from the seed
+ * and the week, an unknown way reads as not picked, today's largest size is
+ * looked at again, and finished days that cannot be read are booked anew at
+ * the shop's size of now. The reason of a scored week is dropped when broken.
+ */
+function cleanStreet(state: GameState): void {
+  const raw = state as unknown as Raw;
+  if (raw.streetStories !== undefined && typeof raw.streetStories !== 'boolean') delete raw.streetStories;
+  const week = raw.week;
+  if (!isObject(week)) return;
+  const known = (list: unknown): boolean => Array.isArray(list) && list.length >= 1 && list.length <= 2 && new Set(list).size === list.length && list.every((id) => (STREET_STORY_IDS as readonly unknown[]).includes(id));
+  const knownWay = (way: unknown): boolean => way === null || (SELL_WAYS as readonly unknown[]).includes(way);
+  const result = week.result;
+  if (isObject(result) && result.street !== undefined) {
+    const s = result.street;
+    const numbers = ['capacity', 'wanted', 'served', 'profitPerGuest', 'stockouts', 'stockoutShare', 'rainDays', 'profitShort'];
+    const ok = isObject(s) && known(s.stories) && knownWay(s.way) && s.best !== null && knownWay(s.best) && (STREET_REASONS as readonly unknown[]).includes(s.reason) && numbers.every((key) => isFiniteNumber(s[key]));
+    if (!ok) delete result.street;
+  }
+  const street = week.street;
+  if (street === undefined) return;
+  const stories = isFiniteNumber(week.index) ? weekStories(state.seed, week.index) : [];
+  if (!isObject(street) && stories.length === 0) {
+    delete week.street;
+    return;
+  }
+  const block: Raw = isObject(street) ? street : {};
+  week.street = block;
+  if (!known(block.stories)) block.stories = stories;
+  if (!known(block.stories)) {
+    delete week.street;
+    return;
+  }
+  if (block.way === undefined || !knownWay(block.way)) block.way = null;
+  if (block.peak !== undefined && !isStreetPart(block.peak)) delete block.peak;
+  if (!isStreetPart(block.booked)) rebookStreetDays(state);
 }
 
 /** Drops a week challenge the game cannot read (unknown template or item); the next week draws a new one. */

@@ -185,6 +185,7 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | `buy_upgrade`, `start_campaign` | Nâng cấp, marketing. Mua nâng cấp chưa mở khóa (theo cấp quán hay lịch tuần) trả `false`. |
 | `remove_decor` | Gỡ 1 cấp trang trí không có chỗ ngồi (cây, tranh, đèn, biển neon, kệ sách, máy hát đĩa, góc sofa), hoàn 50% tiền cấp đó; cấp 0 hay món không gỡ được trả `false`. |
 | `set_policy` | Đặt quyết định giá hay lương (`low` / `standard` / `high`). Chỉ trong pha `preparation`; pha khác trả `false` kèm `notify`. Sau khi nhận khách đoàn, quyết định giá cũng trả `false` kèm `notify` tới hết ngày (`policyRefusal`, #208). |
+| `set_sell_way` | Chọn cách bán của tuần (`soft` / `high` / `hands`, #268). Chỉ nhận ở tuần có chuyện, sáng đầu tuần, trước khi mở cửa (`canSetSellWay`). Đã nhận khách đoàn thì trả `false` kèm `notify`; xem [Chuyện của phố](#chuyện-của-phố-268). |
 | `set_speed`, `set_paused` | Nhịp game. |
 | `take_order`, `brew`, `deliver`, `collect_cash`, `clean_table` | Người chơi tự phục vụ (từ cảnh 3D). |
 | `answer_event` | Trả lời sự kiện có lựa chọn của hôm nay (#133): `accept: true` là Nhận, `false` là Bỏ qua. Chỉ trong pha `preparation`, chỉ ngày có sự kiện `kind: 'decision'`, mỗi ngày một lần. Nhận mà thiếu tiền hay nguyên liệu thì trả `false` kèm `notify`, ngày vẫn chưa trả lời. Mở cửa khi chưa trả lời thì `start_day` ghi `declined`. Xem [Sự kiện ngày (#133)](#sự-kiện-ngày-133). |
@@ -329,6 +330,55 @@ Mọi ván mới chơi liên tục từng tuần 7 ngày. Mỗi tuần có sự 
 | Chấm điểm | Tối ngày cuối (`isLastWeekDay`), `closeDay` gọi `scoreWeek` lưu vào `state.week.result` và `summarizeWeek` thêm dòng vào `state.week.archive`; `endOfDay` phát `week_ended` sau `dayEnded`. Điểm = `weekScore` (60 phần doanh thu + 40 phần sao, mỗi phần chặn ở mục tiêu); cúp = `weekCups` (≥ 90 → 3, ≥ 70 → 2, ≥ 40 → 1). |
 | UI | Cụm Hôm nay của HUD ghi "Ngày N" (`state.day`) trên dòng "Tuần T · d/7" (`weekLineLabel`; save không có `week` chỉ hiện "Ngày N"), icon thời tiết và chip sự kiện khi khác Ngày thường (`src/ui/hud/hud.ts`); bảng Việc có khối Hôm nay (`weekTodayLines` trong `src/ui/panels/tasks.ts`); `week_unlocks` và `week_ended` thành toast. Báo cáo ngày cuối tuần đổi nút chính thành **Xem tổng kết tuần**, ghi "Gợi ý cho tuần sau" và bỏ link mở bảng ở tab Chỉ số; nút chính mở màn Tổng kết tuần (`src/ui/screens/weekEnd.ts`): điểm, cúp, thưởng (`weekReward`), doanh thu và sao so mục tiêu, so với tuần trước (`weekCompare`, ẩn ở tuần 1), cột doanh thu 7 ngày đánh dấu `bestDay`, mục tiêu tuần tới (`weekGoal`) và cấp quán tiếp theo. **Sang tuần N+1** (nút chính) dispatch `next_day` rồi đóng màn; **Ván mới** (nút `btn-ghost`, UX-609) cần bấm 2 lần (lần đầu đổi nhãn thành "Bấm lần nữa để bỏ ván <tên quán>" trong `REPLAY_CONFIRM_MS`) rồi tạo ván mới cùng tên quán và độ khó, seed mới; **Về màn hình chính** và `Esc` về màn hình chính. **Chia sẻ** (#135) trong khối điểm vẽ thẻ kết quả tuần thành ảnh PNG (hàng Chia sẻ tuần). Dưới 480 px bảng so với tuần trước thành danh sách: nhãn, tuần này, Δ. |
 | Chia sẻ tuần (#135) | `src/ui/share/weekCard.ts`. `weekCardData(state)` lấy số của tuần đã chấm bằng đúng các hàm định dạng của màn Tổng kết tuần, nên thẻ và màn có cùng số. Lần bấm **Chia sẻ** đầu tiên nạp `weekCard.ts` bằng `import()` (chunk riêng, `scripts/check-dist.mjs` kiểm). `renderWeekCard` chờ Nunito 400 và 700 cho mọi chữ trên thẻ, rồi vẽ thẻ 1080×1350 trên canvas 2D. Màu và font lấy từ token trên `:root`. Cúp, sao và thời tiết lấy từ atlas @2x; atlas chưa có sau `ATLAS_WAIT_MS` (3 s) thì thẻ không có icon. Trình duyệt nhận file (`navigator.canShare({ files })`) thì mở bảng chia sẻ; không thì tải `tuan-<N>-<quán>.png` (`downloadBlob` trong `src/ui/core/download.ts`). Huỷ chia sẻ thì không báo gì. `NotAllowedError` (hết hiệu lực cú bấm vì vẽ lâu) giữ ảnh cho lần bấm sau; lần sau vẫn lỗi thì tải ảnh. Màn đóng hay tuần đổi trong lúc vẽ thì bỏ ảnh. Trình duyệt không có `canvas.toBlob` thì không có nút. |
+
+### Chuyện của phố (#268)
+
+> **Ghi chú:** công tắc `STREET_STORIES` (`src/sim/data/street.ts`) đang **tắt**. Khi tắt, mọi ván chạy đúng như trước. `GameState.streetStories` bật hoặc tắt luật cho một ván, dùng cho test và bản xem trước.
+
+Từ tuần 3, mỗi tuần có một chuyện của phố. Từ tuần 5, tuần lẻ có hai chuyện. Người chơi chọn một cách bán cho cả tuần. Cách bán lời nhất phụ thuộc cỡ quán, không chỉ phụ thuộc chuyện.
+
+| File | Nội dung |
+| --- | --- |
+| `src/sim/data/street.ts` | Mọi con số: chuyện, cách bán, tỉ lệ khách chịu vào, sức làm, tỉ lệ mục tiêu từng tuần. |
+| `src/sim/street.ts` | Chuyện của tuần, cách bán, các hệ số đọc ở mỗi tick. |
+| `src/sim/streetWeek.ts` | Mô hình quán, mục tiêu tuần, số cho màn thứ Hai, lý do cho báo cáo. |
+
+Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại. Chỉ `startNextWeek` đọc công tắc và tạo khối này. Vì vậy ván cũ đang giữa tuần giữ mục tiêu cũ tới hết tuần.
+
+**Chuyện.** `weekStories(seed, index)` băm `seed` và số tuần, không đọc `state.rngState`. Chuyện chính không lặp hai tuần liền.
+
+**Trong tuần có chuyện:**
+
+- `sellPriceMult`, `wageMult`, `staffSpeedMult` và `priceArrivalMult` đọc cách bán. `set_policy` trả `false`, và hai quyết định về `standard` khi tuần bắt đầu.
+- `hands` tăng tốc độ của cả nhân viên và người chơi (`playerSpeedMult`).
+- Không khách nào bỏ đi ở quầy vì giá. Phần khách đó không vào quán (`itemWalkoutArrivalMult`).
+- `weekUpgradeCharge` bằng 0: tiền nâng cấp không trừ vào lãi tuần.
+
+**Lúc chọn cách bán.** `canSetSellWay` chỉ trả `true` trước khi mở cửa sáng đầu tuần. Khách đoàn đã trả trước theo giá hôm đó, nên nhận đoàn xong thì không đổi được cách bán trong ngày. Nếu lúc đó chưa chọn, quyền chọn còn tới sáng đầu tiên không có đoàn. Người chơi không chọn thì quán bán giá thường.
+
+**Mục tiêu tuần** theo thứ tự:
+
+1. `sizeOf` tính quán ở một ngày trung tính: trời nắng, giá gốc, đủ món đã mở, không chiến dịch.
+2. Sức làm là min mềm (mũ −4) của 0,97 × `serviceCapacity` và 475 × tổng tốc độ phục vụ.
+3. Mỗi cách bán có số khách, lãi mỗi khách và lãi ngày. Số khách tính cả chiến dịch mạnh nhất.
+4. Cách lời nhất cho doanh thu và lãi của một ngày. Kết quả nhân `streetGoalShare`, hệ số độ khó và hệ số cỡ quán (`STREET_GOAL_BIG_POWER`).
+5. Mục tiêu = các ngày đã ghi (`booked`) + hôm nay + các ngày còn lại theo cỡ quán hiện tại.
+
+`refreshStreetGoal` tính lại lúc sang ngày, lúc mở cửa, mỗi giờ, và sau mỗi lệnh đổi cỡ quán (`SIZE_COMMANDS`). Hôm nay tính theo sức làm lớn nhất đã thấy (`peak`). Vì vậy người chơi không hạ được mục tiêu bằng cách cho nhân viên nghỉ hay để dành tiền nâng cấp.
+
+**Hàm đọc cho giao diện** (xuất từ `src/sim/index.ts`, không đổi state):
+
+| Hàm | Trả về |
+| --- | --- |
+| `streetOf(state)` | Chuyện và cách bán của tuần; `null` khi tuần không có chuyện. |
+| `canSetSellWay(state)` | Còn chọn hay đổi được cách bán không. |
+| `sellWayOptions(state)` | Ba cách bán: số khách, sức làm, số khách phục vụ được, lãi mỗi khách, doanh thu, lãi. |
+| `shopCapacity(state)` | Số khách quán làm kịp một ngày. |
+| `bestSellWay(state)` | Cách mô hình coi là lời nhất. |
+| `nextWeekStories(state)` | Chuyện của tuần sau. |
+| `week.result.street` | `StreetResult`: mã lý do (`reason`) và các số của câu báo cáo, không có câu chữ. |
+
+Số đo và lý do chọn số: [reports/street-stories.md](reports/street-stories.md).
 
 ### Nâng cấp và dụng cụ
 
@@ -529,6 +579,7 @@ Nhu cầu gồm phần của khách và số ly quầy lễ hội đã nhận c�
 | Quán có thêm người ở một vai so với lúc mở cửa ngày tham chiếu (`today.crew`, #232) | Hai dòng trên, nhân lên cho tổng bằng tổng của `modelDemand` khi `modelDemand` lớn hơn. |
 | Chiến dịch hôm nay kéo nhiều khách hơn ngày tham chiếu (`today.campaignMult`) | Hai dòng đầu, nhân với hệ số hôm nay / hệ số ngày tham chiếu, không vượt tổng của `modelDemand`. Quán vừa thêm người thì tính như dòng trên; `modelDemand` đã gồm chiến dịch. |
 | Hôm nay đã nhận quầy lễ hội | Số lớn hơn ở từng món, giữa hai dòng đầu và `modelDemand`. |
+| Tuần có chuyện của phố, quán có nhân viên (#268) | `modelDemand` mỗi sáng: khách của ngày theo chuyện, cách bán, thời tiết và sự kiện nhiều hơn theo hôm qua. Thiếu tiền thì `restockPlan` giảm mọi dòng cùng tỉ lệ. |
 | Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán không có nhân viên | Như mức nền, với tổng là `DAY_ONE_SERVINGS` theo độ khó (nhịp một người tự phục vụ). |
 | Chưa có ngày tham chiếu, hoặc ngày đó tổng nhu cầu = 0; quán có nhân viên | `modelDemand` (`src/sim/demand.ts`, #195). |
 
@@ -741,6 +792,7 @@ Mỗi slot là JSON:
 - Migration 1→2 thêm `shopLevel`, `xp`, `missions` và `seed`. Cấp tính từ số khách đã phục vụ trong `history`. Cấp không thấp hơn mức giữ mọi món đang bật và nâng cấp đã mua ở trạng thái mở khóa. Vì vậy save cũ không mất quyền đã có. `xp` được nâng lên ít nhất `xpToReach(shopLevel)`.
 - Migration 2→3 cho `week` có sẵn thêm `index = 1` (nếu thiếu) và `archive`. Tuần đã có `result` được ghi một dòng `WeekSummary` vào `archive` và giữ `result`. Lợi nhuận và khách trong dòng đó cộng từ các ngày của tuần trong `history` và `today`, không có thì 0. Vì vậy màn kết tuần vẫn hiện và `next_day` mở tuần 2. `history` dài hơn `HISTORY_DAYS` (28) bị cắt còn 28 ngày cuối. Save không có `week` giữ nguyên.
 - Migration 4→5 (tiền thuê mặt bằng, E-04) không đổi dữ liệu. Ngày đã chốt không có `DayStats.rent`, và `profit()` tính giá trị đó là 0. Vì vậy tiền, `history`, `lastReport`, `week.result` và `week.archive` giữ nguyên; tuần đã chơi không bị tính lại. Tiền thuê (`dailyRent`) lấy từ bảng `RENT` ở `src/sim/data/rent.ts`, theo độ khó và cấp quán. Tiền thuê trừ từ lần chốt ngày kế tiếp, kể cả hôm nay nếu save ghi giữa ngày.
+- Migration 9→10 (chuyện của phố, #268) không đổi dữ liệu. Tuần đang chơi không có `week.street`, nên giữ mục tiêu và quyết định giá, lương tới hết tuần. `cleanStreet` sửa riêng từng trường hỏng. Chuyện hỏng thì tính lại từ `seed`. Cách bán lạ thành chưa chọn. `booked` hỏng thì ghi lại các ngày đã xong theo cỡ quán hiện tại.
 - Chỉ năm hàm ghi hay xoá key `cst3d:save:*`: `saveGame`, `deleteSave` (`save.ts`), `retire`, `copyBytes`, `dropMigrated` (`lines.ts`). `tests/save/save-writes.test.ts` quét `src` và đỏ khi có thêm một trong các chỗ sau:
 
   - Chỗ gọi `setItem`/`removeItem`.

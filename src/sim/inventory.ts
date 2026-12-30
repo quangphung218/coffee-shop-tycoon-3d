@@ -11,6 +11,7 @@ import { itemDemandMult } from './menuPrice';
 import { totalUpgradeEffect } from './data/upgrades';
 import { friendDrinks } from './namedGuests';
 import { DAY_START_MINUTE } from './state';
+import { streetOf } from './street';
 import { viName } from './messageNames';
 import { messageText, msg, notify, type Message } from './notify';
 import type { DayStats, Difficulty, GameState, IngredientId, MenuItemId, StaffRole } from './types';
@@ -237,7 +238,10 @@ function campaignPull(state: GameState): number {
  * - 'stall': that day or modelDemand, the larger per item, while an accepted
  *   stall takes one drink from the same stock: a few more guests for that
  *   drink empty it (#244);
- * - 'model': modelDemand, before there are sales, with staff (#195);
+ * - 'model': modelDemand, before there are sales, with staff (#195), and every
+ *   morning of a week with stories (#268): the guests of the day follow the
+ *   stories, the way to sell, the weather and the event more than the last
+ *   day's sales;
  * - 'solo': DAY_ONE_SERVINGS, before there are sales, alone.
  *
  * modelDemand is not read on every day: buying the larger need each morning
@@ -248,6 +252,7 @@ export type NeedSource = 'sales' | 'crew' | 'campaign' | 'crew_campaign' | 'stal
 export function planSource(state: GameState): NeedSource {
   if (totalServings(referenceDemand(state)) > 0) {
     if (doorsClosed(state)) return 'sales';
+    if (streetOf(state) && staffOnFloor(state).length > 0) return 'model';
     if (stallCupsLeft(state)) return 'stall';
     if (campaignPull(state) > 1) return crewGrew(state) ? 'crew_campaign' : 'campaign';
     return crewGrew(state) ? 'crew' : 'sales';
@@ -490,9 +495,11 @@ export function restockPlan(state: GameState): RestockPlan {
   const { items, totalCost } = autoRestockSuggestion(state);
   const short = restockShort(state);
   const earlier = state.campaigns.filter((c) => c.daysLeft < getCampaign(c.id).days);
-  if (totalCost <= state.money || doorsClosed(state) || earlier.length === state.campaigns.length) return { ...payLines(state, items), short };
+  // A week with stories (#268) asks for the guests of the day, often far more than yesterday's: every line is cut alike there too.
+  const stories = planSource(state) === 'model' && streetOf(state) !== null;
+  if (totalCost <= state.money || doorsClosed(state) || (!stories && earlier.length === state.campaigns.length)) return { ...payLines(state, items), short };
   const full = expectedDemand(state);
-  const base = expectedDemand({ ...state, campaigns: earlier });
+  const base = stories ? {} : expectedDemand({ ...state, campaigns: earlier });
   for (let cut = 1; cut <= CAMPAIGN_CUTS; cut++) {
     const share = 1 - cut / CAMPAIGN_CUTS;
     const demand: Partial<Record<MenuItemId, number>> = {};

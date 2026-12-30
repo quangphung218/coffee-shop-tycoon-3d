@@ -89,7 +89,7 @@ describe('named guests in a save (#246)', () => {
   it('keeps the object and its state (#257), and a save from before it has none', () => {
     const seen = { ...good, gift: 2, away: true };
     expect(load({ namedGuests: { suong: seen, thinh: good } }).namedGuests).toEqual({ suong: seen, thinh: good });
-    expect(SAVE_VERSION).toBe(9);
+    expect(SAVE_VERSION).toBe(10);
   });
 
   it.each([

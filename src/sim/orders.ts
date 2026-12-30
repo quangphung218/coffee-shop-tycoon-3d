@@ -8,6 +8,7 @@ import { canMake, consume } from './inventory';
 import { priceWalkoutChance } from './policies';
 import { combinedWalkout, itemWalkoutChance } from './menuPrice';
 import { chance } from './rng';
+import { playerSpeedMult, streetOf } from './street';
 import { msg, notify } from './notify';
 import type { GameState, MenuItemId, Order, StaffTask, StaffTaskKind } from './types';
 
@@ -191,8 +192,9 @@ export function finishTask(state: GameState, task: StaffTask): void {
           return;
         }
         // The price policy and the item's own price (#131); a base-priced item rolls exactly as before.
+        // In a week with stories (#268) nobody leaves here over a price: arrivalRate already left them out.
         // A named guest (#246) stays, with the roll still taken; the friend they bring takes none.
-        const walkout = customer.friendOf ? 0 : combinedWalkout(priceWalkoutChance(state), itemWalkoutChance(state, customer.order));
+        const walkout = customer.friendOf ? 0 : streetOf(state) ? 0 : combinedWalkout(priceWalkoutChance(state), itemWalkoutChance(state, customer.order));
         if (walkout > 0 && chance(state, walkout) && !customer.guestId) {
           angryLeave(state, customer, 'price');
           return;
@@ -300,7 +302,8 @@ export function workMinute(
 }
 
 /**
- * One game minute of player work on the head of the task queue. Invalid tasks
+ * One game minute of player work on the head of the task queue, more with
+ * the 'hands' way to sell (#268). Invalid tasks
  * are skipped. During a power cut (#133) brewing waits in the queue and the
  * player works on the first task that is not a brew.
  */
@@ -309,7 +312,7 @@ export function updatePlayerTasks(state: GameState): void {
   workMinute(
     state,
     null,
-    1,
+    playerSpeedMult(state),
     () => {
       at = isPowerOut(state) ? state.playerTasks.findIndex((t) => t.kind !== 'brew') : 0;
       return at < 0 ? null : (state.playerTasks[at] ?? null);

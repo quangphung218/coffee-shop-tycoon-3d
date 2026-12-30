@@ -5,7 +5,8 @@ import { weekUnlockDay } from './data/week';
 import { crewOnFloor } from './dayEvents';
 import { recordRevenue } from './economy';
 import { campaignMultiplier } from './marketing';
-import { expireHighPrice, expireHighWage } from './policies';
+import { clearPolicies, expireHighPrice, expireHighWage } from './policies';
+import { refreshStreetGoal } from './streetWeek';
 import { rollMissions, weekDay, weekIndex } from './progression';
 import { closeDay } from './report';
 import { DAY_START_MINUTE, createDayStats } from './state';
@@ -52,15 +53,17 @@ export function openShop(state: GameState): boolean {
   state.tickAccumulator = 0;
   state.today.crew = crewOnFloor(state);
   state.today.campaignMult = campaignMultiplier(state);
+  refreshStreetGoal(state);
   setPhase(state, openPhaseAt(state.minute));
   notify(state, 'info', msg('shop.opened'));
   return true;
 }
 
-/** Advances the clock by one game minute and updates the open phase. */
+/** Advances the clock by one game minute and updates the open phase. Every hour the week's goal looks at the crew (#268). */
 export function advanceClock(state: GameState): void {
   state.minute += 1;
   setPhase(state, openPhaseAt(state.minute));
+  if (state.minute % 60 === 0) refreshStreetGoal(state);
 }
 
 /** End-of-day cleanup once the last customer is gone: pocket table cash and clear tables. */
@@ -133,7 +136,7 @@ export function startNextDay(state: GameState): boolean {
  */
 function startNextWeek(state: GameState, week: WeekState): void {
   const index = weekIndex(state) + 1;
-  const { goal, scaled } = nextWeekGoal(state);
+  const { goal, scaled, street } = nextWeekGoal(state);
   state.week = {
     length: week.length,
     index,
@@ -141,8 +144,10 @@ function startNextWeek(state: GameState, week: WeekState): void {
     plan: rollWeekPlan(state.seed, index),
     goal,
     ...(scaled ? { goalScaled: true as const } : {}),
+    ...(street ? { street } : {}),
     ...(week.archive ? { archive: week.archive } : {}),
   };
+  if (street) clearPolicies(state);
   // Chơi tự do has no weekly challenge (#136).
   const challenge = isSandbox(state) ? null : rollWeekChallenge(state.seed, index, state.history, challengeSize(state, index));
   if (challenge) state.week.challenge = challenge;
