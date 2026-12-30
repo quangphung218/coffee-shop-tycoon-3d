@@ -276,6 +276,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     loadLabel.textContent = t(isNew ? 'screens.menu.openSaved' : returnCard ? 'screens.menu.otherShops' : 'screens.menu.load');
     setNameError(false);
     continueDetail.textContent = latest && !returnCard ? continueDetailText(latest, moment) : '';
+    continueDetail.hidden = continueDetail.textContent === '';
     const gift = latest ? pendingGiftDay(latest, localDateKey()) : null;
     giftLine.textContent = gift === null ? '' : t('screens.menu.gift', { day: gift });
     giftLine.hidden = gift === null;
