@@ -27,6 +27,31 @@ const PICTURES = [
   { file: 'street-evening.webp', minute: 19 * 60 },
 ];
 
+/** Runs in the page before the game: no frame of the scene draws a person. The game runs while the picture is taken, so a guest or a passer-by can come in after the save was made. */
+function hidePeople() {
+  const hook = new EventTarget();
+  hook.addEventListener('observe', (e) => {
+    const renderer = e.detail;
+    if (!renderer?.isWebGLRenderer || renderer.domElement?.id !== 'scene') return;
+    queueMicrotask(() => {
+      const render = renderer.render;
+      renderer.render = function (scene, camera) {
+        const hidden = [];
+        scene.traverse((o) => {
+          if (o.visible && o.children.some((c) => c.isSkinnedMesh)) hidden.push(o);
+        });
+        for (const o of hidden) o.visible = false;
+        try {
+          return render.call(this, scene, camera);
+        } finally {
+          for (const o of hidden) o.visible = true;
+        }
+      };
+    });
+  });
+  window.__THREE_DEVTOOLS__ = hook;
+}
+
 /** The PNG as a WebP of SIZE: the highest quality that fits MAX_BYTES. */
 async function encode(browser, png) {
   const page = await browser.newPage();
@@ -69,6 +94,7 @@ try {
     const save = saveText(mods.save, state);
     const context = await newContext(browser, { viewport: SIZE, deviceScaleFactor: SUPERSAMPLE, reducedMotion: 'reduce', settings: { quality: 'high' } });
     await context.addInitScript(({ key, text }) => localStorage.setItem(key, text), save);
+    await context.addInitScript(hidePeople);
     const page = await context.newPage();
     await openMenu(page, urlFor(PORT));
     await page.addStyleTag({

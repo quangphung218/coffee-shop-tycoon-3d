@@ -4,7 +4,6 @@ import {
   Color,
   ConeGeometry,
   Group,
-  IcosahedronGeometry,
   type Material,
   Mesh,
   MeshBasicMaterial,
@@ -36,7 +35,7 @@ import { defaultStyle, type StyleDef } from '../../sim/data/styles';
 import type { ShopLayout } from '../../sim/upgrades';
 import type { Vec2 } from '../../sim/types';
 import { PALETTE, cssColor } from './palette';
-import { GLASS_MATERIAL, GLOW_MATERIAL, SHARED_MATERIAL, WALL_HEIGHT, WALL_LOW, box, cyl, merge, part, recolor } from './parts';
+import { GLASS_MATERIAL, GLOW_MATERIAL, SHARED_MATERIAL, WALL_HEIGHT, WALL_LOW, type Kit, ball, box, cyl, kitFor, merge, part, recolor } from './parts';
 
 /**
  * Architecture and small interior details of the shop: framed windows with
@@ -320,7 +319,7 @@ function windowParts(spot: WindowSpot, plan: FacadePlan): BufferGeometry[] {
     parts.push(part(box(w * 0.9, 0.16, 0.2), PALETTE.pot, 0, WINDOW_SILL - 0.16, z));
     const blooms = [PALETTE.plant, PALETTE.coral, PALETTE.plantDark, PALETTE.gold, PALETTE.plant];
     blooms.forEach((c, k) => {
-      parts.push(part(new IcosahedronGeometry(c === PALETTE.coral || c === PALETTE.gold ? 0.07 : 0.11, 0), c, (k - 2) * 0.24, WINDOW_SILL - 0.03, z));
+      parts.push(part(ball(c === PALETTE.coral || c === PALETTE.gold ? 0.07 : 0.11), c, (k - 2) * 0.24, WINDOW_SILL - 0.03, z));
     });
   }
   return placed(parts, spot.x, 0, spot.z, spot.yaw);
@@ -329,7 +328,7 @@ function windowParts(spot: WindowSpot, plan: FacadePlan): BufferGeometry[] {
 /** Top of the soil in a door planter, where its plant pivots when it sways. */
 const PLANTER_SOIL_Y = 0.45;
 
-function planterParts(p: Vec2): BufferGeometry[] {
+function planterParts(p: Vec2, { box }: Kit): BufferGeometry[] {
   const s = PLANTER_HALF * 2;
   return [
     part(box(s, 0.42, s), PALETTE.wood, p.x, 0.21, p.z),
@@ -339,12 +338,12 @@ function planterParts(p: Vec2): BufferGeometry[] {
 }
 
 /** Stem and leaves of a door planter, around its pivot on the soil. */
-function planterFoliageGeometry(): BufferGeometry {
+function planterFoliageGeometry({ leaves }: Kit): BufferGeometry {
   const y = PLANTER_SOIL_Y;
   return merge([
     part(cyl(0.035, 0.045, 0.45, 6), PALETTE.woodDark, 0, 0.66 - y, 0),
-    part(new IcosahedronGeometry(0.34, 0), PALETTE.plant, 0, 1.02 - y, 0),
-    part(new IcosahedronGeometry(0.22, 0), PALETTE.plantDark, 0.08, 1.32 - y, -0.04),
+    ...leaves(0.34, PALETTE.plant, 0, 1.02 - y, 0),
+    part(ball(0.22), PALETTE.plantDark, 0.08, 1.32 - y, -0.04),
   ]);
 }
 
@@ -387,8 +386,8 @@ function signParts(plan: FacadePlan): BufferGeometry[] {
   return [
     part(box(SIGN_WIDTH + 2 * SIGN_FRAME, SIGN_HEIGHT + 2 * SIGN_FRAME, 0.08), PALETTE.woodDark, x, y, z),
     part(box(SIGN_WIDTH, SIGN_HEIGHT, 0.1), PALETTE.cream, x, y, z),
-    part(new IcosahedronGeometry(0.06, 0), PALETTE.gold, x - SIGN_WIDTH / 2 - SIGN_FRAME, y + SIGN_HEIGHT / 2 + SIGN_FRAME, z + 0.04),
-    part(new IcosahedronGeometry(0.06, 0), PALETTE.gold, x + SIGN_WIDTH / 2 + SIGN_FRAME, y + SIGN_HEIGHT / 2 + SIGN_FRAME, z + 0.04),
+    part(ball(0.06), PALETTE.gold, x - SIGN_WIDTH / 2 - SIGN_FRAME, y + SIGN_HEIGHT / 2 + SIGN_FRAME, z + 0.04),
+    part(ball(0.06), PALETTE.gold, x + SIGN_WIDTH / 2 + SIGN_FRAME, y + SIGN_HEIGHT / 2 + SIGN_FRAME, z + 0.04),
   ];
 }
 
@@ -564,7 +563,7 @@ export class FacadeView {
   /** Everything else built from the layout. */
   private readonly free = new Group();
   private readonly fanGeometry = fanBladesGeometry();
-  private readonly foliageGeometry = planterFoliageGeometry();
+  private foliageGeometry: BufferGeometry;
   private readonly signMaterial = new MeshBasicMaterial({ color: PALETTE.cream });
   /** Sign colour before the evening glow (white under the name texture, cream without one). */
   private readonly signBase = new Color(PALETTE.cream);
@@ -579,6 +578,7 @@ export class FacadeView {
 
   constructor(quality: Quality = 'medium') {
     this.quality = quality;
+    this.foliageGeometry = planterFoliageGeometry(kitFor(quality));
     for (let i = 0; i < 5; i++) {
       const g = new Group();
       this.wallGroups.push(g);
@@ -627,7 +627,7 @@ export class FacadeView {
       start += count;
     });
     for (const p of plan.planters) {
-      front.push(...planterParts(p));
+      front.push(...planterParts(p, kitFor(this.quality)));
       const leaves = new Mesh(this.foliageGeometry, SHARED_MATERIAL);
       leaves.position.set(p.x, PLANTER_SOIL_Y, p.z);
       leaves.castShadow = true;
@@ -652,7 +652,7 @@ export class FacadeView {
     }
 
     if (plan.pendants.length > 0) {
-      const bulbs = merge(plan.pendants.map((p) => part(new IcosahedronGeometry(0.07, 0), PALETTE.bulb, p.x, PENDANT_Y - 0.12, p.z)));
+      const bulbs = merge(plan.pendants.map((p) => part(ball(0.07), PALETTE.bulb, p.x, PENDANT_Y - 0.12, p.z)));
       this.free.add(new Mesh(bulbs, GLOW_MATERIAL));
     }
 
@@ -695,6 +695,8 @@ export class FacadeView {
   setQuality(quality: Quality): void {
     if (quality === this.quality) return;
     this.quality = quality;
+    this.foliageGeometry.dispose();
+    this.foliageGeometry = planterFoliageGeometry(kitFor(quality));
     if (this.layout) this.build(this.layout);
   }
 

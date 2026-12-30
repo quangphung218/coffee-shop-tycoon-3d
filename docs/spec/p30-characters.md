@@ -71,7 +71,7 @@ Nguồn: `UNIFORMS`, `DEFAULT_UNIFORM` trong `src/sim/data/uniforms.ts`; vẽ �
 | `latte` | Áo latte, mũ nồi | 5 | `0xd9a877` | Mũ nồi (`beret`) | `0x6b3f24` |
 | `coral` | Áo san hô, khăn bandana | 7 | `0xffe3de` | Khăn bandana (`bandana`) | `0xf76b5a` |
 
-- Một bộ cho cả đội: mọi nhân viên và người chơi đổi áo, tay áo và mũ; mũ thay tóc. Khách không mặc đồng phục.
+- Một bộ cho cả đội: mọi nhân viên và người chơi đổi áo, tay áo và mũ; mũ che phần trên của tóc. Khách không mặc đồng phục.
 - Tạp dề giữ màu theo vai (`APRON_COLORS`): người chơi `0x5c3a26`, pha chế `0x0f6b57`, phục vụ `0x3d6fd8`, dọn dẹp `0xf2a516`, tiếp thị `0xd8457a`, chưa giao việc `0x8c7f75`.
 - Với `classic`, người chơi giữ mũ lưỡi trai đỏ `0xe05a4f` (`CAP_COLOR`), nhân viên không đội mũ.
 - Đổi bằng lệnh `set_uniform` ở mọi pha. Bộ chưa mở trả `false` kèm `notify` "<tên> mở ở cấp quán N"; id lạ: "Không có bộ đồng phục này". Chọn lại bộ đang mặc không phát sự kiện.

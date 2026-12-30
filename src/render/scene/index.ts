@@ -219,7 +219,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     try {
       const { GroundShadows } = await import('./ground');
       const made = new GroundShadows(view.scene, shop, quality);
-      await view.renderer.compileAsync(made.mesh, camera.camera, view.scene);
+      await Promise.all([made.mesh, made.lawn.mesh].map((o) => view.renderer.compileAsync(o, camera.camera, view.scene)));
       if (disposed) return made.dispose();
       // The setting may have changed in the meantime.
       made.setQuality(quality);

@@ -719,7 +719,7 @@ stateDiagram-v2
   | --- | --- | --- | --- |
   | Văn phòng | Cặp da | Bước ngắn, nhanh, cúi đầu | Xem điện thoại |
   | Sinh viên | Ba lô | Nảy, vung tay mạnh | Ngả người, tay đút túi, gật gù |
-  | Khách quen | Mũ len tím (thay tóc) | Bình thường | Bình thường |
+  | Khách quen | Mũ len tím | Bình thường | Bình thường |
   | Sành cà phê | Khăn quàng | Chậm, thẳng lưng, ngẩng cằm | Chắp tay sau lưng |
   | Gia đình | Túi vải vàng tay trái | Thong thả | Nhìn quanh |
 
@@ -1198,10 +1198,14 @@ Số đo trước/sau: [reports/service-worker.md](reports/service-worker.md).
 - Nhân vật (`src/render/actors/rig.ts`, #264) là một `SkinnedMesh` với 11 xương: hông, thân, đầu, hai cánh tay trên, hai cẳng tay, hai đùi, hai cẳng chân. Hệ thống lấy nhân vật từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.
   - Mọi người dùng chung buffer vị trí, pháp tuyến, trọng số xương và một vật liệu màu theo đỉnh. Mỗi người chỉ giữ buffer màu của mình.
   - Không `dispose` geometry của một người khi cảnh còn chạy. Three.js sẽ xoá buffer chung của mọi người.
-  - Mức Thấp dùng cùng bộ xương với lưới ít đoạn hơn (`setDetail`), khoảng 1.100 tam giác mỗi người thay vì khoảng 2.500. `tests/render/body.test.ts` giữ giới hạn này.
+  - Mức Thấp dùng cùng bộ xương với lưới ít đoạn hơn (`setDetail`), trung bình khoảng 1.000 tam giác mỗi khách thay vì khoảng 2.700. `tests/render/body.test.ts` giữ hai trần: 5.000 tam giác mỗi người, và mức Thấp không nặng hơn trước khi có mặt và tóc.
+  - Mắt, má, lông mày và miệng là hai mesh màu theo đỉnh, dùng `SHARED_MATERIAL`. `FACES` giữ số đo của năm tâm trạng. Đốm sáng nằm trong mesh mắt, nên chớp mắt khép cả hai.
+  - Có 5 kiểu tóc (`HAIR_STYLES`), chọn theo `look`. Dưới mũ, mọi người dùng một mái tóc chung nằm gọn trong mũ. Mức Thấp ẩn mái tóc đó.
+  - `addRim` thêm viền sáng ấm vào vật liệu của thân, tóc và phụ kiện. Mọi vật liệu này dùng một hàm, nên chung một shader program.
+  - Khách cao thấp và rộng hẹp khác nhau vài phần trăm theo `look`. Khi khách ngồi, cỡ trở về 1 để vừa ghế và bàn. Nhân viên và người chơi luôn cỡ 1.
   - Cốc, khay, ca sữa, khăn và túi là mesh rời gắn vào cẳng tay. `applyPose` xoay chúng về phương đứng sau mỗi lần đổi dáng.
   - Dáng (`poseFor` trong `animations.ts`) viết bằng code. Đổi dáng đi từ dáng đang hiện: ngồi xuống 0,7 giây (`SIT_SECONDS`), đứng lên 0,45 giây (`STAND_SECONDS`), còn lại 0,18 giây.
-  - `fitSeat` nâng hông và tay theo nệm ghế cấp 2–3 và mặt bàn đá. Đổi chiều cao ghế hay bàn trong `scene/shop.ts` thì sửa `CUSHION`, `MARBLE` trong `actors/index.ts`.
+  - `fitSeat` nâng hông và tay theo nệm ghế cấp 2–3 và mặt bàn đá. Số đo bàn ghế chỉ có ở `TABLE` và `CHAIR` trong `scene/shop.ts`. Hình vẽ, dáng ngồi và test cùng đọc hai hằng số đó.
 - Âm thanh cùng loại có khoảng cách tối thiểu tính bằng giây thật, nên tốc độ 8x không chồng tiếng. Xem [Âm thanh](#âm-thanh).
 - Khi `state.paused` (màn Tạm dừng, Cài đặt mở từ Tạm dừng), `world.update` vẫn chạy mỗi khung. Hàm chỉ gọi `renderer.render` khi khung hình đổi (`RenderGate` trong `src/render/scene/renderGate.ts`, #111). Khung hình đổi trong các trường hợp sau:
 
@@ -1249,7 +1253,7 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 - `tintHemisphere` đổi màu fill từ kem trên nền cát sang tím nhạt trên nền ấm. `scaleLighting` tăng hemi thêm tối đa `EVENING_HEMI` (35%). Mức Thấp chỉ nhận 35% phần tím, vì nó không có vùng sáng ấm trên sàn.
 - `ShopView.tintLawn` làm bãi cỏ lạnh và tối hơn vào buổi tối. Hàm này ghi lại màu đỉnh của cỏ, nên cỏ vẫn dùng vật liệu chung.
 - Hướng nắng `sunDir`: mặt trời mọc ở đông (+x) lúc 06:00, cao nhất 62° lúc trưa, lặn ở tây (−x) lúc 21:00. Góc thấp nhất là 22°. Nắng luôn nghiêng về phía phố (+z) để mặt tiền có nắng. `DirectionalLight` đặt cách tâm quán `SUN_DISTANCE` (20) theo hướng đó, nên bóng đổ đổi theo giờ; shadow camera giữ nguyên.
-- Đồ trong quán và ngoài phố dùng chung một `MeshStandardMaterial` phẳng (flatShading, roughness cao). Vật liệu này bắt ánh sáng môi trường mà vẫn giữ nét hoạt hình. Một `CanvasTexture` vân nhỏ (≤ 128 px) vẽ lúc chạy, lát lên mọi mặt làm map màu.
+- Đồ trong quán và ngoài phố dùng chung một `MeshStandardMaterial` (`SHARED_MATERIAL`, roughness cao, không `flatShading`). Pháp tuyến của từng khối quyết định mặt phẳng hay mặt cong. Vật liệu này bắt ánh sáng môi trường mà vẫn giữ nét hoạt hình. Một `CanvasTexture` vân nhỏ (≤ 128 px) vẽ lúc chạy, lát lên mọi mặt làm map màu.
 - Mỗi máy và dụng cụ (`espresso`, `fast`, `grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`) là một mesh gộp (`machineGeometry` trong `equipment.ts`), một draw call. Quầy (`counterGeometry`) cũng vậy.
 - Máy và quầy đổi hình theo bậc `upgradeTier` (0..3, `getShopLayout` ghi vào `tier`). Bậc 0 và 1 là hình gốc. Bậc 2 thêm chi tiết chức năng và đế thép. Bậc 3 có đế vàng và huy hiệu sao vàng. Số tam giác bậc 3 không quá 1,6 lần bậc 1. Bàn ghế, dù và trang trí cũng đổi hình theo bậc ([Lên cấp, bậc nâng cấp và mục mới](#lên-cấp-bậc-nâng-cấp-và-mục-mới)).
 
@@ -1272,6 +1276,15 @@ Bóng đổ (`src/render/scene/shadows.ts`, `ground.ts`, `SHADOWS` trong `render
 - Người đứng có thêm một bóng mềm ngược hướng nắng ở mức Vừa. Mức Cao đã có bóng thật nên không vẽ bóng này.
 - Bóng tiếp xúc vẽ trước mọi vật trong suốt (`renderOrder` −1), nên không làm tối nhãn, bong bóng hay vùng sáng dưới đèn.
 - Mức Thấp không có shadow map và không có mesh bóng tiếp xúc trong cảnh.
+
+Cạnh bo, tán lá và cỏ (#264):
+
+- Đồ đạc, quầy và máy dựng từ một `Kit` (`parts.ts`). Mức Vừa và Cao dùng `FINE`: hộp vát cạnh 0,018 m, trụ ít nhất 14 cạnh, mặt bàn 20 cạnh. Mức Thấp dùng `PLAIN`, giữ đúng số tam giác cũ.
+- `ShopView.setQuality` đổi hình tại chỗ khi người chơi đổi mức đồ họa. Khoá cache của `tiered()` có tên kit.
+- Không vát cạnh các hộp 1×1×1 của tường và sàn. Game kéo giãn chúng, nên cạnh vát cũng bị kéo dài.
+- Tán lá là các quả cầu gộp lại: chậu cây tối đa 500 tam giác, cây phố tối đa 800. Mức Thấp giữ cây 88 tam giác.
+- `Lawn` (`lawn.ts`) nằm trong chunk `ground`. Nó thay bãi cỏ trơn ở mức Vừa và Cao, rồi hiện dần cùng bóng đổ. Bãi cỏ mới dùng chung geometry với bãi cỏ trơn, nên `tintLawn` đổi màu cả hai.
+- 120 bụi cỏ và 46 hoa tốn hai draw call. `growsAt` giữ chúng ngoài quán, ngoài sân và ngoài lối vào. `plant` trồng lại khi bố cục đổi.
 
 Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 

@@ -1,5 +1,6 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ball, tube } from '../scene/parts';
 import {
   CENTER_LINE_Z,
   CURB_HEIGHT,
@@ -12,7 +13,7 @@ import {
 
 /**
  * Low-poly street geometry with baked vertex colours, drawn with the shop's
- * shared flat Lambert material. Vehicle and building "body" parts are white
+ * shared material. Vehicle and building "body" parts are white
  * so the per-instance colour tints them; "detail" parts (glass, wheels) keep
  * their own colours in a second InstancedMesh with the same matrices.
  */
@@ -120,8 +121,28 @@ export function buildingDetailGeometry(): BufferGeometry {
   return merge(parts);
 }
 
-/** Tree: trunk and two stacked low-poly canopies. */
-export function treeGeometry(): BufferGeometry {
+/** Canopy of the full tree: centre, radius and whether the ball is a light one. Six dark balls below and three light on top. */
+const CANOPY: readonly (readonly [number, number, number, number, boolean?])[] = [
+  [0, 2.05, 0, 0.72],
+  [0.44, 1.85, 0.16, 0.5],
+  [-0.4, 1.9, 0.28, 0.52],
+  [-0.2, 1.85, -0.44, 0.5],
+  [0.34, 2.15, -0.34, 0.48],
+  [0.04, 1.8, 0.48, 0.42],
+  [0.04, 2.62, 0.04, 0.5, true],
+  [0.32, 2.45, 0.26, 0.38, true],
+  [-0.32, 2.5, -0.08, 0.34, true],
+];
+
+/** Tree: trunk and a round canopy of nine balls, or two stacked low-poly shapes at low quality. */
+export function treeGeometry(low = false): BufferGeometry {
+  if (!low) {
+    return merge([
+      part(tube(0.1, 0.14, 1.4, 8), STREET_PALETTE.trunk, 0, 0.7 + CURB_HEIGHT, 0),
+      part(new CylinderGeometry(0.42, 0.42, 0.04, 14), STREET_PALETTE.trunk, 0, CURB_HEIGHT + 0.02, 0),
+      ...CANOPY.map(([x, y, z, r, light]) => part(ball(r, 1), light ? STREET_PALETTE.leafLight : STREET_PALETTE.leaf, x, y + CURB_HEIGHT, z)),
+    ]);
+  }
   return merge([
     part(new CylinderGeometry(0.1, 0.14, 1.4, 6), STREET_PALETTE.trunk, 0, 0.7 + CURB_HEIGHT, 0),
     part(new IcosahedronGeometry(0.85, 0), STREET_PALETTE.leaf, 0, 2.0 + CURB_HEIGHT, 0),

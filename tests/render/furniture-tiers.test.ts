@@ -1,7 +1,8 @@
-import { type BufferGeometry, Color, InstancedMesh, type Mesh, Raycaster, Scene, Vector3 } from 'three';
+import { CHAIR_SIZE } from '../../src/sim/nav/footprints';
+import { type BufferGeometry, Color, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../../src/render/scene/parts';
-import { ShopView, type LookTier, type TieredPiece } from '../../src/render/scene/shop';
+import { CHAIR, TABLE, ShopView, type LookTier, type TieredPiece } from '../../src/render/scene/shop';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade, getShopLayout, nextUpgradeCost, type ShopLayout } from '../../src/sim/upgrades';
 import type { GameState, UpgradeId } from '../../src/sim/types';
@@ -43,6 +44,7 @@ type Internals = {
   bookshelves: InstancedMesh;
   recordPlayers: InstancedMesh;
   sofas: InstancedMesh;
+  marbleTops: InstancedMesh;
 };
 
 function internals(shop: ShopView): Internals {
@@ -65,6 +67,7 @@ function meshes(shop: ShopView): Record<TieredPiece, InstancedMesh> {
     bookshelf: v.bookshelves,
     recordPlayer: v.recordPlayers,
     sofa: v.sofas,
+    marble: v.marbleTops,
   };
 }
 
@@ -145,6 +148,35 @@ describe('furniture and decor tier models', () => {
     shop.dispose();
   });
 
+  it('has the measures of TABLE and CHAIR, which the people who sit use', () => {
+    const shop = new ShopView(new Scene(), 'medium');
+    const v = internals(shop);
+    /** Height of the first face under a ray that falls at (x, z). */
+    const under = (geo: BufferGeometry, x: number, z: number, from = 2, up = false): number =>
+      new Raycaster(new Vector3(x, from, z), new Vector3(0, up ? 1 : -1, 0)).intersectObject(new Mesh(geo, new MeshBasicMaterial({ side: DoubleSide })))[0]!.point.y;
+    for (const t of TIERS) {
+      const chair = v.tiered('chair', t);
+      expect(under(chair, 0.1, 0.1), `seat ${t}`).toBeCloseTo(CHAIR.seatTop + (t >= 2 ? CHAIR.cushion : 0), 5);
+      expect(under(chair, 0, 0, 0, true), `under seat ${t}`).toBeCloseTo(CHAIR.seatBottom, 5);
+      const back = new Raycaster(new Vector3(0, 0.7, 1), new Vector3(0, 0, -1)).intersectObject(new Mesh(chair, new MeshBasicMaterial()))[0]!;
+      expect(back.point.z, `back ${t}`).toBeCloseTo(CHAIR.backFront, 5);
+      const table = v.tiered('table', t);
+      expect(under(table, 0.2, 0.1), `table ${t}`).toBeCloseTo(TABLE.top, 5);
+      expect(under(table, 0.2, 0.1, 0.1, true), `under table ${t}`).toBeCloseTo(TABLE.top - TABLE.edge[t].h, 5);
+      table.computeBoundingBox();
+      expect(table.boundingBox!.max.x, `rim ${t}`).toBeLessThanOrEqual(TABLE.edge[t].r + 1e-6);
+      expect(table.boundingBox!.max.x, `rim ${t}`).toBeGreaterThan(TABLE.edge[t].r * 0.94);
+    }
+    const tall = v.tiered('chair', 3);
+    tall.computeBoundingBox();
+    expect(tall.boundingBox!.max.y).toBeCloseTo(CHAIR.backTop, 5);
+    for (const slab of [1, 2] as const) {
+      const geo = v.tiered('marble', slab);
+      expect(under(geo, 0.3, 0)).toBeCloseTo(TABLE.top + TABLE.marble, 5);
+    }
+    shop.dispose();
+  });
+
   it('builds each tier once and reuses it', () => {
     const shop = new ShopView(new Scene(), 'medium');
     const v = internals(shop);
@@ -174,6 +206,8 @@ describe('ShopView tier swap', () => {
       const now = meshes(shop);
       for (const piece of Object.keys(now) as TieredPiece[]) {
         expect(now[piece], piece).toBe(before[piece]);
+        // The slab follows its own upgrade, not the look tier.
+        if (piece === 'marble') continue;
         expect(now[piece].geometry, `${piece} tier ${t}`).toBe(v.tiered(piece, t));
         (seen.get(piece) ?? seen.set(piece, new Set()).get(piece)!).add(now[piece].geometry);
       }
@@ -257,5 +291,99 @@ describe('ShopView tier swap', () => {
     expect(hit).toBeDefined();
     expect(shop.resolveHit(hit.object, hit.instanceId)).toEqual({ kind: 'table', tableId: table.id });
     shop.dispose();
+  });
+});
+
+/** Triangles per tier before the bevels (#264): Thấp must never draw more. */
+const PLAIN_TRIANGLES: Partial<Record<TieredPiece, readonly [number, number, number]>> = {
+  table: [96, 108, 116],
+  chair: [72, 84, 96],
+  parasol: [64, 64, 88],
+  plant: [72, 112, 92],
+  painting: [56, 80, 80],
+  neon: [28, 40, 40],
+  bookshelf: [156, 204, 212],
+  recordPlayer: [88, 116, 116],
+  sofa: [72, 108, 108],
+};
+
+describe('bevelled furniture (#264)', () => {
+  it('keeps the plain models at Thấp and stays small at Vừa', () => {
+    const low = new ShopView(new Scene(), 'low');
+    const shop = new ShopView(new Scene(), 'medium');
+    for (const [piece, counts] of Object.entries(PLAIN_TRIANGLES) as [TieredPiece, readonly number[]][]) {
+      TIERS.forEach((t, i) => {
+        expect(triangles(internals(low).tiered(piece, t)), `${piece} ${t}`).toBe(counts[i]);
+        const fine = internals(shop).tiered(piece, t);
+        expect(triangles(fine), `${piece} ${t}`).toBeGreaterThan(counts[i]!);
+        expect(triangles(fine), `${piece} ${t}`).toBeLessThanOrEqual(piece === 'plant' ? 500 : 800);
+      });
+    }
+    // A crowd of 28 tables and 56 chairs still leaves most of the 150,000 triangles of a frame.
+    expect(28 * triangles(internals(shop).tiered('table', 3)) + 56 * triangles(internals(shop).tiered('chair', 3))).toBeLessThan(20_000);
+    low.dispose();
+    shop.dispose();
+  });
+
+  it('cuts 0.018 m off the edges, and nothing off the size', () => {
+    const low = new ShopView(new Scene(), 'low');
+    const shop = new ShopView(new Scene(), 'medium');
+    for (const piece of Object.keys(PLAIN_TRIANGLES) as TieredPiece[]) {
+      // The leaves of a plant are another shape.
+      if (piece === 'plant') continue;
+      for (const t of TIERS) {
+        const [a, b] = [internals(low).tiered(piece, t), internals(shop).tiered(piece, t)];
+        a.computeBoundingBox();
+        b.computeBoundingBox();
+        for (const side of ['min', 'max'] as const) {
+          // A round top with more sides reaches a little further along z, never past its radius.
+          expect(b.boundingBox![side].distanceTo(a.boundingBox![side]), `${piece} ${t} ${side}`).toBeLessThan(0.03);
+          expect(b.boundingBox![side].y, `${piece} ${t} ${side}`).toBeCloseTo(a.boundingBox![side].y, 5);
+        }
+      }
+    }
+    // The seat of a chair: flat to within the bevel of its edge, rounded there.
+    const chair = internals(shop).tiered('chair', 1);
+    const [pos, nor] = [chair.getAttribute('position'), chair.getAttribute('normal')];
+    const slanted: number[] = [];
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(pos.getY(i) - CHAIR.seatTop) < 1e-5 && nor.getY(i) > 0.99) slanted.push(Math.max(Math.abs(pos.getX(i)), Math.abs(pos.getZ(i))));
+    }
+    expect(Math.max(...slanted)).toBeCloseTo(CHAIR_SIZE / 2 - 0.018, 5);
+    low.dispose();
+    shop.dispose();
+  });
+
+  it('changes every piece in place with the quality, also the machines and the counter', () => {
+    const state = furnished();
+    const shop = new ShopView(new Scene(), 'medium');
+    shop.update(state, 0, 0, 0);
+    const total = (): number => {
+      let n = 0;
+      shop.root.traverse((o) => {
+        if (o instanceof Mesh) n += triangles(o.geometry as BufferGeometry) * (o instanceof InstancedMesh ? o.count : 1);
+      });
+      return n;
+    };
+    const plain = new ShopView(new Scene(), 'low');
+    plain.update(state, 0, 0, 0);
+    const [tables, draws, fine] = [internals(shop).tables, drawn(shop), total()];
+    shop.setQuality('low');
+    const low = total();
+    expect(low).toBeLessThan(fine * 0.6);
+    // Nothing is left bevelled: the same as a shop opened at Thấp.
+    let opened = 0;
+    plain.root.traverse((o) => {
+      if (o instanceof Mesh) opened += triangles(o.geometry as BufferGeometry) * (o instanceof InstancedMesh ? o.count : 1);
+    });
+    expect(low).toBe(opened);
+    expect(internals(shop).tables).toBe(tables);
+    expect(internals(shop).tables.geometry).not.toBe(internals(plain).tables.geometry);
+    expect(signature(internals(shop).chairs.geometry)).toBe(signature(internals(plain).chairs.geometry));
+    shop.setQuality('medium');
+    expect(total()).toBe(fine);
+    expect(drawn(shop)).toBe(draws);
+    shop.dispose();
+    plain.dispose();
   });
 });
