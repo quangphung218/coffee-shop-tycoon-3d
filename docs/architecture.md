@@ -1183,7 +1183,7 @@ Số đo trước/sau: [reports/service-worker.md](reports/service-worker.md).
 - Nhân vật (`src/render/actors/rig.ts`, #264) là một `SkinnedMesh` với 11 xương: hông, thân, đầu, hai cánh tay trên, hai cẳng tay, hai đùi, hai cẳng chân. Hệ thống lấy nhân vật từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.
   - Mọi người dùng chung buffer vị trí, pháp tuyến, trọng số xương và một vật liệu màu theo đỉnh. Mỗi người chỉ giữ buffer màu của mình.
   - Không `dispose` geometry của một người khi cảnh còn chạy. Three.js sẽ xoá buffer chung của mọi người.
-  - Mức Thấp dùng cùng bộ xương với lưới ít đoạn hơn (`setDetail`), trung bình khoảng 1.020 tam giác mỗi khách thay vì khoảng 3.360. `tests/render/body.test.ts` giữ hai trần: 5.000 tam giác mỗi người, và mức Thấp không nặng hơn trước khi có mặt và tóc.
+  - Mức Thấp dùng cùng bộ xương với lưới ít đoạn hơn (`setDetail`), trung bình khoảng 1.000 tam giác mỗi khách thay vì khoảng 2.700. `tests/render/body.test.ts` giữ hai trần: 5.000 tam giác mỗi người, và mức Thấp không nặng hơn trước khi có mặt và tóc.
   - Mắt, má, lông mày và miệng là hai mesh màu theo đỉnh, dùng `SHARED_MATERIAL`. `FACES` giữ số đo của năm tâm trạng. Đốm sáng nằm trong mesh mắt, nên chớp mắt khép cả hai.
   - Có 5 kiểu tóc (`HAIR_STYLES`), chọn theo `look`. Dưới mũ, mọi người dùng một mái tóc chung nằm gọn trong mũ. Mức Thấp ẩn mái tóc đó.
   - `addRim` thêm viền sáng ấm vào vật liệu của thân, tóc và phụ kiện. Mọi vật liệu này dùng một hàm, nên chung một shader program.
