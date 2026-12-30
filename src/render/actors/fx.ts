@@ -283,7 +283,7 @@ class Coin {
     ctx.strokeStyle = INK;
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.font = `700 ${Math.round(h * 0.56)}px Nunito, system-ui, sans-serif`;
+    ctx.font = `700 ${Math.round(h * 0.56)}px 'Nunito Canvas', system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, w / 2, h / 2 + 2, w - line * 6);

@@ -19,6 +19,8 @@ interface FakeEl {
   classList: { add(c: string): void; contains(c: string): boolean };
   style: { setProperty(): void };
   querySelector(sel: string): FakeEl;
+  querySelectorAll(sel: string): FakeEl[];
+  setAttribute(name: string, value: string): void;
   addEventListener(type: string, fn: () => void): void;
   click(): void;
   focus(): void;
@@ -38,6 +40,8 @@ function el(): FakeEl {
       if (!kids.has(sel)) kids.set(sel, el());
       return kids.get(sel)!;
     },
+    querySelectorAll: () => [],
+    setAttribute: () => undefined,
     addEventListener: (type, fn) => void (type === 'click' && clicks.push(fn)),
     click: () => clicks.forEach((fn) => fn()),
     focus: () => undefined,
@@ -128,7 +132,7 @@ describe('#134 boot screen language', () => {
       head: { appendChild: (l: Record<string, string>) => links.push(l) },
     };
     const window: Record<string, unknown> = { addEventListener: (type: string, fn: (e: unknown) => void) => type === 'error' && errors.push(fn) };
-    const script = BOOT_SCRIPT.replace('/*CST_ASSETS*/ { boot: [], scene: [], en: [] }', '{"boot":[["assets/index-x.js",10]],"scene":[],"en":[["assets/en-x.js",5]]}');
+    const script = BOOT_SCRIPT.replace('/*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] }', '{"boot":[["assets/index-x.js",10]],"scene":[],"en":[["assets/en-x.js",5]]}');
     new Function('window', 'document', 'localStorage', 'navigator', 'location', 'setTimeout', 'PerformanceObserver', script)(
       window, document, stored({ language: lang }), {}, { origin: 'http://x' }, () => 0, undefined,
     );

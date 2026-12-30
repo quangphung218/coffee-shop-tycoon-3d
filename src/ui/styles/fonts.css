@@ -1,0 +1,107 @@
+/* Nunito, latin + vietnamese subsets only, 400 and 700 (600 and 800 render
+   with 700; 800 alone would add ~23 KB woff2). The rules of @fontsource/nunito
+   say font-display: swap, which redraws the menu in another font about 0.35 s
+   in (#263), so they are written out here with `optional`: a font that is not
+   there for the first paint (a first visit) is kept for the next one.
+   `optional` waits only for a face already on its way: without the preload
+   of the boot script (index.html), Chrome keeps the fallback on every visit.
+   A first visit does not ask for them at all (tokens.css). */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: optional;
+  font-weight: 400;
+  src: url('@fontsource/nunito/files/nunito-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: optional;
+  font-weight: 400;
+  src: url('@fontsource/nunito/files/nunito-vietnamese-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: optional;
+  font-weight: 700;
+  src: url('@fontsource/nunito/files/nunito-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: optional;
+  font-weight: 700;
+  src: url('@fontsource/nunito/files/nunito-vietnamese-700-normal.woff2') format('woff2');
+}
+/* The same files for canvases (sign, bubbles, the shared picture), which are
+   drawn once document.fonts.load() is through. A face that came too late for
+   the first paint stays unused under `optional`, also on a canvas. */
+@font-face {
+  font-family: 'Nunito Canvas';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/nunito/files/nunito-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito Canvas';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/nunito/files/nunito-vietnamese-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito Canvas';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('@fontsource/nunito/files/nunito-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito Canvas';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('@fontsource/nunito/files/nunito-vietnamese-700-normal.woff2') format('woff2');
+}
+/* The device's font with Nunito's sizes, so the first visit wraps its lines
+   like the later ones. Widths measured on the menu's texts against Arial;
+   Roboto (Android has no Arial) is about 1.5 % narrower. Ascent and descent
+   are Nunito's 1.011 and 0.353 em over size-adjust. */
+@font-face {
+  font-family: 'Nunito Fallback';
+  font-weight: 400;
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  size-adjust: 99%;
+  ascent-override: 102.1%;
+  descent-override: 35.7%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Nunito Fallback';
+  font-weight: 700;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  size-adjust: 96.3%;
+  ascent-override: 105%;
+  descent-override: 36.7%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Nunito Fallback Android';
+  font-weight: 400;
+  src: local('Roboto'), local('Roboto-Regular');
+  size-adjust: 100.5%;
+  ascent-override: 100.6%;
+  descent-override: 35.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Nunito Fallback Android';
+  font-weight: 700;
+  src: local('Roboto Bold'), local('Roboto-Bold');
+  size-adjust: 97.8%;
+  ascent-override: 103.4%;
+  descent-override: 36.1%;
+  line-gap-override: 0%;
+}

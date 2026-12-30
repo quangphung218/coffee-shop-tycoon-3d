@@ -3,7 +3,7 @@ import { isPersistentStorage, type StorageLike } from '../../save/storage';
 import { transferUrl } from '../../save/transferLink';
 import { IMPORT_MAX_BYTES, decodeTransfer, encodeTransfer, importSave, readImport, type ImportErrorKind, type TransferErrorKind } from '../../save/transfer';
 import type { GameState } from '../../sim/types';
-import { h, isAriaDisabled, setChildren, uid } from '../core/dom';
+import { h, setChildren, uid } from '../core/dom';
 import { downloadText, saveFileName } from '../core/download';
 import type { MessageKey } from '../../i18n/vi';
 import { formatSavedAt } from '../core/format';
@@ -542,16 +542,13 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
         class: 'btn btn-primary',
         attrs: { type: 'button', 'data-action': 'load', 'aria-label': slotActionName(t('screens.load.loadVerb'), info) },
         on: {
-          click: () => {
-            if (isAriaDisabled(loadBtn)) return;
-            load(info, item);
-          },
+          click: () => scene.enter(loadBtn, () => load(info, item)),
         },
       },
       icon('i-speed-1'),
       t('screens.load.loadVerb'),
     );
-    // Loading drops straight into the shop, so it waits for the 3D scene.
+    // Loading drops straight into the shop, so the tap waits for the 3D scene.
     scene.bind(loadBtn);
     const exportBtn = h(
       'button',
