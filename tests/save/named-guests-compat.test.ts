@@ -107,6 +107,7 @@ describe('named guests in a save (#246)', () => {
 
   it.each([7, undefined])('an object that comes after a load with gift %j and away stands in the shop', (gift) => {
     const s = load({ day: 5, namedGuests: { suong: { ...good, visits: 3, good: 3, gift, away: true } } });
+    expect('away' in s.namedGuests!.suong!).toBe(false);
     dispatch(s, { type: 'apply_restock' });
     dispatch(s, { type: 'start_day' });
     const c = spawnCustomer(s)!;
