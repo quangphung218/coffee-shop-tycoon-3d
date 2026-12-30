@@ -2602,6 +2602,10 @@ async function checkContinueWaiting(browser, viewport, save, results) {
   }
 }
 
+/** Phones held upright where the card once covered the bulbs (#263), between the heights of the CSS queries too. */
+const BULB_SIZES = [[360, 640], [360, 720], [390, 720], [412, 732], [360, 800], [390, 844], [412, 915]];
+/** Free pixels under the bulbs: another device's font can make the card a line or so taller. */
+const BULB_ROOM = 8;
 /** Widths of the no-wrap check on the Main Menu (UX-309). */
 const MENU_VIEWPORTS = [
   { width: 390, height: 844 },
@@ -2651,6 +2655,42 @@ async function checkMainMenu(browser, viewport, save, results) {
     if (!(detail ?? '').includes(L('screens.menu.openNow'))) fails.push(`"Tiếp tục" detail "${detail}" is not the open-door one`);
     results.push({ viewport: size, screen: 'Màn hình chính: nhãn nút một dòng', pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
     await checkScreen(page, results, size, 'Màn hình chính', { frame: root, scrollers: [root] });
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * #263: the bulbs are the only progress display, so the menu card covers none
+ * at any phone size. three.js does not arrive: the bulbs leave with the street
+ * picture 1 s after the scene is in (STREET_GONE_MS in main.ts).
+ */
+async function checkBulbs(browser, save, results) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await context.addInitScript(
+    ({ save, settings }) => {
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+      localStorage.setItem(save.key, save.text);
+    },
+    { save, settings: TEXT_SIZE_SETTINGS },
+  );
+  try {
+    const page = await context.newPage();
+    await page.route(THREE_CHUNK, () => {});
+    await page.goto(URL_BASE);
+    await page.locator('nav.w-menu .menu-list .btn-primary').waitFor();
+    const fails = [];
+    for (const [width, height] of BULB_SIZES) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      const m = await page.evaluate((room) => {
+        const top = document.querySelector('nav.w-menu').getBoundingClientRect().top - room;
+        const bulbs = [...document.querySelectorAll('#bulbs circle')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
+        return { shown: bulbs.length, under: bulbs.filter((r) => r.bottom > top).length };
+      }, BULB_ROOM);
+      if (m.shown !== 18 || m.under > 0) fails.push(`${width}×${height}: ${m.shown} bulbs, ${m.under} under the card`);
+    }
+    results.push({ viewport: '360–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: fails.length === 0, detail: `${BULB_SIZES.length} cỡ màn`, fails });
   } finally {
     await context.close();
   }
@@ -4313,6 +4353,12 @@ const JOBS = [
         out.error(`${viewport.width}×${viewport.height}: ${err.stack ?? err}`);
         overflow.push({ viewport: `${viewport.width}×${viewport.height}`, screen: 'Lỗi tải tiếng Anh', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
+    }
+    try {
+      await checkBulbs(browser, menu, overflow);
+    } catch (err) {
+      out.error(`bulbs: ${err.stack ?? err}`);
+      overflow.push({ viewport: '360–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
     }
     for (const viewport of MENU_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
