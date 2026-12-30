@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, ConeGeometry } from 'three';
 import { COUNTER_DEPTH, COUNTER_TOP_DEPTH, COUNTER_TOP_EXTRA, MACHINE_SIZE } from '../../sim/nav/footprints';
 import type { LayoutMachine, MachineKind } from '../../sim/upgrades';
-import { PALETTE, box, cyl, merge, part } from './parts';
+import { FINE, type Kit, PALETTE, ball, box, merge, part, tube } from './parts';
 
 /**
  * Machines on the back counter and the front counter, one merged geometry
@@ -65,13 +65,8 @@ function plinth(kind: MachineKind, tier: number): BufferGeometry {
   return part(box(size.width - 0.02, 0.04, size.depth - 0.02), tier >= 3 ? PALETTE.gold : PALETTE.steel, 0, MACHINE_Y + 0.02, 0);
 }
 
-/** Open tube: no caps where a lid or a base hides them. */
-function tube(rTop: number, rBottom: number, h: number, segments: number): CylinderGeometry {
-  return new CylinderGeometry(rTop, rBottom, h, segments, 1, true);
-}
-
 /** Tier 2 adds a pressure gauge; quality (better_machine level) sets the colours and the cups on top. */
-function espressoGeometry(quality: number, tier: number): BufferGeometry {
+function espressoGeometry(quality: number, tier: number, { box, cyl }: Kit): BufferGeometry {
   const [body, accent] = MACHINE_TIERS[Math.min(quality, MACHINE_TIERS.length - 1)]!;
   const y = MACHINE_Y;
   const parts: BufferGeometry[] = [
@@ -87,7 +82,7 @@ function espressoGeometry(quality: number, tier: number): BufferGeometry {
     part(cyl(0.012, 0.012, 0.07, 6), PALETTE.steelDark, -0.17, y + 0.2, 0.34),
     part(cyl(0.05, 0.045, 0.1, 8), PALETTE.cup, -0.2, y + 0.11, 0.32),
   ];
-  if (quality >= 1) parts.push(part(new IcosahedronGeometry(0.08, 0), accent, 0.33, y + 0.5, 0.29));
+  if (quality >= 1) parts.push(part(ball(0.08), accent, 0.33, y + 0.5, 0.29));
   if (quality >= 2) parts.push(part(new ConeGeometry(0.16, 0.32, 8), accent, -0.25, y + 0.84, -0.05, 0, Math.PI));
   if (quality >= 3) parts.push(part(new ConeGeometry(0.16, 0.32, 8), accent, 0.25, y + 0.84, -0.05, 0, Math.PI));
   if (tier >= 2) {
@@ -100,7 +95,7 @@ function espressoGeometry(quality: number, tier: number): BufferGeometry {
 }
 
 /** Tier 2 adds a steam wand. */
-function fastGeometry(quality: number, tier: number): BufferGeometry {
+function fastGeometry(quality: number, tier: number, { box, cyl }: Kit): BufferGeometry {
   const [body, accent] = MACHINE_TIERS[Math.min(quality, MACHINE_TIERS.length - 1)]!;
   const y = MACHINE_Y;
   const parts: BufferGeometry[] = [
@@ -119,7 +114,7 @@ function fastGeometry(quality: number, tier: number): BufferGeometry {
 }
 
 /** Bean grinder: squat body, a tapered bean hopper on top and a dosing chute. Tier 2 has a bigger hopper. */
-function grinderGeometry(tier: number): BufferGeometry {
+function grinderGeometry(tier: number, { box, cyl }: Kit): BufferGeometry {
   const y = MACHINE_Y;
   const parts: BufferGeometry[] = [
     part(box(0.3, 0.1, 0.42), PALETTE.steelDark, 0, y + 0.05, 0),
@@ -141,7 +136,7 @@ function grinderGeometry(tier: number): BufferGeometry {
 }
 
 /** Smoothie blender: motor base, a glass jar and a lid. Tier 2 has two jars on a wider base. */
-function blenderGeometry(tier: number): BufferGeometry {
+function blenderGeometry(tier: number, { box, cyl }: Kit): BufferGeometry {
   const y = MACHINE_Y;
   if (tier < 2) {
     return merge([
@@ -167,7 +162,7 @@ function blenderGeometry(tier: number): BufferGeometry {
 }
 
 /** Pastry display: a wood cabinet with a glazed frame and treats on two shelves; three from tier 2. */
-function pastryCaseGeometry(tier: number): BufferGeometry {
+function pastryCaseGeometry(tier: number, { box }: Kit): BufferGeometry {
   const y = MACHINE_Y;
   const w = 0.56;
   const d = 0.42;
@@ -189,7 +184,7 @@ function pastryCaseGeometry(tier: number): BufferGeometry {
   const treats = [PALETTE.gold, PALETTE.coffee, PALETTE.coral];
   for (let s = 0; s < shelves; s++) {
     for (let i = 0; i < 3; i++) {
-      parts.push(part(new IcosahedronGeometry(0.05, 0), treats[(i + 2 * s) % 3]!, -0.16 + i * 0.16, y + 0.2 + s * 0.18, 0));
+      parts.push(part(ball(0.05), treats[(i + 2 * s) % 3]!, -0.16 + i * 0.16, y + 0.2 + s * 0.18, 0));
     }
   }
   if (tier >= 2) parts.push(plinth('pastry_case', tier));
@@ -198,7 +193,7 @@ function pastryCaseGeometry(tier: number): BufferGeometry {
 }
 
 /** Ice maker: a white chest with a steel lid, a window hatch and a cold-blue badge. Tier 2 adds a mint light strip. */
-function iceMakerGeometry(tier: number): BufferGeometry {
+function iceMakerGeometry(tier: number, { box }: Kit): BufferGeometry {
   const y = MACHINE_Y;
   const w = 0.46;
   const d = 0.42;
@@ -207,7 +202,7 @@ function iceMakerGeometry(tier: number): BufferGeometry {
     part(box(w + 0.02, 0.06, d + 0.02), PALETTE.steel, 0, y + 0.53, 0),
     part(box(0.26, 0.18, 0.02), PALETTE.glass, 0, y + 0.22, d / 2),
     part(box(0.28, 0.03, 0.04), PALETTE.steelDark, 0, y + 0.12, d / 2),
-    part(new IcosahedronGeometry(0.05, 0), PALETTE.mint, 0, y + 0.4, d / 2 + 0.01),
+    part(ball(0.05), PALETTE.mint, 0, y + 0.4, d / 2 + 0.01),
   ];
   if (tier >= 2) {
     parts.push(plinth('ice_maker', tier));
@@ -221,7 +216,7 @@ function iceMakerGeometry(tier: number): BufferGeometry {
  * Dishwasher: a steel box with a front door, a handle bar and a control strip.
  * Tier 2 adds a glass rack on top; at tier 3 the star takes the place of the gold light.
  */
-function dishwasherGeometry(tier: number): BufferGeometry {
+function dishwasherGeometry(tier: number, { box }: Kit): BufferGeometry {
   const y = MACHINE_Y;
   const w = 0.54;
   const d = 0.42;
@@ -232,7 +227,7 @@ function dishwasherGeometry(tier: number): BufferGeometry {
     part(box(w - 0.06, 0.08, 0.02), PALETTE.mint, 0, y + 0.56, d / 2),
   ];
   if (tier >= 3) parts.push(star(0.035, w / 2 - 0.08, y + 0.56, d / 2 + 0.011));
-  else parts.push(part(new IcosahedronGeometry(0.03, 0), PALETTE.gold, w / 2 - 0.08, y + 0.56, d / 2 + 0.01));
+  else parts.push(part(ball(0.03), PALETTE.gold, w / 2 - 0.08, y + 0.56, d / 2 + 0.01));
   if (tier >= 2) {
     parts.push(plinth('dishwasher', tier));
     parts.push(part(box(0.44, 0.03, 0.3), PALETTE.steel, 0, y + 0.615, 0));
@@ -249,7 +244,7 @@ export const COLD_BREW_TOWER_HEIGHT = 0.96;
  * on top, a drip tube, a coffee chamber in the middle and a carafe on the base.
  * Tier 2 adds a poured glass of cold brew on the base.
  */
-function coldBrewTowerGeometry(tier: number): BufferGeometry {
+function coldBrewTowerGeometry(tier: number, { box, cyl }: Kit): BufferGeometry {
   const y = MACHINE_Y;
   const h = COLD_BREW_TOWER_HEIGHT;
   // From tier 2 the base is 0.005 narrower and higher than the plinth (same width and top), so no face is shared.
@@ -284,7 +279,7 @@ function coldBrewTowerGeometry(tier: number): BufferGeometry {
 }
 
 /** Oven: a steel box with a glass door, a handle bar and a control panel with two knobs. Tier 2 adds a tray of cookies on top. */
-function ovenGeometry(tier: number): BufferGeometry {
+function ovenGeometry(tier: number, { box, cyl }: Kit): BufferGeometry {
   const y = MACHINE_Y;
   const d = 0.42;
   const front = d / 2;
@@ -310,27 +305,27 @@ function ovenGeometry(tier: number): BufferGeometry {
 }
 
 /** Merged geometry of one machine or piece of equipment, sitting on the back counter, in the look of its tier. */
-export function machineGeometry(m: LayoutMachine): BufferGeometry {
+export function machineGeometry(m: LayoutMachine, kit: Kit = FINE): BufferGeometry {
   const tier = lookTier(m.tier);
   switch (m.kind) {
     case 'espresso':
-      return espressoGeometry(m.quality, tier);
+      return espressoGeometry(m.quality, tier, kit);
     case 'fast':
-      return fastGeometry(m.quality, tier);
+      return fastGeometry(m.quality, tier, kit);
     case 'grinder':
-      return grinderGeometry(tier);
+      return grinderGeometry(tier, kit);
     case 'blender':
-      return blenderGeometry(tier);
+      return blenderGeometry(tier, kit);
     case 'pastry_case':
-      return pastryCaseGeometry(tier);
+      return pastryCaseGeometry(tier, kit);
     case 'ice_maker':
-      return iceMakerGeometry(tier);
+      return iceMakerGeometry(tier, kit);
     case 'dishwasher':
-      return dishwasherGeometry(tier);
+      return dishwasherGeometry(tier, kit);
     case 'cold_brew_tower':
-      return coldBrewTowerGeometry(tier);
+      return coldBrewTowerGeometry(tier, kit);
     case 'oven':
-      return ovenGeometry(tier);
+      return ovenGeometry(tier, kit);
   }
 }
 
@@ -338,7 +333,7 @@ export function machineGeometry(m: LayoutMachine): BufferGeometry {
  * Front counter, `level` big_counter levels wide. Tier 2 adds a wood front
  * panel, a menu board and a steel kick plinth; tier 3 a gold plinth and a star.
  */
-export function counterGeometry(width: number, level: number, tierIn = 1): BufferGeometry {
+export function counterGeometry(width: number, level: number, tierIn = 1, { box, cyl }: Kit = FINE): BufferGeometry {
   const tier = lookTier(tierIn);
   const parts = [
     part(box(width, COUNTER_HEIGHT - 0.06, COUNTER_DEPTH), PALETTE.wood, 0, (COUNTER_HEIGHT - 0.06) / 2, 0),
@@ -352,7 +347,7 @@ export function counterGeometry(width: number, level: number, tierIn = 1): Buffe
   for (let i = 0; i < level; i++) {
     const x = -width / 2 + 0.5 + i * 0.6;
     parts.push(part(cyl(0.2, 0.2, 0.03, 10), PALETTE.cup, x, COUNTER_HEIGHT + 0.015, 0.1));
-    parts.push(part(new IcosahedronGeometry(0.1, 0), 0xd99a4e, x, COUNTER_HEIGHT + 0.09, 0.1));
+    parts.push(part(ball(0.1), 0xd99a4e, x, COUNTER_HEIGHT + 0.09, 0.1));
   }
   if (tier >= 2) {
     const front = COUNTER_DEPTH / 2;

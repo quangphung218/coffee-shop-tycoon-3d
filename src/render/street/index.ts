@@ -145,7 +145,15 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
   const spots = propSpots();
   const treeSpots = spots.filter((s) => s.kind === 'tree');
   const lampSpots = spots.filter((s) => s.kind === 'lamp');
-  const trees = new InstancedMesh(keep(treeGeometry()), SHARED_MATERIAL, treeSpots.length);
+  const trees = new InstancedMesh(new BufferGeometry(), SHARED_MATERIAL, treeSpots.length);
+  let quality = options.quality;
+  /** Round trees, and the plain ones of low quality; each built when first shown. */
+  const treeLooks: { fine?: BufferGeometry; low?: BufferGeometry } = {};
+  const dressTrees = (): void => {
+    const low = quality === 'low';
+    trees.geometry = treeLooks[low ? 'low' : 'fine'] ??= keep(treeGeometry(low));
+    trees.computeBoundingSphere();
+  };
   treeSpots.forEach((s, i) => {
     m4.makeRotationY(hash01(i + 5) * Math.PI * 2);
     const k = 0.85 + hash01(i + 9) * 0.35;
@@ -163,6 +171,7 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
     lamps.setMatrixAt(i, m4);
     bulbs.setMatrixAt(i, m4);
   });
+  dressTrees();
   for (const mesh of [trees, lamps, bulbs]) {
     mesh.castShadow = mesh !== bulbs;
     mesh.computeBoundingSphere();
@@ -196,7 +205,6 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
 
   const light = createLighting();
 
-  let quality = options.quality;
   let density: Readonly<StreetDensity> = densityFor(options.quality);
   let time = 0;
 
@@ -291,6 +299,7 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
       quality = q;
       for (const w of walkers) w.char.setDetail(q === 'low');
       rain.setQuality(q);
+      dressTrees();
       applyDensity();
       placeVehicles();
       placeWalkers();

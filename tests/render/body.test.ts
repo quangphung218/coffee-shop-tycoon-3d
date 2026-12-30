@@ -89,6 +89,8 @@ describe('triangles of one person', () => {
   const LIMIT = 5000;
   /** The boxy body before this one drew this many triangles at every quality, in 16 draw calls or more. */
   const BEFORE = 3300;
+  /** The average guest at low quality before they had faces and hair styles. */
+  const BASE_LOW = { triangles: 1033.73, calls: 14 / 3 };
 
   it('stays within the limit with every hair style, outfit and full hands', () => {
     for (const o of OUTFITS) {
@@ -106,6 +108,23 @@ describe('triangles of one person', () => {
       ch.showProps('carry_tray');
       expect(cost(ch).triangles).toBeLessThan(BEFORE / 2);
     }
+  });
+
+  it('draws at low quality no more than before the faces and the hair (#264)', () => {
+    let [sum, calls, n] = [0, 0, 0];
+    for (let look = 0; look < 10; look++) {
+      for (const persona of [undefined, ...PERSONA_IDS]) {
+        const ch = createCharacter({ role: 'customer', look, persona, low: true });
+        ch.setMood(MOODS[look % MOODS.length]!);
+        ch.showProps('queue');
+        sum += cost(ch).triangles;
+        calls += cost(ch).calls;
+        n++;
+      }
+    }
+    // Averages of the same crowd on main f916e1c, counted with this function.
+    expect(sum / n).toBeLessThanOrEqual(BASE_LOW.triangles);
+    expect(calls / n).toBeLessThanOrEqual(BASE_LOW.calls + 1e-9);
   });
 
   it('takes at most six draw calls, one of them the whole body', () => {
@@ -323,7 +342,9 @@ describe('detail and dress', () => {
       ch.setDetail(true);
       expect(cost(ch).triangles).toBeLessThan(full);
       expect((['shirt', 'pants', 'skin', 'face', 'apron'] as const).map((s) => ch.colorOf(s))).toEqual(colors);
-      expect([slots(ch).hat.visible, slots(ch).hair.visible, slots(ch).accessory.visible]).toEqual(visible);
+      // The hair under a hat is only there at full detail: low has no mesh more than before #264.
+      const covered = visible[0] || o.persona === 'regular';
+      expect([slots(ch).hat.visible, slots(ch).hair.visible, slots(ch).accessory.visible]).toEqual([visible[0], !covered, visible[2]]);
       // Dressed again while low, then back to full: the full body wears the new clothes.
       ch.setLook({ role: 'customer', look: 5 });
       ch.setDetail(false);

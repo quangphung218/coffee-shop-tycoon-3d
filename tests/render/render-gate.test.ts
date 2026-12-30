@@ -1,4 +1,4 @@
-import { BufferGeometry, DirectionalLight, Scene, type InstancedBufferGeometry, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial } from 'three';
+import { BufferGeometry, DirectionalLight, InstancedBufferGeometry, Scene, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import { POSE_EPSILON, RenderGate, type GateFrame } from '../../src/render/scene/renderGate';
@@ -419,7 +419,7 @@ describe('World.update with the game paused (#111)', () => {
       frames(low.w, low.render, state, 1);
       expect(mesh.geometry.instanceCount, 'a second one for each who stands').toBe(high + people);
 
-      // Thấp chosen while their shader compiles.
+      // Thấp chosen while the shaders of the shadows and the lawn compile.
       const late = await world();
       late.compileAsync.mockImplementationOnce(() => {
         late.w.setQuality('low');
@@ -427,9 +427,11 @@ describe('World.update with the game paused (#111)', () => {
       });
       frames(late.w, late.render, state, 1);
       await groundLoaded();
-      expect(late.compileAsync).toHaveBeenCalledTimes(1);
+      expect(late.compileAsync).toHaveBeenCalledTimes(2);
       frames(late.w, late.render, state, 2);
       expect(late.scene.getObjectByName('contact-shadows')).toBeUndefined();
+      expect(late.scene.getObjectByName('grass')).toBeUndefined();
+      expect(late.scene.getObjectByName('lawn')!.visible).toBe(true);
 
       const gone = await world();
       const disposed = vi.spyOn(BufferGeometry.prototype, 'dispose');
@@ -437,7 +439,7 @@ describe('World.update with the game paused (#111)', () => {
       gone.w.dispose();
       disposed.mockClear();
       await groundLoaded();
-      expect(disposed).toHaveBeenCalledTimes(1);
+      expect(disposed.mock.contexts.filter((g) => g instanceof InstancedBufferGeometry)).toHaveLength(1);
       disposed.mockRestore();
     } finally {
       vi.doUnmock('../../src/render/scene/ground');

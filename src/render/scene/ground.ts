@@ -20,6 +20,7 @@ import {
 import type { ShopLayout } from '../../sim/upgrades';
 import type { Actors } from '../actors';
 import { BACK_COUNTER_HEIGHT, COUNTER_HEIGHT } from './equipment';
+import { Lawn } from './lawn';
 import { WALL_HEIGHT, WALL_LOW } from './parts';
 import { contactsFor } from './shadows';
 import type { ShopView } from './shop';
@@ -151,6 +152,8 @@ export type People = Pick<Actors, 'eachPerson'>;
 
 export class GroundShadows {
   readonly mesh: Mesh<InstancedBufferGeometry, MeshBasicMaterial>;
+  /** The grown lawn, in the same chunk: it shows and fades in with the shadows. */
+  readonly lawn: Lawn;
   private readonly buffer = new InstancedInterleavedBuffer(new Float32Array(MAX_CONTACTS * STRIDE), STRIDE);
   private quality: Quality;
   private layout: ShopLayout | null = null;
@@ -179,28 +182,40 @@ export class GroundShadows {
     this.mesh.renderOrder = -1;
     this.mesh.raycast = () => {};
     this.quality = quality;
+    this.lawn = new Lawn(scene, shop);
+    this.lawn.setFade(0);
+    if (shop.current) this.lawn.plant(shop.current);
   }
 
   /** The next update() puts the mesh back in the scene at a quality that draws it. */
   setQuality(quality: Quality): void {
     this.quality = quality;
     this.stale = true;
-    if (!contactsFor(quality)) this.mesh.removeFromParent();
+    if (!contactsFor(quality)) {
+      this.mesh.removeFromParent();
+      this.lawn.show(false);
+    }
   }
 
   /** 0 (not to be seen) to 1. */
   setFade(fade: number): void {
     this.mesh.material.opacity = fade;
+    this.lawn.setFade(fade);
   }
 
   /** Follows the shop and the people of this frame; `sunDir` points at the sun. Call after their update(). Allocates only on a new layout. */
   update(people: People, sunDir: readonly [number, number, number]): void {
     const layout = this.shop.current;
     if (!contactsFor(this.quality) || !layout) return;
-    if (!this.mesh.parent) this.scene.add(this.mesh);
+    if (!this.mesh.parent) {
+      this.scene.add(this.mesh);
+      this.lawn.show(true);
+    }
+    this.lawn.tint(this.shop.evening);
     const scale = this.shop.counterScale;
     if (this.stale || layout !== this.layout || scale !== this.counterScale || this.shop.giftsChanged) {
       this.stale = false;
+      if (layout !== this.layout) this.lawn.plant(layout);
       this.layout = layout;
       this.counterScale = scale;
       this.count = 0;
@@ -232,6 +247,7 @@ export class GroundShadows {
   }
 
   dispose(): void {
+    this.lawn.dispose();
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();

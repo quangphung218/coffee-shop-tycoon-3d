@@ -173,15 +173,19 @@ interface Detail {
   head: Round;
   trunk: Round;
   small: Round;
+  /** A lock of hair, an eye, a cheek. */
+  dot: Round;
+  /** Locks of the curly hair. */
+  curls: number;
   /** Sides of an arm or a leg. */
   sides: number;
   sheet: number;
-  /** Nose, ears, and brows and a mouth that curve. */
+  /** Nose, ears, brows and a mouth that curve, rounded soles, hair that shows under a hat. */
   fine: boolean;
 }
 const DETAILS: Readonly<Record<'full' | 'low', Detail>> = {
-  full: { head: { lon: 4, lat: 5 }, trunk: { lon: 4, lat: 4 }, small: { lon: 2, lat: 3 }, sides: 10, sheet: 6, fine: true },
-  low: { head: { lon: 2, lat: 3 }, trunk: { lon: 2, lat: 2 }, small: { lon: 1, lat: 2 }, sides: 6, sheet: 3, fine: false },
+  full: { head: { lon: 4, lat: 5 }, trunk: { lon: 4, lat: 4 }, small: { lon: 2, lat: 3 }, dot: { lon: 2, lat: 3 }, curls: 13, sides: 10, sheet: 6, fine: true },
+  low: { head: { lon: 2, lat: 3 }, trunk: { lon: 2, lat: 2 }, small: { lon: 1, lat: 2 }, dot: { lon: 1, lat: 1 }, curls: 7, sides: 6, sheet: 3, fine: false },
 };
 
 /** The shared part of a body at one detail: buffers, the colour slot of each vertex, and where the apron starts in the index. */
@@ -215,18 +219,20 @@ function buildBody(d: Detail): BodyMesh {
         [0.6, lx, 0, 0.05],
         [0.54, lx, 0, 0.076],
         [0.33, lx, 0, 0.072],
-        [0.28, lx, 0, 0.071],
+        ...(d.fine ? [[0.28, lx, 0, 0.071] as const] : []),
         [0.23, lx, 0, 0.069],
         [0.07, lx, 0, 0.066],
       ],
       d.sides,
     );
     s.on(SLOT.shoe, leg + 1).blob([lx, 0.055, 0.03], [0.066, 0.045, 0.105], [0.06, 0.045, 0.075], d.small);
-    s.on(SLOT.sole, leg + 1).blob([lx, 0.013, 0.03], [0.066, 0.013, 0.106], [0.06, 0.013, 0.075], { lon: d.small.lon, lat: 1 });
+    s.on(SLOT.sole, leg + 1);
+    if (d.fine) s.blob([lx, 0.013, 0.03], [0.066, 0.013, 0.106], [0.06, 0.013, 0.075], { lon: d.small.lon, lat: 1 });
+    else s.box(0.095, 0.026, 0.17, [lx, 0.013, 0.03]);
     // A short sleeve down to the elbow, and the bare arm out of it.
     const ax = (y: number): number => side * (SHOULDER_X + ((SHOULDER_Y - y) / (SHOULDER_Y - ELBOW_Y)) * (ELBOW_X - SHOULDER_X));
     const ring = (y: number, r: number): [number, number, number, number] => [y, ax(y), 0, r];
-    s.on(SLOT.shirt, arm, elbow).tube([ring(0.956, 0.001), ring(0.944, 0.034), ring(0.915, 0.053), ring(0.78, 0.055), ring(0.735, 0.054), ring(0.705, 0.052), ring(0.703, 0.038)], d.sides);
+    s.on(SLOT.shirt, arm, elbow).tube([ring(0.956, 0.001), ring(0.944, 0.034), ring(0.915, 0.053), ring(0.78, 0.055), ring(0.735, 0.054), ring(0.705, 0.052), ...(d.fine ? [ring(0.703, 0.038)] : [])], d.sides);
     s.on(SLOT.skin, arm, elbow).tube([ring(0.76, 0.04), ring(0.73, 0.04), ring(0.69, 0.04), ring(0.57, 0.036)], d.sides);
     s.on(SLOT.skin, arm + 1).blob([side * HAND_X, HAND_Y, 0], [0.05, 0.053, 0.05], [0.05, 0.053, 0.05], d.small);
   }
@@ -300,7 +306,7 @@ function faceGeometry(mood: Mood, d: Detail): BufferGeometry {
     s.on(INK);
     line(d.fine ? 3 : 1, side * EYE_X, BROW_Y + lift, 0.075, -arch, -side * tilt);
     const x = side * 0.128;
-    s.on(CHEEK).blob([x, 0.125, onFace(x, 0.125).z - 0.012], [0.03, 0.022, 0.018], [0.03, 0.022, 0.018], d.small);
+    s.on(CHEEK).blob([x, 0.125, onFace(x, 0.125).z - 0.012], [0.03, 0.022, 0.018], [0.03, 0.022, 0.018], d.dot);
   }
   s.on(INK);
   line(d.fine ? 5 : 3, 0, MOUTH_Y - curve / 3, width, curve, slant);
@@ -312,9 +318,8 @@ const EYE_Y = 0.185;
 const BROW_Y = 0.25;
 const MOUTH_Y = 0.098;
 
-/** How many styles of hair there are, and the locks of the curly one. */
+/** How many styles of hair there are. */
 export const HAIR_STYLES = 5;
-const CURLS = 13;
 /** How far a hat is outside the shape of the head: over the hair under it, also where few segments cut the corners. */
 const HAT_GAP = 0.022;
 
@@ -329,14 +334,16 @@ function looseParts(low: boolean): Record<string, BufferGeometry> {
     new Shape().blob([0, HEAD_MID, 0], [0.219 + gap, 0.21 + gap, 0.21 + gap], [0.19 + gap, 0.19 + gap, 0.19 + gap], d.head, tilt, 0, cut);
   const hair = (gap = 0.012): Shape => bowl(gap, -0.74, -0.14);
   /** Rounded lock of hair: a ball of half size `half`. */
-  const lock = (s: Shape, at: Vec3, half: Vec3, rz = 0, rx = 0): Shape => s.blob(at, half, half, d.small, rx, rz);
+  const lock = (s: Shape, at: Vec3, half: Vec3, rz = 0, rx = 0): Shape => s.blob(at, half, half, d.dot, rx, rz);
   /** Hair with a fringe swept to one side. */
   const fringed = (side: number): Shape => lock(hair(), [side * 0.03, 0.33, 0.115], [0.155, 0.06, 0.1], side * 0.16);
   const eyes = new Shape();
   // Local to the eyes' own height, so a blink scales them shut where they are.
   for (const x of [-EYE_X, EYE_X]) {
     const z = onFace(x, EYE_Y).z;
-    eyes.on(INK).blob([x, 0, z], [0.027, 0.039, 0.0124], [0.027, 0.039, 0.0124], d.small);
+    eyes.on(INK);
+    if (d.fine) eyes.blob([x, 0, z], [0.027, 0.039, 0.0124], [0.027, 0.039, 0.0124], d.dot);
+    else eyes.box(0.042, 0.066, 0.02, [x, 0, z]);
     eyes.on(GLINT).blob([x + 0.009, 0.014, z + 0.01], [0.0105, 0.0105, 0.006], [0.0105, 0.0105, 0.006], { lon: 1, lat: d.small.lon });
   }
   const coffee = (r: number, y: number): BufferGeometry => part(cyl(r, r, 0.01, 8), COFFEE_COLOR, 0, y, 0);
@@ -372,10 +379,10 @@ function looseParts(low: boolean): Record<string, BufferGeometry> {
   };
   // The hair styles: short, a bob, a bun, curls and a pony tail.
   const bob = fringed(1);
-  for (const x of [-0.2, 0.2]) lock(bob, [x, 0.13, 0.03], [0.045, 0.15, 0.1]);
+  for (const x of [-0.2, 0.2]) bob.blob([x, 0.13, 0.03], [0.045, 0.15, 0.1], [0.045, 0.15, 0.1], d.small);
   const curls = hair();
-  for (let i = 0; i < CURLS; i++) {
-    const down = i / (CURLS - 1);
+  for (let i = 0; i < d.curls; i++) {
+    const down = i / (d.curls - 1);
     const out = 0.215 * Math.sqrt(1 - (0.95 - down) ** 2);
     lock(curls, [Math.sin(i * 2.4) * out, 0.375 - 0.225 * down, Math.cos(i * 2.4) * out * (1 - 0.25 * down) - 0.06 * down], [0.085, 0.08, 0.085]);
   }
@@ -588,7 +595,9 @@ export class Character {
     const g = looseParts(this.low);
     this.face.geometry = g[`face_${this.mood}`]!;
     this.eyes.geometry = g.eyes!;
-    const covered = this.hatKind !== 'none' || (this.persona && ACCESSORIES[this.persona].spot === 'head');
+    const covered = this.hatKind !== 'none' || (this.persona !== undefined && ACCESSORIES[this.persona].spot === 'head');
+    // Low quality has no more meshes than before (#264): there a hat still hides the hair.
+    this.hair.visible = !covered || !this.low;
     this.hair.geometry = g[`hair_${covered ? 'hat' : ((this.look % HAIR_STYLES) + HAIR_STYLES) % HAIR_STYLES}`]!;
     if (this.hatKind !== 'none') this.hat.geometry = g[`hat_${this.hatKind}`]!;
     if (this.persona) this.accessory.geometry = g[ACCESSORIES[this.persona].geo]!;

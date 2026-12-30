@@ -5,24 +5,28 @@ import {
   Color,
   CylinderGeometry,
   DataTexture,
+  IcosahedronGeometry,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
   SRGBColorSpace,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Quality } from '../../save/settings';
+import { Shape } from '../actors/shape';
 import { PALETTE } from './palette';
 
 /**
- * Shared look of the shop scene: palette (palette.ts), the flat-shaded
- * vertex-colour materials, and helpers that bake a primitive's transform and
+ * Shared look of the shop scene: palette (palette.ts), the vertex-colour
+ * materials, and helpers that bake a primitive's transform and
  * colour so many parts merge into one geometry (src/render/scene/shop.ts,
  * facade.ts).
  *
- * The materials are MeshStandardMaterial (not Lambert): kept flat-shaded and
- * rough so they still read as hand-painted, but they pick up the soft
+ * The materials are MeshStandardMaterial (not Lambert): flat colours, rough,
+ * so they still read as hand-painted, shaded by the normals of the parts (#264), but they pick up the soft
  * ambient and faint reflections of `scene.environment` (environment.ts).
  * SHARED_MATERIAL is plain palette colour; only WOOD_MATERIAL (counters,
  * tables, chairs, wooden floor) adds a small generated grain, at 0 bytes to
@@ -86,7 +90,6 @@ export function grainTexture(): DataTexture {
 /** Flat palette colour for everything that is not wood: grass, walls, street, machines, people. */
 export const SHARED_MATERIAL = new MeshStandardMaterial({
   vertexColors: true,
-  flatShading: true,
   roughness: 0.82,
   metalness: 0,
 });
@@ -100,7 +103,6 @@ export const SHARED_MATERIAL = new MeshStandardMaterial({
  */
 export const WOOD_MATERIAL = new MeshStandardMaterial({
   vertexColors: true,
-  flatShading: true,
   roughness: 0.78,
   metalness: 0,
   map: grainTexture(),
@@ -128,7 +130,6 @@ export const GLOW_MATERIAL = new MeshBasicMaterial({ color: PALETTE.bulb });
 /** Window and door glass; smoother so it catches the environment, and ambient.ts raises its warm emissive in the evening. */
 export const GLASS_MATERIAL = new MeshStandardMaterial({
   vertexColors: true,
-  flatShading: true,
   roughness: 0.18,
   metalness: 0,
   emissive: 0xffb45e,
@@ -136,6 +137,7 @@ export const GLASS_MATERIAL = new MeshStandardMaterial({
 });
 
 const tmpColor = new Color();
+const tmpMatrix = new Matrix4();
 
 /** Bakes a transform and a flat colour into a primitive so parts can be merged. */
 export function part(geo: BufferGeometry, color: number, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0): BufferGeometry {
@@ -184,6 +186,63 @@ export function box(w: number, h: number, d: number): BoxGeometry {
   return new BoxGeometry(w, h, d);
 }
 
+/** How much of an edge bevel() cuts off, in metres. */
+export const BEVEL = 0.018;
+
+/** Box with its edges cut in one step: 44 triangles. */
+function bevel(w: number, h: number, d: number): BufferGeometry {
+  const r = Math.min(BEVEL, w / 3, h / 3, d / 3);
+  const geo = new Shape().blob([0, 0, 0], [w / 2, h / 2, d / 2], [r, r, r], { lon: 1, lat: 1 }).geometry();
+  // For merge(): every part has a UV.
+  return geo.setAttribute('uv', new BufferAttribute(new Float32Array(geo.getAttribute('position').count * 2), 2));
+}
+
+/** Smooth ball of 20 triangles, or 80 at `detail` 1. */
+export function ball(r: number, detail: 0 | 1 = 0): BufferGeometry {
+  const geo = new IcosahedronGeometry(r, detail);
+  return geo.setAttribute('normal', geo.getAttribute('position').clone().applyMatrix4(tmpMatrix.makeScale(1 / r, 1 / r, 1 / r)));
+}
+
+/** Round leaves of radius `r`: a core with twelve small balls on it, 320 triangles. */
+function leaves(r: number, color: number, x: number, y: number, z: number): BufferGeometry[] {
+  const parts = [part(ball(0.78 * r, 1), color, x, y, z)];
+  for (let i = 0; i < 12; i++) {
+    const up = 1 - (2 * i + 1) / 12;
+    const out = Math.sqrt(1 - up * up);
+    const small = (0.36 + 0.02 * ((i * 5) % 11)) * r;
+    const at = r - small;
+    parts.push(part(ball(small), color, x + Math.sin(i * 2.4) * out * at, y + up * at, z + Math.cos(i * 2.4) * out * at));
+  }
+  return parts;
+}
+
+/** Open tube: no caps, for trims, stems and legs. */
+export function tube(rTop: number, rBottom: number, h: number, segments: number): CylinderGeometry {
+  return new CylinderGeometry(rTop, rBottom, h, segments, 1, true);
+}
+
 export function cyl(rTop: number, rBottom: number, h: number, segments = 8): CylinderGeometry {
   return new CylinderGeometry(rTop, rBottom, h, segments);
+}
+
+/** The primitives the furniture is made of: FINE at Vừa and Cao (#264), PLAIN at Thấp, whose triangles must not grow. */
+export interface Kit {
+  box(w: number, h: number, d: number): BufferGeometry;
+  cyl(rTop: number, rBottom: number, h: number, segments?: number): BufferGeometry;
+  leaves(r: number, color: number, x: number, y: number, z: number): BufferGeometry[];
+  /** Sides of a table top. */
+  topSides: number;
+}
+
+export const PLAIN: Kit = { box, cyl, leaves: (r, color, x, y, z) => [part(ball(r), color, x, y, z)], topSides: 10 };
+export const FINE: Kit = {
+  box: bevel,
+  // Rods too thin to show their sides keep the few they have.
+  cyl: (rTop, rBottom, h, segments = 8) => cyl(rTop, rBottom, h, Math.max(rTop, rBottom) < 0.04 ? segments : Math.max(14, segments)),
+  leaves,
+  topSides: 20,
+};
+
+export function kitFor(quality: Quality): Kit {
+  return quality === 'low' ? PLAIN : FINE;
 }

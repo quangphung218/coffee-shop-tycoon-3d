@@ -3,9 +3,7 @@ import {
   CircleGeometry,
   Color,
   ConeGeometry,
-  CylinderGeometry,
   Group,
-  IcosahedronGeometry,
   InstancedMesh,
   LatheGeometry,
   type Material,
@@ -46,7 +44,7 @@ import { BACK_COUNTER_HEIGHT, COLD_BREW_TOWER_HEIGHT, COUNTER_HEIGHT, counterGeo
 import { GiftsView } from './gifts';
 import { lawnFactor } from './palette';
 import { FacadeView, doorGeometry, doorGlassGeometry, facadeColors } from './facade';
-import { GLASS_MATERIAL, GLOW_MATERIAL, PALETTE, SHARED_MATERIAL, WALL_HEIGHT, WALL_LOW, WOOD_MATERIAL, box, cyl, merge, part, recolor } from './parts';
+import { GLASS_MATERIAL, GLOW_MATERIAL, PALETTE, SHARED_MATERIAL, WALL_HEIGHT, WALL_LOW, WOOD_MATERIAL, type Kit, PLAIN, ball, box, cyl, kitFor, merge, part, recolor, tube } from './parts';
 
 export { SHARED_MATERIAL, machineGeometry };
 
@@ -111,38 +109,33 @@ function lookTier(tier: number): LookTier {
   return Math.max(1, Math.min(3, Math.floor(tier))) as LookTier;
 }
 
-/** Open tube: no caps, for trims and thin rods. */
-function tube(rTop: number, rBottom: number, h: number, segments: number): CylinderGeometry {
-  return new CylinderGeometry(rTop, rBottom, h, segments, 1, true);
-}
-
 /** Tier 2 lays a cloth with a coral runner over the top on a steel foot; tier 3 has a stone top with a gold rim and a gold foot. */
-function tableGeometry(tier: LookTier): BufferGeometry {
+function tableGeometry(tier: LookTier, { cyl, box, topSides }: Kit): BufferGeometry {
   const edge = TABLE.edge[tier];
   const y = TABLE_TOP_Y - edge.h / 2;
   const stem = part(cyl(0.06, 0.06, TABLE_TOP_Y - 0.08, 6), PALETTE.woodDark, 0, (TABLE_TOP_Y - 0.08) / 2, 0);
   const foot = (color: number): BufferGeometry => part(cyl(0.28, 0.3, 0.04, 8), color, 0, 0.02, 0);
   if (tier === 1) {
-    return merge([part(cyl(edge.r, edge.r, edge.h, 10), PALETTE.woodLight, 0, y, 0), stem, foot(PALETTE.woodDark)]);
+    return merge([part(cyl(edge.r, edge.r, edge.h, topSides), PALETTE.woodLight, 0, y, 0), stem, foot(PALETTE.woodDark)]);
   }
   if (tier === 2) {
     return merge([
-      part(cyl(edge.r - 0.02, edge.r, edge.h, 10), PALETTE.cream, 0, y, 0),
+      part(cyl(edge.r - 0.02, edge.r, edge.h, topSides), PALETTE.cream, 0, y, 0),
       part(box(0.18, 0.004, 2 * TABLE_RADIUS + 0.02), PALETTE.coral, 0, TABLE_TOP_Y + 0.002, 0),
       stem,
       foot(PALETTE.steel),
     ]);
   }
   return merge([
-    part(cyl(TABLE_RADIUS, TABLE_RADIUS, edge.h, 10), PALETTE.stone, 0, y, 0),
-    part(tube(edge.r, edge.r, 0.06, 10), PALETTE.gold, 0, TABLE_TOP_Y - 0.035, 0),
+    part(cyl(TABLE_RADIUS, TABLE_RADIUS, edge.h, topSides), PALETTE.stone, 0, y, 0),
+    part(tube(edge.r, edge.r, 0.06, topSides), PALETTE.gold, 0, TABLE_TOP_Y - 0.035, 0),
     stem,
     foot(PALETTE.gold),
   ]);
 }
 
 /** Chair facing +z with its back toward -z. Tier 2 adds a seat cushion on steel legs; tier 3 a high back with a gold top rail. */
-function chairGeometry(tier: LookTier): BufferGeometry {
+function chairGeometry(tier: LookTier, { box }: Kit): BufferGeometry {
   const legs: BufferGeometry[] = [];
   for (const [lx, lz] of [
     [-0.17, -0.17],
@@ -150,7 +143,8 @@ function chairGeometry(tier: LookTier): BufferGeometry {
     [-0.17, 0.17],
     [0.17, 0.17],
   ] as const) {
-    legs.push(part(box(0.05, 0.42, 0.05), tier === 2 ? PALETTE.steel : PALETTE.woodDark, lx, 0.21, lz));
+    // Legs and rails this thin stay plain: nobody sees their edges.
+    legs.push(part(PLAIN.box(0.05, 0.42, 0.05), tier === 2 ? PALETTE.steel : PALETTE.woodDark, lx, 0.21, lz));
   }
   const { seatBottom, seatTop, cushion, backTop } = CHAIR;
   const backZ = CHAIR.backFront - 0.03;
@@ -158,7 +152,7 @@ function chairGeometry(tier: LookTier): BufferGeometry {
   if (tier < 3) parts.push(part(box(CHAIR_SIZE, 0.45, 0.06), PALETTE.mint, 0, 0.7, backZ));
   if (tier >= 2) parts.push(part(box(CHAIR_SIZE - 0.06, cushion, CHAIR_SIZE - 0.06), tier === 2 ? PALETTE.coral : PALETTE.cream, 0, seatTop + cushion / 2, 0.02));
   if (tier === 3) {
-    parts.push(part(box(CHAIR_SIZE, 0.75, 0.06), PALETTE.mint, 0, 0.85, backZ), part(box(CHAIR_SIZE + 0.02, 0.05, 0.08), PALETTE.gold, 0, backTop - 0.025, backZ));
+    parts.push(part(box(CHAIR_SIZE, 0.75, 0.06), PALETTE.mint, 0, 0.85, backZ), part(PLAIN.box(CHAIR_SIZE + 0.02, 0.05, 0.08), PALETTE.gold, 0, backTop - 0.025, backZ));
   }
   return merge(parts);
 }
@@ -170,7 +164,7 @@ function canopy(radius: number, height: number, y: number, colors: readonly numb
 }
 
 /** Tier 2 has a striped canopy on a steel pole; tier 3 a bigger striped canopy with gold tassels and a gold cap. */
-function parasolGeometry(tier: LookTier): BufferGeometry {
+function parasolGeometry(tier: LookTier, { cyl }: Kit): BufferGeometry {
   if (tier === 1) {
     return merge([
       part(cyl(PARASOL_POLE_RADIUS, PARASOL_POLE_RADIUS, 2.1, 6), PALETTE.cream, 0, 1.05, 0),
@@ -222,19 +216,19 @@ const FLOWER_SPOTS: readonly (readonly [number, number, number, number])[] = [
 ];
 
 /** Potted plant pivoting on its base (ambient.ts sways it). Tier 2 adds flowers and a steel pot rim; tier 3 is a tall plant in a gold pot. */
-function plantGeometry(tier: LookTier): BufferGeometry {
+function plantGeometry(tier: LookTier, { cyl, leaves }: Kit): BufferGeometry {
   if (tier === 3) {
     return merge([
       part(cyl(0.25, 0.18, 0.55, 8), PALETTE.gold, 0, 0.275, 0),
-      part(new IcosahedronGeometry(PLANT_RADIUS, 0), PALETTE.plant, 0, 1, 0),
-      part(new IcosahedronGeometry(0.32, 0), PALETTE.plantDark, 0.12, 1.45, 0.05),
-      part(new IcosahedronGeometry(0.22, 0), PALETTE.plant, -0.05, 1.8, 0),
+      ...leaves(PLANT_RADIUS, PALETTE.plant, 0, 1, 0),
+      part(ball(0.32), PALETTE.plantDark, 0.12, 1.45, 0.05),
+      part(ball(0.22), PALETTE.plant, -0.05, 1.8, 0),
     ]);
   }
   const parts = [
     part(cyl(0.25, 0.18, 0.45, 8), PALETTE.pot, 0, 0.225, 0),
-    part(new IcosahedronGeometry(PLANT_RADIUS, 0), PALETTE.plant, 0, 0.85, 0),
-    part(new IcosahedronGeometry(0.28, 0), PALETTE.plantDark, 0.15, 1.2, 0.05),
+    ...leaves(PLANT_RADIUS, PALETTE.plant, 0, 0.85, 0),
+    part(ball(0.28), PALETTE.plantDark, 0.15, 1.2, 0.05),
   ];
   if (tier === 2) {
     parts.push(part(tube(0.26, 0.26, 0.05, 8), PALETTE.steel, 0, 0.43, 0));
@@ -247,12 +241,12 @@ function plantGeometry(tier: LookTier): BufferGeometry {
 }
 
 /** Painting facing +z, centred on its hook. Tier 2 adds a steel outer frame and a picture light; tier 3 a gold frame and a gold plaque. */
-function paintingGeometry(tier: LookTier): BufferGeometry {
+function paintingGeometry(tier: LookTier, { box }: Kit): BufferGeometry {
   const parts = [
     part(box(1, 0.75, 0.05), PALETTE.woodDark, 0, 0, 0),
     part(box(0.86, 0.3, 0.06), PALETTE.coral, 0, 0.15, 0),
     part(box(0.86, 0.31, 0.06), PALETTE.mint, 0, -0.155, 0),
-    part(new IcosahedronGeometry(0.12, 0), PALETTE.gold, 0.22, 0.18, 0.04),
+    part(ball(0.12), PALETTE.gold, 0.22, 0.18, 0.04),
   ];
   if (tier === 2) {
     parts.push(part(box(1.08, 0.83, 0.045), PALETTE.steel, 0, 0, 0), part(box(0.5, 0.04, 0.08), PALETTE.steel, 0, 0.45, 0.03));
@@ -287,7 +281,7 @@ function lampGeometry(tier: LookTier): BufferGeometry {
 
 /** Glowing bulb(s) of a lamp, placed at the bulb height: one, two from tier 2, bigger at tier 3. */
 function bulbGeometry(tier: LookTier): BufferGeometry {
-  if (tier === 1) return new IcosahedronGeometry(0.1, 0);
+  if (tier === 1) return ball(0.1);
   const r = tier === 2 ? 0.08 : 0.09;
   return merge([part(new OctahedronGeometry(r, 0), PALETTE.bulb, -TWIN_LAMP_X, 0, 0), part(new OctahedronGeometry(r, 0), PALETTE.bulb, TWIN_LAMP_X, 0, 0)]);
 }
@@ -304,14 +298,14 @@ const NEON_CORD_TOP = 3.4;
  * still shows when that wall lowers; centred on its slot at floor level. The
  * glowing tubes are neonTubeGeometry(). Tier 2 adds a steel frame and cords, tier 3 a gold one.
  */
-function neonGeometry(tier: LookTier): BufferGeometry {
+function neonGeometry(tier: LookTier, { box }: Kit): BufferGeometry {
   const trim = tier === 2 ? PALETTE.steel : PALETTE.gold;
   const cord = NEON_CORD_TOP - (NEON_Y + NEON_HEIGHT / 2);
   const parts = [part(box(NEON_WIDTH, NEON_HEIGHT, 0.04), PALETTE.chalkboard, 0, NEON_Y, 0)];
   for (const side of [-1, 1]) {
     parts.push(part(tube(0.012, 0.012, cord, 4), tier === 1 ? PALETTE.woodDark : trim, side * (NEON_WIDTH / 2 - 0.1), NEON_Y + NEON_HEIGHT / 2 + cord / 2, 0));
   }
-  if (tier >= 2) parts.push(part(box(NEON_WIDTH + 0.08, NEON_HEIGHT + 0.08, 0.03), trim, 0, NEON_Y, 0));
+  if (tier >= 2) parts.push(part(PLAIN.box(NEON_WIDTH + 0.08, NEON_HEIGHT + 0.08, 0.03), trim, 0, NEON_Y, 0));
   return merge(parts);
 }
 
@@ -350,7 +344,7 @@ const BOOKSHELF_BOARDS: readonly number[] = [0.06, 0.6, 1.14, BOOKSHELF_HEIGHT -
  * three rows of books; turned to face the room against a side wall. Tier 2
  * adds a steel plinth and cap and more books, tier 3 a gold plinth and cap and a small plant on top.
  */
-function bookshelfGeometry(tier: LookTier): BufferGeometry {
+function bookshelfGeometry(tier: LookTier, { box }: Kit): BufferGeometry {
   const w = BOOKSHELF_SIZE.length;
   const d = BOOKSHELF_SIZE.depth;
   const h = BOOKSHELF_HEIGHT;
@@ -378,7 +372,7 @@ function bookshelfGeometry(tier: LookTier): BufferGeometry {
     const base = BOOKSHELF_BOARDS[0]! + t / 2;
     parts.push(part(box(0.12, 0.32, d - 0.12), PALETTE.coral, 0.42, base + 0.16, t / 2), part(box(0.14, 0.26, d - 0.12), PALETTE.mint, 0.42, BOOKSHELF_BOARDS[1]! + t / 2 + 0.13, t / 2));
   } else if (tier === 3) {
-    parts.push(part(new IcosahedronGeometry(0.13, 0), PALETTE.plant, 0.35, h + 0.15, 0), part(box(0.12, 0.32, d - 0.12), PALETTE.coral, 0.42, BOOKSHELF_BOARDS[0]! + t / 2 + 0.16, t / 2));
+    parts.push(part(ball(0.13), PALETTE.plant, 0.35, h + 0.15, 0), part(box(0.12, 0.32, d - 0.12), PALETTE.coral, 0.42, BOOKSHELF_BOARDS[0]! + t / 2 + 0.16, t / 2));
   }
   return merge(parts);
 }
@@ -390,7 +384,7 @@ const RECORD_PLAYER_WIDTH = 2 * RECORD_PLAYER_MARGIN - 0.06;
  * Record player facing +z, standing on its base (placed on the back counter
  * top). Tier 2 adds a steel plate and a steel horn, tier 3 a gold plate and a bigger gold horn.
  */
-function recordPlayerGeometry(tier: LookTier): BufferGeometry {
+function recordPlayerGeometry(tier: LookTier, { box, cyl }: Kit): BufferGeometry {
   const parts = [
     part(box(RECORD_PLAYER_WIDTH, 0.1, 0.4), tier === 3 ? PALETTE.woodDark : PALETTE.woodLight, 0, 0.05, 0),
     part(cyl(0.16, 0.16, 0.02, 10), PALETTE.chalkboard, -0.06, 0.11, 0.02),
@@ -415,7 +409,7 @@ function recordPlayerGeometry(tier: LookTier): BufferGeometry {
  * room's back wall). Tier 2 stands on steel rails with a cushion, tier 3 is
  * brown leather on gold rails with a gold top rail.
  */
-function sofaGeometry(tier: LookTier): BufferGeometry {
+function sofaGeometry(tier: LookTier, { box }: Kit): BufferGeometry {
   const w = SOFA_SIZE.width;
   const d = SOFA_SIZE.depth;
   const body = tier === 3 ? PALETTE.coffee : PALETTE.coral;
@@ -500,13 +494,13 @@ function crystalGeometry(): BufferGeometry {
 }
 
 /** Marble slab laid on a table top (any tier), cream with stone veins; the second level adds a gold rim. */
-function marbleTopGeometry(level: number): BufferGeometry {
+function marbleTopGeometry(level: LookTier, { cyl, topSides }: Kit): BufferGeometry {
   const parts = [
-    part(cyl(TABLE_RADIUS, TABLE_RADIUS, TABLE.marble, 10), PALETTE.cream, 0, TABLE_TOP_Y + TABLE.marble / 2, 0),
+    part(cyl(TABLE_RADIUS, TABLE_RADIUS, TABLE.marble, topSides), PALETTE.cream, 0, TABLE_TOP_Y + TABLE.marble / 2, 0),
     part(box(0.5, 0.004, 0.02), PALETTE.stone, -0.04, TABLE_TOP_Y + TABLE.marble + 0.001, 0.08, 0.5),
     part(box(0.36, 0.004, 0.015), PALETTE.stone, 0.06, TABLE_TOP_Y + TABLE.marble + 0.001, -0.12, -0.4),
   ];
-  if (level >= 2) parts.push(part(tube(TABLE_RADIUS + 0.01, TABLE_RADIUS + 0.01, 0.03, 10), PALETTE.gold, 0, TABLE_TOP_Y + 0.0125, 0));
+  if (level >= 2) parts.push(part(tube(TABLE_RADIUS + 0.01, TABLE_RADIUS + 0.01, 0.03, topSides), PALETTE.gold, 0, TABLE_TOP_Y + 0.0125, 0));
   return merge(parts);
 }
 
@@ -574,11 +568,12 @@ const TIERED_GEOMETRY = {
   bookshelf: bookshelfGeometry,
   recordPlayer: recordPlayerGeometry,
   sofa: sofaGeometry,
-} as const satisfies Record<string, (tier: LookTier) => BufferGeometry>;
+  marble: marbleTopGeometry,
+} as const satisfies Record<string, (tier: LookTier, kit: Kit) => BufferGeometry>;
 
 export type TieredPiece = keyof typeof TIERED_GEOMETRY;
 
-function backCounterGeometry(minX: number, maxX: number): BufferGeometry {
+function backCounterGeometry(minX: number, maxX: number, { box }: Kit): BufferGeometry {
   const w = maxX - minX;
   const cx = (minX + maxX) / 2;
   return merge([
@@ -710,13 +705,13 @@ export class ShopView {
     crystal: crystalGeometry(),
     gallery: galleryGeometry(),
     piano: pianoGeometry(),
-    marble1: marbleTopGeometry(1),
-    marble2: marbleTopGeometry(2),
   };
-  /** Geometry per tiered piece and look tier, kept for the life of the view (tiers 2 and 3 built when first shown). */
+  /** What the furniture is made of at the graphics quality. */
+  private kit: Kit;
+  /** Geometry per kit, tiered piece and look tier, kept for the life of the view (tiers 2 and 3 built when first shown). */
   private readonly tierGeo = new Map<string, BufferGeometry>();
 
-  private readonly lawn: Mesh;
+  readonly lawn: Mesh;
   private readonly lawnColor = new Color(PALETTE.ground);
   private lawnEvening = 0;
   private readonly indoorFloor: Mesh;
@@ -770,6 +765,7 @@ export class ShopView {
   private giftsBuilt = false;
 
   constructor(scene: Scene, quality: Quality = 'medium') {
+    this.kit = kitFor(quality);
     const ground = new Mesh(part(new PlaneGeometry(160, 160), PALETTE.ground, 0, 0, 0, 0, -Math.PI / 2), SHARED_MATERIAL);
     ground.name = 'lawn';
     ground.position.y = -0.06;
@@ -875,6 +871,11 @@ export class ShopView {
     const { r, g, b } = this.lawnColor;
     for (let i = 0; i < color.count; i++) color.setXYZ(i, r * lawnFactor(0, evening), g * lawnFactor(1, evening), b * lawnFactor(2, evening));
     color.needsUpdate = true;
+  }
+
+  /** The evening the lawn is tinted for, for what grows on it (lawn.ts). */
+  get evening(): number {
+    return this.lawnEvening;
   }
 
   /** Height of wall `index` (wallSpans() order) now, between WALL_LOW and WALL_HEIGHT. */
@@ -993,8 +994,14 @@ export class ShopView {
     this.facade.setColors(facadeColors(styles.sign, styles.awning));
   }
 
-  /** Rebuilds the facade details for a graphics quality (low drops the small ones). */
+  /** Rebuilds the furniture and the facade details for a graphics quality (low has plain shapes and drops the small ones). */
   setQuality(quality: Quality): void {
+    const kit = kitFor(quality);
+    if (kit !== this.kit) {
+      this.kit = kit;
+      this.counterSig = this.machineSig = '';
+      if (this.layout) this.buildFurniture(this.layout);
+    }
     this.facade.setQuality(quality);
     this.syncFacadeWalls();
   }
@@ -1062,10 +1069,10 @@ export class ShopView {
 
   /** Cached geometry of a piece at a look tier. */
   private tiered(piece: TieredPiece, tier: LookTier): BufferGeometry {
-    const key = `${piece}${tier}`;
+    const key = `${piece}${tier}${this.kit === PLAIN ? 'plain' : ''}`;
     let geo = this.tierGeo.get(key);
     if (!geo) {
-      geo = TIERED_GEOMETRY[piece](tier);
+      geo = TIERED_GEOMETRY[piece](tier, this.kit);
       this.tierGeo.set(key, geo);
     }
     return geo;
@@ -1083,14 +1090,18 @@ export class ShopView {
     if (!prev || !sameArea(prev.indoor, layout.indoor) || !sameArea(prev.expansion, layout.expansion) || !sameArea(prev.outdoor, layout.outdoor)) {
       this.buildStructure(layout);
     }
+    this.buildFurniture(layout);
+    this.pickupMat.position.set(layout.pickup.x, 0.01, layout.pickup.z);
+    this.facade.build(layout);
+    this.syncFacadeWalls();
+  }
+
+  private buildFurniture(layout: ShopLayout): void {
     this.buildCounter(layout);
     this.buildMachines(layout);
     this.buildTables(layout);
     this.buildDecor(layout);
     this.buildPremium(layout);
-    this.pickupMat.position.set(layout.pickup.x, 0.01, layout.pickup.z);
-    this.facade.build(layout);
-    this.syncFacadeWalls();
   }
 
   private syncFacadeWalls(): void {
@@ -1146,9 +1157,9 @@ export class ShopView {
       this.counterSig = sig;
       if (this.counter) {
         this.counter.geometry.dispose();
-        this.counter.geometry = counterGeometry(width, level, tier);
+        this.counter.geometry = counterGeometry(width, level, tier, this.kit);
       } else {
-        this.counter = new Mesh(counterGeometry(width, level, tier), WOOD_MATERIAL);
+        this.counter = new Mesh(counterGeometry(width, level, tier, this.kit), WOOD_MATERIAL);
         this.counter.castShadow = true;
         this.counter.receiveShadow = true;
         this.root.add(this.counter);
@@ -1170,14 +1181,14 @@ export class ShopView {
     this.machineSig = sig;
     this.clearMachines();
     for (const m of layout.machines) {
-      const mesh = new Mesh(machineGeometry(m), SHARED_MATERIAL);
+      const mesh = new Mesh(machineGeometry(m, this.kit), SHARED_MATERIAL);
       mesh.position.set(m.pos.x, 0, m.pos.z);
       mesh.castShadow = true;
       mesh.userData.pick = 'machine';
       this.machines.add(mesh);
     }
     if (!span) return;
-    const geo = backCounterGeometry(span.minX, span.maxX);
+    const geo = backCounterGeometry(span.minX, span.maxX, this.kit);
     if (this.backCounter) {
       this.backCounter.geometry.dispose();
       this.backCounter.geometry = geo;
@@ -1205,7 +1216,7 @@ export class ShopView {
     this.coins = instanced(this.geo.coin, SHARED_MATERIAL, capacity, false);
     this.cups = instanced(this.geo.cup, SHARED_MATERIAL, capacity * MAX_CUPS_PER_TABLE, false);
     // buildPremium sets the level geometry right after a reallocation.
-    this.marbleTops = instanced(this.geo.marble1, SHARED_MATERIAL, capacity, false);
+    this.marbleTops = instanced(this.tiered('marble', 1), SHARED_MATERIAL, capacity, false);
     // Icons move every frame; skip culling instead of recomputing bounds.
     this.coins.frustumCulled = false;
     this.cups.frustumCulled = false;
@@ -1355,8 +1366,7 @@ export class ShopView {
     finishInstances(this.pianos, pianos);
 
     const marble = layout.premiumLevel.marble_tables;
-    const geo = marble >= 2 ? this.geo.marble2 : this.geo.marble1;
-    if (this.marbleTops.geometry !== geo) this.marbleTops.geometry = geo;
+    this.setTier(this.marbleTops, 'marble', Math.min(2, marble));
     const tops = marble > 0 ? Math.min(layout.tables.length, this.tableCap) : 0;
     for (let i = 0; i < tops; i++) {
       const t = layout.tables[i]!;
