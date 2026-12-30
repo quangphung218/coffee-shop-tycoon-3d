@@ -26,6 +26,9 @@ import {
   BOOKSHELF_SIZE,
   CHAIR_OFFSET,
   CHAIR_SIZE,
+  DOOR_LEAF_WIDTH,
+  DOOR_LEAF_YAW,
+  DOOR_WIDTH,
   PARASOL_POLE_RADIUS,
   PIANO_SIZE,
   PLANT_RADIUS,
@@ -40,10 +43,12 @@ import { getShopLayout, type Area, type DecorKind, type MachineKind, type ShopLa
 import type { GameState, StyleSlot, UpgradeId } from '../../sim/types';
 import { STYLE_SLOTS, styleById, type StyleDef } from '../../sim/data/styles';
 import { chosenStyles } from '../../sim/styles';
+import { DEFAULT_YAW } from './camera';
 import { BACK_COUNTER_HEIGHT, COLD_BREW_TOWER_HEIGHT, COUNTER_HEIGHT, counterGeometry, machineGeometry } from './equipment';
 import { GiftsView } from './gifts';
+import { smooth, wallDrop, type OpeningPose } from './opening';
 import { lawnFactor } from './palette';
-import { FacadeView, doorGeometry, doorGlassGeometry, facadeColors } from './facade';
+import { FacadeView, DOOR_HINGE, doorGeometry, doorGlassGeometry, doorLeafGeometry, facadeColors } from './facade';
 import { GLASS_MATERIAL, GLOW_MATERIAL, PALETTE, SHARED_MATERIAL, WALL_HEIGHT, WALL_LOW, WOOD_MATERIAL, type Kit, PLAIN, ball, box, cyl, kitFor, merge, part, recolor, tube } from './parts';
 
 export { SHARED_MATERIAL, machineGeometry };
@@ -700,6 +705,7 @@ export class ShopView {
     coin: coinGeometry(),
     cup: cupGeometry(),
     door: doorGeometry(),
+    doorLeaf: doorLeafGeometry(),
     doorGlass: doorGlassGeometry(),
     chandelier: chandelierGeometry(),
     crystal: crystalGeometry(),
@@ -720,6 +726,10 @@ export class ShopView {
   private readonly walls: Wall[] = [];
   private wallsMoved = false;
   private readonly door: Mesh;
+  /** The leaf and its glass, turning about the hinge. */
+  private readonly doorLeaf: Mesh;
+  /** The street view and the way in (#263); null in play. */
+  private opening: OpeningPose | null = null;
   private readonly pickupMat: Mesh;
   private counter: Mesh | null = null;
   private counterSig = '';
@@ -795,7 +805,12 @@ export class ShopView {
 
     this.door = new Mesh(this.geo.door, SHARED_MATERIAL);
     this.door.castShadow = true;
-    this.door.add(new Mesh(this.geo.doorGlass, GLASS_MATERIAL));
+    this.doorLeaf = new Mesh(this.geo.doorLeaf, SHARED_MATERIAL);
+    this.doorLeaf.castShadow = true;
+    this.doorLeaf.position.set(DOOR_HINGE.x, 0, DOOR_HINGE.z);
+    this.doorLeaf.rotation.y = DOOR_LEAF_YAW;
+    this.doorLeaf.add(new Mesh(this.geo.doorGlass, GLASS_MATERIAL));
+    this.door.add(this.doorLeaf);
     this.root.add(this.door);
 
     this.pickupMat = new Mesh(part(box(1, 0.02, 0.8), PALETTE.mint), SHARED_MATERIAL);
@@ -848,6 +863,19 @@ export class ShopView {
     this.updateIcons(state, time);
     this.updateWalls(dt, cameraYaw);
     return changed;
+  }
+
+  /**
+   * The shop seen from the street (#263), or null in play. The front walls
+   * stand up and go down with `k`, whatever the camera's angle, to where the
+   * normal view has them; the shut leaf fills the doorway.
+   */
+  setOpening(pose: OpeningPose | null): void {
+    this.opening = pose;
+    const leaf = this.doorLeaf;
+    leaf.rotation.y = DOOR_LEAF_YAW * (pose ? pose.door : 1);
+    const full = (DOOR_WIDTH - 0.12) / DOOR_LEAF_WIDTH;
+    leaf.scale.x = pose ? full + (1 - full) * smooth(pose.k * 2 - 1) : 1;
   }
 
   /** True when the last update() raised or lowered a wall (it eases after the camera turns). */
@@ -1412,14 +1440,17 @@ export class ShopView {
   }
 
   private updateWalls(dt: number, yaw: number): void {
+    const open = this.opening;
+    if (open) yaw = DEFAULT_YAW;
     const cx = Math.sin(yaw);
     const cz = Math.cos(yaw);
     // The first frame (dt 0) snaps so the walls do not slide down at startup.
-    const k = dt > 0 ? 1 - Math.exp(-WALL_DAMPING * dt) : 1;
+    const k = dt > 0 && !open ? 1 - Math.exp(-WALL_DAMPING * dt) : 1;
     this.wallsMoved = false;
     for (let i = 0; i < this.walls.length; i++) {
       const wall = this.walls[i]!;
-      const goal = wall.nx * cx + wall.nz * cz > WALL_FACING_DOT ? WALL_LOW : WALL_HEIGHT;
+      const low = wall.nx * cx + wall.nz * cz > WALL_FACING_DOT;
+      const goal = low ? (open ? WALL_HEIGHT + (WALL_LOW - WALL_HEIGHT) * wallDrop(open.k) : WALL_LOW) : WALL_HEIGHT;
       if (Math.abs(wall.height - goal) < 0.001) continue;
       this.wallsMoved = true;
       wall.height += (goal - wall.height) * k;

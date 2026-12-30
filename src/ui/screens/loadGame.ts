@@ -549,7 +549,7 @@ export function createLoadGame(storage: StorageLike, actions: LoadGameActions, s
       t('screens.load.loadVerb'),
     );
     // Loading drops straight into the shop, so the tap waits for the 3D scene.
-    scene.bind(loadBtn);
+    scene.bind(loadBtn, true);
     const exportBtn = h(
       'button',
       { class: 'btn btn-secondary', attrs: { type: 'button', 'data-action': 'export', 'aria-label': slotActionName(t('screens.load.export'), info) }, on: { click: () => exportSlot(info, item) } },

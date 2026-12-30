@@ -64,12 +64,13 @@ describe('UX-309 Main Menu "Tiếp tục" on one line', () => {
     game.phase = 'peak';
     game.minute = 12 * 60 + 30;
     saveGame(game, 'line:a', storage, 1000);
-    const menu = createMainMenu(storage, { onContinue: vi.fn(), onNewGame: vi.fn(), onLoad: vi.fn(), onSettings: vi.fn() });
+    const menu = createMainMenu(storage, { onContinue: vi.fn(), onNewGame: vi.fn(), onLoad: vi.fn(), onSettings: vi.fn() }, undefined, { opening: false });
+    menu.el.hidden = false;
     document.body.append(menu.el);
     menu.onShow?.();
 
-    const buttons = [...menu.el.querySelectorAll<HTMLButtonElement>('.menu-list button')];
-    expect(buttons.map((b) => b.querySelector('.btn-label')?.textContent)).toEqual(['Tiếp tục', 'Ván mới', 'Tải game', 'Cài đặt']);
+    const buttons = [...menu.el.querySelectorAll<HTMLButtonElement>('.menu-list button')].filter((b) => !b.closest('[hidden]'));
+    expect(buttons.map((b) => b.querySelector('.btn-label')?.textContent)).toEqual(['Tiếp tục', 'Tải game', 'Ván mới', 'Cài đặt']);
     const cont = buttons[0]!;
     // No bare text node left in the button: the label is its own non-shrinking flex item.
     expect([...cont.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())).toBe(false);

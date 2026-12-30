@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi as vitest } from 'vitest';
 import { en } from '../../src/i18n/en';
-import { CATALOGUES, formatLocaleMoney, formatMessage, placeholders, type MessageParams } from '../../src/i18n/format';
-import { VI_AREAS, vi, type MessageKey } from '../../src/i18n/vi';
+import { CATALOGUES, formatLocaleMoney, formatMessage, formatNumber, placeholders, type MessageParams } from '../../src/i18n/format';
+import { vi, type MessageKey } from '../../src/i18n/vi';
+import { VI_AREAS } from '../../src/i18n/vi/areas';
 import { currentLocale, setLocale, t } from '../../src/ui/core/i18n';
 import { formatClock, formatMoney } from '../../src/ui/core/format';
 
@@ -103,6 +104,17 @@ const OLD: [MessageKey, MessageParams, string][] = [
 const OWN_LANGUAGE_KEYS: ReadonlySet<string> = new Set(['screens.settings.language', 'screens.settings.languageVi']);
 
 describe('#134 catalogue', () => {
+  it('writes whole numbers as Intl does, without building a NumberFormat for the menu', () => {
+    const intl = new Intl.NumberFormat('vi-VN', { useGrouping: false, maximumFractionDigits: 2 });
+    const samples = [0, 7, -5, 1234567];
+    const expected = samples.map((n) => intl.format(n));
+    const made = vitest.spyOn(Intl, 'NumberFormat');
+    expect(samples.map((n) => formatNumber('vi', n))).toEqual(expected);
+    expect(made).not.toHaveBeenCalled();
+    made.mockRestore();
+    expect(formatNumber('vi', 0.3)).toBe('0,3');
+  });
+
   afterEach(() => setLocale('vi'));
 
   it('writes every notify exactly as the sim did before the catalogue', () => {
