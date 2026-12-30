@@ -347,7 +347,6 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       openingView?.hide();
       camera.setOpening(null);
       recentre = true;
-      shadowClock.mark();
     },
     rotateCamera: (dYaw) => camera.rotate(dYaw),
     reducedMotion,

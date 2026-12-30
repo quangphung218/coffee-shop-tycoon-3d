@@ -378,6 +378,7 @@ describe('World.update with the game paused (#111)', () => {
       expect(during(40, 0.5), 'on the way in').toBe(10);
       during(60, 1);
       expect(during(1, null), 'the first frame in the shop').toBe(1);
+      w.setReducedMotion(true);
       // Reduced motion goes straight from the street to the shop: the shadow of the roof must not stay.
       during(120, 0);
       expect(during(60, 0), 'on the street again').toBe(0);
