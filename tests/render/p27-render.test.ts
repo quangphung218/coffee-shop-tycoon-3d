@@ -2,13 +2,13 @@
 import { Box3, type BufferGeometry, Color, InstancedMesh, Matrix4, type Mesh, Scene, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LABEL_FACES, Label, LabelAssets, VIP_ICON, labelFor } from '../../src/render/actors/labels';
-import { CameraController, DEFAULT_ZOOM, MIN_ZOOM, fitZoom } from '../../src/render/scene/camera';
+import { CameraController, DEFAULT_ZOOM, MIN_ZOOM, fitZoom, homeZoom } from '../../src/render/scene/camera';
 import { facadePlan, windowSpots } from '../../src/render/scene/facade';
 import { BACK_COUNTER_HEIGHT } from '../../src/render/scene/equipment';
 import { GLASS_MATERIAL, PALETTE, WALL_HEIGHT } from '../../src/render/scene/parts';
 import { ShopView, layoutKey, type LookTier, type TieredPiece } from '../../src/render/scene/shop';
 import { NEAR_BUILDINGS_MIN_X, WALK_LINES, WALKER_RADIUS, buildingLots } from '../../src/render/street/layout';
-import { BACK_COUNTER_TOP_DEPTH, BOOKSHELF_SIZE, RECORD_PLAYER_MARGIN, SOFA_SIZE, WALL_THICKNESS, buildingArea, layoutFootprints, shapeBounds } from '../../src/sim/nav/footprints';
+import { BACK_COUNTER_TOP_DEPTH, BOOKSHELF_SIZE, DOOR_WIDTH, RECORD_PLAYER_MARGIN, SOFA_SIZE, WALL_THICKNESS, buildingArea, layoutFootprints, shapeBounds } from '../../src/sim/nav/footprints';
 import { ensureRetention } from '../../src/sim/retention';
 import { createNewGame } from '../../src/sim/state';
 import type { Customer, GameState, UpgradeId } from '../../src/sim/types';
@@ -390,6 +390,37 @@ describe('camera limits for the largest shop', () => {
         }
         cam.rotate(Math.PI / 4);
       }
+      cam.dispose();
+    }
+    shop.dispose();
+  });
+
+  it.each([0, 1, 2, 3, 4])('a day starts with the whole door in view, in the shop with %i expansions', (level) => {
+    const state = rich();
+    buy(state, 'expand_area', level);
+    const shop = new ShopView(new Scene(), 'medium');
+    shop.update(state, 0, 0, 0);
+    const { door } = shop.current!;
+    const e = shop.extent;
+    for (const [w, h] of [[390, 844], [320, 568], [360, 640], [768, 1024], [844, 390], [1440, 900]] as const) {
+      const cam = new CameraController(document.createElement('canvas'), { edgePan: false, reducedMotion: () => true });
+      cam.setViewport(w, h);
+      cam.setBounds(e.minX, e.maxX, e.minZ, e.maxZ);
+      cam.setHome(shop.center.x, shop.center.z, door);
+      cam.reset(true);
+      cam.camera.updateMatrixWorld();
+      for (const x of [-DOOR_WIDTH / 2, DOOR_WIDTH / 2]) for (const y of [0, 2]) {
+        const p = new Vector3(door.x + x, y, door.z).project(cam.camera);
+        expect(Math.abs(p.x), `${w}x${h}`).toBeLessThan(0.98);
+        if (h > w) expect(Math.abs(p.y), `${w}x${h}`).toBeLessThan(0.9);
+      }
+      // Where the door was in view, nothing changes; and people stay large enough to tap.
+      if (level === 0 || w > h) expect(cam.camera.zoom, `${w}x${h}`).toBe(homeZoom(w, h));
+      expect(cam.camera.zoom, `${w}x${h}`).toBeGreaterThan(cam.minZoom - 1e-9);
+      // The size of the view told once more, as after a resize, moves nothing.
+      const zoom = cam.camera.zoom;
+      cam.setViewport(w, h);
+      expect(cam.camera.zoom).toBe(zoom);
       cam.dispose();
     }
     shop.dispose();

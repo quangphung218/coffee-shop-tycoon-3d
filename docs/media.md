@@ -652,7 +652,7 @@ Một kịch bản xuất `default { id, out, base, tags, saves(mods, { isBase, 
 | Kiểu | Chụp gì | `opts` |
 | --- | --- | --- |
 | `scene` | Quán đang chạy sau `settleMs`; đọc đồng hồ HUD và ánh sáng | `settleMs`, `file` (JPEG) |
-| `emote` (cặp) | Chờ đồng hồ HUD chạy (cảnh báo nếu đứng 15 s), chờ biểu cảm `emote` hiện (với `mood` + `marks`: chỉ trên mặt đúng tâm trạng), giữ đồng hồ trang ở khung đó, camera phóng quanh nó; bản gốc chụp khi HUD tới cùng giờ | `emote`, `waitMs`, `ppm`, `scan` (màu biểu cảm, đồng phục, `faceInk`), `marks` (`faceMarks(rig)`), `mood`, `popFrames` |
+| `emote` (cặp) | Chờ đồng hồ HUD chạy (cảnh báo nếu đứng 15 s), chờ biểu cảm `emote` hiện (với `mood` + `marks`: chỉ trên mặt đúng tâm trạng), giữ đồng hồ trang ở khung đó, camera phóng quanh nó; bản gốc chụp khi HUD tới cùng giờ | `emote`, `waitMs`, `ppm`, `scan` (màu biểu cảm, đồng phục), `marks` (`faceMarks(rig)`), `mood`, `popFrames` |
 | `team` (cặp) | Đội mặc đồng phục, khoanh từng người; bản gốc lấy người gần nhất mỗi chỗ | `settleMs`, `ppm`, `scan` |
 | `panel` | Mở bảng dock, cuộn (`'end'`, `{ into }`, `{ top, text, fallback }`), đo khung (`box.union`, `box.section`), đọc DOM (`read`) | `panel`, `scroll`, `box`, `read` |
 | `toast` (cặp) | Chờ toast khớp `match` | `match`, `waitMs` |

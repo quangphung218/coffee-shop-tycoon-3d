@@ -29,8 +29,8 @@ const CLOUD_CHECK_MINUTES = 30;
 const SWEAT_PATIENCE = 0.3;
 /** Customer states the sweat drop shows in (RESTLESS in src/render/actors/sync.ts). */
 const RESTLESS = ['entering', 'queueing', 'ordering', 'waiting'];
-/** Colours of src/render/actors/emotes.ts, src/render/actors/rig.ts (FACE_INK: brows and mouth) and src/sim/data/uniforms.ts. */
-const SCAN = { emoteColors: { heart: 0xe0475e, sweat: 0x5bc0de, cloud: 0x9aa3ab }, uniform: { shirt: 0xd9a877, hat: 0x6b3f24 }, faceInk: 0x2a211c };
+/** Colours of src/render/actors/emotes.ts and src/sim/data/uniforms.ts. */
+const SCAN = { emoteColors: { heart: 0xe0475e, sweat: 0x5bc0de, cloud: 0x9aa3ab }, uniform: { shirt: 0xd9a877, hat: 0x6b3f24 } };
 const MOOD_NAMES = { neutral: 'bình thường', happy: 'vui', impatient: 'sốt ruột', angry: 'giận', sad: 'buồn' };
 /** The cloud counts only over a sad face (the customer who gave up), told by the face prints of the working tree's rig. */
 const EMOTES = {

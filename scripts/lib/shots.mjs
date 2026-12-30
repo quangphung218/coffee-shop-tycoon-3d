@@ -44,7 +44,8 @@ export async function session(browser, url, save, { viewport = DESK, dpr = 1, qu
   try {
     await openMenu(page, url);
     if (!save) return await fn(page, Date.now());
-    const btn = page.locator(`${MENU_MAIN}[data-action="continue"]`);
+    // By its words on an older build (the base of a board), which has no data-action.
+    const btn = page.locator(`${MENU_MAIN}[data-action="continue"]`).or(page.locator(MENU_MAIN).filter({ hasText: 'Tiếp tục' })).first();
     await btn.waitFor({ timeout: 10_000 }).catch(() => {
       throw new Error(`no Tiếp tục on the Main Menu: the save in ${save.key} did not load`);
     });

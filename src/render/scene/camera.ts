@@ -54,6 +54,8 @@ const BOUNDS_MARGIN = 6;
 const FIT_MARGIN = 1;
 /** Height of the shop's walls (parts.ts WALL_HEIGHT), counted when fitting the shop on screen. */
 const FIT_HEIGHT = 2.2;
+/** From the middle of the door to the edge of the view, metres: half the door seen at 45°, its post and a planter. */
+const DOOR_ROOM = 1;
 
 /**
  * CSS px per world unit a short landscape screen starts at (UX-502): a
@@ -429,8 +431,10 @@ export class CameraController {
   private pointerY = -1;
   private pointerInside = false;
   private aspect = 1;
-  /** homeZoom of the current view size: what reset() returns to (UX-502). */
+  /** homeZoom of the current view size, less when the door would be outside: what reset() returns to (UX-502). */
   private homeLevel = DEFAULT_ZOOM;
+  /** Metres from home to the far side of the door across the view; 0 before there is a door. */
+  private doorAside = 0;
   /** Size of the view, CSS px. */
   private readonly view = { width: 1, height: 1 };
   /** The way in from the street (#263): shown in place of the player's view, which waits. */
@@ -461,10 +465,23 @@ export class CameraController {
     this.apply();
   }
 
-  /** Orbit centre used by resetCamera(), usually the middle of the shop floor. */
-  setHome(x: number, z: number): void {
+  /**
+   * Orbit centre used by resetCamera(), usually the middle of the shop floor.
+   * With `door`, the home zoom goes out until the door is in the view: a grown
+   * shop has its middle far from it, and a phone held upright is narrow.
+   */
+  setHome(x: number, z: number, door?: { x: number; z: number }): void {
     this.home.x = x;
     this.home.z = z;
+    // How far the door is to the side, seen from DEFAULT_YAW.
+    this.doorAside = door ? Math.abs((door.x - x) * Math.cos(DEFAULT_YAW) - (door.z - z) * Math.sin(DEFAULT_YAW)) + DOOR_ROOM : 0;
+    this.homeLevel = this.homeFor(this.view.width, this.view.height);
+  }
+
+  private homeFor(width: number, height: number): number {
+    const level = homeZoom(width, height);
+    if (this.doorAside === 0 || !(width > 0) || !(height > 0)) return level;
+    return Math.min(level, (VIEW_HEIGHT * width) / height / 2 / this.doorAside);
   }
 
   /**
@@ -559,7 +576,7 @@ export class CameraController {
    * zoom the player is at moves with it, so a pinch made before stays.
    */
   setViewport(width: number, height: number): void {
-    const next = homeZoom(width, height);
+    const next = this.homeFor(width, height);
     const ratio = next / this.homeLevel;
     this.homeLevel = next;
     this.view.width = width;

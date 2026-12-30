@@ -260,11 +260,11 @@ export function alwaysVisible() {
  * emote meshes showing (a group of three meshes in `emoteColors`), and
  * `team` [{ world, box, shirt, hat }] for every body under 'actors' (shirt
  * and hat true when a mesh has the `uniform` colour), only `withTeam`. With
- * `near` ({ x, z }), `faces` [{ print, box }] lists the meshes in `faceInk`
- * of the body nearest it across the floor, with the print of their geometry
- * as faceMarks takes it. Boxes are CSS px; `inside` is in the middle 85%.
+ * `near` ({ x, z }), `faces` [{ print, box }] lists the shown meshes of the
+ * body nearest it across the floor, with the print of their geometry as
+ * faceMarks takes it: faceOf finds the face among them, whatever its colours. Boxes are CSS px; `inside` is in the middle 85%.
  */
-export function scanActors({ emoteColors, uniform, withTeam, faceInk, near = null }) {
+export function scanActors({ emoteColors, uniform, withTeam, near = null }) {
   const scene = window.__mediaScene;
   const cam = window.__mediaFocus ? window.__mediaView : window.__mediaCamera;
   if (!scene || !cam) return { emotes: [], team: [], faces: [] };
@@ -317,7 +317,7 @@ export function scanActors({ emoteColors, uniform, withTeam, faceInk, near = nul
       if (!best || d < best.d) best = { root, d };
     }
     best?.root.traverse((o) => {
-      if (!o.isMesh || !shown(o) || hex(o) !== faceInk || !o.geometry) return;
+      if (!o.isMesh || !shown(o) || o.isSkinnedMesh || !o.geometry) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       const { min, max } = o.geometry.boundingBox;
       faces.push({ print: [min.x, min.y, min.z, max.x, max.y, max.z], box: boxOf([o]) });

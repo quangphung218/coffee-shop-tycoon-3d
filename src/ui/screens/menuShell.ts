@@ -507,7 +507,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
     const typed = shown === 'newGame' && name === 'menu' ? game?.newGameName() : null;
     if (typed != null) menu.setDraftName(typed);
     shown = name;
-    // The forms cover the street: the bulbs, the only progress, get a strip over them until the scene is in.
+    // The forms cover the street. The bulbs are the only progress: until the scene is in, the form leaves a strip free at the top of the screen for them.
     html.classList.toggle('bulb-room', !scene.ready && (name === 'newGame' || name === 'load'));
     if (left) {
       left.classList.add('is-leaving');

@@ -189,7 +189,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     if (relaid) {
       const e = shop.extent;
       camera.setBounds(e.minX, e.maxX, e.minZ, e.maxZ);
-      camera.setHome(shop.center.x, shop.center.z);
+      camera.setHome(shop.center.x, shop.center.z, shop.current!.door);
       if (firstLayout || recentre) camera.reset(true);
       firstLayout = false;
     }
