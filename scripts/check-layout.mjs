@@ -600,13 +600,14 @@ const hudRows = (viewport) => (viewport.width >= 1280 ? 1 : 2);
 /** New game on Easy up to the HUD of day 1. */
 async function startDayOne(page) {
   await page.goto(URL_BASE);
-  const newGame = page.getByRole('button', { name: L('screens.menu.newGame'), exact: true });
+  const newGame = page.locator(menuButton('difficulty'));
   await newGame.waitFor();
   await page.locator('#boot').waitFor({ state: 'detached' });
   await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
   await newGame.click();
   await page.locator('label.choice', { has: page.locator('input[value="easy"]') }).click();
   await page.getByRole('button', { name: L('screens.newGame.start'), exact: true }).click();
+  await inShop(page);
   await page.locator('.hud [data-action="open"]').waitFor();
 }
 
@@ -758,7 +759,8 @@ async function runEventDay(browser, viewport, results, eventSave) {
     await page.goto(URL_BASE);
     await page.locator('#boot').waitFor({ state: 'detached' });
     await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
-    await page.getByRole('button', { name: new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'screens.menu.continue')}`) }).click();
+    await page.locator(menuButton('continue')).click();
+    await inShop(page);
     await page.locator('.hud [data-action="open"]').waitFor();
     // Attached, not visible: a phone held upright shows the event in Việc, not on its bar (#162).
     await page.locator('.hud [data-chip="event"]:not([hidden])').waitFor({ state: 'attached' });
@@ -1652,7 +1654,8 @@ async function resumeSave(browser, viewport, save, ready, init) {
   await page.goto(URL_BASE);
   await page.locator('#boot').waitFor({ state: 'detached' });
   await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
-  await page.getByRole('button', { name: new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'screens.menu.continue')}`) }).click();
+  await page.locator(menuButton('continue')).click();
+    await inShop(page);
   await page.locator(ready).first().waitFor();
   return { context, page };
 }
@@ -2522,6 +2525,14 @@ const WAITING_VIEWPORTS = [
   { width: 1280, height: 720 },
 ];
 /** three.js, held back so Tiếp tục waits after a tap (scripts/capture-loading.mjs). */
+/** A button of the Main Menu by its action (mainMenu.ts), the one on show. */
+const menuButton = (action) => `nav.w-menu [data-action="${action}"]:visible`;
+
+/** Waits until the camera is in the shop and the HUD has slid in (#263, src/ui/core/opening.ts). */
+async function inShop(page) {
+  await page.waitForFunction(() => !document.documentElement.matches('.is-opening, .hud-in') && document.querySelector('.hud:not([hidden])'), null, { timeout: 15_000 });
+}
+
 const THREE_CHUNK = /\/assets\/three-[^/]+\.js$/;
 
 /**
@@ -2582,7 +2593,7 @@ async function checkContinueWaiting(browser, viewport, save, results) {
     await page.goto(URL_BASE);
     await page.locator('#boot').waitFor({ state: 'detached' });
     await settle(page);
-    const btn = page.locator('nav.w-menu .menu-list .btn-primary');
+    const btn = page.locator('nav.w-menu .menu-list .btn-primary:visible');
     await btn.evaluate((el) => el.setAttribute('data-tapped', ''));
     // Before the tap the save line is on show.
     const dots = await page.evaluate(dotLineStarts, { root: 'nav.w-menu .menu-list [data-tapped] > .btn-sm-text' });
@@ -2643,7 +2654,7 @@ async function checkMainMenu(browser, viewport, save, results) {
     const page = await context.newPage();
     await page.goto(URL_BASE);
     await page.locator('#boot').waitFor({ state: 'detached' });
-    await page.getByRole('button', { name: new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'screens.menu.continue')}`) }).waitFor();
+    await page.locator(menuButton('continue')).waitFor();
     await settle(page);
     const root = 'nav.w-menu';
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
@@ -2651,8 +2662,8 @@ async function checkMainMenu(browser, viewport, save, results) {
     const wrapped = await page.evaluate(wrappedText, { sel: `${root} .menu-list .btn-label`, eps: EPS });
     const fails = [...small.out, ...wrapped.out];
     if (wrapped.count < 4) fails.push(`${wrapped.count} menu button labels shown, expected 4`);
-    const detail = await page.locator(`${root} .menu-list .btn-sm-text`).first().textContent();
-    if (!(detail ?? '').includes(L('screens.menu.openNow'))) fails.push(`"Tiếp tục" detail "${detail}" is not the open-door one`);
+    const line = await page.locator(`${root} .menu-line`).textContent();
+    if (line !== L('screens.menu.guestsWait')) fails.push(`the line of the card is "${line}", not that of an open shop`);
     results.push({ viewport: size, screen: 'Màn hình chính: nhãn nút một dòng', pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
     await checkScreen(page, results, size, 'Màn hình chính', { frame: root, scrollers: [root] });
   } finally {
@@ -2678,7 +2689,7 @@ async function checkBulbs(browser, save, results) {
     const page = await context.newPage();
     await page.route(THREE_CHUNK, () => {});
     await page.goto(URL_BASE);
-    await page.locator('nav.w-menu .menu-list .btn-primary').waitFor();
+    await page.locator('nav.w-menu .menu-list .btn-primary:visible').waitFor();
     const fails = [];
     for (const [width, height] of BULB_SIZES) {
       await page.setViewportSize({ width, height });
@@ -2716,7 +2727,7 @@ async function checkLanguageFailed(browser, viewport, results) {
     const fails = !line ? ['no languageFailed line'] : line.y + line.height > viewport.height + EPS ? [`line ends at y=${Math.round(line.y + line.height)}, below the ${viewport.height} px screen`] : [];
     results.push({ viewport: size, screen: 'Màn hình chính: lỗi tải tiếng Anh', pass: fails.length === 0, detail: line ? `dòng lỗi y=${Math.round(line.y)}` : 'không có dòng lỗi', fails });
     await checkScreen(page, results, size, 'Màn hình chính: lỗi tải tiếng Anh', { frame: 'nav.w-menu', scrollers: ['nav.w-menu'] });
-    await page.getByRole('button', { name: vi('screens.menu.settings') }).click();
+    await page.locator(menuButton('settings')).click();
     await page.locator('.settings-sheet .seg-opt', { hasText: 'English' }).click();
     await page.locator('.settings-foot .status-line.is-error').waitFor();
     await checkScreen(page, results, size, 'Cài đặt: lỗi tải tiếng Anh', { frame: '.settings-sheet', scrollers: ['.settings-sheet', '.settings-body'] });
@@ -2870,7 +2881,7 @@ async function checkNewGameCustom(browser, viewport, results) {
     const page = await context.newPage();
     await page.goto(URL_BASE);
     await page.locator('#boot').waitFor({ state: 'detached' });
-    await page.getByRole('button', { name: L('screens.menu.newGame'), exact: true }).click();
+    await page.locator(menuButton('difficulty')).click();
     const root = '.ui-screen:not([hidden]) form.w-form';
     await page.locator(`${root} details.ng-custom > summary`).click();
     await page.locator(`${root} label.choice`, { has: page.locator('input[value="sandbox"]') }).click();
@@ -3057,7 +3068,7 @@ async function checkLoadScreen(browser, viewport, save, results) {
     const page = await context.newPage();
     await page.goto(URL_BASE);
     await page.locator('#boot').waitFor({ state: 'detached' });
-    await page.getByRole('button', { name: new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'screens.menu.load')}`) }).click();
+    await page.locator(menuButton('load')).click();
     const root = '.ui-screen:not([hidden]) .w-wide';
     await page.locator(`${root} [data-group="import"] [data-action="import"]`).waitFor();
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
@@ -3686,7 +3697,7 @@ async function checkKeyHints(browser, { touch, ...viewport }, results) {
     await page.goto(URL_BASE);
     await page.locator('#boot').waitFor({ state: 'detached' });
     await check('Main Menu', '.ui-screen:not([hidden]) .w-menu');
-    await page.getByRole('button', { name: L('screens.menu.settings'), exact: true }).click();
+    await page.locator(menuButton('settings')).click();
     // Open Phím tắt: a shut <details> hides its rows by itself.
     await page.locator('.settings-sheet .key-hint details').evaluate((d) => void (d.open = true));
     await check('Cài đặt', '.ui-screen:not([hidden]) .settings-sheet');
@@ -3837,7 +3848,8 @@ async function checkUpdateNotice(browser, viewport, save, results) {
     await line.scrollIntoViewIfNeeded();
     await probe('Bản mới: menu', '[data-menu-line="update"]', ['span[role="status"]'], '.w-menu .menu-list .btn, .w-menu .menu-foot');
     await checkScreen(page, results, size, 'Bản mới: menu', { frame: 'nav.w-menu', scrollers: ['nav.w-menu'] });
-    await page.getByRole('button', { name: new RegExp(`^${catalogueRegex(i18n.formatMessage, LOCALE, 'screens.menu.continue')}`) }).click();
+    await page.locator(menuButton('continue')).click();
+    await inShop(page);
     const toast = page.locator('.toast', { has: page.locator('[data-action="update"]') });
     await toast.waitFor();
     // Hold it while measuring (it closes by itself).

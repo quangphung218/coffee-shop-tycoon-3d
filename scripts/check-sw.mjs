@@ -238,7 +238,7 @@ async function main() {
         return page;
       };
       const resume = async (page) => {
-        await page.locator('nav.w-menu .btn-primary').click();
+        await page.locator('nav.w-menu .btn-primary:visible').click();
         await page.locator('.hud [data-action="pause"]').waitFor();
       };
       /** Plays the saved day for a moment and lets the game save it, as when the tab closes. */

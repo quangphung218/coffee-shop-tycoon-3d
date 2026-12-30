@@ -292,7 +292,7 @@ async function measureFx(browser, url, profile, kind, save) {
   try {
     await page.goto(url, { waitUntil: 'commit' });
     await page.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, { timeout: TIMEOUT_MS, polling: 100 });
-    const resume = page.getByRole('button', { name: /^Tiếp tục/ });
+    const resume = page.locator('.w-menu .btn-primary:visible');
     await resume.waitFor({ timeout: TIMEOUT_MS });
     let rec;
     if (kind === 'upgrade') {
@@ -339,7 +339,7 @@ async function measureScene(browser, url, profile, save) {
   try {
     await page.goto(url, { waitUntil: 'commit' });
     await page.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, { timeout: TIMEOUT_MS, polling: 100 });
-    const resume = page.getByRole('button', { name: /^Tiếp tục/ });
+    const resume = page.locator('.w-menu .btn-primary:visible');
     await resume.waitFor({ timeout: TIMEOUT_MS });
     await resume.click();
     await page.locator('nav.dock').waitFor({ timeout: TIMEOUT_MS });
@@ -358,7 +358,7 @@ async function measureSkip(browser, url, profile, save) {
   try {
     await page.goto(url, { waitUntil: 'commit' });
     await page.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, { timeout: TIMEOUT_MS, polling: 100 });
-    const resume = page.getByRole('button', { name: /^Tiếp tục/ });
+    const resume = page.locator('.w-menu .btn-primary:visible');
     await resume.waitFor({ timeout: TIMEOUT_MS });
     await resume.click();
     await page.locator('nav.dock').waitFor({ timeout: TIMEOUT_MS });
