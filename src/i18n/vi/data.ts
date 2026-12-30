@@ -265,4 +265,28 @@ export const viData = {
   // custom.ts: runLabel
   'data.run.sandbox': 'Chơi tự do',
   'data.run.custom': 'Ván tuỳ chỉnh',
+
+  // shopObjects.ts (#257): what guests gave the shop; `inText` stands inside a sentence
+  'data.object.suong.name': 'Chậu trầu bà',
+  'data.object.suong.inText': 'chậu trầu bà',
+  'data.object.suong.story': 'Chị Sương giâm cành này từ chậu cây trên bàn làm việc của chị.',
+  'data.object.thinh.name': 'Tấm biển tiệm cũ',
+  'data.object.thinh.inText': 'tấm biển tiệm cũ',
+  'data.object.thinh.story': 'Tiệm cà phê của bác Thịnh đóng cửa đã lâu, bác chỉ giữ lại tấm biển.',
+  'data.object.khue.name': 'Dây cờ tên quán',
+  'data.object.khue.inText': 'dây cờ tên quán',
+  'data.object.khue.story': 'Em Khuê cắt từng chữ giữa hai tiết học, hết hai xấp giấy màu.',
+  'data.object.luan.name': 'Đèn bàn xanh',
+  'data.object.luan.inText': 'đèn bàn xanh',
+  'data.object.luan.story': 'Anh Luân đổi chỗ làm, cây đèn theo anh ba năm không còn chỗ đặt.',
+  'data.object.nguyet.name': 'Tranh của bé Na',
+  'data.object.nguyet.inText': 'tranh của bé Na',
+  'data.object.nguyet.story': 'Bé Na nhà cô Nguyệt vẽ quán, riêng mái hiên sọc phải vẽ lại ba lần.',
+  'data.object.triet.name': 'Mèo gốm',
+  'data.object.triet.inText': 'mèo gốm',
+  'data.object.triet.story': 'Anh Triết học nặn gốm, đây là con mèo đầu tiên không nứt trong lò.',
+  'data.object.chi_hoa.name': 'Cúc trong ly',
+  'data.object.chi_hoa.name2': 'Lọ hoa tươi',
+  'data.object.bac_hung.name': 'Đồng hồ quả lắc',
+  'data.object.co_lan.name': 'Thiệp của học trò',
 } as const;

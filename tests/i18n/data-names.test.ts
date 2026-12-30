@@ -11,6 +11,7 @@ import { MARKETING } from '../../src/sim/data/marketing';
 import { MENU } from '../../src/sim/data/menu';
 import { PERSONAS } from '../../src/sim/data/personas';
 import { NEW_REGULARS, REGULARS, generatedRegular } from '../../src/sim/data/regulars';
+import { NAMED_GUESTS } from '../../src/sim/data/namedGuests';
 import { ACHIEVEMENTS } from '../../src/sim/data/retention';
 import { SEASONAL_STYLES, SEASON_SETS, seasonalVariant } from '../../src/sim/data/seasons';
 import { STAFF_TRAITS } from '../../src/sim/data/staffTraits';
@@ -48,6 +49,8 @@ function tableKeys(): string[] {
     ...Object.values(ACHIEVEMENTS).flatMap((a) => [`data.achievement.${a.id}.name`, `data.achievement.${a.id}.desc`]),
     ...Object.values(PERSONAS).map((p) => `data.persona.${p.id}.name`),
     ...[...REGULARS, ...NEW_REGULARS].map((r) => `data.regular.${r.id}.name`),
+    ...NAMED_GUESTS.flatMap((g) => [`data.object.${g.id}.name`, `data.object.${g.id}.inText`, `data.object.${g.id}.story`]),
+    ...['chi_hoa.name', 'chi_hoa.name2', 'bac_hung.name', 'co_lan.name'].map((k) => `data.object.${k}`),
     ...Object.values(DAY_EVENTS).flatMap((e) => [`data.event.${e.id}.name`, `data.event.${e.id}.desc`, ...(e.kind !== undefined ? [`data.event.${e.id}.effect`] : [])]),
     ...Object.values(WEEK_CHALLENGES).flatMap((c) => [`data.challenge.${c.id}.name`, `data.challenge.${c.id}.desc`]),
   ];
@@ -69,7 +72,8 @@ describe('#134 data area: the catalogue and the tables', () => {
 
   it('writes no Vietnamese in English and leaves no English text empty', () => {
     for (const [key, text] of Object.entries(enData)) {
-      expect(text, key).not.toMatch(VIETNAMESE);
+      // "café" is an English word too (#257).
+      expect(text.replaceAll('café', ''), key).not.toMatch(VIETNAMESE);
       expect(text.trim(), key).not.toBe('');
     }
   });

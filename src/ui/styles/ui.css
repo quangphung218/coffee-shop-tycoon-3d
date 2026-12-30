@@ -2256,7 +2256,7 @@ legend {
   margin-top: var(--space-2);
 }
 /* UX-410: "Đặt lại giá Cao" / "Đặt lại lương Cao" stay on one line (scripts/check-layout.mjs reset). */
-.toast-action:where([data-action="toast-price-high-again"], [data-action="toast-wage-high-again"], [data-action="update"], [data-action="update-anyway"], [data-action="hire-tip"], [data-action="hire-stock"]) {
+.toast-action:where([data-action="toast-price-high-again"], [data-action="toast-wage-high-again"], [data-action="update"], [data-action="update-anyway"], [data-action="hire-tip"], [data-action="hire-stock"], [data-action="guest-story"]) {
   white-space: nowrap;
 }
 /* #239 the day-1 hire tip and the toast after the hire: on a screen up to
@@ -2404,6 +2404,50 @@ legend {
   width: var(--shift);
   height: var(--size-outline-sm);
   background: var(--border-outline);
+}
+/* #257: drawings of the objects the named guests gave (objectIcons.ts). */
+.object-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.object-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--border-outline);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.object-icon .o-leaf {
+  fill: var(--color-mint-500);
+}
+.object-icon .o-cream {
+  fill: var(--color-cream-50);
+}
+.object-icon .o-coral {
+  fill: var(--color-danger-400);
+}
+.object-icon .o-honey {
+  fill: var(--color-honey-400);
+}
+.object-icon .o-sky {
+  fill: var(--color-sky-400);
+}
+.object-icon .o-blue {
+  fill: var(--color-sky-700);
+}
+.object-icon .o-flat {
+  stroke: none;
+}
+.object-icon .o-light {
+  stroke: var(--color-cream-50);
+}
+.toast-icon .object-icon {
+  width: 75%;
+  height: 75%;
 }
 /* What that guest says at the door, for 4 s; it stays between the HUD and the dock. */
 #ui > .guest-line {
@@ -3519,15 +3563,16 @@ legend {
   }
 }
 /* #239: a candidate's name makes the hire toast longer than one line, and
-   neither of the two toasts has a detail line to open: the text wraps. */
+   neither of the two toasts has a detail line to open: the text wraps. The
+   object of a guest (#257) is as long. */
 @media (max-width: 640px) and (min-height: 501px) {
-  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) {
+  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"], [data-action="guest-story"])) {
     height: auto;
     min-height: var(--size-notice);
     padding-block: var(--space-1);
     border-radius: var(--radius-lg);
   }
-  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"])) .toast-title {
+  .toast:has(.toast-action:is([data-action="hire-tip"], [data-action="hire-stock"], [data-action="guest-story"])) .toast-title {
     display: block;
     overflow: visible;
     white-space: normal;
