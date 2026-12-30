@@ -79,7 +79,7 @@ function setMusic(root: HTMLElement, percent: number): void {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 function click(root: HTMLElement, text: string): void {
-  const b = [...visible(root).querySelectorAll('button')].find((x) => x.textContent?.includes(text));
+  const b = [...visible(root).querySelectorAll('button')].find((x) => x.textContent?.includes(text) || x.getAttribute('aria-label') === text);
   if (!b) throw new Error(`no button "${text}"`);
   b.click();
 }
@@ -189,10 +189,10 @@ describe('Settings: vi → en while the chunk is on its way (#191)', () => {
     pick(root, 'en');
     await asked();
     click(root, vt('screens.settings.done'));
-    expect(visible(root).textContent).toContain(vt('screens.menu.newGame'));
+    expect(visible(root).textContent).toContain(vt('screens.menu.difficulty'));
     chunk.arrive();
     await vi.waitFor(() => expect(saved()).toBe('en'));
-    expect(visible(root).textContent).toContain(enCatalogue['screens.menu.newGame']);
+    expect(visible(root).textContent).toContain(enCatalogue['screens.menu.difficulty']);
     expect(shell!.screen).toBe('menu');
   });
 });
@@ -212,7 +212,7 @@ describe('the chunk arrives with another screen open (#191)', () => {
   }
 
   it('Ván mới and Tải game stay as they are, then the Main Menu shows in English', async () => {
-    for (const [button, screen] of [['screens.menu.newGame', 'newGame'], ['screens.menu.load', 'load']] as const) {
+    for (const [button, screen] of [['screens.menu.difficulty', 'newGame'], ['screens.menu.openSaved', 'load']] as const) {
       m = await fresh();
       const { root, saved } = pickEnglishThenLeave();
       click(root, vt('screens.settings.done'));
@@ -229,16 +229,36 @@ describe('the chunk arrives with another screen open (#191)', () => {
       before.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await settle();
       expect(shell!.screen).toBe('menu');
-      expect(visible(root).textContent).toContain(enCatalogue['screens.menu.newGame']);
+      expect(visible(root).textContent).toContain(enCatalogue['screens.menu.difficulty']);
       shell!.dispose();
       shell = null;
       document.body.replaceChildren();
     }
   });
 
+  it('a name being typed keeps its field, and the click that ends it still opens the shop (#277)', async () => {
+    const { root, saved } = pickEnglishThenLeave();
+    click(root, vt('screens.settings.done'));
+    const input = visible(root).querySelector<HTMLInputElement>('input[type="text"]')!;
+    input.focus();
+    input.value = 'Quán Mây';
+    await arrive(saved);
+    expect(document.activeElement).toBe(input);
+    const btn = visible(root).querySelector<HTMLButtonElement>('[data-action="open-shop"]')!;
+    btn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    btn.focus();
+    await settle();
+    expect(btn.isConnected).toBe(true);
+    btn.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    btn.click();
+    await settle();
+    expect(shell!.screen).toBeNull();
+    expect(shell!.state!.shopName).toBe('Quán Mây');
+  });
+
   function inPause() {
     const t = open('vi');
-    click(t.root, vt('screens.menu.newGame'));
+    click(t.root, vt('screens.menu.difficulty'));
     visible(t.root).querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     shell!.openPause();
     click(t.root, vt('screens.menu.settings'));
@@ -297,7 +317,7 @@ describe('an English player whose chunk did not arrive at startup (#191)', () =>
     const note = (): HTMLElement | null => visible(root).querySelector('[data-language-failed]');
     expect(note()!.textContent).toBe(vt('screens.menu.languageFailed'));
     expect(note()!.textContent).toContain('English did not load');
-    expect(visible(root).textContent).toContain(vt('screens.menu.newGame'));
+    expect(visible(root).textContent).toContain(vt('screens.menu.difficulty'));
     expect(document.documentElement.lang).toBe('vi');
     setMusic(root, 20);
     expect(saved()).toBe('en');

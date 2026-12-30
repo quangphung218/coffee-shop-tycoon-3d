@@ -12,6 +12,7 @@ import type { PanelContext } from '../../src/ui/hud/panels';
 import { renderTasksPanel } from '../../src/ui/panels/tasks';
 import { ANGRY_HINT } from '../../src/ui/screens/game';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { menuButton } from './menuButton';
 
 /** Game minutes per real second at 1x (src/main.ts). */
 const MINUTES_PER_SECOND = 2;
@@ -184,7 +185,7 @@ describe('E-15 day-1 serving hints', () => {
     old.day = 2;
     saveGame(old, '1', storage);
     const { root, shell: s } = boot(storage);
-    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Tiếp tục'))!.click();
+    menuButton(root, 'Tiếp tục')!.click();
     expect(s.state!.shopName).toBe('Quán Cũ');
     openShop(root, s);
     until(s, () => s.state!.customers.some((c) => c.state === 'queueing'));

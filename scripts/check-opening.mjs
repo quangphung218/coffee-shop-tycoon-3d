@@ -15,13 +15,14 @@ import { build } from 'vite';
 import { launchBrowser } from './lib/browser.mjs';
 import { ROOT, sleep } from './lib/capture.mjs';
 import { startPages } from './lib/pages-server.mjs';
+import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { loadSim, playToScene, saveText } from './lib/saves.mjs';
 
 const DIST = process.env.OPENING_DIST ?? join(ROOT, 'dist');
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const SLOW = { rtt: 560, mbps: 1.44 };
 const WAIT = { timeout: 60_000 };
-const CONTINUE = '.w-menu .btn-primary';
+const CONTINUE = '.w-menu .btn-primary:visible';
 
 const argv = process.argv.slice(2);
 const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
@@ -52,7 +53,7 @@ function watchPage() {
     for (const e of list.getEntries()) window.__shifts.push({ value: e.value, input: e.hadRecentInput, nodes: e.sources.map((s) => s.node?.className ?? '') });
   }).observe({ type: 'layout-shift', buffered: true });
   const look = () => {
-    const title = document.querySelector('.logo-title');
+    const title = document.querySelector('.menu-title');
     if (title && document.querySelector('.w-menu')?.offsetParent) {
       const r = document.createRange();
       r.selectNodeContents(title);
@@ -66,6 +67,21 @@ function watchPage() {
 const world = (page) => page.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, WAIT);
 const lit = (page) => page.evaluate(() => document.querySelectorAll('#bulbs .is-lit').length);
 const playing = (page) => page.locator('.hud').first().waitFor({ state: 'visible', ...WAIT });
+/** Taps the main button, taps again `after` ms later; ms from that tap to the shop. */
+const goOn = (page, after) =>
+  page.evaluate(
+    (after) =>
+      new Promise((done) => {
+        [...document.querySelectorAll('.w-menu .btn-primary')].find((b) => b.offsetWidth > 0).click();
+        setTimeout(() => {
+          const t = performance.now();
+          document.getElementById('scene').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+          const look = () => (document.documentElement.classList.contains('is-opening') ? requestAnimationFrame(look) : done(performance.now() - t));
+          requestAnimationFrame(look);
+        }, after);
+      }),
+    after,
+  );
 const pictureIn = (page) => page.evaluate(() => (document.getElementById('street-pic')?.naturalWidth ?? 0) > 0);
 
 async function still(page, check, what) {
@@ -77,6 +93,8 @@ async function still(page, check, what) {
 
 const mods = await loadSim(ROOT);
 const save = saveText(mods.save, playToScene(mods, { weather: 'sunny', minute: 1120 }));
+// Chrome draws on the GPU: not next to a measurement (perf-lock.mjs).
+const lock = await acquirePerfLock(ROOT, { label: 'check-opening' });
 const browser = await launchBrowser();
 
 /** A server and a context for one case; `run` gets { server, open, check }. */
@@ -158,7 +176,7 @@ const cases = [
       await page.locator(CONTINUE).waitFor(WAIT);
       await still(page, check, 'offline');
       const nunito = await page.evaluate(() => {
-        const el = document.querySelector('.logo-title');
+        const el = document.querySelector('.menu-title');
         const width = () => {
           const r = document.createRange();
           r.selectNodeContents(el);
@@ -243,11 +261,127 @@ const cases = [
               });
               if (n > 0) covered.push(`${width}x${height} ${language} ${textSize}: ${n}`);
             }
+            // The forms of Ván mới and Tải game, once the game part is in.
+            for (const action of ['new-game', 'load']) {
+              await page.locator(`.w-menu [data-action="${action}"]:visible`).tap();
+              await page.locator('html.bulb-room').waitFor({ state: 'attached', ...WAIT });
+              for (const [width, height] of sizes) {
+                await page.setViewportSize({ width, height });
+                await sleep(100);
+                const n = await page.evaluate(() => {
+                  const top = document.querySelector('.ui-screen:not([hidden]) > *').getBoundingClientRect().top;
+                  return [...document.querySelectorAll('#bulbs circle')].filter((b) => b.getBoundingClientRect().bottom > top).length;
+                });
+                if (n > 0) covered.push(`${action} ${width}x${height} ${language} ${textSize}: ${n}`);
+              }
+              await page.keyboard.press('Escape');
+              await page.locator(CONTINUE).waitFor(WAIT);
+            }
             await context.close();
           }
         }),
       );
       check(covered.length === 0, `the menu covers no bulb at ${sizes.length} phone sizes, three text sizes, vi and en${covered.length ? ` (${covered.join('; ')})` : ''}`);
+    }),
+  () =>
+    runCase('bulbs-notes', {}, async ({ server, check }) => {
+      // The scene failed ("Thử lại"), in the safe area of a phone with a notch.
+      const covered = [];
+      for (const language of ['vi', 'en']) {
+        const context = await browser.newContext({ ...PHONE, serviceWorkers: 'block' });
+        await context.addInitScript(({ s, settings }) => {
+          localStorage.setItem(s.key, s.text);
+          localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+        }, { s: save, settings: { language } });
+        const page = await context.newPage();
+        await page.route(/assets\/three-/, (r) => r.abort());
+        await page.goto(server.url);
+        await page.locator('.w-menu .scene-load.is-failed').waitFor(WAIT);
+        const cdp = await context.newCDPSession(page);
+        for (const insets of [{ top: 0, bottom: 0, left: 0, right: 0 }, { top: 59, bottom: 34, left: 0, right: 0 }]) {
+          await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+          for (const [width, height] of [[360, 720], [390, 720], [393, 901]]) {
+            await page.setViewportSize({ width, height });
+            await sleep(100);
+            const n = await page.evaluate((top) => {
+              const card = Math.min(...[...document.querySelectorAll('.w-menu, .w-menu .scene-load')].map((e) => e.getBoundingClientRect().top));
+              return [...document.querySelectorAll('#bulbs circle')].map((b) => b.getBoundingClientRect()).filter((r) => r.bottom > card || r.top < top).length;
+            }, insets.top);
+            if (n > 0) covered.push(`${width}x${height} ${language} ${insets.top}/${insets.bottom}: ${n}`);
+          }
+        }
+        await context.close();
+      }
+      check(covered.length === 0, `"Thử lại" and the safe area leave every bulb in sight${covered.length ? ` (${covered.join('; ')})` : ''}`);
+    }),
+  ...[
+    ['new', false, 3000],
+    ['return', true, 1700],
+  ].map(
+    ([name, withSave, most]) =>
+      () =>
+        runCase(`way-in-${name}`, { withSave }, async ({ open, check }) => {
+          const page = await open();
+          await world(page);
+          await sleep(1200);
+          const full = await page.evaluate(
+              () =>
+                new Promise((done) => {
+                  const html = document.documentElement;
+                  const clock = () => document.querySelector('.hud [data-stat="clock"]')?.textContent;
+                  [...document.querySelectorAll('.w-menu .btn-primary')].find((b) => b.offsetWidth > 0).click();
+                  const t0 = performance.now();
+                  const at = clock();
+                  const look = () => {
+                    const t = performance.now() - t0;
+                    if (html.classList.contains('is-opening')) return requestAnimationFrame(look);
+                    // The clock text of the frame the camera stopped in: the sim has not run yet.
+                    const still = clock() === at;
+                    const input = t;
+                    const slid = () => (html.classList.contains('hud-in') ? requestAnimationFrame(slid) : done({ input, slid: performance.now() - t0, still, huds: document.querySelectorAll('.hud').length }));
+                    slid();
+                  };
+                  look();
+                }),
+          );
+          check(full.input > 500 && full.slid <= most, `input after ${Math.round(full.input)} ms, HUD in place after ${Math.round(full.slid)} ms (at most ${most})`);
+          check(full.still && full.huds === 1, 'the clock waits for the camera, one game');
+          const second = await open();
+          await world(second);
+          await sleep(1200);
+          const skipped = await goOn(second, 300);
+          check(skipped <= 100, `a second tap ends the move after ${Math.round(skipped)} ms`);
+          // A phone turned on the way, then a lost WebGL context.
+          const third = await open();
+          await world(third);
+          await sleep(1200);
+          await third.locator(CONTINUE).tap();
+          await sleep(500);
+          await third.setViewportSize({ width: 844, height: 390 });
+          await third.waitForFunction(() => !document.documentElement.classList.contains('is-opening'), null, WAIT);
+          check(await third.evaluate(() => Math.abs(document.getElementById('scene').clientWidth - innerWidth) < 2), 'turned on the way: the shop fills the new screen');
+          const lost = await open();
+          await world(lost);
+          await sleep(1200);
+          await lost.locator(CONTINUE).tap();
+          await sleep(400);
+          await lost.evaluate(() => document.getElementById('scene').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+          await sleep(300);
+          check(await lost.evaluate(() => !document.documentElement.classList.contains('is-opening') && document.querySelector('.ui-screen:not([hidden])') !== null), 'WebGL lost on the way: the move ends under the notice');
+        }),
+  ),
+  () =>
+    runCase('way-in-still', { context: { reducedMotion: 'reduce' } }, async ({ open, check }) => {
+      const page = await open();
+      await world(page);
+      await sleep(500);
+      const m = await page.evaluate(() => {
+        document.querySelector('.w-menu [data-action="continue"]').click();
+        const fade = document.getElementById('scene').getAnimations().map((a) => a.effect.getTiming().duration);
+        const card = getComputedStyle(document.querySelector('.is-leaving')).animationDuration;
+        return { moving: document.documentElement.classList.contains('is-opening'), fade, card };
+      });
+      check(!m.moving && m.fade.includes(200) && m.card === '0.2s', `less motion: no move, a 200 ms fade (${JSON.stringify(m)})`);
     }),
   () =>
     runCase('slow', { net: { rtt: 560, mbps: 0.45 } }, async ({ open, check }) => {
@@ -400,6 +534,7 @@ try {
   if (shots && !only) await writeShots();
 } finally {
   await browser.close();
+  lock.release();
 }
 console.log(failed ? `!! ${failed} check(s) failed` : 'all checks passed');
 process.exitCode = failed ? 1 : 0;

@@ -31,7 +31,7 @@ function temStyle(state: GameState) {
 }
 
 describe('UX-215 Tiếp tục names the moment of a mid-day save', () => {
-  it('reads "Ngày N · HH:MM · đang mở cửa" for a save made with the doors open', () => {
+  it('reads "Ngày N, HH:MM" and that guests wait for a save made with the doors open', () => {
     const storage = createMemoryStorage();
     const state = createNewGame('Quán Trưa', 'normal', 7);
     state.day = 3;
@@ -41,10 +41,12 @@ describe('UX-215 Tiếp tục names the moment of a mid-day save', () => {
     const menu = createMainMenu(storage, { onContinue: () => {}, onNewGame: () => {}, onLoad: () => {}, onSettings: () => {} });
     document.body.append(menu.el);
     menu.onShow?.();
-    const btn = [...menu.el.querySelectorAll('button')].find((b) => b.textContent?.includes('Tiếp tục'))!;
+    const btn = menu.el.querySelector<HTMLButtonElement>('[data-action="continue"]')!;
     expect(btn.hidden).toBe(false);
-    expect(btn.textContent).toContain('Quán Trưa\u00a0· Ngày 3\u00a0· 12:30\u00a0· đang mở cửa');
-    expect(btn.textContent).not.toMatch(EMOJI);
+    expect(menu.el.querySelector('.menu-title')!.textContent).toBe('Ngày 3, 12:30');
+    // The name shows only where the card covers the sign (.menu-line-shop in ui.css).
+    expect(menu.el.querySelector('.menu-line')!.textContent).toBe('Quán đang mở, khách đang chờ. · Quán Trưa');
+    expect(menu.el.textContent).not.toMatch(EMOJI);
   });
 
   it('keeps "Quán · Ngày N" for a save in preparation or the report', () => {

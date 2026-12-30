@@ -19,6 +19,7 @@ import { trainLabel } from '../../src/ui/panels/staff';
 import { STYLES } from '../../src/sim/data/styles';
 import type { Staff } from '../../src/sim/types';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { menuButton as menuCardButton } from './menuButton';
 
 function q<T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string): T {
   const el = root.querySelector<T>(sel);
@@ -240,7 +241,7 @@ describe('shell: seed, Chơi tự do and Chơi lại', () => {
   }
   const visible = (root: HTMLElement): HTMLElement => q(root, '.ui-screen:not([hidden])');
   const menuButton = (root: HTMLElement, text: string): HTMLButtonElement =>
-    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(text) && !b.closest('[hidden]'))!;
+    menuCardButton(root, text) ?? [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(text) && !b.closest('[hidden]'))!;
 
   function newRun(root: HTMLElement, opts: { seed?: string; sandbox?: boolean; money?: string; customers?: string; patience?: string } = {}): void {
     menuButton(root, 'Ván mới').click();

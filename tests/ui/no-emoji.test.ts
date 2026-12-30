@@ -8,6 +8,7 @@ import { registerPrepPanels } from '../../src/ui/panels';
 import { registerReviewsPanel } from '../../src/ui/report';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { runOpenDay } from '../integration/helpers';
+import { menuButton } from './menuButton';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 
@@ -48,7 +49,7 @@ function q<T extends Element = HTMLElement>(root: ParentNode, selector: string):
 }
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
+  const b = menuButton(root, text) ?? [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }
@@ -93,7 +94,7 @@ describe('no emoji in a whole game day', () => {
 
     button(root, 'Ván mới').click();
     expectNoEmoji('new game');
-    q<HTMLInputElement>(root, 'input[type="text"]').value = 'Quán Không Emoji';
+    q<HTMLInputElement>(root, '.ui-screen:not([hidden]) input[type="text"]').value = 'Quán Không Emoji';
     q<HTMLFormElement>(root, 'form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     const state = s.state!;
     expect(state.shopName).toBe('Quán Không Emoji');

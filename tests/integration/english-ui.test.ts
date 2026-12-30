@@ -74,7 +74,7 @@ describe('#134 the English game shows no Vietnamese and no raw key', () => {
     shells.push(shell);
     const found: string[] = [...problems(root, 'main menu')];
 
-    clickText(visible(root), en['screens.menu.newGame']);
+    clickText(visible(root), en['screens.menu.difficulty']);
     found.push(...problems(root, 'new game'));
     const input = visible(root).querySelector<HTMLInputElement>('input[type="text"]')!;
     input.value = SHOP;

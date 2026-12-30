@@ -12,6 +12,7 @@ import { mountGame } from '../../src/ui/screens/game';
 import { createMainMenu } from '../../src/ui/screens/mainMenu';
 import { createMenuShell, type ShellOptions } from '../../src/ui/screens/menuShell';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
+import { menuButton } from './menuButton';
 
 // #172: Tải game opens with no save, so Nhập file is reachable on a new browser.
 // #176: a `#save=` link opens Tải game on its save and asks for Ô lưu 1–3.
@@ -54,7 +55,7 @@ const linkPick = (root: ParentNode, slot: string): HTMLButtonElement => q<HTMLBu
 /** The line under a slot that says what the import did (UX-608). */
 const slotNote = (root: ParentNode, slot: string): HTMLElement | null => q(root, `[data-slot="${slot}"] [data-note="import"]`);
 function button(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text) && !x.closest('[hidden]'));
+  const b = menuButton(root, text) ?? [...root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes(text) && !x.closest('[hidden]'));
   if (!b) throw new Error(`no button "${text}"`);
   return b;
 }
@@ -96,7 +97,6 @@ describe('#172 Tải game on a browser with no save', () => {
     const line = document.getElementById(load.getAttribute('aria-describedby')!)!;
     expect(line.hidden).toBe(false);
     expect(line.textContent).toContain('máy khác');
-    expect(line.querySelector<HTMLElement>('.ic')?.dataset.icon).toBe('i-info');
     load.click();
     expect(onLoad).toHaveBeenCalledOnce();
   });

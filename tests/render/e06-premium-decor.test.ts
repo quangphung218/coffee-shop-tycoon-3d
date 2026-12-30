@@ -142,8 +142,8 @@ describe('E-06 premium decor in the scene', () => {
     const extra = drawn(after) - draws;
     // The premium meshes are made up front: buying adds instances, not scene objects.
     expect(after.root.children.length).toBe(children);
-    // Measured on this full shop: 51 draw calls before, 54 after.
-    expect([draws, drawn(after)]).toEqual([51, 54]);
+    // Measured on this full shop: 52 draw calls before (the door leaf turns on its own since #263), 55 after.
+    expect([draws, drawn(after)]).toEqual([52, 55]);
     // Five new meshes (chandelier frame and crystals, gallery, piano, marble tops); the gallery covers the left wall's last
     // window, so that wall's window frame and glass meshes are no longer drawn.
     expect([v.chandeliers, v.crystals, v.galleries, v.pianos, v.marbleTops].every((m) => m.count > 0)).toBe(true);
