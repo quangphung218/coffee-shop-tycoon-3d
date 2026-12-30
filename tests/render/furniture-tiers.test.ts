@@ -1,10 +1,13 @@
-import { CHAIR_SIZE } from '../../src/sim/nav/footprints';
-import { type BufferGeometry, Color, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, Raycaster, Scene, Vector3 } from 'three';
+import { CHAIR_SIZE, PLANTER_HALF } from '../../src/sim/nav/footprints';
+import { type BufferGeometry, Color, DoubleSide, type Group, InstancedMesh, Mesh, MeshBasicMaterial, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { PALETTE } from '../../src/render/scene/parts';
+import { counterGeometry, machineGeometry } from '../../src/render/scene/equipment';
+import { FacadeView } from '../../src/render/scene/facade';
+import { ball, kitFor, PALETTE, PLAIN, type Kit } from '../../src/render/scene/parts';
 import { CHAIR, TABLE, ShopView, type LookTier, type TieredPiece } from '../../src/render/scene/shop';
 import { createNewGame } from '../../src/sim/state';
-import { buyUpgrade, getShopLayout, nextUpgradeCost, type ShopLayout } from '../../src/sim/upgrades';
+import { buyUpgrade, getShopLayout, nextUpgradeCost, type LayoutMachine, type ShopLayout } from '../../src/sim/upgrades';
+import type { Quality } from '../../src/save/settings';
 import type { GameState, UpgradeId } from '../../src/sim/types';
 import { ensureRetention } from '../../src/sim/retention';
 
@@ -307,7 +310,82 @@ const PLAIN_TRIANGLES: Partial<Record<TieredPiece, readonly [number, number, num
   sofa: [72, 108, 108],
 };
 
+/** The same on main f916e1c for the machines, with the quality their upgrade gives them (levels 1 to 3), and for a counter 3 m wide. */
+const PLAIN_MACHINES: Record<LayoutMachine['kind'], readonly [number, number, number]> = {
+  espresso: [228, 300, 326],
+  fast: [84, 112, 122],
+  grinder: [152, 164, 174],
+  blender: [100, 120, 130],
+  pastry_case: [216, 300, 310],
+  ice_maker: [68, 92, 102],
+  dishwasher: [68, 116, 106],
+  cold_brew_tower: [308, 368, 378],
+  oven: [136, 200, 210],
+};
+const PLAIN_COUNTER: Record<number, readonly [number, number, number]> = { 0: [60, 96, 106], 3: [240, 276, 286] };
+
 describe('bevelled furniture (#264)', () => {
+  it('keeps the plain machines and counter at Thấp', () => {
+    const kinds = Object.keys(PLAIN_MACHINES) as LayoutMachine['kind'][];
+    const machine = (kind: LayoutMachine['kind'], t: number, kit: Kit): number => triangles(machineGeometry({ kind, quality: t, tier: t, pos: { x: 0, z: 0 } }, kit));
+    for (const kind of kinds) {
+      expect(TIERS.map((t) => machine(kind, t, kitFor('low'))), kind).toEqual(PLAIN_MACHINES[kind]);
+      for (const t of TIERS) expect(machine(kind, t, kitFor('medium')), `${kind} ${t}`).toBeGreaterThan(machine(kind, t, kitFor('low')));
+    }
+    for (const [level, counts] of Object.entries(PLAIN_COUNTER)) {
+      expect(TIERS.map((t) => triangles(counterGeometry(3, Number(level), t, kitFor('low')))), `counter ${level}`).toEqual(counts);
+    }
+  });
+
+  it('a shop at Thấp draws exactly those: machines, counter and the planters at the door, opened there or changed to it', () => {
+    const state = furnished();
+    buy(state, 'better_machine', 3);
+    buy(state, 'grinder');
+    const layout = getShopLayout(state);
+    for (const change of [false, true]) {
+      const shop = new ShopView(new Scene(), change ? 'high' : 'low');
+      shop.update(state, 0, 0, 0);
+      if (change) shop.setQuality('low');
+      const v = shop as unknown as { counter: Mesh; machines: Group };
+      const want = layout.machines.map((m) => triangles(machineGeometry(m, PLAIN)));
+      expect(want.length).toBeGreaterThan(1);
+      expect(v.machines.children.map((m) => triangles((m as Mesh).geometry))).toEqual(want);
+      const { width, level, tier } = layout.counter;
+      expect(triangles(v.counter.geometry)).toBe(triangles(counterGeometry(width, level, tier, PLAIN)));
+      shop.dispose();
+    }
+    /** Triangles of the boxes of the first planter. */
+    const planter = (quality: Quality): number => {
+      const view = new FacadeView(quality);
+      view.build(layout);
+      const at = view.current!.planters[0]!;
+      let n = 0;
+      view.root.traverse((o) => {
+        if (!(o instanceof Mesh) || view.foliage.includes(o)) return;
+        const p = (o.geometry as BufferGeometry).getAttribute('position');
+        for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.5 && Math.abs(p.getX(i) - at.x) < PLANTER_HALF + 0.04 && Math.abs(p.getZ(i) - at.z) < PLANTER_HALF + 0.04) n++;
+      });
+      view.dispose();
+      return n / 3;
+    };
+    // Three boxes: the pot, its rim and the soil.
+    expect(planter('low')).toBe(36);
+    expect(planter('medium')).toBeGreaterThan(36);
+  });
+
+  it('balls are smooth: a normal of length 1 straight out of the middle at every vertex', () => {
+    for (const [r, detail] of [[0.07, 0], [0.34, 1], [2, 1]] as const) {
+      const geo = ball(r, detail);
+      const [p, n] = [geo.getAttribute('position'), geo.getAttribute('normal')];
+      expect(triangles(geo)).toBe(detail ? 80 : 20);
+      for (let i = 0; i < p.count; i++) {
+        const normal = new Vector3().fromBufferAttribute(n, i);
+        expect(normal.length()).toBeCloseTo(1, 5);
+        expect(normal.distanceTo(new Vector3().fromBufferAttribute(p, i).divideScalar(r))).toBeLessThan(1e-5);
+      }
+    }
+  });
+
   it('keeps the plain models at Thấp and stays small at Vừa', () => {
     const low = new ShopView(new Scene(), 'low');
     const shop = new ShopView(new Scene(), 'medium');

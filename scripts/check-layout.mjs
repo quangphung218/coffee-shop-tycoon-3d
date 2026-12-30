@@ -111,7 +111,8 @@
 // full, a failed save and a build that does not come. Each stays inside the
 // viewport with its text whole, does not overflow, its button label stays on
 // one line and every button is at least --size-target, the main one of the
-// card 58 px.
+// card 58 px. At least BOX_SEEN of the box at the door shows, on the menu and at
+// night, and the card of the menu stays where it is.
 // Second Pha chế tip (part "report"): the report that opens with the longest
 // hire tip, at HIRE_TIP_VIEWPORTS; the whole text shows inside its card.
 // #246 guests with a name (part "guests") at the GUEST_VIEWPORTS sizes: two
@@ -3839,14 +3840,49 @@ const LONGEST_NOTES = [
 if (LONGEST_NOTES.some((n) => [...n.vi, ...n.en].some((line) => line.length !== 45))) throw new Error('LONGEST_NOTES: every line must have 45 characters');
 
 /** The sizes of #265: phones held upright, a phone on its side, a tablet and a desktop. */
-const DELIVERY_VIEWPORTS = [
-  { width: 320, height: 640 },
-  { width: 360, height: 640 },
-  { width: 390, height: 844 },
-  { width: 568, height: 320 },
-  { width: 768, height: 1024 },
-  { width: 1440, height: 900 },
-];
+const DELIVERY_VIEWPORTS = {
+  small: [{ width: 320, height: 640 }, { width: 360, height: 640 }],
+  phone: [{ width: 390, height: 844 }],
+  landscape: [{ width: 568, height: 320 }, { width: 844, height: 390 }],
+  wide: [{ width: 768, height: 1024 }, { width: 1440, height: 900 }],
+};
+/** Share of the box at the door that no card covers and that lies in the screen (#265). */
+const BOX_SEEN = 0.7;
+
+/**
+ * Runs in the page (its context has observeThree): the frame of the box in the
+ * live scene, and the share of 12 × 12 points of it where the street shows.
+ */
+function boxProbe() {
+  const scene = window.__mediaScene;
+  const camera = window.__mediaCamera;
+  let box = null;
+  scene?.traverse((o) => {
+    if (o.name === 'delivery-box') box = o;
+  });
+  if (!box) return { error: 'no box in the scene' };
+  for (let o = box; o; o = o.parent) if (!o.visible) return { error: 'the box is hidden' };
+  const at = box.geometry.getAttribute('position');
+  const v = box.position.clone();
+  const [xs, ys] = [[], []];
+  for (let i = 0; i < at.count; i++) {
+    v.fromBufferAttribute(at, i).applyMatrix4(box.matrixWorld).project(camera);
+    xs.push(((v.x + 1) / 2) * innerWidth);
+    ys.push(((1 - v.y) / 2) * innerHeight);
+  }
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  let seen = 0;
+  const over = new Set();
+  for (let i = 0; i < 12; i++) {
+    for (let j = 0; j < 12; j++) {
+      const el = document.elementFromPoint(x0 + ((i + 0.5) / 12) * (x1 - x0), y0 + ((j + 0.5) / 12) * (y1 - y0));
+      // The layer of the menu and of the night has no colour of its own.
+      if (el?.matches('#scene, #ui, .ui-screen.is-menu')) seen++;
+      else over.add(el ? `${el.tagName.toLowerCase()}.${el.className}` : 'the edge of the screen');
+    }
+  }
+  return { seen: seen / 144, frame: [x0, y0, x1, y1].map(Math.round), over: [...over] };
+}
 
 /**
  * #193 #265: "Có hàng mới về" on the Main Menu, in Tạm dừng and Cài đặt, and the
@@ -3856,6 +3892,7 @@ const DELIVERY_VIEWPORTS = [
 async function checkDelivery(browser, viewport, save, results, { lines, full }) {
   const size = `${viewport.width}×${viewport.height}`;
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await context.addInitScript(observeThree);
   const notes = LONGEST_NOTES.map((n) => ({ ...n, vi: n.vi.slice(0, lines), en: n.en.slice(0, lines) }));
   await context.addInitScript(
     ({ now, save, settings, notes, kept }) => {
@@ -3913,7 +3950,54 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
       await line.scrollIntoViewIfNeeded();
       await probe(`Hàng mới: ${screen}, chưa lưu được`, `${frame} [data-menu-line="update"]`, ['span[aria-live]'], clear);
     };
-    if (lines === 3) await quiet('menu', 'nav.w-menu', '.w-menu .menu-list .btn, .w-menu .menu-foot');
+    /** The box at the door: what the delivery is about must be on the screen. */
+    const boxSeen = async (screen) => {
+      // On the narrowest phone the card with three notes reaches the top: no room for both.
+      if (viewport.width < 360) return;
+      // The street has moved to its place, and the scene after it.
+      await settle(page);
+      let r = await page.evaluate(boxProbe);
+      for (let i = 0, last = ''; i < 50 && String(r.frame) !== last; i++) {
+        last = String(r.frame);
+        await page.waitForTimeout(100);
+        await settle(page);
+        r = await page.evaluate(boxProbe);
+      }
+      const fails = r.error ? [r.error] : r.seen < BOX_SEEN ? [`${Math.round(r.seen * 100)} % of the box ${r.frame.join(',')} shows, under ${r.over.join(', ')}`] : [];
+      results.push({ viewport: size, screen: `${screen}: thùng hàng`, pass: fails.length === 0, detail: `thấy ${Math.round((r.seen ?? 0) * 100)} %, cần ≥ ${BOX_SEEN * 100} %`, fails });
+    };
+    /** A phone on its side with a notch: the card moves in from it, the street does not. */
+    const boxByNotch = async (screen) => {
+      if (viewport.width !== 844) return;
+      const notch = (px) => page.evaluate((px) => ['--safe-left', '--safe-right'].forEach((k) => (px ? document.getElementById('ui').style.setProperty(k, px) : document.getElementById('ui').style.removeProperty(k))), px);
+      await notch('47px');
+      await boxSeen(`${screen}, có tai thỏ`);
+      await notch(null);
+      await settle(page);
+    };
+    /** The page after the reload draws the street where this one left it: the same rules under is-dawn (index.html). */
+    const streetStays = async (screen) => {
+      const door = () => page.evaluate(() => Object.values(document.getElementById('street-door').getBoundingClientRect().toJSON()).slice(0, 4));
+      const swap = (from, to) => page.evaluate(([from, to]) => document.getElementById('street').classList.replace(from, to), [from, to]);
+      const here = await door();
+      await swap('has-box', 'is-dawn');
+      await settle(page);
+      const there = await door();
+      await swap('is-dawn', 'has-box');
+      await settle(page);
+      const off = Math.max(...here.map((v, i) => Math.abs(v - there[i])));
+      results.push({ viewport: size, screen: `${screen}: phố sau khi tải lại`, pass: off < EPS, detail: `lệch ${off.toFixed(1)} px`, fails: off < EPS ? [] : [`the door of the street moves ${off.toFixed(1)} px over the reload`] });
+    };
+    if (lines === 3) {
+      const before = await page.locator('nav.w-menu .menu-list').boundingBox();
+      await quiet('menu', 'nav.w-menu', '.w-menu .menu-list .btn, .w-menu .menu-foot');
+      await page.locator('.ui-screen.is-menu:has(> .w-menu)').evaluate((el) => (el.scrollTop = 0));
+      await boxSeen('Hàng mới: menu');
+      await boxByNotch('Hàng mới: menu');
+      const after = await page.locator('nav.w-menu .menu-list').boundingBox();
+      const moved = Math.max(...['x', 'y'].map((k) => Math.abs(after[k] - before[k])));
+      results.push({ viewport: size, screen: 'Hàng mới: menu, thẻ đứng yên', pass: moved < EPS, detail: `lệch ${moved.toFixed(1)} px`, fails: moved < EPS ? [] : [`the buttons moved ${moved.toFixed(1)} px`] });
+    }
     await page.locator(menuButton('continue')).click();
     await inShop(page);
     // The shop says it only at the end of a day (#265).
@@ -3942,6 +4026,9 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
       }, { target, eps: EPS });
       results.push({ viewport: size, screen, pass: fails.length === 0, detail: `nút ≥ 58 và ${target} px, thẻ trong màn`, fails });
       await checkScreen(page, results, size, screen, { frame: '.w-delivery', scrollers: ['.w-delivery'] });
+      await boxSeen(screen);
+      await boxByNotch(screen);
+      await streetStays(screen);
       await shot(page, `update-${screen.replace(/[^a-z0-9]+/gi, '-')}-${size}-${LOCALE}-${TEXT_SIZE}`);
     };
     await night(`Màn đêm: ${lines} ghi chú${full ? ', máy sắp đầy' : ''}`);
@@ -3968,6 +4055,22 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
     await quiet('Cài đặt', '.settings-sheet', '.settings-sheet > .btn-primary, .settings-foot', '.settings-body');
   } finally {
     await context.close();
+  }
+}
+
+async function runDelivery(browser, viewports, mods, overflow, out) {
+  // One tick before the report of day 1: the box comes after it.
+  const save = saveText(mods.save, playFirstDay(mods, { shopName: 'Cà Phê Gió Mùa Sài Gòn 1', difficulty: 'easy', seed: FIXED_NOW >>> 0, hires: HIRES }), FIXED_NOW);
+  for (const viewport of viewports) {
+    const size = `${viewport.width}×${viewport.height}`;
+    for (const state of [{ lines: 1, full: false }, { lines: 2, full: true }, { lines: 3, full: true }]) {
+      try {
+        await checkDelivery(browser, viewport, save, overflow, state);
+      } catch (err) {
+        out.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: `#265: hàng mới, ${state.lines} ghi chú`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
   }
 }
 
@@ -4669,21 +4772,10 @@ const JOBS = [
       }
     }
   }),
-  job('update', async ({ browser, mods, overflow, out }) => {
-    // One tick before the report of day 1: the box comes after it.
-    const updateSave = saveText(mods.save, playFirstDay(mods, { shopName: 'Cà Phê Gió Mùa Sài Gòn 1', difficulty: 'easy', seed: FIXED_NOW >>> 0, hires: HIRES }), FIXED_NOW);
-    for (const viewport of DELIVERY_VIEWPORTS) {
-      const size = `${viewport.width}×${viewport.height}`;
-      for (const state of [{ lines: 1, full: false }, { lines: 2, full: true }, { lines: 3, full: true }]) {
-        try {
-          await checkDelivery(browser, viewport, updateSave, overflow, state);
-        } catch (err) {
-          out.error(`${size}: ${err.stack ?? err}`);
-          overflow.push({ viewport: size, screen: `#265: hàng mới, ${state.lines} ghi chú`, pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
-        }
-      }
-    }
-  }),
+  job('update:small', async ({ browser, mods, overflow, out }) => runDelivery(browser, DELIVERY_VIEWPORTS.small, mods, overflow, out)),
+  job('update:phone', async ({ browser, mods, overflow, out }) => runDelivery(browser, DELIVERY_VIEWPORTS.phone, mods, overflow, out)),
+  job('update:landscape', async ({ browser, mods, overflow, out }) => runDelivery(browser, DELIVERY_VIEWPORTS.landscape, mods, overflow, out)),
+  job('update:wide', async ({ browser, mods, overflow, out }) => runDelivery(browser, DELIVERY_VIEWPORTS.wide, mods, overflow, out)),
   job('hire:upright', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.upright, mods, overflow, out)),
   job('hire:landscape', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.landscape, mods, overflow, out)),
   job('hire:wide', async ({ browser, mods, overflow, out }) => runDayOneHire(browser, HIRE_VIEWPORTS.wide, mods, overflow, out)),

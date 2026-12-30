@@ -189,7 +189,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     if (relaid) {
       const e = shop.extent;
       camera.setBounds(e.minX, e.maxX, e.minZ, e.maxZ);
-      camera.setHome(shop.center.x, shop.center.z);
+      camera.setHome(shop.center.x, shop.center.z, shop.current!.door);
       if (firstLayout || recentre) camera.reset(true);
       firstLayout = false;
     }
@@ -239,7 +239,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     shadowsReady = true;
   }
 
-  /** Loads the Blender models once, when they are wanted and the quality draws them. */
+  /** Loads the Blender models once, when they are wanted and the quality draws them; after a failure the next call tries again. */
   async function askModels(): Promise<void> {
     if (!modelsWanted || modelsAsked || quality === 'low') return;
     modelsAsked = true;
@@ -255,6 +255,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       gate.invalidate();
     } catch (err) {
       console.warn('models did not load', err);
+      // The next change of the setting asks again.
+      modelsAsked = false;
     }
   }
 

@@ -80,10 +80,55 @@ describe('Nhận hàng, then the page of the new build (#265)', () => {
     expect(b.seen).not.toContain('weekEnd');
     expect(b.menu.screens.current).toBeNull();
     expect(b.find('.rpt-layer')!.hidden).toBe(true);
+    // Enter opens the shop, as after "Để mai".
+    expect(document.activeElement?.getAttribute('data-action')).toBe('open');
     expect(shopOf(b.game.state!)).toEqual(before);
     // The challenge of the new week is told as well.
     if (days === WEEK_BEFORE_CHALLENGE) expect(toasts).not.toBe('');
     if (days >= 7) expect(b.root.querySelector('.toasts')!.textContent).toBe(toasts);
+  });
+
+  it.each(['pause', 'settings'] as const)('taken on %s, the new page opens Tạm dừng over the same minute; Tiếp tục goes on', async (screen) => {
+    const a = load();
+    a.game.startGame(createGameState('Quán Thử', 'normal', 7));
+    a.game.dispatch({ type: 'start_day' });
+    a.game.state!.minute = 700;
+    a.menu.updateReady();
+    a.game.openPause();
+    if (screen === 'settings') a.menu.openSettings();
+    a.root.querySelector<HTMLElement>('.ui-screen:not([hidden]) [data-menu-line="update"] button')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const [slot, morning] = a.onLeaveForUpdate.mock.calls[0]! as [SaveSlot, null];
+    expect(morning).toBeNull();
+    a.close();
+
+    const b = load(a.storage, { returnTo: slot, returnMorning: null, returnPaused: true });
+    await Promise.resolve();
+    expect(b.menu.screens.current).toBe('pause');
+    expect(b.game.state).toMatchObject({ minute: 700, phase: 'opening', paused: true });
+    expect(document.activeElement?.closest('.w-pause')).not.toBeNull();
+    b.click('.w-pause .btn-primary');
+    expect(b.menu.screens.current).toBeNull();
+    expect(b.game.state!.paused).toBe(false);
+  });
+
+  it('taken in Tạm dừng over the day report, the new page has the report under Tạm dừng, of the same day', async () => {
+    const a = load();
+    a.game.startGame(createGameState('Quán Thử', 'normal', 7));
+    a.toReport();
+    expect(a.game.state!.phase).toBe('report');
+    a.menu.updateReady();
+    a.game.openPause();
+    a.root.querySelector<HTMLElement>('.ui-screen:not([hidden]) [data-menu-line="update"] button')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const [slot] = a.onLeaveForUpdate.mock.calls[0]! as [SaveSlot, null];
+    a.close();
+    const b = load(a.storage, { returnTo: slot, returnMorning: null, returnPaused: true });
+    await Promise.resolve();
+    expect(b.menu.screens.current).toBe('pause');
+    b.click('.w-pause .btn-primary');
+    expect(b.find('.rpt-layer')!.hidden).toBe(false);
+    expect(b.game.state).toMatchObject({ day: 1, phase: 'report' });
   });
 
   /** A save left by "Nhận hàng" at the end of day 1, and its slot. */

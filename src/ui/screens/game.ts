@@ -407,7 +407,11 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     const said = (news ??= askNews());
     news = null;
     night = {
-      take: () => take(panel === undefined ? {} : { panel }),
+      take: async () => {
+        const no = await take(panel === undefined ? {} : { panel });
+        // The card has no way to Tải game: say how to get there.
+        return no?.kind === 'save' && autosaveFault === 'quota' ? { ...no, text: t('screens.update.quota') } : no;
+      },
       later: () => {
         night = null;
         goToMorning(panel);
@@ -482,6 +486,8 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     report.setSaveStatus(null);
     weekEnd.setSaveStatus(null);
     then?.();
+    // The next day has its own buttons, and focusShop() needs the one that shows.
+    if (then) hud.update(state);
     syncReport();
     options.onGameStart?.(state, from !== undefined);
     focusShop();
@@ -945,7 +951,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       // Those of a build before this one do not count any more.
       news = state?.phase === 'report' ? askNews() : null;
     },
-    continueGame(slot, morning) {
+    continueGame(slot, morning, paused = false) {
       const r = openSave(slot, storage);
       // The load screen explains what is wrong with the slot.
       if (!r.ok) return screens.show('load');
@@ -953,6 +959,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         // The panel goes up before the way in starts: from then on every click is a skip (watchSkip).
         if (nextDay() && morning.panel !== undefined) hud.openPanel(morning.panel);
       } : undefined);
+      if (paused) openPause();
     },
     // The player's own shop on Normal, on a fresh seed, as Ván mới gives with nothing else changed.
     openShop: (name) => startGame(createGameState(name, 'normal', randomSeed())),

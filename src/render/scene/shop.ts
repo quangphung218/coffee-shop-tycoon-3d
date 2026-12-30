@@ -1123,9 +1123,20 @@ export class ShopView {
 
   // ---------- layout ----------
 
-  /** Cached geometry of a piece at a look tier. */
-  private tiered(piece: TieredPiece, tier: LookTier): BufferGeometry {
-    const models = piece === 'chair' && this.kit !== PLAIN ? this.models : null;
+  /** The back of the Blender chair is open: a tap in the gap still takes the chair, as with the closed back of the one from code. */
+  private pickWholeChair(chairs: InstancedMesh): void {
+    chairs.raycast = (raycaster, hits) => {
+      InstancedMesh.prototype.raycast.call(chairs, raycaster, hits);
+      const drawn = chairs.geometry;
+      if (!drawn.userData.shadow || !this.layout) return;
+      chairs.geometry = this.tiered('chair', lookTier(this.layout.furnitureTier), null);
+      InstancedMesh.prototype.raycast.call(chairs, raycaster, hits);
+      chairs.geometry = drawn;
+    };
+  }
+
+  /** Cached geometry of a piece at a look tier; `models` null: the one from code. */
+  private tiered(piece: TieredPiece, tier: LookTier, models = piece === 'chair' && this.kit !== PLAIN ? this.models : null): BufferGeometry {
     const key = `${piece}${tier}${this.kit === PLAIN ? 'plain' : models ? 'model' : ''}`;
     let geo = this.tierGeo.get(key);
     if (!geo) {
@@ -1270,6 +1281,7 @@ export class ShopView {
     this.tables = instanced(this.tiered('table', 1), WOOD_MATERIAL, capacity, true);
     this.chairs = instanced(this.tiered('chair', 1), WOOD_MATERIAL, capacity * 2, true);
     drawRoughShadow(this.chairs);
+    this.pickWholeChair(this.chairs);
     this.parasols = instanced(this.tiered('parasol', 1), SHARED_MATERIAL, capacity, true);
     this.coins = instanced(this.geo.coin, SHARED_MATERIAL, capacity, false);
     this.cups = instanced(this.geo.cup, SHARED_MATERIAL, capacity * MAX_CUPS_PER_TABLE, false);

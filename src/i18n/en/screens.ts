@@ -269,6 +269,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.update.retry': 'Try again',
   'screens.update.reloading': 'Opening the new version…',
   'screens.update.notSaved': "Today's book is not saved",
+  'screens.update.quota': 'Browser storage is full. Tap Tomorrow, go to the main screen, then delete some saves in Other shops.',
   'screens.update.late': 'The delivery is late. It comes tomorrow.',
   'screens.update.full': 'Storage is almost full. You need a network to open the shop next time.',
 
@@ -355,7 +356,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.game.angryHint': 'Tap a waiting customer, or hire a Barista.',
   'screens.game.angryHintDay1': 'Tap a waiting customer to take the order.',
   'screens.game.invalidSave': 'The game data has an error, so it was not saved; the last save is kept',
-  'screens.game.quotaSave': 'Browser storage is full, so the game did not autosave. Delete some saves in Load game.',
+  'screens.game.quotaSave': 'Browser storage is full, not autosaved. On the main screen, delete some saves in Other shops.',
   'screens.game.milestoneAction': 'Read the story',
   'screens.game.storageFault': 'Browser storage is full or blocked. Try saving by hand in Pause.',
   'screens.game.noGame': 'No game is running',

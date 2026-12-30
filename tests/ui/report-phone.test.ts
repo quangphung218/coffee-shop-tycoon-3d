@@ -322,7 +322,7 @@ describe('#164 save line', () => {
   it('#161: names why the autosave failed in the footer', () => {
     const { view, el } = mount(atReport(report()));
     const cases: [SaveStatus, string][] = [
-      [{ day: 3, ok: false, fault: 'quota' }, 'Chưa tự lưu được ngày 3. Bộ nhớ trình duyệt đầy, chưa tự lưu. Xoá bớt bản trong Tải game.'],
+      [{ day: 3, ok: false, fault: 'quota' }, 'Chưa tự lưu được ngày 3. Bộ nhớ trình duyệt đầy, chưa tự lưu. Về màn hình chính, xoá bớt bản trong Quán khác.'],
       [{ day: 3, ok: false, fault: 'invalid' }, 'Chưa tự lưu được ngày 3. Dữ liệu ván đang lỗi nên chưa lưu, bản lưu trước được giữ nguyên.'],
       [{ day: 3, ok: false, fault: 'storage' }, 'Chưa tự lưu được ngày 3. Bộ nhớ trình duyệt đầy hoặc bị chặn. Thử lưu tay trong Tạm dừng.'],
     ];

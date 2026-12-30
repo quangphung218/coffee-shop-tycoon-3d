@@ -80,6 +80,10 @@ describe('dist/sw.js of a real build', () => {
     const changed = copy('changed');
     fs.writeFileSync(`${changed}/index.html`, `${fs.readFileSync(`${changed}/index.html`, 'utf8')}\n`);
     expect(checkDist(changed)).toMatchObject({ status: 1, stderr: expect.stringContaining('old hash for index.html') });
+    // The Blender chair (#266).
+    const plain = copy('plain');
+    fs.rmSync(`${plain}/${files.find(([f]) => f.endsWith('.glb'))![0]}`, { recursive: false, force: true });
+    expect(checkDist(plain)).toMatchObject({ status: 1, stderr: expect.stringContaining('expected one .glb file') });
     const none = copy('none');
     fs.rmSync(`${none}/sw.js`, { recursive: false, force: true });
     expect(checkDist(none).status).toBe(1);
@@ -298,6 +302,23 @@ describe('src/sw/sw.js', () => {
     expect(port.postMessage).toHaveBeenCalledExactlyOnceWith(notes.slice(0, 10));
     // Other notes make another cache name: the worker is another one.
     expect(w.cache).not.toBe(run(source, new FakeCaches(), network()).cache);
+  });
+
+  it('says whether it opens with no network: only with its whole build in its cache (KEPT)', async () => {
+    const caches = new FakeCaches();
+    const w = run(source, caches, network());
+    const kept = async (): Promise<unknown> => {
+      const port = { postMessage: vi.fn() };
+      await w.fire('message', { data: { type: 'KEPT' }, ports: [port] });
+      expect(port.postMessage).toHaveBeenCalledOnce();
+      return port.postMessage.mock.calls[0]![0];
+    };
+    expect(await kept()).toBe(false);
+    await w.fire('install');
+    expect(await kept()).toBe(true);
+    // Cut short: the page goes in last.
+    caches.all.get(w.cache)!.delete(SCOPE);
+    expect(await kept()).toBe(false);
   });
 
   it('takes over only when the page asks (SKIP_WAITING)', async () => {

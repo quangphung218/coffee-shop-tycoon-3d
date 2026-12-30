@@ -35,6 +35,8 @@ export interface MainMenuActions {
   onSettings(): void;
   /** The newer build that waits, for the line "Có hàng mới về" (#193, #265). */
   delivery?: Delivery;
+  /** Height of the card and that line together, px, while the line shows (#265). */
+  onHeight?(px: number): void;
 }
 
 export interface MainMenu extends Screen {
@@ -226,7 +228,10 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
 
   // #193: over the card (under the buttons on a wide screen), so it pushes none away from a tap when it comes in.
   // Outside `list`: ↑ ↓ keep to the menu's buttons, Tab reaches this one.
-  const update = createDeliveryLine(actions.delivery ?? { ready: () => false, take: () => Promise.resolve(null) });
+  const delivery = actions.delivery ?? { ready: () => false, take: () => Promise.resolve(null) };
+  const update = createDeliveryLine(delivery);
+  // As high as the higher of its two lines, shown or not.
+  const status = h('div', { class: 'menu-status' }, update.el, scene.statusLine());
 
   // Saves live in memory only: say so above the foot (#85).
   const persistent = isPersistentStorage(storage);
@@ -238,7 +243,7 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     // Above the buttons: on a short phone the card's end is below the fold.
     notes.languageFailed ? languageFailedLine() : null,
     list,
-    h('div', { class: 'menu-status' }, update.el, scene.statusLine()),
+    status,
     persistent ? null : storageBlockedLine(),
     h(
       'div',
@@ -248,6 +253,16 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
     ),
   );
   const el = screenLayer(card, { variant: 'menu', label: t('screens.menu.title') });
+
+  /** Says how high the card reaches with "Có hàng mới về" over it (#265): the street keeps its box in view. On a screen held upright the line is over the card, offsetTop below 0. A hidden menu says nothing. */
+  const measure = (): void => {
+    if (delivery.ready() && card.offsetHeight > 0) actions.onHeight?.(card.offsetHeight + Math.max(0, -status.offsetTop));
+  };
+  if (typeof ResizeObserver === 'function') {
+    const seen = new ResizeObserver(measure);
+    seen.observe(card);
+    seen.observe(status);
+  }
 
   function refresh(): void {
     update.sync();
@@ -286,7 +301,11 @@ export function createMainMenu(storage: StorageLike, actions: MainMenuActions, s
   return {
     el,
     onShow: refresh,
-    showUpdate: () => update.sync(),
+    showUpdate: () => {
+      update.sync();
+      // Its room was kept, so no size changes.
+      measure();
+    },
     setDraftName: (name) => {
       if (!isNew) return;
       nameInput.value = name;

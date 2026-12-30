@@ -262,7 +262,7 @@ describe('#162 notices that wait on the phone', () => {
   it('opens an error with a detail at once, so it says how to fix it', () => {
     stubMedia(true);
     const toasts = new Toasts();
-    toasts.show({ level: 'error', title: 'Không tự lưu được', text: 'Bộ nhớ trình duyệt đầy, chưa tự lưu. Xoá bớt bản trong Tải game.' });
+    toasts.show({ level: 'error', title: 'Không tự lưu được', text: 'Bộ nhớ trình duyệt đầy, chưa tự lưu. Về màn hình chính, xoá bớt bản trong Quán khác.' });
     expect(toasts.el.querySelector('.toast')!.classList.contains('is-open')).toBe(true);
   });
 

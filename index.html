@@ -67,16 +67,16 @@
         aspect-ratio: 3 / 4;
         transform: translateX(-50%);
       }
-      /* The card of the night between two days (#265, .w-delivery in ui.css) may be taller
-         than the menu's: the street goes up by the rest, so the door and its box stay in
-         view. The live scene follows #street-door. */
+      /* The card of the night between two days (#265, .w-delivery in ui.css), or the menu's with
+         "Có hàng mới về" over it, may be taller than the menu's alone: the street goes up by the
+         rest, so the door and its box stay in view. The live scene follows #street-door. */
       @media (orientation: portrait) {
         .street-art {
-          translate: 0 calc(-1 * max(0px, var(--night-card, 0px) + 18px - var(--card-h)));
+          translate: 0 calc(-1 * max(0px, var(--night-card, 0px) + 18px + var(--box-in) * var(--art-w) * 0.03 - var(--card-h)));
           transition: translate 0.4s ease-out;
         }
       }
-      html.reduce-motion .street-art {
+      html.reduce-motion :is(#street, .street-art) {
         transition: none;
       }
       .street-pic {
@@ -166,7 +166,7 @@
         width: 22%;
         transform: translate(-50%, -50%) matrix(0.955, 0.038, 0, 0.99, 0, 0);
         color: #6b3f24;
-        font-size: calc(var(--art-w) * 0.0245 * var(--fit, 1));
+        font-size: calc(var(--w, var(--art-w)) * 0.0245 * var(--fit, 1));
         font-weight: 700;
         line-height: 1.1;
         text-align: center;
@@ -206,6 +206,20 @@
         fill: #ffd27a;
         filter: drop-shadow(0 0 5px #ffc145);
       }
+      /* A delivery waits (has-box, main.ts). Held upright the street goes up until its box, which
+         reaches 0.03 of the picture's width under the ground line, is over the card. On its side
+         it goes up and left as far as the box needs (over the last 12 px of the height). */
+      @property --box-in {
+        syntax: '<number>';
+        inherits: true;
+        initial-value: 0;
+      }
+      #street {
+        transition: --box-in 0.4s ease-out;
+      }
+      #street:is(.has-box, .is-dawn) {
+        --box-in: 1;
+      }
       /* The menu stands on the left (ui.css): the door in the middle of the rest. */
       @media (orientation: landscape) {
         #street {
@@ -213,9 +227,13 @@
           --art-w: max(75vh, 108vw + 440px);
         }
         .street-art {
-          top: calc(var(--art-w) * -0.4533);
+          --to: min(var(--art-w), 142vw);
+          --w: calc(var(--art-w) + var(--box-in) * (var(--to) - var(--art-w)));
+          --y: calc(var(--w) * -0.4533);
+          top: calc(var(--y) + var(--box-in) * min(0px, 100vh - 12px - env(safe-area-inset-bottom, 0px) - var(--w) * 0.4573));
           bottom: auto;
-          left: var(--door-x);
+          left: calc(var(--door-x) + var(--box-in) * min(0px, 71vw - var(--door-x)));
+          width: var(--w);
         }
         .bulbs {
           top: max(12px, env(safe-area-inset-top, 0px));
@@ -410,6 +428,7 @@
       @media (prefers-reduced-motion: reduce) {
         .boot-mark,
         .boot-steam,
+        #street,
         .street-art,
         .bulbs circle {
           animation: none;

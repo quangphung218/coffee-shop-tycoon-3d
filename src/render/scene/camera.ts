@@ -54,6 +54,8 @@ const BOUNDS_MARGIN = 6;
 const FIT_MARGIN = 1;
 /** Height of the shop's walls (parts.ts WALL_HEIGHT), counted when fitting the shop on screen. */
 const FIT_HEIGHT = 2.2;
+/** From the middle of the door to the edge of the view, metres: half the door seen at 45°, its post and a planter. */
+const DOOR_ROOM = 1;
 
 /**
  * CSS px per world unit a short landscape screen starts at (UX-502): a
@@ -431,6 +433,8 @@ export class CameraController {
   private aspect = 1;
   /** homeZoom of the current view size: what reset() returns to (UX-502). */
   private homeLevel = DEFAULT_ZOOM;
+  /** What setHome was given: home follows from it and the view. */
+  private middle: { x: number; z: number; door: { x: number; z: number } | null } = { x: 0, z: 0, door: null };
   /** Size of the view, CSS px. */
   private readonly view = { width: 1, height: 1 };
   /** The way in from the street (#263): shown in place of the player's view, which waits. */
@@ -461,10 +465,31 @@ export class CameraController {
     this.apply();
   }
 
-  /** Orbit centre used by resetCamera(), usually the middle of the shop floor. */
-  setHome(x: number, z: number): void {
+  /**
+   * Orbit centre used by resetCamera(), usually the middle of the shop floor.
+   * With `door`, home moves sideways until the door is in the view: a grown
+   * shop has its middle far from it, and a phone held upright is narrow. The
+   * zoom stays, or people would be too small to tap (UX-502).
+   */
+  setHome(x: number, z: number, door: { x: number; z: number } | null = null): void {
+    this.middle = { x, z, door };
+    this.placeHome();
+  }
+
+  private placeHome(): void {
+    const { x, z, door } = this.middle;
     this.home.x = x;
     this.home.z = z;
+    if (!door) return;
+    const c = Math.cos(DEFAULT_YAW);
+    const s = Math.sin(DEFAULT_YAW);
+    // How far the door is to the right, and how far it may be.
+    const aside = (door.x - x) * c - (door.z - z) * s;
+    const over = Math.abs(aside) + DOOR_ROOM - (VIEW_HEIGHT * this.aspect) / 2 / this.homeLevel;
+    if (over <= 0) return;
+    const by = Math.sign(aside) * over;
+    this.home.x += by * c;
+    this.home.z -= by * s;
   }
 
   /**
@@ -566,6 +591,14 @@ export class CameraController {
     this.view.height = height;
     this.aspect = height > 0 && width > 0 ? width / height : 1;
     this.target.zoom *= ratio;
+    // The door may need another home now; a player who has not moved goes with it.
+    const { x, z } = this.home;
+    const atHome = this.target.x === x && this.target.z === z;
+    this.placeHome();
+    if (atHome && (this.home.x !== x || this.home.z !== z)) {
+      this.target.x = this.current.x = this.lastTarget.x = this.home.x;
+      this.target.z = this.current.z = this.lastTarget.z = this.home.z;
+    }
     this.updateZoomMin();
     // No zoom animation on a turn: the rendered zoom jumps with the target.
     if (ratio !== 1) this.current.zoom = this.lastTarget.zoom = this.target.zoom;
