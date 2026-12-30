@@ -1,9 +1,9 @@
-import { type BufferGeometry, Color, type Mesh, MeshStandardMaterial, Scene, type Texture } from 'three';
+import { type BufferGeometry, Color, Mesh, MeshStandardMaterial, Raycaster, Scene, type Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { environmentEnabled, ShopEnvironment } from '../../src/render/scene/environment';
 import { BACK_COUNTER_HEIGHT, counterGeometry } from '../../src/render/scene/equipment';
 import { GLASS_MATERIAL, PALETTE, SHARED_MATERIAL } from '../../src/render/scene/parts';
-import { machineGeometry, ShopView } from '../../src/render/scene/shop';
+import { cupGeometry, machineGeometry, ShopView } from '../../src/render/scene/shop';
 import { MACHINE_SIZE } from '../../src/sim/nav/footprints';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade, getShopLayout, nextUpgradeCost, type MachineKind } from '../../src/sim/upgrades';
@@ -99,6 +99,35 @@ describe('machineGeometry', () => {
       expect(geos[1]!.getAttribute('position').count, kind).not.toBe(geos[0]!.getAttribute('position').count);
       for (const g of geos) g.dispose();
     }
+  });
+
+  it('shows the coffee of a table cup as one full disc from every side, with nothing at the same height (#261)', () => {
+    const geo = cupGeometry();
+    const mesh = new Mesh(geo, new MeshStandardMaterial());
+    const colors = geo.getAttribute('color');
+    const coffee = new Color(PALETTE.coffee);
+    const isCoffee = (vertex: number): boolean => Math.abs(colors.getX(vertex) - coffee.r) < 1e-4 && Math.abs(colors.getY(vertex) - coffee.g) < 1e-4;
+    const ray = new Raycaster();
+    // Straight down, then tilted as the camera is, from 12 sides; the tilted rays keep to the middle, which the rim cannot hide.
+    for (const [tilt, reach] of [[0, 0.045], [1, 0.035]] as const) {
+      for (let side = 0; side < 12; side++) {
+        const yaw = (side * Math.PI) / 6;
+        const from = new Vector3(Math.sin(yaw) * tilt, 1, Math.cos(yaw) * tilt).normalize();
+        for (let k = 0; k < 9; k++) {
+          // Off the centre and the edges the triangles share, where a ray can miss both.
+          const r = k === 0 ? 0.003 : reach;
+          const at = (k * Math.PI) / 4 + 0.2;
+          const point = new Vector3(Math.cos(at) * r, 0.125, Math.sin(at) * r);
+          ray.set(point.clone().add(from), from.clone().negate());
+          const hits = ray.intersectObject(mesh);
+          expect(isCoffee(hits[0]!.face!.a), `tilt ${tilt}, side ${side}, point ${k}`).toBe(true);
+          const cup = hits.find((h) => !isCoffee(h.face!.a));
+          // A tilted ray can leave through the back of the wall, which is not drawn.
+          if (cup) expect(cup.distance - hits[0]!.distance, 'gap to the cup under it').toBeGreaterThan(0.004);
+        }
+      }
+    }
+    geo.dispose();
   });
 
   it('keeps the cold brew tower base off the plinth faces at tiers 2 and 3 (no z-fighting)', () => {
