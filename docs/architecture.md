@@ -172,7 +172,7 @@ Nếu thêm render target mới giữ nội dung qua nhiều khung, dựng lại
 | Lăn chuột (zoom) | Zoom trong `minZoom`–`MAX_ZOOM` (2,5). `minZoom` là `MIN_ZOOM` (0,6), hoặc nhỏ hơn khi quán (`ShopView.extent` qua `setBounds`, cộng 1 đơn vị mỗi bên) không lọt khung hình ở 0,6 từ mọi góc xoay (`fitZoom`, tính lại khi đổi cỡ khung): quán cấp 4 trên điện thoại dọc. |
 | Chạm (màn cảm ứng) | Một ngón kéo là xoay như kéo chuột, chạm nhẹ là bấm. Ngón thứ hai chạm xuống thì huỷ xoay và huỷ bấm tới khi nhấc hết ngón: kẹp hai ngón zoom theo tỉ lệ khoảng cách hai ngón (`zoomFromPinch`, cùng giới hạn `minZoom`–`MAX_ZOOM` với lăn chuột), kéo hai ngón pan theo trung điểm (`pinchPanDelta`, mặt sàn dưới ngón đi theo ngón), cùng giới hạn pan với phím. Canvas `#scene` có `touch-action: none` nên trình duyệt không zoom hay cuộn trang. Pan mép màn tắt khi đang có ngón chạm. |
 
-Tâm xoay chỉ pan trong `extent` nới thêm 6 đơn vị mỗi bên. **Đặt lại camera** về góc, độ cao và zoom 1 mặc định, tâm ở giữa tòa nhà (phòng chính cộng khu mở rộng, `ShopView.center`).
+Tâm xoay chỉ pan trong `extent` nới thêm 6 đơn vị mỗi bên. **Đặt lại camera** về góc, độ cao và zoom 1 mặc định, tâm ở giữa tòa nhà (phòng chính cộng khu mở rộng, `ShopView.center`). Khi quán đã mở rộng và màn dọc hẹp, cửa quán nằm ngoài màn. Lúc đó `CameraController.setHome` dời tâm ngang về phía cửa, vừa đủ để thấy cả cửa. Zoom giữ nguyên, để khách không nhỏ hơn cỡ chạm.
 
 Ở Main Menu, camera tự quay `MENU_SPIN` = 0,08 rad/s (`spinMenuCamera` trong `src/ui/core/startup.ts`). Khi `world.reducedMotion()` trả true (cài đặt `reduce`, hoặc `system` kèm `prefers-reduced-motion`) thì camera menu đứng yên (#79).
 
@@ -1166,7 +1166,7 @@ Khi có bản mới:
 4. Người chơi bấm **Nhận hàng**. Nút chuyển ngay sang trạng thái bận (`showBusy`). `takeDelivery` (`menuShell.ts`) chạy lần lượt.
    1. Hỏi `appUpdate.reachable()`: bản mới có cache riêng (`KEPT`), hoặc server trả lời. Hai câu hỏi đi cùng lúc, chờ tối đa 3 giây. Khi cả hai đều không đạt, trang không tải lại và ghi "Hàng chưa tới, mai có lại."
    2. Lưu ván (`saveForReload`). Nếu lưu lỗi, trang không tải lại, ghi lý do bằng màu lỗi và có nút **Thử lại**.
-   3. Ghi dấu quay lại và tên quán đang gõ, khoá trang và cảnh 3D (`inert`), gửi `SKIP_WAITING`. Trang tải lại khi worker mới nhận quyền.
+   3. Ghi dấu quay lại và tên quán đang gõ, khoá trang và cảnh 3D (`inert`), gửi `SKIP_WAITING`. Trang tải lại khi worker mới nhận quyền, chờ thêm tối đa 3 giây (`TAKE_OVER_MS`).
 5. Trang bản mới mở lại đúng save đó, không qua Main Menu (#265). Xem [Quay lại đúng chỗ](#quay-lại-đúng-chỗ-sau-khi-tải-lại-265).
 6. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
 
