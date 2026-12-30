@@ -3,6 +3,7 @@ import { planSource, restockedFor } from '../../sim/inventory';
 import { WEEK_LENGTH } from '../../sim/data/week';
 import { bookedGroupItem, highPriceDaysLeft, highWageDaysLeft } from '../../sim/policies';
 import { weekDay } from '../../sim/progression';
+import { todayPlan } from '../../sim/week';
 import type { Command, GameState, SellWay } from '../../sim/types';
 import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, type Watcher } from '../core/dom';
 import { AVATAR_CELLS, icon } from '../core/icons';
@@ -202,8 +203,11 @@ export function highDaysLeft(state: GameState, policy: 'price' | 'wage'): number
   return left === null || nextWeekStories(state).length === 0 ? left : Math.min(left, WEEK_LENGTH + 1 - weekDay(state));
 }
 
-/** Before a group is accepted while the week has no way yet: the prepaid price would lock the pick for the day. Empty otherwise. */
-export const groupFirstText = (state: GameState): string => (canSetSellWay(state) && streetOf(state)?.way === null ? t('street.groupFirst') : '');
+/** Whether the week still waits for its way to sell. */
+export const wayMissing = (state: GameState): boolean => canSetSellWay(state) && streetOf(state)?.way === null;
+
+/** Before a group is answered while the week has no way yet: the prepaid price would lock the pick for the day. Empty otherwise. */
+export const groupFirstText = (state: GameState): string => (wayMissing(state) && !todayPlan(state)?.decision ? t('street.groupFirst') : '');
 
 /** What an empty restock suggestion covers (restockedFor); 'street' in a week with stories that plans by the guests of the way. */
 export function restockCovers(state: GameState): ReturnType<typeof restockedFor> | 'street' {

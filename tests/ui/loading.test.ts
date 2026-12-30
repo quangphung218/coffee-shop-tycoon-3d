@@ -6,7 +6,7 @@ import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame as createGameState } from '../../src/sim/state';
 import { downloadedFraction, initialComponents, LOAD_COMPONENTS, loadFonts, matchAsset, readAssets } from '../../src/ui/core/loadProgress';
 import { progressPercent, SCENE_ERROR_TEXT, SCENE_SLOW_TEXT, SceneGate } from '../../src/ui/core/sceneGate';
-import { KEYBOARD_TIPS, LOADING_TIPS } from '../../src/ui/core/tips';
+import { KEYBOARD_TIPS, LOADING_TIPS, bootTexts, tipKeys } from '../../src/ui/core/tips';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import INDEX_HTML from '../../index.html?raw';
 import { menuButton } from './menuButton';
@@ -214,6 +214,17 @@ describe('SceneGate', () => {
     for (const tip of [...LOADING_TIPS, ...KEYBOARD_TIPS]) {
       expect(tip.length).toBeLessThanOrEqual(90);
       expect(tip).not.toMatch(EMOJI);
+    }
+  });
+});
+
+describe('the tip about Mức giá Cao (#268)', () => {
+  it('is left out when the street stories are on, in both languages', () => {
+    expect(tipKeys(false)).toContain('screens.tip.highPrice');
+    expect(tipKeys(true)).toEqual(tipKeys(false).filter((key) => key !== 'screens.tip.highPrice'));
+    for (const [locale, words] of [['vi', 'Mức giá Cao'], ['en', 'High prices']] as const) {
+      expect(bootTexts(false)[locale].tips.join(' ')).toContain(words);
+      expect(bootTexts(true)[locale].tips.join(' ')).not.toContain(words);
     }
   });
 });

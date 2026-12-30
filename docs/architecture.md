@@ -353,7 +353,7 @@ Từ tuần 3, mỗi tuần có một chuyện của phố. Từ tuần 5, tuầ
 
 | File | Nội dung |
 | --- | --- |
-| `src/sim/data/street.ts` | Mọi con số: chuyện, cách bán, tỉ lệ khách chịu vào, sức làm, tỉ lệ mục tiêu từng tuần. |
+| `src/sim/data/street.ts` | Mọi con số: chuyện, cách bán, tỉ lệ khách chịu vào, sức làm, tỉ lệ mục tiêu theo chuyện và cặp chuyện. |
 | `src/sim/street.ts` | Chuyện của tuần, cách bán, các hệ số đọc ở mỗi tick. |
 | `src/sim/streetWeek.ts` | Mô hình quán, mục tiêu tuần, số cho màn thứ Hai, lý do cho báo cáo. |
 
@@ -373,12 +373,14 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 **Mục tiêu tuần** theo thứ tự:
 
 1. `sizeOf` tính quán ở một ngày trung tính: trời nắng, giá gốc, đủ món đã mở, không chiến dịch.
-2. Sức làm là min mềm (mũ −4) của `CAPACITY_BREW_SHARE` × `serviceCapacity` và `CAPACITY_PER_SERVER` × tổng tốc độ phục vụ. Cách `hands` nhân thêm `HANDS_CAPACITY_MULT`.
-3. Mỗi cách bán có số khách, lãi mỗi khách và lãi ngày. Số khách tính cả chiến dịch mạnh nhất.
-4. Cách lời nhất cho doanh thu và lãi của một ngày. Kết quả nhân `streetGoalShare`, hệ số độ khó và hệ số cỡ quán (`streetSizeMult`). `streetGoalShare` là tỉ lệ riêng của chuyện hoặc cặp chuyện (`STREET_GOAL_SHARES`).
-5. Mục tiêu = các ngày đã ghi (`booked`) + hôm nay + các ngày còn lại theo cỡ quán hiện tại.
+2. Sức làm là min mềm (mũ −4) của hai giới hạn: đội làm việc và chỗ ngồi. Người phục vụ mang tối đa `CAPACITY_PER_SERVER` khách một ngày; phần còn lại người chơi và người pha chế tự mang. Cách `hands` nhân thêm `HANDS_CAPACITY_MULT`.
+3. `servedOf` tính số khách phục vụ được theo từng giờ mở cửa. Giờ cao điểm có gấp 2,5 lần khách, nên quán vừa đủ sức cho cả ngày vẫn mất khách ở giờ đó.
+4. `optionOf` tính số khách, sức làm và lãi ngày của mỗi cách bán. Số khách tính cả chiến dịch mạnh nhất. Kết quả là trung bình của các loại ngày trong `MEAN_DAY` (nắng, nóng, mưa, có hoặc không có hội chợ).
+5. `profitPerGuest` là phần còn lại của ngày, trước lương thường và tiền nhà, chia cho số nhỏ hơn giữa số khách và sức làm. Vì vậy số khách trong quán nhân `profitPerGuest` xếp ba cách đúng theo thứ tự lãi.
+6. Cách lời nhất cho doanh thu và lãi của một ngày. Kết quả nhân `streetGoalShare`, hệ số độ khó và hệ số cỡ quán (`streetSizeMult`). `streetGoalShare` là tỉ lệ riêng của chuyện hoặc cặp chuyện (`STREET_GOAL_SHARES`).
+7. Mục tiêu = các ngày đã ghi (`booked`) + hôm nay + các ngày còn lại theo cỡ quán hiện tại. Ngày đã ghi và hôm nay tính theo thời tiết, hội chợ và giá nguyên liệu thật của ngày đó. Các ngày còn lại tính theo `MEAN_DAY`. Vì vậy mục tiêu giảm sau ngày mưa và tăng sau ngày hội chợ.
 
-`refreshStreetGoal` tính lại lúc sang ngày, lúc mở cửa, mỗi giờ, và sau mỗi lệnh đổi cỡ quán (`SIZE_COMMANDS`). Hôm nay tính theo sức làm lớn nhất đã thấy (`peak`). Vì vậy người chơi không hạ được mục tiêu bằng cách cho nhân viên nghỉ hay để dành tiền nâng cấp.
+`refreshStreetGoal` tính lại lúc sang ngày, lúc mở cửa, mỗi giờ, và sau mỗi lệnh đổi cỡ quán (`SIZE_COMMANDS`). Hôm nay tính theo quán lớn nhất đã thấy trong ngày, so bằng doanh thu (`peak`). Vì vậy người chơi không hạ được mục tiêu bằng cách cho nhân viên nghỉ hay để dành tiền nâng cấp.
 
 **Hàm đọc cho giao diện** (xuất từ `src/sim/index.ts`, không đổi state):
 
@@ -397,12 +399,16 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 - **Bảng Việc sáng thứ Hai:** `streetBox` hiện chuyện của tuần và ba nút, mỗi nút một cách bán. Chọn xong, hộp chỉ còn chuyện và tên cách bán. Nút **Đổi** còn tới lúc mở cửa. Hộp không đánh dấu cách nào lời nhất.
 - **Hình của mỗi cách:** `wayRows` đổi `sellWayOptions` ra 16 cột. Sức làm lớn nhất nằm ở cột 13. Mỗi khách bên trong đứng trên chồng xu cao 1 đến 10 xu, tỉ lệ với lãi mỗi khách. Khách màu xám là khách đứng ngoài. Diện tích phần xu tỉ lệ với lãi một ngày.
 - **Menu và Nhân viên:** `wayRow` thay hàng Mức giá và Mức lương. `highExpiry.ts` và `weekGoal.ts` không mời đặt mức Cao trong tuần có chuyện.
-- **Tuần ngay trước tuần có chuyện:** sáng thứ Hai cả hai mức về Chuẩn. Vì vậy `highDaysLeft` không đếm qua Chủ nhật.
-- **Khách đoàn sáng thứ Hai:** khi chưa chọn cách bán, lời mời đoàn nhắc chọn trước.
+- **Tuần ngay trước tuần có chuyện:** sáng thứ Hai cả hai mức về Chuẩn. Vì vậy `highDaysLeft` không đếm qua Chủ nhật. Bảng Menu, Nhân viên và gợi ý mục tiêu (`sizeGoalHint`) đều đọc hàm này.
+- **Khách đoàn sáng thứ Hai:** khi chưa chọn cách bán, lời mời đoàn nhắc chọn trước. Trả lời đoàn xong (Nhận hay Bỏ qua) thì câu nhắc mất.
+- **Chân bảng Việc:** khi `wayMissing` đúng, chân bảng ghi "Chưa chọn cách bán tuần này." Người chơi vẫn mở cửa được.
+- **Mẹo ở màn chờ tải:** công tắc `STREET_STORIES` bật thì `tipKeys` bỏ mẹo về Mức giá Cao.
 - **Tổng kết tuần:** `streetSection` ghi chuyện, cách bán, một câu lý do (`reasonText`) và hai dòng số. Khối tuần sau ghi chuyện của tuần sau.
 - **Chữ:** `src/i18n/vi/street.ts` không nằm trong `vi.ts`. `src/i18n/viStreet.ts` thêm các chuỗi này lúc chunk game nạp, nên chunk menu không nặng thêm.
 
 Số đo và lý do chọn số: [reports/street-stories.md](reports/street-stories.md).
+
+> **Lưu ý:** chạy `npm run sim:long -- street` sau khi sửa một số trong `src/sim/data/street.ts` hoặc mô hình trong `streetWeek.ts`. CI không chạy lệnh này. `npm run check` chỉ kiểm một mẫu nhỏ.
 
 ### Nâng cấp và dụng cụ
 

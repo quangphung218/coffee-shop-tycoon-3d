@@ -1,12 +1,15 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Difficulty } from '../../src/sim/types';
-import { BOTS, playStreet, storyKey, type StreetRow, type StreetRun } from './street';
+import { SELL_WAYS } from '../../src/sim/data/street';
+import type { Difficulty, SellWay } from '../../src/sim/types';
+import { BOTS, storyKey, type StreetRow, type StreetRun } from './street';
+import { playedGame, type GameMode } from './street-games';
 
 /**
  * The criteria of the street stories (#268) on the players of street.ts. Each
  * street-*.sim.ts file plays a few of them and asserts the criteria that need
  * only those, so the files run side by side. `npm run sim:long -- street`
- * plays 30 seeds; STREET_SEEDS=161-190 picks others.
+ * plays 30 seeds; STREET_SEEDS=161-190 picks others. Games are kept on disk
+ * (street-games.ts), so a run that was stopped goes on where it was.
  */
 
 declare const process: { env: Record<string, string | undefined> };
@@ -70,6 +73,55 @@ export function storyLines(play: Play, label: string): string[] {
   });
 }
 
+/**
+ * What following the Monday numbers costs in play, over these weeks: the
+ * profit of the way they point at against the best of the three ways played
+ * from the same Monday (playWays). Share of the best profit lost, sorted.
+ */
+export function readLosses(rows: readonly StreetRow[], wayOf: (r: StreetRow) => SellWay = (r) => r.read!): number[] {
+  return rows
+    .map((r) => {
+      const best = Math.max(...Object.values(r.real!));
+      return (best - r.real![wayOf(r)]) / Math.abs(best);
+    })
+    .sort((a, b) => a - b);
+}
+/** Median of a sorted list; the mean of the two in the middle for an even count. */
+export const median = (sorted: readonly number[]): number => (sorted[(sorted.length - 1) >> 1]! + sorted[sorted.length >> 1]!) / 2;
+
+/**
+ * The Monday numbers against weeks really played, for each story and pair:
+ * the way they point at costs at most 3% of the best way's profit in the
+ * median week, and at most 7% in nine weeks of ten. A gate that compares two
+ * readings of the same model stays green when the model is wrong (#280).
+ */
+export function expectTrueNumbers(play: Play): void {
+  for (const key of STORY_KEYS) {
+    const lost = readLosses(rowsOf(play, 3, 12, (r) => r.key === key));
+    expect.soft(lost.length, `${play.bot}, ${key}: weeks`).toBeGreaterThan(0);
+    expect.soft(median(lost), `${play.bot}, ${key}: median loss`).toBeLessThanOrEqual(0.03);
+    expect.soft(share(lost, (x) => x <= 0.07), `${play.bot}, ${key}: weeks within 7%`).toBeGreaterThanOrEqual(0.9);
+  }
+}
+
+/** Standard error of the difference between two shares of weeks. */
+export function shareError(a: number, n: number, b: number, m: number): number {
+  return Math.sqrt((a * (1 - a)) / n + (b * (1 - b)) / m);
+}
+
+/** One line per story and pair: weeks, how often each way earned most in play and was read as the best, and what the reading cost. */
+function truthLines(play: Play, label: string): string[] {
+  return STORY_KEYS.map((key) => {
+    const rows = rowsOf(play, 3, 12, (r) => r.key === key);
+    const lost = readLosses(rows);
+    const bestOf = (r: StreetRow) => SELL_WAYS.reduce((a, b) => (r.real![b] > r.real![a] ? b : a));
+    const counts = (wayOf: (r: StreetRow) => string) => SELL_WAYS.map((way) => rows.filter((r) => wayOf(r) === way).length).join('/');
+    const drawn = readLosses(rows, (r) => r.drawn!);
+    const cost = (list: readonly number[]) => [median(list).toFixed(3), percent(share(list, (x) => x <= 0.07)), list.at(-1)?.toFixed(3)];
+    return [label, key, rows.length, counts(bestOf), counts((r) => r.read!), ...cost(lost), counts((r) => r.drawn!), ...cost(drawn)].join(' | ');
+  });
+}
+
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 
 /** One line of the table in docs/reports/street-stories.md. */
@@ -88,15 +140,19 @@ export function line(play: Play, label: string): string {
 
 export type Plays = (bot: string, difficulty?: Difficulty) => Play;
 
-/** Plays `wanted` (one test per seed and player), prints their table, then runs `criteria` on them. */
-export function streetSuite(title: string, wanted: readonly (readonly [bot: string, difficulty: Difficulty, stories?: boolean])[], criteria: (plays: Plays, off: Plays) => void): void {
-  describe(`street stories: ${title}`, { timeout: 1_800_000 }, () => {
+/** A player to play: with the rule on, off, or on with every week played again with each way (`StreetRow.real`). */
+export type Wanted = readonly [bot: string, difficulty: Difficulty, stories?: boolean | 'ways'];
+
+/** Plays `wanted` (one test per player), prints their table, then runs `criteria` on them. */
+export function streetSuite(title: string, wanted: readonly Wanted[], criteria: (plays: Plays, off: Plays) => void): void {
+  describe(`street stories: ${title}`, { timeout: 4 * 3_600_000 }, () => {
     const done = new Map<string, Play>();
     const get = (stories: boolean) => (bot: string, difficulty: Difficulty = 'normal') => done.get(`${bot} ${difficulty} ${stories}`)!;
     for (const [bot, difficulty, stories = true] of wanted) {
       it(`plays ${bot}, ${difficulty}${stories ? '' : ', rule off'}`, () => {
-        const play: Play = { bot, difficulty, runs: seeds().map((seed) => playStreet(difficulty, seed, BOTS[bot]!, stories)) };
-        done.set(`${bot} ${difficulty} ${stories}`, play);
+        const mode: GameMode = stories === 'ways' ? 'ways' : stories ? 'on' : 'off';
+        const play: Play = { bot, difficulty, runs: seeds().map((seed) => playedGame(bot, BOTS[bot]!, difficulty, seed, mode)) };
+        done.set(`${bot} ${difficulty} ${stories !== false}`, play);
         expect(play.runs).toHaveLength(seeds().length);
       });
     }
@@ -105,6 +161,8 @@ export function streetSuite(title: string, wanted: readonly (readonly [bot: stri
       const table = [...done].map(([label, play]) => line(play, label));
       const byStory = [...done].filter(([label]) => label.endsWith('true')).flatMap(([label, play]) => storyLines(play, label));
       console.log(['player | story | weeks 3-12 | 3 cups | no cup | profit / goal', ...byStory].join('\n'));
+      const truth = [...done].filter(([, play]) => play.runs[0]?.rows.some((r) => r.real)).flatMap(([label, play]) => truthLines(play, label));
+      if (truth.length) console.log(['player | story | weeks 3-12 | best in play: soft/high/hands | read on Monday | profit lost, median | weeks within 7% | worst | read from the picture | lost, median | within 7% | worst', ...truth].join('\n'));
       console.log(['player | w3-6: 3, 2+, 1+ cups | w8-12: 3, 2+, 1+ cups | mean cups | money w12 (M) | bankrupt', ...table].join('\n'));
     });
   });

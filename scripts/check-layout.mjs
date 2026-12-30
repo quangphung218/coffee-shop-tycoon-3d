@@ -2024,12 +2024,11 @@ async function checkNewItemOffer(browser, viewport, day, save, results) {
 }
 
 /**
- * #258: with every row open at 390×844, the foot of Việc stays on top of the
- * sheet from its top to its end: a tap on the edges and the centre of
+ * #258: with every row open (at 390×844 unless told otherwise), the foot of
+ * Việc stays on top of the sheet from its top to its end: a tap on the edges and the centre of
  * "Mở cửa" reaches the button, and no row shows over the rest of the foot.
  */
-async function checkFootOnTop(page, name, results) {
-  const viewport = { width: 390, height: 844 };
+async function checkFootOnTop(page, name, results, viewport = { width: 390, height: 844 }) {
   await page.setViewportSize(viewport);
   await settle(page);
   const m = await page.evaluate(() => {
@@ -4308,13 +4307,12 @@ async function checkStreet(browser, viewport, saves, results) {
     await checkScreen(page, results, size, 'Việc: ba cách bán', PANEL_FRAME);
     await lines(page, 'Việc: ba cách bán, mỗi thứ một dòng', `${panel} [data-block="street"]`, 8);
     await shot(page, `street-monday-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
-    if (viewport.width === 390) {
-      await checkFootOnTop(page, 'tuần có chuyện', results);
+    if ([360, 390, 1440].includes(viewport.width)) {
+      await checkFootOnTop(page, 'tuần có chuyện', results, viewport);
       for (const sel of ['.fold-head', '.regular-row .regular-head']) {
         await page.evaluate((q) => document.querySelectorAll(`#ui > .panel:not([hidden]) ${q}[aria-expanded="false"]`).forEach((b) => b.click()), sel);
       }
-      await checkFootOnTop(page, 'tuần có chuyện, mở hết các hàng', results);
-      await page.setViewportSize(viewport);
+      await checkFootOnTop(page, 'tuần có chuyện, mở hết các hàng', results, viewport);
     }
     await page.locator(`${panel} [data-way="hands"]`).click();
     await page.locator(`${panel} [data-action="change-way"]`).waitFor();

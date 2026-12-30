@@ -22,7 +22,7 @@ import type { GameState, MenuItemId } from './types';
 const HOUR = 60;
 
 /** Start minute of every open hour with its share of arrivals: 1 off peak, PEAK_MULT in one (peak windows start and end on the hour). */
-function openHours(): { minute: number; weight: number }[] {
+export function openHours(): { minute: number; weight: number }[] {
   const out: { minute: number; weight: number }[] = [];
   for (let minute = DAY_START_MINUTE; minute < CLOSING_MINUTE; minute += HOUR) {
     out.push({ minute, weight: isPeakMinute(minute) ? PEAK_MULT : 1 });

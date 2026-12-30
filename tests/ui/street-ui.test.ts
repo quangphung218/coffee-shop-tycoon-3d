@@ -15,11 +15,11 @@ import type { PanelContext, PanelHandle, PanelRender } from '../../src/ui/hud/pa
 import { renderInventoryPanel } from '../../src/ui/panels/inventory';
 import { renderMenuPanel } from '../../src/ui/panels/menu';
 import { renderStaffPanel } from '../../src/ui/panels/staff';
-import { WAY_COINS, WAY_COLUMNS, WAY_DOOR_COLUMN, wayRows, type WayRow } from '../../src/ui/panels/street';
+import { WAY_COINS, WAY_COLUMNS, WAY_DOOR_COLUMN, wayLabel, wayRows, type WayRow } from '../../src/ui/panels/street';
 import { dayTasks, eventDecisionView, renderTasksPanel } from '../../src/ui/panels/tasks';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { formatMoney } from '../../src/ui/core/format';
-import { weekGoalView } from '../../src/ui/weekGoal';
+import { sizeGoalHighLeftText, sizeGoalHint, weekGoalView } from '../../src/ui/weekGoal';
 import { monday, mondayWith } from './street-shops';
 
 // #268: the screens of a week with street stories.
@@ -73,6 +73,13 @@ describe('the picture of the three ways', () => {
   it('measures the coins against the ways that have a guest, from 1 to 10', () => {
     const rows = wayRows([option('soft', 1000, 1000, 50), option('high', 10, 1000, 500), option('hands', 1000, 1300, -5)]);
     expect(rows.map((r) => [r.inside, r.coins])).toEqual([[13 * (1000 / 1300), 10], [0, 10], [10, 1]].map(([a, b]) => [Math.round(a!), b]));
+  });
+
+  it('reads out whether the shop is full: heads up to the door, or room left', () => {
+    const row = (inside: number, outside: number): string => wayLabel({ way: 'soft', door: 10, inside, outside, coins: 7 }, 'Bán −10%');
+    expect(row(9, 0)).toBe('Giá mềm. Bán −10%. 9 nhóm khách vào, quán còn chỗ. 7/10 xu mỗi khách.');
+    expect(row(10, 0)).toBe('Giá mềm. Bán −10%. 10 nhóm khách vào, quán kín. 7/10 xu mỗi khách.');
+    expect(row(10, 3)).toBe('Giá mềm. Bán −10%. 10 nhóm khách vào, quán kín, có khách đứng ngoài. 7/10 xu mỗi khách.');
   });
 
   it('draws nothing it cannot measure', () => {
@@ -171,6 +178,26 @@ describe('Monday on Việc', () => {
     expect(s.phase).not.toBe('preparation');
   });
 
+  it('says at the foot that no way is picked yet, with or without steps left, and never that all is done', () => {
+    const s = mondayWith(['rush']);
+    const { body, handle } = mount(s);
+    const foot = (): string => q(body, '.panel-foot .reason').textContent!;
+    expect(foot()).toMatch(/^Chưa chọn cách bán tuần này\. Còn (các )?bước .+\. Vẫn mở cửa được\.$/);
+    simDispatch(s, { type: 'apply_restock' });
+    for (const id of ['restock', 'staff'] as const) expect(dayTasks(s).find((t) => t.id === id)?.done ?? true, id).toBe(true);
+    handle.update!(s);
+    expect(foot()).toBe('Chưa chọn cách bán tuần này. Vẫn mở cửa được.');
+    simDispatch(s, { type: 'set_sell_way', way: 'soft' });
+    // Low prices bring more guests, so the stock is short again.
+    simDispatch(s, { type: 'apply_restock' });
+    handle.update!(s);
+    expect(foot()).toBe('Mọi việc đã xong. Sẵn sàng đón khách!');
+    // The next day there is nothing left to pick, so nothing to say.
+    const late = mondayWith(['rush']);
+    late.day = late.today.day = late.day + 1;
+    expect(q(mount(late).body, '.panel-foot .reason').textContent).not.toContain('cách bán');
+  });
+
   it('says why nothing can be picked while a group prepaid, and sends no command', () => {
     const s = mondayWith(['rush']);
     s.today.dayEvent = { ...s.today.dayEvent, groupItem: 'latte' } as NonNullable<GameState['today']['dayEvent']>;
@@ -214,6 +241,9 @@ describe('the general price and wage in a week with stories', () => {
       expect(row.textContent).toContain('Giá cao: Bán +60%');
       expect(q(row, '[data-goto="tasks"]').hidden).toBe(false);
       expect(sent).toEqual([]);
+      // Once the doors open the way stands for the week: nothing to change on Việc.
+      simDispatch(s, { type: 'start_day' });
+      expect(q(mount(s, render).body, '[data-block="sell-way"] [data-goto="tasks"]').hidden).toBe(true);
     }
     expect(mount(mondayWith(['feast']), renderMenuPanel).body.querySelector('[data-hint="item-price"]')!.textContent).not.toContain('Mức giá');
   });
@@ -272,6 +302,19 @@ describe('the week before the first stories', () => {
   });
 });
 
+describe('the goal hint in the week before the first stories', () => {
+  it('counts the days of High to the Sunday, not past it', () => {
+    for (const [stories, days] of [[true, 2], [false, 7]] as const) {
+      const s = monday(2, { on: stories });
+      s.day = s.today.day = s.week!.startedDay + 5;
+      s.policies = { ...s.policies!, price: 'high' };
+      s.highPriceSinceDay = s.day;
+      s.week!.result = { revenue: 0, revenueTarget: 1, stars: 4, starsTarget: 4, score: 80, cups: 2, days: [] };
+      expect(sizeGoalHint(s)).toEqual({ text: sizeGoalHighLeftText(days) });
+    }
+  });
+});
+
 describe('a group booking on Monday', () => {
   const offer = (s: GameState): string => {
     s.week!.plan.find((p) => p.day === 1)!.event = 'group_booking';
@@ -279,10 +322,26 @@ describe('a group booking on Monday', () => {
   };
   it('says to pick the way first, only while there is one to pick', () => {
     const s = mondayWith(['rush']);
-    expect(offer(s)).toMatch(/^Chọn cách bán của tuần trước\./);
+    expect(offer(s)).toMatch(/^Hãy chọn cách bán tuần này trước khi nhận đoàn\. Nhận rồi thì mai mới chọn được\. /);
+    setLocale('en');
+    expect(offer(s)).toMatch(/^Pick how to sell this week before you accept the group\. Once you accept, you can only pick tomorrow\. /);
+    setLocale('vi');
     simDispatch(s, { type: 'set_sell_way', way: 'soft' });
-    expect(offer(s)).not.toContain('Chọn cách bán');
-    expect(offer(monday(5, { on: false }))).not.toContain('Chọn cách bán');
+    expect(offer(s)).not.toContain('chọn cách bán');
+    expect(offer(monday(5, { on: false }))).not.toContain('chọn cách bán');
+  });
+
+  it('drops that line once the group is answered, accepted or declined', () => {
+    for (const [accept, status] of [[true, 'accepted'], [false, 'declined']] as const) {
+      const s = mondayWith(['rush']);
+      simDispatch(s, { type: 'apply_restock' });
+      expect(offer(s)).toContain('trước khi nhận đoàn');
+      expect(simDispatch(s, { type: 'answer_event', accept })).toBe(true);
+      const view = eventDecisionView(s)!;
+      expect([view.status, s.week!.street!.way]).toEqual([status, null]);
+      expect(view.offer).not.toContain('trước khi nhận đoàn');
+      expect(mount(s).body.textContent).not.toContain('trước khi nhận đoàn');
+    }
   });
 });
 
@@ -366,12 +425,39 @@ describe('the week summary', () => {
     expect(q(block, '[data-stat="guests"] .rpt-strong').textContent).toBe(String(r.street!.served));
     // Last week's profit a guest is before its upgrade charge, as this week's.
     const previous = s.week!.archive!.at(-2);
-    if (previous) expect(q(block, '[data-stat="profit-each"] .rpt-muted').textContent).toBe(formatMoney(Math.round(previous.profit / previous.customersServed / 1000) * 1000));
+    if (!previous) throw new Error('last week is missing from the archive');
+    expect(q(block, '[data-stat="profit-each"] .rpt-muted').textContent).toBe(formatMoney(Math.round(previous.profit / previous.customersServed / 1000) * 1000));
+    // Guests of a day, not of the week.
+    expect(q(block, '[data-stat="guests"] .rpt-muted').textContent).toBe(String(Math.round(previous.customersServed / 7)));
     expect([...el.querySelectorAll('[data-block="next-week"] [data-story]')].map((e) => e.getAttribute('data-story'))).toEqual(nextWeekStories(s));
     expect(el.querySelector('[data-block="profit-rule"], [data-line="profit-formula"], [data-next="size"], [data-next="size-hint"]')).toBeNull();
     expect(el.textContent).not.toMatch(/trừ dần|giá Cao/i);
     expect(el.querySelectorAll('.btn-primary')).toHaveLength(1);
     expect(nextWeekGoal(s).street).toBeDefined();
+  });
+});
+
+describe('the figures against last week', () => {
+  it('are red with the arrow when they fell, and plain when they rose', () => {
+    const s = playWeek(mondayWith(['rush']));
+    const now = s.week!.result!.street!.served;
+    expect(now).toBeGreaterThan(5);
+    for (const [before, fell] of [[now + 5, true], [now - 5, false], [now, false]] as const) {
+      const t = structuredClone(s);
+      const last = t.week!.archive!.at(-1)!;
+      t.week!.archive = [{ ...last, index: last.index - 1, startedDay: last.startedDay - 7, customersServed: before * 7 }, last];
+      const cell = q(weekEnd(t), '[data-stat="guests"] .rpt-strong');
+      expect(cell.classList.contains('is-down'), `${before} → ${now}`).toBe(fell);
+      expect(cell.querySelector('[data-icon="i-trend-down"]') !== null, `${before} → ${now}`).toBe(fell);
+      shell!.dispose();
+      shell = null;
+      document.body.replaceChildren();
+    }
+  });
+
+  it('says in English how many were willing to come in, as the table below counts who did', () => {
+    setLocale('en');
+    expect(reasonText({ ...RESULT, reason: 'wrong_few_guests', wanted: 150, served: 110 }, WEEK)).toContain('only about 150 were willing to come in');
   });
 });
 
