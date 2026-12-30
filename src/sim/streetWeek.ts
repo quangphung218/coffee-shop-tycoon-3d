@@ -12,14 +12,13 @@ import {
   SELL_WAY_DEFS,
   SOFT_MIN_POWER,
   STOCKOUT_SHARE,
-  STREET_GOAL_BIG_POWER,
-  STREET_GOAL_BIG_REVENUE,
   STREET_GOAL_DIFFICULTY,
   STREET_GOAL_MIN_PROFIT_SHARE,
   UNDERSERVED_SHARE,
   WAYS_AND_USUAL,
   WRONG_WAY_SHARE,
   streetGoalShare,
+  streetSizeMult,
   wayArrivalMult,
   wayPriceMult,
   type WayOrUsual,
@@ -175,8 +174,7 @@ function partOf(state: GameState, index: number, stories: readonly StreetStoryId
   const size = sizeOf(state);
   const options = optionsOf(size, stories);
   const best = options[bestOf(options)];
-  const big = Math.pow(Math.max(1, (best.revenue * WEEK_LENGTH) / STREET_GOAL_BIG_REVENUE), STREET_GOAL_BIG_POWER);
-  const share = streetGoalShare(index, stories) * STREET_GOAL_DIFFICULTY[state.difficulty] * big;
+  const share = streetGoalShare(index, stories) * STREET_GOAL_DIFFICULTY[state.difficulty] * streetSizeMult(best.revenue * WEEK_LENGTH, stories);
   const revenue = Math.round(best.revenue * share);
   return {
     capacity: Math.round(size.capacity),

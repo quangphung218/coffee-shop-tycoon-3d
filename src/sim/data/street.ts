@@ -107,33 +107,34 @@ export const HANDS_CAPACITY_MULT = 1.23;
  */
 export const GOAL_DEMAND_MULT = 1;
 
-/** Share of the best way's week the goal asks for, week STREET_FIRST_WEEK first. Over 1: the player helps, fairs come. */
-export const STREET_GOAL_SHARES: readonly number[] = [1.08, 1.1];
-/** The same past the end of STREET_GOAL_SHARES, by the number of stories. */
-export const STREET_GOAL_LATE_SHARES: Readonly<Record<1 | 2, number>> = { 1: 1.1, 2: 1.02 };
 /**
- * Goal × of a week's story or pair (storySet). The model of the shop leaves
- * small gaps between them, and 1% of the goal is worth about 6 points of the
- * 3-cup share: without these numbers the share went from 62% to 90%. With them
- * the good player gets 3 cups in 40 to 75% of the weeks of each.
+ * Share of the best way's week the goal asks for, by the week's story or pair
+ * (storySet). Over 1: the player helps, fairs come. One share for every story
+ * gave 3 cups in 5% of the `rush` weeks and 94% of the `rival` ones. 1% of the
+ * goal is worth about 6 points of that share, so keep the third digit.
  */
-export const STREET_GOAL_STORIES: Readonly<Record<StorySet, number>> = {
-  feast: 1.02,
-  rival: 1.025,
-  rush: 1.01,
-  'feast+rival': 1.08,
-  'feast+rush': 1.05,
-  'rival+rush': 1.035,
+export const STREET_GOAL_SHARES: Readonly<Record<StorySet, number>> = {
+  feast: 1.075,
+  rival: 1.085,
+  rush: 1.065,
+  'feast+rival': 0.99,
+  'feast+rush': 0.94,
+  'rival+rush': 0.945,
 };
+/** The same × in the weeks before STREET_PAIR_FIRST_WEEK. */
+export const STREET_GOAL_EARLY_MULT = 1.02;
 export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.04 };
 /**
- * Week revenue from which a larger shop is asked for a little more than its
- * size, and the power of that: it serves about 1.19 times its capacity, a shop
- * that stopped upgrading 1.07. The trial of the issue asked large shops for
- * less (-0.08), so a small one got 3 cups in 1 week of 600.
+ * Week revenue from which a larger shop is asked for more than its size, and
+ * the power of that by the number of stories. A small shop earns about 0.88
+ * of what the model says and the good player's about 1.00, so without it a
+ * small one never got 3 cups. In a pair the power is higher: there the best
+ * way of a small shop is another one than that of a large shop, and picking it
+ * has to be worth the third cup. The trial of the issue asked large shops for
+ * less (-0.08).
  */
 export const STREET_GOAL_BIG_REVENUE = 100_000_000;
-export const STREET_GOAL_BIG_POWER = 0.04;
+export const STREET_GOAL_BIG_POWER: Readonly<Record<1 | 2, number>> = { 1: 0.06, 2: 0.12 };
 /** Least profit asked for, as a share of the revenue asked for: a shop whose best way loses money still has a goal. */
 export const STREET_GOAL_MIN_PROFIT_SHARE = 0.1;
 
@@ -154,10 +155,14 @@ export function storySet(stories: readonly StreetStoryId[]): StorySet {
   return [...stories].sort().join('+') as StorySet;
 }
 
-/** Share the goal of week `index` asks of the best way's week, by the number of stories and by which they are. */
+/** Share the goal of week `index` asks of the best way's week, for a shop below STREET_GOAL_BIG_REVENUE. */
 export function streetGoalShare(index: number, stories: readonly StreetStoryId[]): number {
-  const week = STREET_GOAL_SHARES[index - STREET_FIRST_WEEK] ?? STREET_GOAL_LATE_SHARES[stories.length >= 2 ? 2 : 1];
-  return week * STREET_GOAL_STORIES[storySet(stories)];
+  return STREET_GOAL_SHARES[storySet(stories)] * (index < STREET_PAIR_FIRST_WEEK ? STREET_GOAL_EARLY_MULT : 1);
+}
+
+/** Goal × of a shop whose best way takes `weekRevenue` in the week. */
+export function streetSizeMult(weekRevenue: number, stories: readonly StreetStoryId[]): number {
+  return Math.pow(Math.max(1, weekRevenue / STREET_GOAL_BIG_REVENUE), STREET_GOAL_BIG_POWER[stories.length >= 2 ? 2 : 1]);
 }
 
 /** Price multiplier of a way in a week with these stories. */

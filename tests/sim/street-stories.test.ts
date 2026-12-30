@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalRate } from '../../src/sim/customers';
-import { SELL_WAYS, STREET_GOAL_DIFFICULTY, STREET_GOAL_STORIES, STREET_STORIES, guestShare, storySet, streetGoalShare, wayArrivalMult, wayPriceMult, type StorySet, type WayOrUsual } from '../../src/sim/data/street';
+import { SELL_WAYS, STREET_GOAL_DIFFICULTY, STREET_GOAL_SHARES, STREET_STORIES, guestShare, storySet, streetGoalShare, streetSizeMult, wayArrivalMult, wayPriceMult, type StorySet, type WayOrUsual } from '../../src/sim/data/street';
 import { serviceCapacity } from '../../src/sim/demand';
 import { totalWages } from '../../src/sim/economy';
 import { bestSellWay, canSetSellWay, dispatch, nextWeekStories, sellWayOptions, shopCapacity, step, weekStories } from '../../src/sim/index';
@@ -371,24 +371,29 @@ describe('the goal by the size of the shop', () => {
         s.difficulty = difficulty;
         street(s).stories = stories;
         look(s);
-        const week = stories.length > 1 ? 1.02 : 1.08;
-        expect(streetGoalShare(stories.length > 1 ? 5 : 3, stories)).toBeCloseTo(week * STREET_GOAL_STORIES[key]);
-        expect(asked(s), `${key}, ${difficulty}`).toBeCloseTo(week * STREET_GOAL_STORIES[key] * STREET_GOAL_DIFFICULTY[difficulty], 2);
+        // Weeks 3 and 4 ask for 2% more than the later weeks with one story.
+        const share = STREET_GOAL_SHARES[key] * (stories.length > 1 ? 1 : 1.02);
+        expect(streetGoalShare(stories.length > 1 ? 5 : 3, stories)).toBeCloseTo(share);
+        expect(streetGoalShare(8, stories)).toBeCloseTo(STREET_GOAL_SHARES[key]);
+        expect(asked(s), `${key}, ${difficulty}`).toBeCloseTo(share * STREET_GOAL_DIFFICULTY[difficulty], 2);
       }
     }
     expect(STREET_GOAL_DIFFICULTY.easy).toBeLessThan(STREET_GOAL_DIFFICULTY.normal);
     expect(STREET_GOAL_DIFFICULTY.hard).toBeGreaterThan(STREET_GOAL_DIFFICULTY.normal);
   });
 
-  it('asks a little more of a large shop', () => {
-    const s = withStories(['feast']);
-    s.upgrades = { better_machine: 3, fast_machine: 3, tables: 3, expand_area: 1 };
-    for (const m of s.staff) m.speed = 3;
-    s.rating = 5;
-    look(s);
-    const revenue = 7 * sellWayOptions(s).find((o) => o.way === bestSellWay(s))!.revenue;
-    expect(revenue).toBeGreaterThan(130_000_000);
-    expect(asked(s) / streetGoalShare(3, ['feast'])).toBeCloseTo((revenue / 100_000_000) ** 0.04, 3);
+  it('asks more of a large shop, most of all in a week with two stories', () => {
+    for (const [stories, power] of [[['feast'], 0.06], [['rush', 'feast'], 0.12]] as [StreetStoryId[], number][]) {
+      const s = withStories(stories);
+      s.upgrades = { better_machine: 3, fast_machine: 3, tables: 3, expand_area: 1 };
+      for (const m of s.staff) m.speed = 3;
+      s.rating = 5;
+      look(s);
+      const revenue = 7 * sellWayOptions(s).find((o) => o.way === bestSellWay(s))!.revenue;
+      expect(revenue).toBeGreaterThan(130_000_000);
+      expect(asked(s) / streetGoalShare(stories.length > 1 ? 5 : 3, stories)).toBeCloseTo((revenue / 100_000_000) ** power, 3);
+      expect(streetSizeMult(99_000_000, stories)).toBe(1);
+    }
   });
 
   it('asks for a profit of a tenth of the revenue at least, for a shop whose every way loses money', () => {
