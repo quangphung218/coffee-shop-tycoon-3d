@@ -13,7 +13,7 @@ import { t } from './core/i18n';
 import { challengeText, styleName } from './core/names';
 import { icon, type IconId } from './core/icons';
 import { money, rating } from './core/l10n';
-import { highDaysLeft } from './panels/street';
+import { highDaysLeft, wayMissing } from './panels/street';
 
 export type WeekGoalId = 'revenue' | 'profit' | 'stars';
 
@@ -36,6 +36,11 @@ export interface WeekGoalView {
   upgradeCharge: number;
   /** True when the week's goal follows the shop's recent revenue (isWeekGoalScaled, shop level 10+). */
   scaled?: boolean;
+  /**
+   * True in a week with stories (#268), whose goal moves with each day's weather, fair and ingredient prices.
+   * Not while the way is still to pick: the box of the three ways on the same panel says it then.
+   */
+  moves?: true;
   /** Set when the week's goal is a SIZE_GOAL row (goal.profit, E-21): its total upgrade levels, profit target and the shop's hint (sizeGoalHint; null when nothing is left to change). */
   size?: { levels: number; profit: number; hint: SizeGoalHint | null };
 }
@@ -154,6 +159,7 @@ export function weekGoalView(state: GameState): WeekGoalView | null {
     cups: r.cups,
     upgradeCharge: weekUpgradeCharge(state),
     scaled: isWeekGoalScaled(state),
+    ...(streetOf(state) && !wayMissing(state) ? { moves: true as const } : {}),
     ...(size ? { size } : {}),
   };
 }
@@ -218,6 +224,7 @@ export function weekGoalBlock(v: WeekGoalView, link?: (text: string, panel: stri
         )
       : null,
     !v.size && v.scaled ? h('p', { class: 'week-goal-line', attrs: { 'data-goal': 'scaled' } }, t('screens.weekGoal.scaled')) : null,
+    v.moves ? h('p', { class: 'week-goal-line item-meta', attrs: { 'data-goal': 'moves' } }, t('street.goalMoves')) : null,
     v.upgradeCharge > 0
       ? h('p', { class: 'week-goal-line', attrs: { 'data-goal': 'charge' } }, t('screens.weekGoal.chargeWeek', { amount: v.upgradeCharge }))
       : null,

@@ -7,10 +7,9 @@ import {
   CAPACITY_PER_SERVER,
   GOAL_DEMAND_MULT,
   HANDS_CAPACITY_MULT,
+  HOUR_CARRY_GUESTS,
   HOUR_MIN_POWER,
   MEAN_DAY,
-  RAIN_DAYS_MIN,
-  RAIN_DEMAND_MULT,
   SELL_WAYS,
   SELL_WAY_DEFS,
   SOFT_MIN_POWER,
@@ -59,12 +58,21 @@ function softMin(limits: readonly number[], power: number): number {
  * Guests served in a day `guests` want to come in on and that has time for
  * `capacity`, hour by hour: a peak hour brings 2.5 times the guests of a quiet
  * one, so a shop with as many guests as it can serve turns some away at noon
- * and stands idle in the morning.
+ * and stands idle in the morning. A few of those it had no time for are still
+ * in the shop when the hour ends, and are served in the next one.
  */
 function servedOf(guests: number, capacity: number): number {
   const hours = openHours();
   const weights = hours.reduce((sum, h) => sum + h.weight, 0);
-  return hours.reduce((sum, h) => sum + softMin([(guests * h.weight) / weights, capacity / hours.length], HOUR_MIN_POWER), 0);
+  let served = 0;
+  let waiting = 0;
+  for (const { weight } of hours) {
+    const wanted = (guests * weight) / weights + waiting;
+    const now = softMin([wanted, capacity / hours.length], HOUR_MIN_POWER);
+    waiting = Math.min(wanted - now, HOUR_CARRY_GUESTS);
+    served += now;
+  }
+  return served;
 }
 
 /**
@@ -85,9 +93,9 @@ function neutralDay(state: GameState): GameState {
   };
 }
 
-/** Arrivals × of the strongest campaign there is: the goal, the best way and the Monday numbers count it as running. */
-export function strongestCampaignMult(): number {
-  return Math.max(1, ...MARKETING.map((m) => m.customerMult));
+/** The strongest campaign there is: the goal, the best way and the Monday numbers count it as running, guests and cost. */
+function strongestCampaign(): { customerMult: number; costPerDay: number } {
+  return MARKETING.map((m) => ({ customerMult: m.customerMult, costPerDay: m.cost / m.days })).reduce((a, b) => (b.customerMult > a.customerMult ? b : a), { customerMult: 1, costPerDay: 0 });
 }
 
 /** What the shop is worth on a neutral day, before stories and ways. */
@@ -100,6 +108,8 @@ interface ShopSize {
   cost: number;
   wages: number;
   rent: number;
+  /** What a day of the strongest campaign costs, đồng. */
+  ads: number;
 }
 
 function sizeOf(state: GameState): ShopSize {
@@ -119,13 +129,15 @@ function sizeOf(state: GameState): ShopSize {
   const helped = serviceCapacity(s, perGuest);
   const servers = staffOnFloor(s).filter((m) => m.role === 'server').reduce((sum, m) => sum + m.speed * growthSpeedMult(s, m, 'serve'), 0);
   const crew = Math.min(helped, alone + (1 - alone / helped) * CAPACITY_PER_SERVER * servers);
+  const campaign = strongestCampaign();
   return {
     capacity: softMin([CAPACITY_BREW_SHARE * crew, CAPACITY_PER_SEAT * totalSeats(s)], SOFT_MIN_POWER),
-    guests: (expectedArrivals(s) / WEATHER_ARRIVALS.sunny) * strongestCampaignMult(),
+    guests: (expectedArrivals(s) / WEATHER_ARRIVALS.sunny) * campaign.customerMult,
     price,
     cost,
     wages: totalWages(s),
     rent: dailyRent(s),
+    ads: campaign.costPerDay,
   };
 }
 
@@ -144,7 +156,7 @@ export interface SellWayOption {
   /** Guests a day served: those of the two that meet hour by hour (servedOf), on a mean day. */
   served: number;
   /**
-   * What the day leaves before the usual wages and the rent, over the smaller
+   * What the day leaves before the usual wages, the rent and the campaign, over the smaller
    * of `guests` and `capacity`, đồng. The Monday screen draws that many heads,
    * so heads times this is in the order of `profit`: a way that loses its
    * guests at noon has less on each head.
@@ -152,7 +164,7 @@ export interface SellWayOption {
   profitPerGuest: number;
   /** Takings of a day, đồng. */
   revenue: number;
-  /** Takings of a day less ingredients, wages and rent, đồng. */
+  /** Takings of a day less ingredients, wages, rent and the campaign, đồng. */
   profit: number;
 }
 
@@ -174,7 +186,7 @@ function optionOf(size: ShopSize, stories: readonly StreetStoryId[], way: WayOrU
     served,
     profitPerGuest: heads > 0 ? left / heads : 0,
     revenue,
-    profit: left - size.wages - size.rent,
+    profit: left - size.wages - size.rent - size.ads,
   };
 }
 
@@ -265,7 +277,7 @@ export function openStreetWeek(state: GameState, index: number): { street: Stree
 
 /**
  * Today's part so far, `now` when it asks for at least as much as the largest
- * seen (a day counts at the largest shop it had). By revenue and not by
+ * seen (an open day counts at the largest shop it had). By revenue and not by
  * capacity: an oven brings dearer guests and a little less room for them, and
  * the day it was bought counted as the shop without it.
  */
@@ -275,8 +287,9 @@ function largest(street: StreetWeek, now: StreetPart): StreetPart {
 
 /**
  * Takes one look at the shop and sets the week's goal again: the finished days
- * as booked, today at the largest shop seen, the days left at the size of
- * now. Called in the morning, at the opening, every open hour and after each
+ * as booked, today at the largest shop seen since the doors opened, the days
+ * left at the size of now. Before the doors open nobody has worked yet: someone
+ * hired and let go in the same morning does not count. Called in the morning, at the opening, every open hour and after each
  * purchase, hire or role change. A goal fixed on Monday could be beaten by
  * saving the money and buying everything right after (#268). Does nothing in a
  * week without stories or once the week is scored.
@@ -285,7 +298,9 @@ export function refreshStreetGoal(state: GameState): void {
   const street = streetOf(state);
   if (!street || state.week!.result || state.phase === 'report') return;
   const index = weekIndex(state);
-  street.peak = largest(street, partOf(state, street.stories, demandToday(state)));
+  const now = partOf(state, street.stories, demandToday(state));
+  // openShop looks once more before it leaves 'preparation': the crew at the opening is where the day starts.
+  street.peak = state.phase === 'preparation' ? now : largest(street, now);
   state.week!.goal = goalOf(state, index, street.booked, street.peak, partOf(state, street.stories), Math.max(0, WEEK_LENGTH - weekDay(state)));
 }
 
@@ -346,7 +361,6 @@ export function streetResult(state: GameState, result: Omit<WeekResult, 'street'
   const servedTotal = days.reduce((s, d) => s + d.customersServed, 0);
   const served = Math.round(servedTotal / n);
   const share = stockoutShare(days);
-  const rainDays = result.days.filter((d) => d.weather === 'rainy').length;
   const profitShort = Math.max(0, (result.profitTarget ?? 0) - (result.profit ?? 0));
 
   let reason: StreetReasonCode;
@@ -358,7 +372,6 @@ export function streetResult(state: GameState, result: Omit<WeekResult, 'street'
     else reason = best === 'hands' ? 'wrong_need_hands' : 'wrong_other';
   } else if (share > STOCKOUT_SHARE) reason = 'stockout';
   else if (served < UNDERSERVED_SHARE * servedOf(wanted, capacity)) reason = 'underserved';
-  else if (rainDays >= RAIN_DAYS_MIN && wanted < RAIN_DEMAND_MULT * capacity) reason = 'rain';
   else reason = 'profit_short';
 
   return {
@@ -372,7 +385,6 @@ export function streetResult(state: GameState, result: Omit<WeekResult, 'street'
     profitPerGuest: servedTotal > 0 ? Math.round((result.profit ?? 0) / servedTotal) : 0,
     stockouts: stockoutGuests(days),
     stockoutShare: Math.round(share * 1000) / 1000,
-    rainDays,
     profitShort,
   };
 }

@@ -15,9 +15,9 @@ import { playDay } from './helpers';
 const HIRES = ['barista', 'server'] as const;
 
 /** Two staff, High price from week 2 and High wage from week 3 where they can be set, a few upgrades. */
-function play(difficulty: Difficulty, seed: number, days: number, stories: boolean | undefined, each: (s: GameState) => void): void {
+function play(difficulty: Difficulty, seed: number, days: number, stories: boolean, each: (s: GameState) => void): void {
   const s = createNewGame('Quán phố', difficulty, seed);
-  if (stories !== undefined) s.streetStories = stories;
+  s.streetStories = stories;
   // Away, so a change to their visits (#246) does not move the recorded days.
   s.namedGuests = Object.fromEntries(NAMED_GUESTS.map((g) => [g.id, { visits: 1, good: 0, item: 'latte', last: 'wait', lastDay: 0, nextDay: 999 }]));
   for (let day = 1; day <= days; day++) {
@@ -60,10 +60,10 @@ describe('street stories over whole weeks (#268)', { timeout: 120_000 }, () => {
     ],
   };
 
-  it('with the switch off every week plays as before', () => {
+  it('with the rule off every week plays as before', () => {
     for (const difficulty of ['easy', 'normal', 'hard'] as const) {
       const lines: string[] = [];
-      play(difficulty, 268, 35, undefined, (s) => {
+      play(difficulty, 268, 35, false, (s) => {
         expect(s.week!.street).toBeUndefined();
         if (s.day % 7 === 0 && s.day > 7) lines.push(line(s));
       });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SAVE_VERSION, loadGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { WEEK_LENGTH, weekGoal } from '../../src/sim/data/week';
@@ -7,6 +7,9 @@ import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { GameState } from '../../src/sim/types';
 import { rollWeekPlan } from '../../src/sim/week';
 import { weekGoalView } from '../../src/ui/weekGoal';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 /** Week 3's goal on Normal as the game stored it before E-12: ×2,3 on week 1. */
 const OLD_GOAL = { revenue: 73_600_000, stars: 4 };

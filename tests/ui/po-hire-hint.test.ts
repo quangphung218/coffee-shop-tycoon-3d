@@ -3,7 +3,7 @@
 // the size goal (week 9 on) is told to hire, not to set the High price.
 // The save is a real one: c_spend (one barista, buys every upgrade) played to
 // the end of week 10 on Easy, seed 2026, where it drops to 1 cup.
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadGame, saveGame } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
@@ -15,6 +15,9 @@ import type { GameState } from '../../src/sim/types';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { SIZE_GOAL_PRICE_HINT, sizeGoalHint } from '../../src/ui/weekGoal';
 import { STRATEGIES, playWeeks } from '../longsim/run';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 const WEEK = 10;
 const PRICE = 'Đặt giá Cao';

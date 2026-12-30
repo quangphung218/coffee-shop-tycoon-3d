@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadGame, saveGame } from '../../src/save/save';
 import { createMemoryStorage } from '../../src/save/storage';
 import { HISTORY_DAYS } from '../../src/sim/clock';
@@ -7,6 +7,9 @@ import { dispatch } from '../../src/sim/index';
 import { createNewGame } from '../../src/sim/state';
 import type { GameEvent, GameState } from '../../src/sim/types';
 import { playDay, unlockedIds } from './helpers';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 /**
  * P23 endless weeks: a normal game played 21 days in a row (three weeks), and

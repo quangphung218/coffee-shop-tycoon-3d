@@ -251,6 +251,8 @@ export type DayHook = (state: GameState, events: GameEvent[]) => void;
 
 export function playWeeks(difficulty: Difficulty, seed: number, s: Strategy, weeks = WEEKS, onDay?: DayHook): WeekRows {
   const state = createNewGame('Quán E19', difficulty, seed);
+  // These bots set the price and wage policies and never pick a way to sell; the players of the street stories are in street.ts.
+  state.streetStories = false;
   const rows: WeekRows = [];
   const narrowed = new Set<string>();
   const enableUnlocked = () => {

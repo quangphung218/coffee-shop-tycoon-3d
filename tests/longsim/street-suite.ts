@@ -101,6 +101,10 @@ export function expectTrueNumbers(play: Play): void {
     expect.soft(lost.length, `${play.bot}, ${key}: weeks`).toBeGreaterThan(0);
     expect.soft(median(lost), `${play.bot}, ${key}: median loss`).toBeLessThanOrEqual(0.03);
     expect.soft(share(lost, (x) => x <= 0.07), `${play.bot}, ${key}: weeks within 7%`).toBeGreaterThanOrEqual(0.9);
+    // The picture has to lead to a way as good as the numbers do: most players never see the numbers.
+    const drawn = readLosses(rowsOf(play, 3, 12, (r) => r.key === key), (r) => r.drawn!);
+    expect.soft(median(drawn), `${play.bot}, ${key}: median loss, from the picture`).toBeLessThanOrEqual(0.03);
+    expect.soft(share(drawn, (x) => x <= 0.07), `${play.bot}, ${key}: weeks within 7%, from the picture`).toBeGreaterThanOrEqual(0.9);
   }
 }
 

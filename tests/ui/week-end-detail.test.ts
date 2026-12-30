@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { WEEK_LENGTH, upgradeAmortizeWeeks, weekGoal, weekProfitTarget, weekReward } from '../../src/sim/data/week';
@@ -10,6 +10,9 @@ import { rollWeekPlan, scoreWeek, summarizeWeek } from '../../src/sim/week';
 import { formatMoney } from '../../src/ui/core/format';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { scoreRows } from '../../src/ui/screens/weekEnd';
+
+// The goals and policies of a game without street stories (#268).
+vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 // The project has no Node types: read the CSS through a dynamically named node:fs import (as styles.test.ts).
 const FS_MODULE = 'node:fs';
