@@ -224,7 +224,7 @@ describe('shop lights by time of day', () => {
 describe('ambient by quality', () => {
   it('turns motion and point lights on per quality', () => {
     expect(ambientFor('low')).toEqual({ motion: false, pointLights: 0, pools: false });
-    expect(ambientFor('medium')).toEqual({ motion: true, pointLights: 0, pools: true });
+    expect(ambientFor('medium')).toEqual({ motion: true, pointLights: 2, pools: true });
     expect(ambientFor('high')).toEqual({ motion: true, pointLights: 2, pools: true });
     for (const q of QUALITIES) {
       expect(ambientFor(q, true).motion).toBe(false);
@@ -250,7 +250,7 @@ describe('ambient by quality', () => {
     ambient.dispose();
   });
 
-  it('medium moves fans, plants and the valance without adding lights', () => {
+  it('medium moves fans, plants and the valance, with the two warm lights (#264)', () => {
     const { scene, shop, ambient, state } = setup('medium');
     expect(shop.facade.fans.length).toBeGreaterThan(0);
     expect(shop.facade.foliage.length).toBeGreaterThan(0);
@@ -262,19 +262,21 @@ describe('ambient by quality', () => {
     const after = pose(shop);
     expect(after).not.toEqual(before);
     expect(shop.facade.fans[0]!.rotation.y).not.toBe(before[0]);
-    expect(pointLights(scene)).toHaveLength(0);
+    expect(pointLights(scene)).toHaveLength(2);
     expect(lightPools(scene)).toHaveLength(2);
     ambient.dispose();
   });
 
-  it('high adds at most two point lights inside the shop, without shadows', () => {
-    const { scene, ambient } = setup('high');
-    const lights = pointLights(scene);
-    expect(lights.length).toBeGreaterThan(0);
-    expect(lights.length).toBeLessThanOrEqual(2);
-    for (const l of lights) expect(l.castShadow).toBe(false);
-    ambient.dispose();
-    expect(pointLights(scene)).toHaveLength(0);
+  it('medium and high add at most two point lights inside the shop, without shadows', () => {
+    for (const q of ['medium', 'high'] as const) {
+      const { scene, ambient } = setup(q);
+      const lights = pointLights(scene);
+      expect(lights.length).toBeGreaterThan(0);
+      expect(lights.length).toBeLessThanOrEqual(2);
+      for (const l of lights) expect(l.castShadow).toBe(false);
+      ambient.dispose();
+      expect(pointLights(scene)).toHaveLength(0);
+    }
   });
 
   it('adds and drops the point lights and pools when the quality changes, and stats follow', () => {
@@ -282,7 +284,7 @@ describe('ambient by quality', () => {
     state.minute = 20 * 60;
     const expected: Record<Quality, { pointLights: number; pools: number }> = {
       low: { pointLights: 0, pools: 0 },
-      medium: { pointLights: 0, pools: 2 },
+      medium: { pointLights: 2, pools: 2 },
       high: { pointLights: 2, pools: 2 },
     };
     for (const q of ['low', 'high', 'medium', 'low', 'medium', 'high'] as const) {

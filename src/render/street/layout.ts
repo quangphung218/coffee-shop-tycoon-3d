@@ -257,10 +257,12 @@ export interface Lighting {
   sky: [number, number, number];
   /** 0..1 how much the street lamps glow. */
   lamps: number;
+  /** 0 by day .. 1 from 19:30, by the hour only: a rainy noon has its lamps on, but is no evening (#264). */
+  evening: number;
 }
 
 export function createLighting(): Lighting {
-  return { sunScale: 0, fillScale: 0, sunDir: [0, 1, 0], sun: [1, 1, 1], sky: [1, 1, 1], lamps: 0 };
+  return { sunScale: 0, fillScale: 0, sunDir: [0, 1, 0], sun: [1, 1, 1], sky: [1, 1, 1], lamps: 0, evening: 0 };
 }
 
 interface Key {
@@ -329,6 +331,7 @@ export function lightingAt(minute: number, weather: Weather, out: Lighting = cre
   out.sunScale = a.sun + (b.sun - a.sun) * t;
   out.fillScale = a.fill + (b.fill - a.fill) * t;
   out.lamps = a.lamps + (b.lamps - a.lamps) * t;
+  out.evening = out.lamps;
   mixInto(out.sun, a.sunColor, b.sunColor, t);
   mixInto(out.sky, a.sky, b.sky, t);
   sunDirAt(m, out.sunDir);

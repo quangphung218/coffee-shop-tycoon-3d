@@ -1089,7 +1089,7 @@ Chất lượng đồ họa:
 | Mức | `pixelRatio` tối đa | Bóng đổ | Ánh sáng môi trường | Mật độ phố | Chi tiết quán | Chuyển động nhẹ | Đèn điểm trong quán |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Thấp | 1 | Tắt | Tắt | Thấp | Bỏ lọ hạt, đèn thả, diềm mái hiên, song cửa sổ | Tắt | 0 |
-| Vừa | 1,5 | Một shadow map tĩnh, bóng tiếp xúc | Bật | Vừa | Đủ, trừ hộp hoa dưới cửa sổ | Bật | 0 |
+| Vừa | 1,5 | Một shadow map tĩnh, bóng tiếp xúc | Bật | Vừa | Đủ, trừ hộp hoa dưới cửa sổ | Bật | 2 |
 | Cao | 2 | Shadow map vẽ mỗi khung, bóng tiếp xúc | Bật | Cao | Đủ | Bật | 2 |
 
 Hiệu ứng theo mức:
@@ -1106,8 +1106,11 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 
 - Chiếu sáng gồm `HemisphereLight` + `DirectionalLight` tông ấm, cộng `scene.environment` lấy từ `RoomEnvironment` của three qua `PMREMGenerator` (0 byte tải). Env map dựng một lần, dùng lại qua các lần đổi mức; mức Thấp tắt env để bớt một lần lấy mẫu mỗi điểm ảnh.
 - Mỗi mức có một bộ đèn trong `LIGHTING` (Thấp hemi 1,6 + sun 1,8; Vừa và Cao hemi 1 + sun 1,8 + env 0,1). Tổng `totalLightOf` không vượt `LIGHT_BUDGET` (3,4), env tính bằng `ENV_AS_HEMI` (6) lần hemi.
-- Ánh sáng theo giờ (`createDayCycle` trong `dayCycle.ts`, gọi mỗi khung sau `street.update`): `lightingAt(minute, weather)` (`src/render/street/layout.ts`) nội suy 7 mốc 06:00–21:00. Kết quả là hệ số tương đối so với trưa nắng (`sunScale`, `fillScale`; trưa nắng là 1), màu nắng, màu trời và `lamps`. `scaleLighting` nhân hệ số với `LIGHTING` của mức: sun × `sunScale`, hemi và env × `fillScale`, nên không giờ nào vượt `LIGHT_BUDGET`.
+- Ánh sáng theo giờ (`createDayCycle` trong `dayCycle.ts`, gọi mỗi khung sau `street.update`): `lightingAt(minute, weather)` (`src/render/street/layout.ts`) nội suy 7 mốc 06:00–21:00. Kết quả là hệ số tương đối so với trưa nắng (`sunScale`, `fillScale`; trưa nắng là 1), màu nắng, màu trời, `lamps` và `evening`. `scaleLighting` nhân hệ số với `LIGHTING` của mức: sun × `sunScale`, hemi và env × `fillScale`, nên không giờ nào vượt `LIGHT_BUDGET`.
 - Mưa: nắng × 0,72, fill × 0,9, trời pha xám, `lamps` tối thiểu 0,4. Nóng: nắng × 1,08 nhưng fill × 0,9 (tương phản gắt hơn, tổng vẫn trong ngân sách) và tông nắng ấm hơn.
+- Màu buổi tối (#264) theo `evening`: 0 ban ngày, 0,5 lúc 18:00, 1 từ 19:30. `evening` chỉ theo giờ, còn `lamps` giữ tối thiểu 0,4 khi mưa. Màu nào chỉ dành cho buổi tối thì dùng `evening`.
+- `tintHemisphere` đổi màu fill từ kem trên nền cát sang tím nhạt trên nền ấm. `scaleLighting` tăng hemi thêm tối đa `EVENING_HEMI` (35%). Mức Thấp chỉ nhận 35% phần tím, vì nó không có vùng sáng ấm trên sàn.
+- `ShopView.tintLawn` làm bãi cỏ lạnh và tối hơn vào buổi tối. Hàm này ghi lại màu đỉnh của cỏ, nên cỏ vẫn dùng vật liệu chung.
 - Hướng nắng `sunDir`: mặt trời mọc ở đông (+x) lúc 06:00, cao nhất 62° lúc trưa, lặn ở tây (−x) lúc 21:00. Góc thấp nhất là 22°. Nắng luôn nghiêng về phía phố (+z) để mặt tiền có nắng. `DirectionalLight` đặt cách tâm quán `SUN_DISTANCE` (20) theo hướng đó, nên bóng đổ đổi theo giờ; shadow camera giữ nguyên.
 - Đồ trong quán và ngoài phố dùng chung một `MeshStandardMaterial` phẳng (flatShading, roughness cao). Vật liệu này bắt ánh sáng môi trường mà vẫn giữ nét hoạt hình. Một `CanvasTexture` vân nhỏ (≤ 128 px) vẽ lúc chạy, lát lên mọi mặt làm map màu.
 - Mỗi máy và dụng cụ (`espresso`, `fast`, `grinder`, `pastry_case`, `blender`, `ice_maker`, `dishwasher`) là một mesh gộp (`machineGeometry` trong `equipment.ts`), một draw call. Quầy (`counterGeometry`) cũng vậy.
@@ -1151,7 +1154,7 @@ Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 - `warmGlow(minute, weather)`: 0 trước lúc bật, tăng mượt lên 1 trong `LIGHTS_ON_RAMP` (20 phút game) sau lúc bật. Trời mưa giữ tối thiểu 0,4 cả ngày.
 - Hệ số này làm kính cửa sổ, cửa và ống biển neon phát sáng (`GLASS_MATERIAL` emissive), bóng đèn sáng hơn và biển hiệu ấm lên.
 - Mức Vừa và Cao thêm 2 vùng sáng ấm trên sàn: quầy dưới đèn thả và khu ghế ngồi. Mỗi vùng là mesh phẳng blending cộng, chỉ đổi opacity theo hệ số. Ban ngày opacity là 0. Mesh luôn `visible` để `compileAsync` trong `world.prepare()` biên dịch sẵn shader. Mức Thấp không có.
-- Mức Cao thêm 2 `PointLight` ấm không đổ bóng. Đèn và vùng sáng tạo theo mức đồ họa chứ không theo giờ.
+- Mức Vừa và Cao thêm 2 `PointLight` ấm không đổ bóng. Đèn và vùng sáng tạo theo mức đồ họa chứ không theo giờ.
 - Chuyển động chỉ xoay mesh có sẵn. Chuyển động gồm quạt trần quay, chậu cây và cây cửa rung lệch pha, diềm mái hiên phấp phới. Hơi nước trên máy pha khi có đơn `brewing` cũng là chuyển động.
 - Chuyển động dừng khi game tạm dừng. Chuyển động tắt ở mức Thấp và khi Giảm chuyển động bật. Giảm chuyển động bật khi cài đặt `reducedMotion` là `reduce` (`world.setReducedMotion`) hay trình duyệt bật `prefers-reduced-motion`.
 - Hơi nước máy pha và cốc nóng dùng chung `Steam` của `src/render/actors/fx.ts`. Mỗi cột dựng sẵn `STEAM_PUFFS` (5) sprite. `setSteamQuality` chọn số sprite hiện theo mức (Vừa 3, Cao 5).

@@ -1,6 +1,7 @@
 import {
   type BufferGeometry,
   CircleGeometry,
+  Color,
   ConeGeometry,
   CylinderGeometry,
   Group,
@@ -43,6 +44,7 @@ import { STYLE_SLOTS, styleById, type StyleDef } from '../../sim/data/styles';
 import { chosenStyles } from '../../sim/styles';
 import { BACK_COUNTER_HEIGHT, COLD_BREW_TOWER_HEIGHT, COUNTER_HEIGHT, counterGeometry, machineGeometry } from './equipment';
 import { GiftsView } from './gifts';
+import { lawnFactor } from './palette';
 import { FacadeView, doorGeometry, doorGlassGeometry, facadeColors } from './facade';
 import { GLASS_MATERIAL, GLOW_MATERIAL, PALETTE, SHARED_MATERIAL, WALL_HEIGHT, WALL_LOW, WOOD_MATERIAL, box, cyl, merge, part, recolor } from './parts';
 
@@ -690,6 +692,9 @@ export class ShopView {
   /** Geometry per tiered piece and look tier, kept for the life of the view (tiers 2 and 3 built when first shown). */
   private readonly tierGeo = new Map<string, BufferGeometry>();
 
+  private readonly lawn: Mesh;
+  private readonly lawnColor = new Color(PALETTE.ground);
+  private lawnEvening = 0;
   private readonly indoorFloor: Mesh;
   private readonly expansionFloor: Mesh;
   private readonly patioFloor: Mesh;
@@ -745,6 +750,7 @@ export class ShopView {
     ground.position.y = -0.06;
     ground.receiveShadow = true;
     this.root.add(ground);
+    this.lawn = ground;
 
     this.indoorFloor = this.floorMesh(this.geo.unit, WOOD_MATERIAL);
     this.expansionFloor = this.floorMesh(this.geo.unit, WOOD_MATERIAL);
@@ -831,6 +837,19 @@ export class ShopView {
   /** True when the last update() built the guests' objects again (one given, put away or out, a new shop name). */
   get giftsChanged(): boolean {
     return this.giftsBuilt;
+  }
+
+  /**
+   * Cools the lawn for the evening: `evening` 0 (day) .. 1 (from 19:30), from the
+   * day cycle. Rewrites its few vertex colours, so it keeps the shared material.
+   */
+  tintLawn(evening: number): void {
+    if (evening === this.lawnEvening) return;
+    this.lawnEvening = evening;
+    const color = this.lawn.geometry.getAttribute('color');
+    const { r, g, b } = this.lawnColor;
+    for (let i = 0; i < color.count; i++) color.setXYZ(i, r * lawnFactor(0, evening), g * lawnFactor(1, evening), b * lawnFactor(2, evening));
+    color.needsUpdate = true;
   }
 
   /** Height of wall `index` (wallSpans() order) now, between WALL_LOW and WALL_HEIGHT. */

@@ -158,6 +158,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     actors.update(state, alpha);
     street.update(state, alpha, dt);
     dayCycle.update(state, alpha, shop.center.x, shop.center.z);
+    shop.tintLawn(dayCycle.light.evening);
     ground.update(actors, dayCycle.light.sunDir);
     if (relaid || shop.wallsMoving || shop.giftsChanged) shadowClock.mark();
   }

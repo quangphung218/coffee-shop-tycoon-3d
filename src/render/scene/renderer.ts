@@ -117,9 +117,10 @@ export function createRenderer(canvas: HTMLCanvasElement, initialQuality: Qualit
   const scene = new Scene();
   scene.background = new Color(SKY_COLOR);
 
-  // Warm key and fill, tinted toward a late-morning gold; intensities come
-  // from LIGHTING per quality (applyQuality).
-  const hemi = new HemisphereLight(0xfff2e3, 0xcfe6b0, P19_LIGHTING.hemi);
+  // Warm key and fill; the floor half is sand, not grass green, which turned
+  // the walls olive (#264). Intensities come from LIGHTING per quality
+  // (applyQuality), the colours of the hour from dayCycle.ts.
+  const hemi = new HemisphereLight(0xfff4e6, 0xf0d2ac, P19_LIGHTING.hemi);
   scene.add(hemi);
   const sun = new DirectionalLight(0xfff1dc, P19_LIGHTING.sun);
   sun.position.set(8, 16, 10);
