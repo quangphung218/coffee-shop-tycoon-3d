@@ -318,6 +318,10 @@ export interface NamedGuestVisits {
   nextDay: number;
   /** The friend this guest brings once has come along. */
   broughtFriend?: true;
+  /** The object this guest gave the shop (#257): 1 as given, 2 after the second touch. Absent before the gift. */
+  gift?: 1 | 2;
+  /** The player put the object away. */
+  away?: true;
 }
 
 export interface Customer {
@@ -373,6 +377,8 @@ export interface RegularVisits {
    * place once they completed milestone 4. Absent until then and in older saves.
    */
   succeededBy?: string;
+  /** The player put away the object this regular gave the shop (#257). */
+  away?: true;
 }
 
 export type StaffRole = 'barista' | 'server' | 'cleaner' | 'marketer' | 'none';
