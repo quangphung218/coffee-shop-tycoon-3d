@@ -117,7 +117,7 @@ Có 14 trên 95 tuần mất hơn 7 % lãi. Tuần mất nhiều nhất mất 20
 - Ở 12 trên 14 tuần, mô hình cho lãi của `high` và `soft` chênh nhau dưới 7 %.
 - Ở 13 tuần đó, lãi thật của `soft` bằng 1,00–1,11 lần mô hình. Lãi thật của `high` chỉ bằng 0,85–0,99 lần.
 
-Quán nhỏ đứng gần điểm đổi giữa hai cách, nên một sai lệch nhỏ của mô hình đủ làm số chỉ nhầm. Trên seed 101–130, ô này đạt 92 %, sát ngưỡng.
+Quán nhỏ đứng gần điểm đổi giữa hai cách, nên một sai lệch nhỏ của mô hình đủ làm số chỉ nhầm. Trên seed chỉnh, ô này đạt 92 %, sát ngưỡng.
 
 Hướng sửa: đo lại số khách chịu giá `high` ở quán hai nhân viên, rồi sửa phần khách của `high` trong mô hình. Không sửa bằng tỉ lệ mục tiêu, vì tỉ lệ đó không đổi thứ tự ba cách.
 
