@@ -99,6 +99,15 @@ describe('the night (#265)', () => {
     expect(p.applyUpdate).not.toHaveBeenCalled();
   });
 
+  it('"Sang ngày mới" of the HUD, under the report, passes the night too', async () => {
+    const p = await shop(false);
+    p.toReport();
+    p.root.querySelector<HTMLElement>('.hud [data-action="next-day"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(p.card()).not.toBeNull();
+    expect(p.game.state).toMatchObject({ day: 1, phase: 'report' });
+  });
+
   it('Esc is Để mai', async () => {
     const p = await shop();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

@@ -394,6 +394,38 @@ describe('a reload that opens the newer build (#265)', () => {
     await expect(p.update.reachable()).resolves.toBe(true);
   });
 
+  // The build that waits says whether it has its cache, or does not answer; the site answers, is out of reach, or does not answer.
+  describe.each(['worker', 'site'])('every pair of answers, the %s first', (first) => {
+    it.each([
+      [true, true, true],
+      [true, false, true],
+      [true, undefined, true],
+      [false, true, true],
+      [false, false, false],
+      [false, undefined, false],
+      [undefined, true, true],
+      [undefined, false, false],
+      [undefined, undefined, false],
+    ])('cache %s, site %s: %s, in REACH_MS at most', async (kept, site, expected) => {
+      const p = returning();
+      const w = (p.reg.waiting = new FakeWorker());
+      await p.update.start();
+      const [late, soon] = [200, 100];
+      const post = w.postMessage.getMockImplementation()!;
+      w.postMessage.mockImplementation((data, ports) => {
+        if (data.type !== 'KEPT') post(data, ports);
+        else if (kept !== undefined) setTimeout(() => ports![0]!.postMessage(kept), first === 'worker' ? soon : late);
+      });
+      p.online.mockImplementation(() => new Promise((resolve) => {
+        if (site !== undefined) setTimeout(resolve, first === 'site' ? soon : late, site);
+      }));
+      let got: boolean | null = null;
+      void p.update.reachable().then((r) => (got = r));
+      await vi.advanceTimersByTimeAsync(REACH_MS);
+      expect(got).toBe(expected);
+    });
+  });
+
   it('a silent worker is not waited for when the site answers, and the two together take REACH_MS at most', async () => {
     const p = returning();
     p.reg.waiting = new FakeWorker();
