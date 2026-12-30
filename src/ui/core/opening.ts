@@ -8,7 +8,7 @@
  * The one switch for the street view, the camera move and the card of a
  * return visit. False: the menu and the cut into the shop as before.
  */
-export const OPENING: boolean = false;
+export const OPENING: boolean = true;
 
 /** Seconds of each step, for a new game and for a saved one. The move starts `wait` after the tap. */
 export interface OpeningTimes {
