@@ -1,4 +1,4 @@
-import { Mesh, Scene, type MeshLambertMaterial, type Object3D } from 'three';
+import { Color, Mesh, Scene, SkinnedMesh, type BufferAttribute, type MeshLambertMaterial, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createActors } from '../../src/render/actors';
 import { APRON_COLORS, CAP_COLOR, createCharacter, materialFor, type Character, type CharacterRole } from '../../src/render/actors/rig';
@@ -7,9 +7,17 @@ import { UNIFORMS, uniformById } from '../../src/sim/data/uniforms';
 import { createNewGame } from '../../src/sim/state';
 import type { UniformId } from '../../src/sim/types';
 
-type Parts = { body: Mesh; arms: Mesh[]; apron: Mesh; hair: Mesh; hat: Mesh };
+type Parts = { hair: Mesh; hat: Mesh };
 const parts = (ch: Character): Parts => ch as unknown as Parts;
 const colorOf = (m: Mesh): number => (m.material as MeshLambertMaterial).color.getHex();
+/** Colours the body really shows: every colour of the vertices its draw range uses. */
+function bodyColors(m: SkinnedMesh): Set<number> {
+  const { index, attributes, drawRange } = m.geometry;
+  const c = new Color();
+  const out = new Set<number>();
+  for (let i = 0; i < drawRange.count; i++) out.add(c.fromBufferAttribute(attributes.color as BufferAttribute, index!.getX(i)).getHex());
+  return out;
+}
 
 /** Every drawn mesh under `root`, skipping hidden subtrees. */
 function visibleMeshes(root: Object3D): Mesh[] {
@@ -32,10 +40,9 @@ describe('team uniforms on the rig', () => {
         const ch = createCharacter({ role, look: 2, uniform: u.id });
         const p = parts(ch);
         expect(ch.uniform).toBe(u.id);
-        expect(p.body.material).toBe(materialFor(u.shirt));
-        for (const arm of p.arms) expect(arm.material).toBe(materialFor(u.shirt));
-        expect(p.apron.visible).toBe(true);
-        expect(p.apron.material).toBe(materialFor(APRON_COLORS[role]));
+        const shown = bodyColors(ch.skin);
+        expect(shown).toContain(u.shirt);
+        expect(shown).toContain(APRON_COLORS[role]);
         expect(p.hat.visible).toBe(u.hat !== 'none');
         // A hat hides the hair under it.
         expect(p.hair.visible).toBe(u.hat === 'none');
@@ -56,28 +63,32 @@ describe('team uniforms on the rig', () => {
   });
 
   it('keeps the player red cap with classic and swaps it for the uniform hat otherwise', () => {
-    const classic = parts(createCharacter({ role: 'player', look: 3 }));
+    const player = createCharacter({ role: 'player', look: 3 });
+    const classic = parts(player);
     expect(classic.hat.visible).toBe(true);
     expect(classic.hat.material).toBe(materialFor(CAP_COLOR));
     expect(classic.hair.visible).toBe(false);
-    expect(classic.body.material).toBe(materialFor(uniformById('classic')!.shirt));
-    expect(classic.apron.material).toBe(materialFor(APRON_COLORS.player));
+    expect(bodyColors(player.skin)).toContain(uniformById('classic')!.shirt);
+    expect(bodyColors(player.skin)).toContain(APRON_COLORS.player);
     const coral = uniformById('coral')!;
-    const p = parts(createCharacter({ role: 'player', look: 3, uniform: 'coral' }));
+    const dressed = createCharacter({ role: 'player', look: 3, uniform: 'coral' });
+    const p = parts(dressed);
     expect(p.hat.material).toBe(materialFor(coral.hatColor));
     expect(p.hat.geometry).toBe(parts(createCharacter({ role: 'barista', look: 0, uniform: 'coral' })).hat.geometry);
-    expect(p.body.material).toBe(materialFor(coral.shirt));
-    expect(p.apron.material).toBe(materialFor(APRON_COLORS.player));
+    expect(bodyColors(dressed.skin)).toContain(coral.shirt);
+    expect(bodyColors(dressed.skin)).toContain(APRON_COLORS.player);
   });
 
   it('leaves customers as they were', () => {
-    const plain = parts(createCharacter({ role: 'customer', look: 4 }));
+    const plain = createCharacter({ role: 'customer', look: 4 });
     const dressed = createCharacter({ role: 'customer', look: 4, uniform: 'latte' });
     const p = parts(dressed);
     expect(dressed.uniform).toBe('classic');
-    expect(p.body.material).toBe(plain.body.material);
+    expect(bodyColors(dressed.skin)).toEqual(bodyColors(plain.skin));
     expect(p.hat.visible).toBe(false);
-    expect(p.apron.visible).toBe(false);
+    // The apron is part of the body's buffers, but a customer is drawn without it.
+    const worker = createCharacter({ role: 'barista', look: 4 });
+    expect(dressed.skin.geometry.drawRange.count).toBeLessThan(worker.skin.geometry.drawRange.count);
     expect(p.hair.visible).toBe(true);
   });
 
@@ -95,7 +106,7 @@ describe('team uniforms on the rig', () => {
   it('falls back to classic for an unknown uniform id', () => {
     const ch = createCharacter({ role: 'barista', look: 0, uniform: 'velvet' as UniformId });
     expect(ch.uniform).toBe('classic');
-    expect(parts(ch).body.material).toBe(materialFor(uniformById('classic')!.shirt));
+    expect(bodyColors(ch.skin)).toContain(uniformById('classic')!.shirt);
   });
 });
 
@@ -115,14 +126,14 @@ describe('team uniforms in the actors view', () => {
     const root = scene.getObjectByName('actors')!;
     const created = actors.stats().created;
     const latte = uniformById('latte')!;
-    const shirts = (): number => visibleMeshes(root).filter((m) => colorOf(m) === latte.shirt).length;
+    const shirts = (): number => visibleMeshes(root).filter((m) => m instanceof SkinnedMesh && bodyColors(m).has(latte.shirt)).length;
     expect(shirts()).toBe(0);
 
     state.shopLevel = latte.unlockLevel;
     expect(dispatch(state, { type: 'set_uniform', uniformId: 'latte' })).toBe(true);
     actors.update(state, 0);
-    // Two staff and the player: a body and two sleeves each; no new bodies built.
-    expect(shirts()).toBe(3 * 3);
+    // Two staff and the player, each in one body mesh; no new bodies built.
+    expect(shirts()).toBe(3);
     expect(actors.stats().created).toBe(created);
     expect(actors.stats().live).toBe(3);
     const hats = visibleMeshes(root).filter((m) => colorOf(m) === latte.hatColor);
@@ -135,6 +146,8 @@ describe('team uniforms in the actors view', () => {
     }
     const byColor = new Map<number, Set<unknown>>();
     for (const m of visibleMeshes(root)) {
+      // Bodies and hand props carry their colours in the vertices.
+      if ((m.material as MeshLambertMaterial).vertexColors) continue;
       const hex = colorOf(m);
       if (!byColor.has(hex)) byColor.set(hex, new Set());
       byColor.get(hex)!.add(m.material);
@@ -154,7 +167,10 @@ describe('team uniforms in the actors view', () => {
     const root = scene.getObjectByName('actors')!;
     const colors = new Set<number>();
     actors.drawWarm(() => {
-      for (const m of visibleMeshes(root)) colors.add(colorOf(m));
+      for (const m of visibleMeshes(root)) {
+        if (m instanceof SkinnedMesh) for (const c of bodyColors(m)) colors.add(c);
+        else colors.add(colorOf(m));
+      }
     });
     for (const u of UNIFORMS) {
       expect(colors).toContain(u.shirt);

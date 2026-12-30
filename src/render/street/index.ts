@@ -196,6 +196,7 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
 
   const light = createLighting();
 
+  let quality = options.quality;
   let density: Readonly<StreetDensity> = densityFor(options.quality);
   let time = 0;
 
@@ -215,7 +216,7 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
     const walkerPlan = walkerSlots(density.pedestrians);
     while (walkers.length < density.pedestrians) {
       const slot = walkerPlan[walkers.length]!;
-      const char = createCharacter({ role: 'customer', look: slot.look });
+      const char = createCharacter({ role: 'customer', look: slot.look, low: quality === 'low' });
       walkerRoot.add(char.root);
       walkers.push({ char, slot });
     }
@@ -283,11 +284,13 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
       applyLamps(state, alpha);
     },
 
-    setQuality(quality: Quality): void {
-      const next = densityFor(quality);
+    setQuality(q: Quality): void {
+      const next = densityFor(q);
       if (next === density) return;
       density = next;
-      rain.setQuality(quality);
+      quality = q;
+      for (const w of walkers) w.char.setDetail(q === 'low');
+      rain.setQuality(q);
       applyDensity();
       placeVehicles();
       placeWalkers();

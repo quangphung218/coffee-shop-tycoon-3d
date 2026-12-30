@@ -541,7 +541,7 @@ async function machinesShot(page, t0, { settleMs = 2500, focus, ppm = 200, spots
   return out;
 }
 
-/** The running shop after `settleMs`, with the camera centred on `focus` ({ x, y, z }) at `ppm` px/m; to `file` (JPEG). */
+/** The running shop after `settleMs`, with the camera centred on `focus` ({ x, y, z }) at `ppm` px/m; to `file` (JPEG), else a PNG. */
 async function closeShot(page, t0, { settleMs = 2500, focus, ppm = 90, file }) {
   await dock(page);
   await page.locator('#scene.is-ready').waitFor();
@@ -549,7 +549,9 @@ async function closeShot(page, t0, { settleMs = 2500, focus, ppm = 90, file }) {
   await setFocus(page, { ...focus, ppm });
   // Long enough for a few frames drawn round the focus.
   await sleep(300);
-  return { file: await writeShot(page, file, { quality: 85, hideToasts: true }), clock: await hudClock(page) };
+  const clock = await hudClock(page);
+  if (!file) return { png: await page.screenshot({ style: HIDE_TOASTS }), clock };
+  return { file: await writeShot(page, file, { quality: 85, hideToasts: true }), clock };
 }
 
 /** The HUD clock when the scene is ready and `waitMs` later (does the game run on this save?). */

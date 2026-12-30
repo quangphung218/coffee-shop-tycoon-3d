@@ -657,7 +657,7 @@ stateDiagram-v2
   | Sành cà phê | Khăn quàng | Chậm, thẳng lưng, ngẩng cằm | Chắp tay sau lưng |
   | Gia đình | Túi vải vàng tay trái | Thong thả | Nhìn quanh |
 
-  Mỗi nhân vật dùng chung một ô mesh phụ kiện, không đổ bóng. Chất lượng Thấp hoặc Giảm chuyển động giữ tư thế, bỏ gật, nhìn quanh và nảy. Khách sốt ruột (`impatient`) khoanh tay, gõ chân, mỗi vòng gỡ tay ra xem đồng hồ.
+  Mỗi nhân vật có một ô mesh phụ kiện, không đổ bóng. Giảm chuyển động giữ tư thế, bỏ gật, lắc người và vẫy tay. Chất lượng Thấp chỉ giảm nảy và nhịp thở, tắt chớp mắt. Khách sốt ruột (`impatient`) khoanh tay, gõ chân, mỗi vòng gỡ tay ra xem đồng hồ. Khách ngồi thì cặp, ba lô và túi vải ẩn đi. Khách vẫy tay sau khi nhận đồ và khi rời quán.
 - Biểu cảm (`src/render/actors/sync.ts` chọn, `emotes.ts` vẽ; chỉ phần vẽ): mỗi khách hiện tối đa một khối 3D nhỏ trên đầu. Tim hay mây đang chạy ưu tiên hơn giọt mồ hôi. Mặt (`setMood`) đi theo:
 
   | Biểu cảm | Bật khi | Thời lượng (`EMOTE_SECONDS`) | Mặt |
@@ -1064,7 +1064,13 @@ Số đo trước/sau: [reports/service-worker.md](reports/service-worker.md).
 - Gợi ý phím (keycap `<kbd>`, câu nêu tên phím) bọc trong `keyHint(...)` (`src/ui/core/keyHint.ts`, #202). Khối `@media (hover: none), (pointer: coarse)` trong `ui.css` ẩn `.key-hint` và `kbd` cho mọi màn. Không thêm class riêng cho từng màn. Chữ chọn trong code (mẹo màn tải) thì hỏi `isTouchScreen()`. Test: `tests/ui/touch-key-hints.test.ts`.
 - UI dựng DOM một lần bằng `h()` và cập nhật qua `Watcher` (`src/ui/core/dom.ts`); khung hình không đổi gì thì không chạm DOM. Daily Report chỉ dựng lại khi `state.lastReport` đổi.
 - Bàn, ghế, đồ trang trí trong quán và nhà, cây, đèn ngoài phố dùng `InstancedMesh` với vật liệu dùng chung.
-- Nhân vật dựng từ khối low-poly có khớp, animation viết bằng code, lấy từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.
+- Nhân vật (`src/render/actors/rig.ts`, #264) là một `SkinnedMesh` với 11 xương: hông, thân, đầu, hai cánh tay trên, hai cẳng tay, hai đùi, hai cẳng chân. Hệ thống lấy nhân vật từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.
+  - Mọi người dùng chung buffer vị trí, pháp tuyến, trọng số xương và một vật liệu màu theo đỉnh. Mỗi người chỉ giữ buffer màu của mình.
+  - Không `dispose` geometry của một người khi cảnh còn chạy. Three.js sẽ xoá buffer chung của mọi người.
+  - Mức Thấp dùng cùng bộ xương với lưới ít đoạn hơn (`setDetail`), khoảng 1.100 tam giác mỗi người thay vì khoảng 2.500. `tests/render/body.test.ts` giữ giới hạn này.
+  - Cốc, khay, ca sữa, khăn và túi là mesh rời gắn vào cẳng tay. `applyPose` xoay chúng về phương đứng sau mỗi lần đổi dáng.
+  - Dáng (`poseFor` trong `animations.ts`) viết bằng code. Đổi dáng đi từ dáng đang hiện: ngồi xuống 0,7 giây (`SIT_SECONDS`), đứng lên 0,45 giây (`STAND_SECONDS`), còn lại 0,18 giây.
+  - `fitSeat` nâng hông và tay theo nệm ghế cấp 2–3 và mặt bàn đá. Đổi chiều cao ghế hay bàn trong `scene/shop.ts` thì sửa `CUSHION`, `MARBLE` trong `actors/index.ts`.
 - Âm thanh cùng loại lặp lại trong khoảng ngắn bị bỏ qua, nên tốc độ 4x không chồng hàng chục tiếng chuông.
 - Khi `state.paused` (màn Tạm dừng, Cài đặt mở từ Tạm dừng), `world.update` vẫn chạy mỗi khung. Hàm chỉ gọi `renderer.render` khi khung hình đổi (`RenderGate` trong `src/render/scene/renderGate.ts`, #111). Khung hình đổi trong các trường hợp sau:
 
