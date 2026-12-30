@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, ConeGeometry } from 'three';
 import { COUNTER_DEPTH, COUNTER_TOP_DEPTH, COUNTER_TOP_EXTRA, MACHINE_SIZE } from '../../sim/nav/footprints';
 import type { LayoutMachine, MachineKind } from '../../sim/upgrades';
-import { FINE, type Kit, PALETTE, ball, box, merge, part, tube } from './parts';
+import { type Kit, PALETTE, ball, box, merge, part, tube } from './parts';
 
 /**
  * Machines on the back counter and the front counter, one merged geometry
@@ -305,7 +305,7 @@ function ovenGeometry(tier: number, { box, cyl }: Kit): BufferGeometry {
 }
 
 /** Merged geometry of one machine or piece of equipment, sitting on the back counter, in the look of its tier. */
-export function machineGeometry(m: LayoutMachine, kit: Kit = FINE): BufferGeometry {
+export function machineGeometry(m: LayoutMachine, kit: Kit): BufferGeometry {
   const tier = lookTier(m.tier);
   switch (m.kind) {
     case 'espresso':
@@ -333,7 +333,7 @@ export function machineGeometry(m: LayoutMachine, kit: Kit = FINE): BufferGeomet
  * Front counter, `level` big_counter levels wide. Tier 2 adds a wood front
  * panel, a menu board and a steel kick plinth; tier 3 a gold plinth and a star.
  */
-export function counterGeometry(width: number, level: number, tierIn = 1, { box, cyl }: Kit = FINE): BufferGeometry {
+export function counterGeometry(width: number, level: number, tierIn: number, { box, cyl }: Kit): BufferGeometry {
   const tier = lookTier(tierIn);
   const parts = [
     part(box(width, COUNTER_HEIGHT - 0.06, COUNTER_DEPTH), PALETTE.wood, 0, (COUNTER_HEIGHT - 0.06) / 2, 0),

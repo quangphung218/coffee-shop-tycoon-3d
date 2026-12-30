@@ -2,7 +2,7 @@ import { type BufferGeometry, Color, Mesh, MeshStandardMaterial, Raycaster, Scen
 import { describe, expect, it } from 'vitest';
 import { environmentEnabled, ShopEnvironment } from '../../src/render/scene/environment';
 import { BACK_COUNTER_HEIGHT, counterGeometry } from '../../src/render/scene/equipment';
-import { GLASS_MATERIAL, PALETTE, SHARED_MATERIAL } from '../../src/render/scene/parts';
+import { FINE, GLASS_MATERIAL, PALETTE, SHARED_MATERIAL } from '../../src/render/scene/parts';
 import { cupGeometry, machineGeometry, ShopView } from '../../src/render/scene/shop';
 import { MACHINE_SIZE } from '../../src/sim/nav/footprints';
 import { createNewGame } from '../../src/sim/state';
@@ -41,7 +41,7 @@ function fullyEquipped(): GameState {
 
 /** Machine at `tier`; espresso and fast take quality from better_machine, whose level equals its tier (maxLevel 3). */
 function machine(kind: MachineKind, tier: number): BufferGeometry {
-  return machineGeometry({ kind, quality: tier, tier, pos: { x: 0, z: 0 } });
+  return machineGeometry({ kind, quality: tier, tier, pos: { x: 0, z: 0 } }, FINE);
 }
 
 function triangles(geo: BufferGeometry): number {
@@ -161,8 +161,8 @@ describe('machineGeometry', () => {
   });
 
   it('gives the espresso machine extra detail at higher quality', () => {
-    const plain = machineGeometry({ kind: 'espresso', quality: 0, tier: 0, pos: { x: 0, z: 0 } });
-    const shiny = machineGeometry({ kind: 'espresso', quality: 3, tier: 0, pos: { x: 0, z: 0 } });
+    const plain = machineGeometry({ kind: 'espresso', quality: 0, tier: 0, pos: { x: 0, z: 0 } }, FINE);
+    const shiny = machineGeometry({ kind: 'espresso', quality: 3, tier: 0, pos: { x: 0, z: 0 } }, FINE);
     expect(shiny.getAttribute('position').count).toBeGreaterThan(plain.getAttribute('position').count);
     plain.dispose();
     shiny.dispose();
@@ -182,8 +182,8 @@ describe('machineGeometry', () => {
   it('draws tier 0 (not bought) like tier 1 and levels past the top tier like tier 3', () => {
     for (const kind of KINDS) {
       const pairs: [BufferGeometry, BufferGeometry][] = [
-        [machineGeometry({ kind, quality: 1, tier: 0, pos: { x: 0, z: 0 } }), machine(kind, 1)],
-        [machineGeometry({ kind, quality: 3, tier: 4, pos: { x: 0, z: 0 } }), machine(kind, 3)],
+        [machineGeometry({ kind, quality: 1, tier: 0, pos: { x: 0, z: 0 } }, FINE), machine(kind, 1)],
+        [machineGeometry({ kind, quality: 3, tier: 4, pos: { x: 0, z: 0 } }, FINE), machine(kind, 3)],
       ];
       for (const [a, b] of pairs) {
         expect(signature(a), kind).toBe(signature(b));
@@ -199,7 +199,7 @@ describe('counterGeometry', () => {
     // A bought counter (big_counter level ≥ 1); level 0 is always tier 0.
     for (const level of [1, 2]) {
       const width = 3 + 1.5 * level;
-      const geos = [1, 2, 3].map((t) => counterGeometry(width, level, t));
+      const geos = [1, 2, 3].map((t) => counterGeometry(width, level, t, FINE));
       expect(new Set(geos.map(signature)).size).toBe(3);
       expect(hasColor(geos[2]!, PALETTE.gold)).toBe(true);
       expect(triangles(geos[2]!)).toBeLessThanOrEqual(1.6 * triangles(geos[0]!));
@@ -212,8 +212,8 @@ describe('counterGeometry', () => {
   });
 
   it('draws tier 0 like tier 1', () => {
-    const a = counterGeometry(3, 0, 0);
-    const b = counterGeometry(3, 0, 1);
+    const a = counterGeometry(3, 0, 0, FINE);
+    const b = counterGeometry(3, 0, 1, FINE);
     expect(signature(a)).toBe(signature(b));
     a.dispose();
     b.dispose();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { counterGeometry, machineGeometry } from '../../src/render/scene/equipment';
+import { FINE } from '../../src/render/scene/parts';
 import { listSlots, loadGame, saveGame, saveKey } from '../../src/save/save';
 import { createMemoryStorage, type StorageLike } from '../../src/save/storage';
 import { getMenuItem } from '../../src/sim/data/menu';
@@ -200,7 +201,7 @@ describe('P24 save with upgrades and the P25 look tiers', () => {
     // P27 furniture did not exist in a P24 save: tier 0.
     expect(layout.decorTier).toEqual({ plant: 2, painting: 1, light: 2, neon: 0, bookshelf: 0, record_player: 0, sofa: 0 });
     expect(layout.windowBarTier).toBe(1);
-    for (const m of layout.machines) expect(() => machineGeometry(m).dispose(), m.kind).not.toThrow();
-    expect(() => counterGeometry(layout.counter.width, layout.counter.level, layout.counter.tier).dispose()).not.toThrow();
+    for (const m of layout.machines) expect(() => machineGeometry(m, FINE).dispose(), m.kind).not.toThrow();
+    expect(() => counterGeometry(layout.counter.width, layout.counter.level, layout.counter.tier, FINE).dispose()).not.toThrow();
   });
 });
