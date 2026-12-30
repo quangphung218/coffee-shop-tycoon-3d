@@ -9,6 +9,7 @@ import { TASK_MINUTES, brewMinutes } from './orders';
 import { staffSpeedMult } from './policies';
 import { growthSpeedMult } from './staffGrowth';
 import { DAY_START_MINUTE } from './state';
+import { playerSpeedMult } from './street';
 import type { GameState, MenuItemId } from './types';
 
 /**
@@ -35,7 +36,7 @@ export function expectedArrivals(state: GameState): number {
 }
 
 /** Servings of each enabled item per guest: one order as pickOrder draws it, plus the food maybeAddOn adds. */
-function servingsPerGuest(state: GameState): Partial<Record<MenuItemId, number>> {
+export function servingsPerGuest(state: GameState): Partial<Record<MenuItemId, number>> {
   const enabled = state.menu.filter((m) => m.enabled).map((m) => m.id);
   const base = new Map(enabled.map((id) => [id, orderWeight(state, id)]));
   const personas = PERSONA_IDS.map(() => 0);
@@ -66,7 +67,8 @@ function servingsPerGuest(state: GameState): Partial<Record<MenuItemId, number>>
 }
 
 /**
- * Guests the shop can serve in an open day, at most. The player (speed 1) and
+ * Guests the shop can serve in an open day, at most. The player (speed 1, more
+ * with the 'hands' way to sell, #268) and
  * the baristas take and make every order, and carry it too unless a server is
  * on the floor. Collecting and cleaning can wait for a quiet hour, so they
  * take nothing off.
@@ -77,7 +79,7 @@ export function serviceCapacity(state: GameState, perGuest = servingsPerGuest(st
   for (const [id, n] of Object.entries(perGuest) as [MenuItemId, number][]) minutes += n * brewMinutes(state, id);
   const hands = floor
     .filter((m) => m.role === 'barista')
-    .reduce((s, m) => s + m.speed * staffSpeedMult(state) * growthSpeedMult(state, m, 'brew') * crewSpeedMult(state, m), 1);
+    .reduce((s, m) => s + m.speed * staffSpeedMult(state) * growthSpeedMult(state, m, 'brew') * crewSpeedMult(state, m), playerSpeedMult(state));
   return ((CLOSING_MINUTE - DAY_START_MINUTE) * hands) / minutes;
 }
 

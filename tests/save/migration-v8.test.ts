@@ -23,7 +23,7 @@ function migrated(raw: unknown): GameState {
 }
 
 describe('migrate v8 → v9 (E-29 High wage lasts 7 days)', { timeout: 60_000 }, () => {
-  it('is at SAVE_VERSION 9', () => expect(SAVE_VERSION).toBe(9));
+  it('is at SAVE_VERSION 10', () => expect(SAVE_VERSION).toBe(10));
 
   for (const version of [7, 8]) {
     it(`gives an old v${version} High-wage save 7 more days from the saved day`, () => {
