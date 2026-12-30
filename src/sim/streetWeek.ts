@@ -25,6 +25,7 @@ import {
   type WayOrUsual,
 } from './data/street';
 import { WEEK_LENGTH, weekGoal } from './data/week';
+import { staffOnFloor } from './dayEvents';
 import { expectedArrivals, serviceCapacity, servingsPerGuest } from './demand';
 import { dailyRent, totalWages } from './economy';
 import { servingCost } from './inventory';
@@ -96,7 +97,7 @@ function sizeOf(state: GameState): ShopSize {
     cost += n * servingCost(s, id) * costMult;
   }
   const brew = CAPACITY_BREW_SHARE * serviceCapacity(s, perGuest);
-  const servers = s.staff.filter((m) => m.role === 'server').reduce((sum, m) => sum + m.speed * growthSpeedMult(s, m, 'serve'), 0);
+  const servers = staffOnFloor(s).filter((m) => m.role === 'server').reduce((sum, m) => sum + m.speed * growthSpeedMult(s, m, 'serve'), 0);
   return {
     capacity: servers > 0 ? softMin(brew, CAPACITY_PER_SERVER * servers) : brew,
     guests: (expectedArrivals(s) / WEATHER_ARRIVALS.sunny) * strongestCampaignMult(),

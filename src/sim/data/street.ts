@@ -78,18 +78,19 @@ export const CAPACITY_PER_SERVER = 475;
 export const SOFT_MIN_POWER = 4;
 /** Capacity × with 'hands'. */
 export const HANDS_CAPACITY_MULT = 1.42;
-/** Demand × in the goal, over a neutral day: fairs and hot days bring more. */
-export const GOAL_DEMAND_MULT = 1.2;
-
 /**
- * Share of the best way's week the goal asks for, week STREET_FIRST_WEEK first.
- * Two stories ask for less: with `rival` in a pair the guests, not the hands,
- * are the limit, and a shop does not get the GOAL_DEMAND_MULT of them.
+ * Demand × in the goal, over a neutral day. The trial of the issue had 1.2, for
+ * fairs and hot days. A shop short of guests serves about 0.9 of a neutral
+ * day's, so those weeks asked for far more than the weeks of a full shop, and
+ * the way the goal took as best was not always the one the Monday numbers show.
  */
-export const STREET_GOAL_SHARES: readonly number[] = [1.26, 1.3, 1.16, 1.36, 1.18, 1.4, 1.18, 1.42, 1.18, 1.42];
+export const GOAL_DEMAND_MULT = 1;
+
+/** Share of the best way's week the goal asks for, week STREET_FIRST_WEEK first. Over 1: the player helps, fairs come. */
+export const STREET_GOAL_SHARES: readonly number[] = [1.3, 1.34, 1.3, 1.38];
 /** The same past the end of STREET_GOAL_SHARES, by the number of stories. */
-export const STREET_GOAL_LATE_SHARES: Readonly<Record<1 | 2, number>> = { 1: 1.42, 2: 1.18 };
-export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 0.99 };
+export const STREET_GOAL_LATE_SHARES: Readonly<Record<1 | 2, number>> = { 1: 1.45, 2: 1.35 };
+export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.03 };
 /** Week revenue from which a larger shop is asked for a little less than its size, and the power of that. */
 export const STREET_GOAL_BIG_REVENUE = 100_000_000;
 export const STREET_GOAL_BIG_POWER = -0.08;
