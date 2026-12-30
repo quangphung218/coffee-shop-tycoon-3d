@@ -1,0 +1,350 @@
+#!/usr/bin/env node
+// Checks the first seconds of the game in a real Chrome (#263): layout shift
+// and font, the street picture, the bulbs, and the cases of the issue's table.
+//
+//   npm run opening                  (builds first; about a minute)
+//   npm run opening -- --only tap,offline
+//   npm run opening -- --shots <dir> also writes the menu at five sizes, vi and en
+//
+// Each case has its own server (scripts/lib/pages-server.mjs) and browser
+// context. Prints `ok` or `!!` for each check; exit code 1 on any `!!`.
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
+import { ROOT, sleep } from './lib/capture.mjs';
+import { startPages } from './lib/pages-server.mjs';
+import { loadSim, playToScene, saveText } from './lib/saves.mjs';
+
+const DIST = join(ROOT, 'dist');
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const SLOW = { rtt: 560, mbps: 1.44 };
+const WAIT = { timeout: 60_000 };
+const CONTINUE = '.w-menu .btn-primary';
+
+const argv = process.argv.slice(2);
+const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
+const only = option('--only')?.split(',') ?? null;
+const shots = option('--shots');
+
+let failed = 0;
+/** Prints one check of case `name`. */
+const checker = (name) => (ok, what) => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok' : '!!'} ${name}: ${what}`);
+};
+
+/** In the page before its scripts: every layout shift, and the width of the title at each frame of the menu. */
+function watchPage() {
+  window.__shifts = [];
+  window.__widths = new Set();
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) window.__shifts.push({ value: e.value, input: e.hadRecentInput, nodes: e.sources.map((s) => s.node?.className ?? '') });
+  }).observe({ type: 'layout-shift', buffered: true });
+  const look = () => {
+    const title = document.querySelector('.logo-title');
+    if (title && document.querySelector('.w-menu')?.offsetParent) {
+      const r = document.createRange();
+      r.selectNodeContents(title);
+      window.__widths.add(r.getBoundingClientRect().width.toFixed(2));
+    }
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
+
+const world = (page) => page.waitForFunction(() => performance.getEntriesByName('cst:world').length > 0, null, WAIT);
+const lit = (page) => page.evaluate(() => document.querySelectorAll('#bulbs .is-lit').length);
+const playing = (page) => page.locator('.hud').first().waitFor({ state: 'visible', ...WAIT });
+const pictureIn = (page) => page.evaluate(() => (document.getElementById('street-pic')?.naturalWidth ?? 0) > 0);
+
+async function still(page, check, what) {
+  const { shifts, widths } = await page.evaluate(() => ({ shifts: window.__shifts, widths: [...window.__widths] }));
+  const cls = shifts.reduce((sum, s) => sum + s.value, 0);
+  check(cls === 0, `${what}: layout shift ${cls.toFixed(4)}${cls ? ` ${JSON.stringify(shifts)}` : ''}`);
+  check(widths.length === 1, `${what}: the font stays (${widths.length} title width: ${widths.join(', ')})`);
+}
+
+const mods = await loadSim(ROOT);
+const save = saveText(mods.save, playToScene(mods, { weather: 'sunny', minute: 1120 }));
+const browser = await launchBrowser();
+
+/** A server and a context for one case; `run` gets { server, open, check }. */
+async function runCase(name, { withSave = true, sw = 'block', context: options = {}, net = {}, dir = DIST }, run) {
+  if (only && !only.includes(name)) return;
+  const check = checker(name);
+  const server = await startPages({ dir, ...net });
+  const context = await browser.newContext({ ...PHONE, serviceWorkers: sw, ...options });
+  await context.addInitScript(watchPage);
+  if (withSave) await context.addInitScript((s) => localStorage.getItem(s.key) ?? localStorage.setItem(s.key, s.text), save);
+  const open = async () => {
+    const page = await context.newPage();
+    await page.goto(server.url, { waitUntil: 'commit' });
+    return page;
+  };
+  try {
+    await run({ server, context, open, check });
+  } catch (err) {
+    check(false, String(err).split('\n')[0]);
+  } finally {
+    await context.close();
+    await server.stop().catch(() => {});
+  }
+}
+
+/** Waits for the worker to be in charge of the next visit. */
+async function installed(page) {
+  // Polled here: page.waitForFunction takes the promise itself as truthy.
+  for (const end = Date.now() + WAIT.timeout; Date.now() < end; await sleep(100))
+    if (await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated' && navigator.serviceWorker.controller !== null)) return;
+  throw new Error('the worker is not active');
+}
+
+const cases = [
+  () =>
+    runCase('save', { net: { rtt: 40, mbps: 20 } }, async ({ open, check }) => {
+      for (const visit of ['first visit', 'second visit']) {
+        const page = await open();
+        await world(page);
+        check((await lit(page)) === 18, `${visit}: 18 bulbs lit with the scene`);
+        await sleep(1500);
+        await still(page, check, visit);
+        await page.close();
+      }
+    }),
+  () =>
+    runCase('nosave', { withSave: false, net: { rtt: 40, mbps: 20 } }, async ({ open, check }) => {
+      const page = await open();
+      await world(page);
+      await sleep(1500);
+      await still(page, check, 'first visit');
+    }),
+  () =>
+    runCase('update', { sw: 'allow' }, async ({ server, open, check }) => {
+      const next = mkdtempSync(join(tmpdir(), 'cst3d-opening-'));
+      try {
+        await build({ root: ROOT, logLevel: 'error', define: { __APP_VERSION__: '"next"' }, build: { outDir: next, emptyOutDir: true } });
+        const first = await open();
+        await world(first);
+        await installed(first);
+        await first.close();
+        server.state.dir = next;
+        const page = await open();
+        await page.locator('[data-menu-line="update"]:not([hidden])').waitFor(WAIT);
+        await sleep(500);
+        await still(page, check, 'a new version comes in');
+      } finally {
+        rmSync(next, { recursive: true, force: true });
+      }
+    }),
+  () =>
+    runCase('offline', { sw: 'allow' }, async ({ server, open, check }) => {
+      const first = await open();
+      await world(first);
+      await installed(first);
+      await first.close();
+      await server.stop();
+      const page = await open();
+      await page.locator(CONTINUE).waitFor(WAIT);
+      await still(page, check, 'offline');
+      const nunito = await page.evaluate(() => {
+        const el = document.querySelector('.logo-title');
+        const width = () => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          return r.getBoundingClientRect().width;
+        };
+        const now = width();
+        el.style.fontFamily = "'Nunito Canvas'";
+        return document.fonts.load("800 1em 'Nunito Canvas'").then(() => {
+          const real = width();
+          el.style.fontFamily = "'Nunito Fallback'";
+          const other = width();
+          el.style.fontFamily = '';
+          return { now, real, other };
+        });
+      });
+      check(nunito.now === nunito.real && nunito.real !== nunito.other, `the menu is in Nunito from the second visit on (${JSON.stringify(nunito)})`);
+      await page.waitForFunction(() => document.getElementById('street-pic')?.classList.contains('is-in'), null, WAIT).catch(() => {});
+      check(await pictureIn(page), 'the street picture comes from the cache');
+      await world(page);
+      check((await page.locator('.w-menu .scene-load:not([hidden])').count()) === 0, 'no message');
+      await page.locator(CONTINUE).tap();
+      await playing(page);
+      check(true, 'the save opens');
+    }),
+  () =>
+    runCase('tap', { net: SLOW }, async ({ open, check }) => {
+      const page = await open();
+      const btn = page.locator(CONTINUE);
+      await btn.waitFor(WAIT);
+      const before = await btn.boundingBox();
+      const at = await lit(page);
+      await btn.tap();
+      await btn.tap({ force: true });
+      const after = await btn.boundingBox();
+      check(JSON.stringify(before) === JSON.stringify(after), 'the button stays in its place');
+      check((await btn.innerText()).includes('Đang mở cửa…') && (await btn.getAttribute('aria-busy')) === 'true', 'the button says "Đang mở cửa…"');
+      await sleep(1500);
+      check((await page.locator('.hud').first().isHidden()) && at < 18, `the door waits (${at} bulbs lit at the tap)`);
+      if (shots) await page.screenshot({ path: join(shots, 'tap-waiting.png') });
+      await playing(page);
+      const t = await page.evaluate(() => performance.getEntriesByName('cst:world')[0]?.startTime ?? 0);
+      check(t > 0, `the shop opens by itself after cst:world (${Math.round(t)} ms)`);
+      check((await page.locator('.hud').count()) === 1, 'one game');
+    }),
+  () =>
+    runCase('slow', { net: { rtt: 560, mbps: 0.7 } }, async ({ open, check }) => {
+      const page = await open();
+      const line = page.locator('.w-menu .scene-load:not([hidden]) .scene-load-msg');
+      await page.locator(CONTINUE).waitFor(WAIT);
+      check((await line.count()) === 0, 'no line before 8 s');
+      await line.waitFor(WAIT);
+      const t = await page.evaluate(() => performance.now());
+      check((await line.innerText()) === 'Mạng đang chậm, quán vẫn đang mở.' && t > 7900, `the line shows at ${(t / 1000).toFixed(1)} s`);
+      if (shots) await page.screenshot({ path: join(shots, 'slow-line.png') });
+      await world(page);
+      await sleep(800);
+      await still(page, check, 'the line comes and goes');
+    }),
+  () =>
+    runCase('picture', {}, async ({ server, open, check }) => {
+      server.state.drop = /^street-/;
+      const page = await open();
+      await page.locator(CONTINUE).waitFor(WAIT);
+      check(!(await pictureIn(page)), 'the picture fails');
+      check((await page.evaluate(() => getComputedStyle(document.getElementById('street')).backgroundImage)).startsWith('linear-gradient'), 'the gradient stays');
+      await world(page);
+      check((await page.locator('.scene-load:not([hidden]), #boot.is-failed').count()) === 0, 'no error message');
+      await page.locator(CONTINUE).tap();
+      await playing(page);
+      check(true, 'the buttons work');
+    }),
+  () =>
+    runCase('scene', {}, async ({ context, open, check }) => {
+      // The file fails only after the tap.
+      let fail = () => {};
+      const tapped = new Promise((resolve) => (fail = resolve));
+      await context.route(/assets\/three-/, (route) => void tapped.then(() => route.abort()));
+      const page = await open();
+      const btn = page.locator(CONTINUE);
+      await btn.waitFor(WAIT);
+      await btn.tap();
+      check((await btn.getAttribute('aria-busy')) === 'true', 'the tap waits');
+      fail();
+      const retry = page.locator('.w-menu .scene-load:not([hidden]) button:visible');
+      await retry.first().waitFor(WAIT);
+      const stopped = await lit(page);
+      check(stopped < 18, `the bulbs stop at ${stopped}`);
+      check((await btn.getAttribute('aria-disabled')) === 'true' && (await btn.getAttribute('aria-busy')) === null, 'the tap that waited is cancelled');
+      if (shots) await page.screenshot({ path: join(shots, 'scene-failed.png') });
+      await context.unroute(/assets\/three-/);
+      await retry.first().tap();
+      await world(page);
+      await sleep(300);
+      check(await page.locator('.hud').first().isHidden(), 'no game starts by itself after Thử lại');
+      await btn.tap();
+      await playing(page);
+      check(true, 'the button works again');
+    }),
+  ...[
+    ['upright', { width: 390, height: 844 }, { top: 47, right: 0, bottom: 34, left: 0 }],
+    ['sideways', { width: 844, height: 390 }, { top: 0, right: 47, bottom: 21, left: 47 }],
+  ].map(
+    ([name, viewport, insets]) =>
+      () =>
+        runCase(`safe-${name}`, { context: { viewport } }, async ({ context, check }) => {
+          const page = await context.newPage();
+          const cdp = await context.newCDPSession(page);
+          await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+          const { url, stop } = await startPages({ dir: DIST });
+          try {
+            await page.goto(url);
+            const inside = async (what, selector) => {
+              const out = await page.evaluate(
+                ({ selector, insets }) =>
+                  [...document.querySelectorAll(selector)]
+                    .map((e) => e.getBoundingClientRect())
+                    .filter((r) => r.width > 0)
+                    .map((r) => ({ top: r.top - insets.top, left: r.left - insets.left, right: innerWidth - insets.right - r.right, bottom: innerHeight - insets.bottom - r.bottom })),
+                { selector, insets },
+              );
+              check(out.length > 0 && out.every((r) => Math.min(r.top, r.left, r.right, r.bottom) >= -0.5), `${what} inside the safe area (${out.length}; ${JSON.stringify(out.map((r) => Math.round(Math.min(r.top, r.left, r.right, r.bottom))))})`);
+            };
+            await world(page);
+            if (name === 'upright') await inside('menu', '.w-menu');
+            await page.locator(CONTINUE).tap();
+            await playing(page);
+            await sleep(400);
+            await inside('HUD and dock', '.hud-cluster, nav.dock');
+            check(await page.evaluate(() => ((d) => d.scrollWidth <= d.clientWidth)(document.querySelector('nav.dock'))), 'every dock button inside the dock');
+            if (shots) await page.screenshot({ path: join(shots, `safe-${name}.png`) });
+            await page.locator('nav.dock .dock-btn').first().tap();
+            await sleep(500);
+            await inside('panel', '#ui > .panel:not([hidden])');
+            const free = await page.evaluate(() => [...document.querySelectorAll('nav.dock [data-panel]')].filter((b) => b.offsetWidth && !b.contains(document.elementFromPoint(b.getBoundingClientRect().left + b.offsetWidth / 2, b.getBoundingClientRect().top + b.offsetHeight / 2)) && innerWidth > innerHeight).length);
+            check(free === 0, `no dock button is under the open panel (${free})`);
+            await page.evaluate(() => {
+              const t = document.createElement('div');
+              t.className = 'toast';
+              t.textContent = 'x';
+              document.querySelector('.toasts').append(t);
+            });
+            await inside('toasts', '.toasts .toast');
+            const canvas = await page.evaluate(() => {
+              const r = document.getElementById('scene').getBoundingClientRect();
+              return r.width === innerWidth && r.height === innerHeight;
+            });
+            check(canvas, 'the scene still fills the screen');
+          } finally {
+            await stop();
+          }
+        }),
+  ),
+];
+
+/** The menu while the scene is on its way (three.js held back) and once it is in. */
+async function writeShots() {
+  mkdirSync(shots, { recursive: true });
+  const server = await startPages({ dir: DIST });
+  const sizes = [[360, 800], [390, 844], [768, 1024], [844, 390], [1440, 900]];
+  for (const language of ['vi', 'en'])
+    for (const textSize of ['small', 'large'])
+      await Promise.all(
+        sizes.map(async ([width, height]) => {
+          const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 1000, hasTouch: width < 1000, locale: language === 'vi' ? 'vi-VN' : 'en-US' });
+          await context.addInitScript(({ s, settings }) => {
+            localStorage.setItem(s.key, s.text);
+            localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+          }, { s: save, settings: { language, textSize } });
+          const page = await context.newPage();
+          await page.route(/assets\/three-/, () => {});
+          await page.goto(server.url);
+          await page.locator(CONTINUE).waitFor(WAIT);
+          await page.locator('#street-pic.is-in').waitFor(WAIT);
+          await page.locator('html.icons-ready').waitFor({ state: 'attached', ...WAIT });
+          await sleep(500);
+          await page.screenshot({ path: join(shots, `menu-${width}x${height}-${language}${textSize === 'large' ? '-large' : ''}.png`) });
+          await context.close();
+        }),
+      );
+  await server.stop();
+  console.log(`ok shots: ${shots}`);
+}
+
+if (shots) mkdirSync(shots, { recursive: true });
+try {
+  // Three at a time: the cases mostly wait for their slow networks.
+  const queue = [...cases];
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) await next();
+    }),
+  );
+  if (shots && !only) await writeShots();
+} finally {
+  await browser.close();
+}
+console.log(failed ? `!! ${failed} check(s) failed` : 'all checks passed');
+process.exitCode = failed ? 1 : 0;

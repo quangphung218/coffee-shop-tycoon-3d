@@ -10,7 +10,8 @@ import { loadLocale, localeReady } from './i18n/format';
 import { createAppUpdate, workerContainer } from './ui/core/appUpdate';
 import { fresh } from './ui/core/fresh';
 import { t } from './ui/core/i18n';
-import { initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
+import { showOnBulbs } from './ui/core/bulbs';
+import { codeAssets, downloadedFraction, initialComponents, loadFonts, readAssets, watchDownloads, type LoadComponentId } from './ui/core/loadProgress';
 import { enableHdIcons, onIconAtlas, retryIconAtlas, watchIconAtlas } from './ui/core/icons';
 import { SceneGate } from './ui/core/sceneGate';
 import { gameFrame, guardFrame, once, openInLanguage, prepareAudioWhenIdle, restartWorldLoad, retryModule, runEvents, spinMenuCamera, watchAudioUnlock, watchAudioVisibility, watchContextLoss, whenIdle } from './ui/core/startup';
@@ -84,6 +85,12 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   // boxes show placeholder tiles until then. The @2x one waits for the scene.
   // The shop opens only once every item on the loading list is done.
   const scene = new SceneGate({ status: 'loading', progress: 0, slow: false, components: initialComponents() });
+  // The menu's own files are in: the bulbs go on from the boot script's share.
+  const assets = readAssets();
+  const code = codeAssets(assets);
+  const menuShare = downloadedFraction(code, new Set(assets.boot.map(([file]) => file))) ?? 0;
+  scene.setComponent('code', { progress: menuShare });
+  scene.watch(showOnBulbs);
   onIconAtlas((state) => scene.setComponent('icons', { status: state }));
   void painted.then(() => watchIconAtlas());
   const fetchFonts = (): void => {
@@ -97,7 +104,6 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     );
   };
   void painted.then(fetchFonts);
-  const assets = readAssets();
   let world: World | null = null;
   // Set once the game chunk is in.
   let sim: GameModule | null = null;
@@ -202,10 +208,11 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
 
   // Build the scene only after the menu is on screen, then fade it in. The
   // play buttons wait on `scene`, which follows the real downloads and steps.
-  const loadWorld = (modules: Promise<[GameModule, WorldModule]>): void => {
+  const loadWorld = (modules: Promise<[GameModule, WorldModule]>, slowMs = SCENE_SLOW_MS): void => {
     restartWorldLoad(scene);
-    const stopWatch = watchDownloads(assets.scene, (f) => scene.setComponent('code', { progress: f }));
-    const slowTimer = setTimeout(() => scene.set({ slow: true }), SCENE_SLOW_MS);
+    scene.setComponent('code', { progress: menuShare });
+    const stopWatch = watchDownloads(code, (f) => scene.setComponent('code', { progress: f }));
+    const slowTimer = setTimeout(() => scene.set({ slow: true }), slowMs);
     /** The item running when something throws. */
     let step: LoadComponentId = 'code';
     void Promise.all([modules, afterPaint()])
@@ -229,16 +236,13 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
           // useGame() has set menuScene.
           await w.prepare(g.state ?? menuScene!, (id, fraction) => {
             step = id;
-            scene.setComponent(id, { status: fraction >= 1 ? 'done' : 'loading', progress: fraction });
+            // The last item is done below, once the scene shows: a tap that waited enters then.
+            scene.setComponent(id, { status: fraction >= 1 && id !== 'labels' ? 'done' : 'loading', progress: fraction });
           });
         } catch (err) {
           w.dispose();
           throw err;
         }
-        // prepare() has finished every step, including any it did not report.
-        scene.setComponent('shaders', { status: 'done' });
-        scene.setComponent('labels', { status: 'done' });
-        scene.set({ slow: false });
         world = w;
         canvas.classList.add('is-ready');
         // Covered from here on, and not to show again when the WebGL context is lost.
@@ -247,6 +251,10 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         prepareAudioWhenIdle(document, () => audio);
         void enableHdIcons();
         whenIdle(() => void appUpdate.start());
+        // prepare() has finished every step, including any it did not report. Last: a tap that waited enters the shop here.
+        scene.setComponent('shaders', { status: 'done' });
+        scene.set({ slow: false });
+        scene.setComponent('labels', { status: 'done' });
       })
       .catch((err: unknown) => {
         console.error('3D scene failed to load', err);
@@ -270,7 +278,8 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
     else if (id === 'icons') retryIconAtlas();
     else loadWorld(Promise.all([retryModule(() => import('./game'), online, recover), retryModule(() => import('./render/scene'), online, recover)]));
   };
-  loadWorld(Promise.all([gameModule, worldModule]));
+  // From the start of the visit: the boot script counts the same 8 s until the menu is up.
+  loadWorld(Promise.all([gameModule, worldModule]), Math.max(0, SCENE_SLOW_MS - performance.now()));
 }
 
 const ui = document.getElementById('ui');

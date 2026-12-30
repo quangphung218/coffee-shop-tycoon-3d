@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import INDEX_HTML from '../../index.html?raw';
 import { saveGame } from '../../src/save/save';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame } from '../../src/sim/state';
+import { BULB_COUNT, litBulbs, showOnBulbs } from '../../src/ui/core/bulbs';
+import { LOAD_COMPONENTS, codeAssets, downloadedFraction } from '../../src/ui/core/loadProgress';
 import { SceneGate } from '../../src/ui/core/sceneGate';
 import { mountGame } from '../../src/ui/screens/game';
 import { createMenuShell, LEAVE_MS, type MenuShell, type ShellOptions } from '../../src/ui/screens/menuShell';
@@ -51,6 +54,11 @@ describe('small fixes (#263, slice 1)', () => {
     expect(fallback).toHaveLength(4);
     for (const f of fallback) for (const prop of ['size-adjust', 'ascent-override', 'descent-override', 'line-gap-override']) expect(f).toContain(prop);
     expect(css('src/ui/styles/tokens.css')).toMatch(/--font-family-base:\s*'Nunito', 'Nunito Fallback', 'Nunito Fallback Android'/);
+    // Canvases draw later, with a family that is not optional.
+    const canvas = faces.filter((f) => f.includes("'Nunito Canvas'"));
+    expect(canvas).toHaveLength(4);
+    for (const f of canvas) expect(f).toMatch(/font-display:\s*swap;/);
+    for (const file of ['src/render/scene/facade.ts', 'src/render/actors/fx.ts', 'src/ui/share/weekCard.ts']) expect(readFileSync(file, 'utf8'), file).not.toMatch(/px '?Nunito'?,/);
     expect(readFileSync('src/main.ts', 'utf8')).not.toContain('@fontsource/nunito');
     expect(css('index.html')).not.toMatch(/font-family:[^;]*'Nunito'/);
   });
@@ -103,4 +111,180 @@ describe('small fixes (#263, slice 1)', () => {
   });
 });
 
+describe('bulbs (#263, slice 3)', () => {
+  const page = new DOMParser().parseFromString(INDEX_HTML, 'text/html');
 
+  it('are 18, the one progress display of the page, and all lit only at 100 %', () => {
+    expect(page.querySelectorAll('#bulbs circle')).toHaveLength(BULB_COUNT);
+    expect(litBulbs(0)).toBe(0);
+    expect(litBulbs(50)).toBe(9);
+    expect(litBulbs(99)).toBe(BULB_COUNT - 1);
+    expect(litBulbs(100)).toBe(BULB_COUNT);
+    const { menu } = open(new SceneGate({ status: 'loading', progress: 0.5, slow: true }));
+    expect(menu.root.querySelector('.is-menu [role="progressbar"]')).toBeNull();
+    expect(menu.root.querySelector('.is-menu')!.textContent).not.toContain('%');
+  });
+
+  it('go from the boot script to the gate at the same count, and say the percent', () => {
+    document.body.append(document.importNode(page.getElementById('street')!, true), document.importNode(page.getElementById('boot')!, true));
+    const files = { boot: [['assets/index.js', 300], ['assets/index.css', 100]], scene: [['assets/three.js', 400]] } as const;
+    const script = [...page.querySelectorAll('script:not([src])')][0]!.textContent!.replace('/*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] }', JSON.stringify({ ...files, en: [] }));
+    let entries: (list: { getEntries(): { name: string }[] }) => void = () => undefined;
+    const win: Record<string, unknown> = { addEventListener: () => undefined, PerformanceObserver: true };
+    class Observer {
+      constructor(fn: typeof entries) {
+        entries = fn;
+      }
+      observe(): void {}
+      disconnect(): void {}
+    }
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    new Function('window', 'setTimeout', 'PerformanceObserver', script)(win, () => 0, Observer);
+    const bulbs = document.getElementById('bulbs')!;
+    const lit = (): number => bulbs.querySelectorAll('.is-lit').length;
+    expect(lit()).toBe(0);
+    entries({ getEntries: () => [...files.boot].map(([f]) => ({ name: `http://x/${f}` })) });
+    const atMenu = lit();
+    expect(atMenu).toBe(litBulbs(27));
+    expect(bulbs.getAttribute('aria-valuenow')).toBe('27');
+
+    // The gate's share of the same files, with the weight the script has written out.
+    vi.stubGlobal('__cstBulbs', win.__cstBulbs);
+    const share = downloadedFraction(codeAssets(files), new Set(files.boot.map(([f]) => f)))!;
+    const components = LOAD_COMPONENTS.map((c) => ({ ...c, status: 'waiting' as const, progress: c.id === 'code' ? share : 0 }));
+    const gate = new SceneGate({ status: 'loading', progress: 0, slow: false, components });
+    gate.watch(showOnBulbs);
+    expect(lit()).toBe(atMenu);
+    // A failure stops them where they are.
+    gate.setComponent('code', { progress: 1 });
+    const stopped = lit();
+    expect(stopped).toBeGreaterThan(atMenu);
+    gate.setComponent('code', { status: 'error', progress: 0 });
+    expect(lit()).toBe(stopped);
+    for (const c of LOAD_COMPONENTS) gate.setComponent(c.id, { status: 'done' });
+    expect(lit()).toBe(BULB_COUNT);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a tap before the scene is ready (#263, rule 3)', () => {
+  const loading = (): SceneGate => new SceneGate({ status: 'loading', progress: 0.3, slow: false });
+
+  it('waits, says so to the eye and to a screen reader, and starts exactly one game', async () => {
+    const gate = loading();
+    const { menu, started, button } = open(gate);
+    const btn = button('Tiếp tục');
+    btn.click();
+    btn.click();
+    btn.click();
+    expect(started).not.toHaveBeenCalled();
+    expect(btn.querySelector('.btn-prep')!.textContent).toBe('Đang mở cửa…');
+    expect(btn.getAttribute('aria-busy')).toBe('true');
+    expect([...menu.root.querySelectorAll('.is-menu [role="status"]')].map((e) => e.textContent)).toContain('Đang mở cửa…');
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(started).toHaveBeenCalledTimes(1);
+    gate.set({ status: 'loading' });
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(started).toHaveBeenCalledTimes(1);
+  });
+
+  it('is cancelled when the scene fails, and the button works again after Thử lại', async () => {
+    const gate = loading();
+    const { started, button } = open(gate);
+    const btn = button('Tiếp tục');
+    btn.click();
+    gate.set({ status: 'error' });
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    btn.click();
+    gate.set({ status: 'loading' });
+    expect(btn.hasAttribute('aria-busy')).toBe(false);
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(started).not.toHaveBeenCalled();
+    btn.click();
+    expect(started).toHaveBeenCalledTimes(1);
+  });
+
+  it('is dropped when the player goes to another screen', async () => {
+    const gate = loading();
+    const { menu, started, button } = open(gate);
+    button('Tiếp tục').click();
+    button('Cài đặt').click();
+    menu.screens.show('menu');
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(started).not.toHaveBeenCalled();
+    expect(menu.screens.current).toBe('menu');
+  });
+
+  it('on Ván mới: a wrong name shows at once, a good one waits and is read when the shop opens', async () => {
+    const gate = loading();
+    const { started, button, menu } = open(gate);
+    button('Ván mới').click();
+    const form = menu.root.querySelector('form')!;
+    const name = form.querySelector<HTMLInputElement>('[name="shop-name"]')!;
+    const submit = (): boolean => form.dispatchEvent(new Event('submit', { cancelable: true }));
+    name.value = '';
+    submit();
+    expect(form.querySelector('.error-summary')!.hasAttribute('hidden')).toBe(false);
+    expect(form.querySelector('[aria-busy]')).toBeNull();
+    name.value = 'Quán A';
+    submit();
+    name.value = 'Quán B';
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(started.mock.calls[0]![0].shopName).toBe('Quán B');
+  });
+
+  it('a tap on another button takes the place of the first', async () => {
+    const gate = loading();
+    const [a, b] = [document.createElement('button'), document.createElement('button')];
+    document.body.append(a, b);
+    gate.bind(a);
+    gate.bind(b);
+    const runs: string[] = [];
+    gate.enter(a, () => runs.push('a'));
+    gate.enter(b, () => runs.push('b'));
+    expect(a.hasAttribute('aria-busy')).toBe(false);
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(runs).toEqual(['b']);
+  });
+
+  it.each([
+    ['the scene last', ['icons', 'fonts', 'labels']],
+    ['font and icons last', ['labels', 'fonts', 'icons']],
+  ] as const)('runs once whichever part comes last, and its errors are not the scene\'s: %s', async (_, last) => {
+    const components = LOAD_COMPONENTS.map((c) => ({ ...c, status: (last as readonly string[]).includes(c.id) ? ('loading' as const) : ('done' as const), progress: 0 }));
+    const gate = new SceneGate({ status: 'loading', progress: 0, slow: false, components });
+    const btn = document.createElement('button');
+    document.body.append(btn);
+    gate.bind(btn);
+    const run = vi.fn();
+    gate.enter(btn, run);
+    for (const id of last) {
+      expect(run).not.toHaveBeenCalled();
+      gate.setComponent(id, { status: 'done' });
+    }
+    // Not inside setComponent(): main.ts calls that in the promise that reports a failed scene.
+    expect(run).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('on Tải game a save deleted while its tap waits does not open', async () => {
+    const gate = loading();
+    const btn = document.createElement('button');
+    document.body.append(btn);
+    gate.bind(btn);
+    const run = vi.fn();
+    gate.enter(btn, run);
+    btn.remove();
+    gate.set({ status: 'ready' });
+    await Promise.resolve();
+    expect(run).not.toHaveBeenCalled();
+  });
+});

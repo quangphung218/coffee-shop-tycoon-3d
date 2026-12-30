@@ -166,7 +166,7 @@ function goalWord(reached: boolean): string {
 export async function waitForFonts(fonts: FontFaceSet | undefined, text: string): Promise<void> {
   if (!fonts) return;
   try {
-    await Promise.all([fonts.load(`400 40px Nunito`, text), fonts.load(`700 40px Nunito`, text)]);
+    await Promise.all([fonts.load(`400 40px 'Nunito Canvas'`, text), fonts.load(`700 40px 'Nunito Canvas'`, text)]);
   } catch {
     // Drawn with the fallback family.
   }
@@ -204,7 +204,7 @@ interface Pen {
 }
 
 function font(p: Pen, weight: 400 | 700, size: number): void {
-  p.ctx.font = `${weight} ${size}px ${p.t['--font-family-base']}`;
+  p.ctx.font = `${weight} ${size}px 'Nunito Canvas', ${p.t['--font-family-base']}`;
 }
 
 /** Text at (x, y) on its alphabetic baseline, shrunk to fit `max` px wide. */

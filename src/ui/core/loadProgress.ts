@@ -86,6 +86,14 @@ export function readAssets(): BuildAssets {
   return { boot: Array.isArray(a?.boot) ? a.boot : [], scene: Array.isArray(a?.scene) ? a.scene : [] };
 }
 
+/**
+ * Files of the 'code' component: the menu's too, already in when the menu
+ * shows, so the bulbs go on from where the boot script left them (#263).
+ */
+export function codeAssets(a: BuildAssets): AssetList {
+  return [...a.boot, ...a.scene];
+}
+
 /** The file of `files` that resource URL `url` is, or undefined. */
 export function matchAsset(files: AssetList, url: string): string | undefined {
   const path = url.split(/[?#]/)[0] ?? '';
@@ -133,11 +141,12 @@ export function watchDownloads(files: AssetList, onChange: (fraction: number) =>
 const FONT_SAMPLE = 'Aa Đang chuẩn bị quán';
 
 /**
- * Loads Nunito 400 and 700 for both subsets through the CSS Font Loading API.
+ * Loads Nunito 400 and 700 for both subsets through the CSS Font Loading API,
+ * as the family the canvases draw with (fonts.css); the page's text never waits.
  * Resolves at once where there is no document.fonts (tests); rejects when a
  * face fails to load, so the caller can offer "Thử lại".
  */
 export async function loadFonts(fonts: FontFaceSet | undefined = globalThis.document?.fonts): Promise<void> {
   if (!fonts) return;
-  await Promise.all([fonts.load(`400 1em Nunito`, FONT_SAMPLE), fonts.load(`700 1em Nunito`, FONT_SAMPLE)]);
+  await Promise.all([fonts.load(`400 1em 'Nunito Canvas'`, FONT_SAMPLE), fonts.load(`700 1em 'Nunito Canvas'`, FONT_SAMPLE)]);
 }

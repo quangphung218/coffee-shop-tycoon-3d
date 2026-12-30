@@ -4,7 +4,7 @@ import { formatMessage } from '../../i18n/format';
 import type { MessageKey } from '../../i18n/vi';
 import type { CustomGame, Difficulty } from '../../sim/types';
 import { copyText, seedCopyText } from '../core/clipboard';
-import { h, isAriaDisabled, setChildren, uid, type Child } from '../core/dom';
+import { h, setChildren, uid, type Child } from '../core/dom';
 import { t } from '../core/i18n';
 import { difficultyName } from '../core/names';
 import { icon, type IconId } from '../core/icons';
@@ -270,7 +270,7 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
   blocked.hidden = true;
 
   const startBtn = h('button', { class: 'btn btn-primary', attrs: { type: 'submit' } }, t('screens.newGame.start'), icon('i-forward'));
-  // Starting drops straight into the shop, so it waits for the 3D scene.
+  // Starting drops straight into the shop, so the tap waits for the 3D scene.
   scene.bind(startBtn);
 
   const form = h(
@@ -295,10 +295,8 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
       startBtn,
     ),
   );
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    // Enter in the name field submits too; the shop opens once the scene is ready.
-    if (isAriaDisabled(startBtn)) return;
+  /** Starts with what the form holds; false, with the errors shown, when it cannot. `check` only looks. */
+  function start(check = false): boolean {
     const error = validateShopName(input.value);
     const seed = parseSeed(seedInput.value);
     setSeedError(seed === null);
@@ -306,8 +304,9 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
     if (error || seed === null) {
       if (seed === null) custom.open = true;
       summary.focus();
-      return;
+      return false;
     }
+    if (check) return true;
     const { difficulty, sandbox } = chosen();
     const startMoney = moneySelect.value === '' ? null : Number(moneySelect.value);
     seedEdited = false;
@@ -317,6 +316,13 @@ export function createNewGame(actions: NewGameActions, scene: SceneGate = new Sc
       patienceMult: Number(multSelects.patienceMult.value),
     });
     actions.onStart(input.value.trim(), difficulty, { seed, sandbox, custom: picked });
+    return true;
+  }
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    // Enter in the name field submits too. Errors show now; a good form waits for
+    // the scene, and is read again then, as the player may have typed on.
+    if (scene.state.status !== 'error' && start(true)) scene.enter(startBtn, () => void start());
   });
 
   const el = screenLayer(form, { label: t('screens.menu.newGame') });

@@ -243,7 +243,7 @@ export function createMenuShell(options: ShellOptions): MenuShell {
 
   const buildMenu = (): ReturnType<typeof createMainMenu> => {
     menu = createMainMenu(storage, {
-      // The scene gate keeps "Tiếp tục" locked until the game part is in.
+      // The scene gate holds a tap on "Tiếp tục" until the game part is in.
       onContinue: (slot) => game?.continueGame(slot),
       onNewGame: () => openGameScreen('newGame'),
       onLoad: () => openGameScreen('load'),
@@ -377,11 +377,17 @@ export function createMenuShell(options: ShellOptions): MenuShell {
   // caller are done (it shows another screen), and told on every way into the shop.
   let shown: ShellScreen | null = null;
   screens.onChange((name) => {
+    // A tap on a play button waits only on the screen it was made on.
+    scene.cancel();
     const left = name === null && DOOR_SCREENS.has(shown) ? screens.get(shown!)?.el : undefined;
     shown = name;
     if (left) {
       left.classList.add('is-leaving');
-      setTimeout(() => left.classList.remove('is-leaving'), LEAVE_MS);
+      left.inert = true;
+      setTimeout(() => {
+        left.classList.remove('is-leaving');
+        left.inert = false;
+      }, LEAVE_MS);
     }
     if (name === null) {
       tellTransfer();

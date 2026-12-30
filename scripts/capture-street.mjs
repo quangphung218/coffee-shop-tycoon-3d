@@ -17,7 +17,7 @@ import { PORT, ROOT, progress, sleep, startPreview, urlFor } from './lib/capture
 import { loadSim, playToScene, saveText } from './lib/saves.mjs';
 import { session } from './lib/shots.mjs';
 
-/** Size of the files, px; STREET_WIDTH and STREET_HEIGHT of index.html's bulbs. */
+/** Size of the files, px. The door is in the middle, which index.html counts on. */
 export const SIZE = { width: 900, height: 1200 };
 /** Most bytes of one file (#263). */
 export const MAX_BYTES = 20 * 1024;

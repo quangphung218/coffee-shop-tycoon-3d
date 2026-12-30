@@ -89,7 +89,9 @@ Font chữ:
 
 - Nunito từ `@fontsource/nunito` (SIL OFL 1.1, xem [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)), khai báo trong `src/ui/styles/fonts.css`.
 - Chỉ subset `latin` và `vietnamese`, weight 400 và 700; 600 và 800 hiển thị bằng 700.
-- `@font-face` dùng `font-display: optional`, không preload. Lần đầu mở trang, chữ dùng font của máy với số đo của Nunito (`Nunito Fallback`). Các lần sau, chữ dùng Nunito từ cache. Font không đổi trong một lần mở.
+- `@font-face` của `Nunito` dùng `font-display: optional`. Lần đầu mở trang, chữ dùng font của máy với số đo của Nunito (`Nunito Fallback`). Font không đổi trong một lần mở.
+- Từ lần thứ hai, script inline `preload` bốn file font từ cache của Service Worker, và chữ dùng Nunito. Không bỏ bước `preload` này: thiếu nó, Chrome dùng font của máy ở mọi lần mở.
+- Canvas (biển tên, bong bóng, ảnh chia sẻ) dùng họ `Nunito Canvas`: cùng file, `font-display: swap`. Chờ `document.fonts.load()` rồi mới vẽ.
 - `#ui` nằm trong safe area (`env(safe-area-inset-*)` ở `index.html`); canvas phủ cả màn hình. Toạ độ từ `world.screenPoint` phải trừ `#ui.offsetLeft/offsetTop` (`inUi` trong `src/main.ts`).
 - Token `--font-family-base` nằm ở `src/ui/styles/tokens.css`.
 
@@ -833,8 +835,14 @@ Mỗi dòng chỉ có các field trong `PLAYLOG_FIELDS`:
 
 ### Khởi động
 
-1. `index.html` vẽ màn hình chờ `#boot` ngay khi HTML tới, không chờ font. Màn này dùng CSS và SVG inline: linh vật ly, thanh tiến độ, % và một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên màn chờ không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
-2. Script inline dưới `#boot` lấp thanh theo file đã tải xong (Resource Timing), tính theo dung lượng: chunk chính và CSS. Sau 5 s chưa xong thì dòng chữ đổi thành "Mạng đang chậm…". Nếu script hoặc stylesheet tải lỗi, màn chờ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
+1. `index.html` vẽ ảnh phố `#street` ngay khi HTML tới (#263). Lớp này có màu nền trời, một ảnh tĩnh và dãy 18 bóng đèn `#bulbs`. CSS và SVG đều inline. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên lần vẽ đầu không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
+   - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
+   - `main.ts` xoá `#street` một giây sau khi canvas có `is-ready`.
+   - `#boot` chỉ dành cho trình đọc màn hình cho tới khi mạng chậm hoặc file lỗi. Khi đó thẻ của nó hiện, với một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng.
+2. Bóng đèn là chỗ duy nhất hiện tiến độ. Số bóng sáng bằng `floor(% × 18 / 100)`, nên đủ 18 bóng chỉ khi quán đã sẵn sàng. Trình đọc màn hình đọc % qua `role="progressbar"`.
+   - Trước khi có menu, script inline tính theo dung lượng file `boot` đã tải xong (Resource Timing). Tổng là file `boot` cộng `scene`, nhân 0,55 (trọng số của mục `code`).
+   - Khi có menu, `showOnBulbs` (`src/ui/core/bulbs.ts`) vẽ tiếp từ `SceneGate` bằng cùng công thức (`codeAssets`), nên số bóng không lùi. Khi có lỗi, số bóng dừng lại.
+   - Sau 8 s chưa có menu, thẻ `#boot` hiện "Mạng đang chậm, quán vẫn đang mở.". Nếu script hoặc stylesheet tải lỗi, thẻ hiện "Không tải được game" và nút **Thử lại** (tải lại trang).
 3. Chunk chính chỉ có UI của menu: `src/ui/screens/menuShell.ts`, `mainMenu.ts`, `settings.ts`, `sceneLost.ts` và phần `src/ui/core` các màn đó dùng. Chunk chính còn có `src/save/settings.ts`, `slots.ts`, `storage.ts`, `playlog.ts`. `main.ts` chạy `createMenuShell`, hiện Main Menu rồi làm mờ `#boot`; đánh dấu `performance.mark('cst:menu')`.
    - Trước khi hiện menu, `createMenuShell` đặt lên `<html>` class `reduce-motion`, biến `--font-scale` và thuộc tính `data-text-size` (#137). Nhờ vậy, menu không vẽ ở cỡ chữ khác rồi mới đổi.
    - Ngôn ngữ là `en`: `main.ts` chờ `loadLocale('en')` rồi mới dựng menu (#191). Script inline đã thêm `modulepreload` cho chunk `en-*.js`, nên chunk đó tải song song với chunk chính.
@@ -861,15 +869,16 @@ Lúc build, plugin `cst-loading-screen` trong `vite.config.ts` ghi danh sách fi
 - `boot`: cho Main Menu.
 - `scene`: mọi file đến từ `import()` của chunk chính. Đó là chunk game kèm CSS của nó, chunk dùng chung, `src/render` và `three`.
 - `en`: danh mục tiếng Anh. Script inline cộng danh sách này vào `boot` khi ngôn ngữ là `en`. `scripts/check-dist.mjs` kiểm chunk này không lẫn vào chunk khác.
+- `fonts`: bốn file Nunito. Script inline `preload` các file này khi trang do Service Worker mở.
 
-Lúc `npm run dev` ba danh sách rỗng: thanh màn chờ đứng yên, thanh cảnh 3D chỉ nhảy theo bước.
+Lúc `npm run dev` các danh sách rỗng: trước khi có menu không bóng nào sáng, sau đó số bóng chỉ nhảy theo bước.
 
 Tiến độ cảnh 3D là danh sách thành phần (`LOAD_COMPONENTS` trong `src/ui/core/loadProgress.ts`, hiện bằng `src/ui/core/sceneGate.ts`). Mỗi mục có trạng thái chờ, đang tải, xong hoặc lỗi và tiến độ 0–1; tổng % là trung bình có trọng số.
 
 | Mục (`id`) | Trọng số | Tiến độ lấy từ |
 | --- | --- | --- |
-| Mã cảnh 3D (`code`) | 55 | `watchDownloads`: dung lượng file `scene` (chunk game, chunk dùng chung, `src/render`, `three`) đã xong; lúc dev nhảy thẳng từ 0 lên xong |
-| Font (`fonts`) | 5 | `loadFonts()`: `document.fonts.load` cho Nunito 400 và 700, cả hai subset |
+| Mã cảnh 3D (`code`) | 55 | `watchDownloads`: dung lượng file `boot` và `scene` (chunk game, chunk dùng chung, `src/render`, `three`) đã xong; lúc dev nhảy thẳng từ 0 lên xong |
+| Font (`fonts`) | 5 | `loadFonts()`: `document.fonts.load` cho `Nunito Canvas` 400 và 700, cả hai subset |
 | Icon (`icons`) | 5 | `onIconAtlas()`: atlas @1x của `watchIconAtlas()` |
 | Dựng quán (`world`) | 10 | `createWorld` xong |
 | Biên dịch shader (`shaders`) | 15 | `onStep('shaders', f)` của `world.prepare()` (`compileAsync`) |
@@ -892,10 +901,14 @@ Cử chỉ đầu tiên gọi `unlock()`: nhạc bắt đầu và context resume
 - Trang hiện thì resume, kể cả khi đang Tạm dừng. Nhạc chạy tiếp sau ô nhịp đã xếp.
 - Cử chỉ lúc trang ẩn không resume (#80).
 
-- Trong lúc tải, Main Menu, Ván mới và Tải game có dòng tiến độ. Dòng này có thanh tổng % và một mẹo. Danh sách thành phần không hiện khi tải bình thường (#179). Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải ô lưu**) bị `aria-disabled`. Các nút đó tô dần theo tổng % và ghi "Đang chuẩn bị N%". **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
-- Cảnh sẵn sàng (100%, mở nút vào quán) chỉ khi mọi mục đã xong.
-- Sau 8 s chưa xong: dòng chữ đổi thành "Mạng đang chậm, game vẫn đang tải…".
-- Một mục lỗi: dòng tiến độ báo lỗi và hiện riêng dòng của mục đó (icon, tên, nút **Thử lại**). Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: `retryModule` gọi lại `import()` cho cả chunk game và chunk cảnh. Trình duyệt có thể giữ lỗi của module cũ. Vì vậy, nếu vẫn lỗi mà trang trả lời được, code tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
+- Các nút vào quán (**Tiếp tục**, **Bắt đầu ngày 1**, **Tải ô lưu**) nhận lượt chạm ngay khi hiện. Nút gọi `SceneGate.enter(btn, run)`:
+  - Cảnh đã sẵn sàng: `run` chạy ngay.
+  - Cảnh đang tải: lượt chạm chờ. Nút ghi "Đang mở cửa…" và giữ nguyên kích thước. `run` chạy đúng một lần sau `cst:world`. Chạm lại cùng nút không thêm gì. Chạm nút khác thì lượt mới thay lượt cũ.
+  - Người chơi sang màn khác, hoặc cảnh lỗi: lượt chờ bị huỷ. Khi lỗi, nút bị khoá và ghi "Chưa tải được".
+- **Ván mới** và **Tải game** mở màn của mình ngay khi chunk game đã tới.
+- Cảnh sẵn sàng (đủ 18 bóng, lượt chờ được chạy) chỉ khi mọi mục đã xong. `main.ts` đánh dấu mục `labels` xong sau `cst:world`.
+- Sau 8 s chưa xong, tính từ lúc mở trang: dưới các nút có dòng "Mạng đang chậm, quán vẫn đang mở.". Main Menu luôn giữ chỗ cho dòng này.
+- Một mục lỗi: dưới các nút có dòng báo lỗi và riêng dòng của mục đó (icon, tên, nút **Thử lại**). Font và Icon tải lại riêng mục đó. Bốn mục còn lại tải lại cùng nhau: `retryModule` gọi lại `import()` cho cả chunk game và chunk cảnh. Trình duyệt có thể giữ lỗi của module cũ. Vì vậy, nếu vẫn lỗi mà trang trả lời được, code tải lại trang. Lỗi khi dựng quán hay biên dịch shader (WebGL) báo riêng.
 - Khi đang chơi, quán, mở rộng, khu mới và hình theo bậc đều dựng bằng code. Ba thứ tải giữa game. Thứ nhất là chunk confetti, khi Daily Report đầu tiên có lên cấp. Thứ hai là atlas `tiers`, khi mở bảng Nâng cấp lần đầu. Hai thứ này không có chỉ báo tải; lỗi thì bỏ qua: không confetti, icon giữ bậc 1. Thứ ba là chunk thẻ chia sẻ, khi bấm **Chia sẻ** lần đầu. Dòng trạng thái cạnh nút ghi "Đang tạo ảnh…"; lỗi thì ghi để người chơi bấm lại.
 - Main Menu không tải thêm file nào cho phần lên cấp và bậc. `equipment.ts`, `upgradeFx.ts` nằm trong chunk `src/render`. Confetti và atlas `tiers` chỉ tải như trên. `fresh.ts` và phần atlas bậc của `icons.ts` nằm trong chunk chính nhưng không tải gì khi menu hiện.
 

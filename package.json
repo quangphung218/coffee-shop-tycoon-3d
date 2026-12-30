@@ -28,6 +28,7 @@
     "media:loading": "npm run build && node scripts/capture-loading.mjs",
     "review:p22": "npm run build && node scripts/review-p22.mjs",
     "layout": "npm run build && node scripts/check-layout.mjs",
+    "opening": "npm run build && node scripts/check-opening.mjs",
     "sw": "node scripts/check-sw.mjs",
     "perf:repeat": "node scripts/measure-repeat.mjs",
     "perf:frames": "npm run build && node scripts/measure-frames.mjs",

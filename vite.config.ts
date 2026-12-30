@@ -21,7 +21,7 @@ const SERVICE_WORKER: 'on' | 'off' = 'on';
 const swOn = (hostEnv.CST_SW ?? SERVICE_WORKER) !== 'off';
 
 /** Placeholders in the boot script of index.html. */
-const ASSETS_SLOT = '/*CST_ASSETS*/ { boot: [], scene: [], en: [] }';
+const ASSETS_SLOT = '/*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] }';
 /** The English catalogue, loaded with import() (loadLocale in src/i18n/format.ts). */
 const EN_MODULE = '/src/i18n/en.ts';
 const BOOT_SLOT = '/*CST_BOOT*/ {}';
@@ -33,7 +33,7 @@ const BOOT_SLOT = '/*CST_BOOT*/ {}';
  * (#191), which only the boot script of an English player preloads.
  * src/ui/core/loadProgress.ts turns them into progress.
  */
-export function loadingAssets(bundle: Rollup.OutputBundle): { boot: AssetList; scene: AssetList; en: AssetList } {
+export function loadingAssets(bundle: Rollup.OutputBundle): { boot: AssetList; scene: AssetList; en: AssetList; fonts: string[] } {
   const chunks = Object.values(bundle).filter((o): o is Rollup.OutputChunk => o.type === 'chunk');
   const byName = new Map(chunks.map((c) => [c.fileName, c]));
   const bytes = (text: string): number => new TextEncoder().encode(text).length;
@@ -57,13 +57,13 @@ export function loadingAssets(bundle: Rollup.OutputBundle): { boot: AssetList; s
     return [...seen];
   };
   const entry = chunks.find((c) => c.isEntry);
-  if (!entry) return { boot: [], scene: [], en: [] };
+  if (!entry) return { boot: [], scene: [], en: [], fonts: [] };
   const boot = collect([entry.fileName], new Set());
   const isEn = (file: string): boolean => byName.get(file)?.facadeModuleId?.endsWith(EN_MODULE) ?? false;
   const scene = collect(entry.dynamicImports.filter((f) => !isEn(f)), new Set(boot));
   const en = collect(entry.dynamicImports.filter(isEn), new Set(boot));
   const sized = (files: readonly string[]): AssetList => files.map((f) => [f, size(f)]);
-  return { boot: sized(boot), scene: sized(scene), en: sized(en) };
+  return { boot: sized(boot), scene: sized(scene), en: sized(en), fonts: Object.keys(bundle).filter((f) => /\/nunito-[^/]*\.woff2$/.test(f)) };
 }
 
 /** 'sha256-…' of an inline script's text, as CSP hashes it (UTF-8 bytes). */

@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { createNewGame as createGameState } from '../../src/sim/state';
 import { downloadedFraction, initialComponents, LOAD_COMPONENTS, loadFonts, matchAsset, readAssets } from '../../src/ui/core/loadProgress';
-import { progressPercent, SCENE_ERROR_TEXT, SCENE_LOADING_TEXT, SCENE_SLOW_TEXT, SceneGate } from '../../src/ui/core/sceneGate';
+import { progressPercent, SCENE_ERROR_TEXT, SCENE_SLOW_TEXT, SceneGate } from '../../src/ui/core/sceneGate';
 import { KEYBOARD_TIPS, LOADING_TIPS } from '../../src/ui/core/tips';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import INDEX_HTML from '../../index.html?raw';
@@ -47,7 +47,7 @@ describe('loading progress', () => {
     const calls: [string, string | undefined][] = [];
     const fonts = { load: (font: string, text?: string) => (calls.push([font, text]), Promise.resolve([])) } as unknown as FontFaceSet;
     await loadFonts(fonts);
-    expect(calls.map(([f]) => f)).toEqual(['400 1em Nunito', '700 1em Nunito']);
+    expect(calls.map(([f]) => f)).toEqual(["400 1em 'Nunito Canvas'", "700 1em 'Nunito Canvas'"]);
     expect(calls[0]![1]).toMatch(/[A-Za-z]/);
     expect(calls[0]![1]).toMatch(/[Đđạ-ỹ]/);
     const broken = { load: () => Promise.reject(new Error('NetworkError')) } as unknown as FontFaceSet;
@@ -74,23 +74,22 @@ describe('SceneGate', () => {
     gate.bind(btn);
     expect(gate.ready).toBe(true);
     expect(btn.hasAttribute('aria-disabled')).toBe(false);
-    expect(gate.statusLine().hidden).toBe(true);
+    expect(q(gate.statusLine(), '.scene-load').hidden).toBe(true);
   });
 
-  it('shows the real percent on bound buttons until ready, then gives them back', () => {
-    const gate = new SceneGate({ status: 'loading', progress: 0, slow: false });
+  it('leaves bound buttons open while loading, with no percent on them, and locks them after a failure (#263)', () => {
+    const gate = new SceneGate({ status: 'loading', progress: 0.42, slow: false });
     const btn = document.createElement('button');
     btn.textContent = 'Tiếp tục';
     document.body.append(btn);
     gate.bind(btn);
-    expect(btn.getAttribute('aria-disabled')).toBe('true');
-    expect(btn.textContent).toBe('Tiếp tụcĐang chuẩn bị 0%');
-    gate.set({ progress: 0.42 });
-    expect(q(btn, '.btn-prep').textContent).toBe('Đang chuẩn bị 42%');
-    expect(btn.style.getPropertyValue('--prep')).toBe('0.42');
-    gate.set({ status: 'ready', progress: 1 });
     expect(btn.hasAttribute('aria-disabled')).toBe(false);
-    expect(btn.classList.contains('is-preparing')).toBe(false);
+    expect(btn.textContent).toBe('Tiếp tục');
+    gate.set({ status: 'error' });
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(q(btn, '.btn-prep').textContent).toBe('Chưa tải được');
+    gate.set({ status: 'loading' });
+    expect(btn.hasAttribute('aria-disabled')).toBe(false);
     expect(btn.textContent).toBe('Tiếp tục');
     btn.remove();
   });
@@ -100,26 +99,24 @@ describe('SceneGate', () => {
     expect(progressPercent({ status: 'ready', progress: 0.5, slow: false })).toBe(100);
   });
 
-  it('status line: progress and tip, then the slow note, then the error with Thử lại', () => {
+  it('status line: nothing while loading, then the slow note, then the error with Thử lại', () => {
     const gate = new SceneGate({ status: 'loading', progress: 0.3, slow: false });
     const retry = vi.fn();
     gate.onRetry = retry;
-    const line = gate.statusLine();
-    expect(line.hidden).toBe(false);
-    expect(q(line, '.scene-load-msg').textContent).toBe(SCENE_LOADING_TEXT);
+    const line = q(gate.statusLine(), '.scene-load');
+    expect(line.hidden).toBe(true);
+    expect(q(line, '.scene-load-msg').textContent).toBe('');
     expect(q(line, '.scene-load-msg').getAttribute('role')).toBe('status');
-    expect(q(line, '.scene-load-pct').textContent).toBe('30%');
-    expect(q(line, '[role="progressbar"]').getAttribute('aria-valuenow')).toBe('30');
-    expect(q(line, '.scene-load-tip').textContent).toMatch(/^Mẹo: /);
+    expect(line.querySelector('[role="progressbar"], .scene-load-tip')).toBeNull();
     expect(q<HTMLButtonElement>(line, 'button').hidden).toBe(true);
 
     gate.set({ slow: true });
+    expect(line.hidden).toBe(false);
     expect(q(line, '.scene-load-msg').textContent).toBe(SCENE_SLOW_TEXT);
     expect(line.classList.contains('is-slow')).toBe(true);
 
     gate.set({ status: 'error', slow: false });
     expect(q(line, '.scene-load-msg').textContent).toBe(SCENE_ERROR_TEXT);
-    expect(q(line, '[role="progressbar"]').hidden).toBe(true);
     const button = q<HTMLButtonElement>(line, 'button');
     expect(button.hidden).toBe(false);
     expect(button.textContent).toBe('Thử lại');
@@ -135,7 +132,7 @@ describe('SceneGate', () => {
     expect(line.hidden).toBe(true);
   });
 
-  it('shows no component rows while loading, only the bar and message (#179)', () => {
+  it('shows no component rows while loading (#179)', () => {
     const gate = new SceneGate({ status: 'loading', progress: 0, slow: false, components: initialComponents() });
     const line = gate.statusLine();
     const list = q(line, '.scene-load-list');
@@ -148,8 +145,6 @@ describe('SceneGate', () => {
       expect(row.querySelector('.scene-load-item-pct')).toBeNull();
       expect(row.textContent).not.toMatch(EMOJI);
     }
-    expect(q(line, '.scene-load-msg').textContent).toBe(SCENE_LOADING_TEXT);
-    expect(q(line, '[role="progressbar"]').hidden).toBe(false);
 
     gate.setComponent('code', { status: 'loading', progress: 0.5 });
     gate.setComponent('fonts', { status: 'done' });
@@ -161,15 +156,9 @@ describe('SceneGate', () => {
 
   it('weighs the overall percent by component and reads 100 only once every one is done', () => {
     const gate = new SceneGate({ status: 'loading', progress: 0, slow: false, components: initialComponents() });
-    const btn = document.createElement('button');
-    document.body.append(btn);
-    gate.bind(btn);
-    const line = gate.statusLine();
     // Mã cảnh 3D is 55 of the 100 weight: half of it is 27.5%.
     gate.setComponent('code', { status: 'loading', progress: 0.5 });
     expect(progressPercent(gate.state)).toBe(27);
-    expect(q(line, '.scene-load-pct').textContent).toBe('27%');
-    expect(q(btn, '.btn-prep').textContent).toBe('Đang chuẩn bị 27%');
 
     for (const c of LOAD_COMPONENTS.slice(0, -1)) gate.setComponent(c.id, { status: 'done' });
     // Everything but Nhãn và texture done, and that one at 99%: still not 100, still gated.
@@ -177,8 +166,6 @@ describe('SceneGate', () => {
     expect(gate.state.status).toBe('loading');
     expect(gate.ready).toBe(false);
     expect(progressPercent(gate.state)).toBeLessThan(100);
-    expect(btn.getAttribute('aria-disabled')).toBe('true');
-    expect(line.hidden).toBe(false);
     // Progress 1 is not the same as done.
     gate.setComponent('labels', { progress: 1 });
     expect(gate.ready).toBe(false);
@@ -186,16 +173,13 @@ describe('SceneGate', () => {
     gate.setComponent('labels', { status: 'done' });
     expect(gate.ready).toBe(true);
     expect(progressPercent(gate.state)).toBe(100);
-    expect(btn.hasAttribute('aria-disabled')).toBe(false);
-    expect(line.hidden).toBe(true);
-    btn.remove();
   });
 
   it('turns to error when one component fails, with Thử lại on that row only', () => {
     const gate = new SceneGate({ status: 'loading', progress: 0, slow: false, components: initialComponents() });
     const retry = vi.fn();
     gate.onRetry = retry;
-    const line = gate.statusLine();
+    const line = q(gate.statusLine(), '.scene-load');
     gate.setComponent('code', { status: 'done' });
     gate.setComponent('fonts', { status: 'error' });
     expect(gate.state.status).toBe('error');
@@ -248,7 +232,7 @@ describe('Shell with a loading scene', () => {
     return { root, scene, shell };
   }
 
-  it('does not open the shop from New Game until the scene is ready', () => {
+  it('does not open the shop from New Game until the scene is ready', async () => {
     const { root, scene, shell } = boot();
     const newGame = [...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Ván mới'))!;
     // Ván mới only opens the form, so it is not gated.
@@ -257,40 +241,39 @@ describe('Shell with a loading scene', () => {
     expect(shell.screen).toBe('newGame');
     const form = q<HTMLFormElement>(visibleScreen(root), 'form');
     const start = q<HTMLButtonElement>(form, 'button[type="submit"]');
-    expect(start.getAttribute('aria-disabled')).toBe('true');
-    expect(start.textContent).toContain('Đang chuẩn bị 50%');
-    expect(q(form, '.scene-load').hidden).toBe(false);
+    expect(start.hasAttribute('aria-disabled')).toBe(false);
     form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(start.textContent).toContain('Đang mở cửa…');
     expect(shell.state).toBeNull();
 
+    // The tap waited: no second one is needed.
     scene.set({ status: 'ready', progress: 1 });
-    expect(q(form, '.scene-load').hidden).toBe(true);
-    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await Promise.resolve();
     expect(shell.state).not.toBeNull();
     expect(shell.screen).toBeNull();
   });
 
-  it('gates Tiếp tục on the menu and Tải on the load screen', () => {
+  it('Tiếp tục and Tải wait for the scene; leaving the screen drops the tap', async () => {
     const storage = createMemoryStorage();
     expect(saveGame(createGameState('Quán Cũ', 'normal', 3), '1', storage).ok).toBe(true);
     const { root, scene, shell } = boot(storage);
     const menu = visibleScreen(root);
     const cont = q<HTMLButtonElement>(menu, '.btn-primary');
     expect(cont.textContent).toContain('Tiếp tục');
-    expect(cont.getAttribute('aria-disabled')).toBe('true');
     cont.click();
+    expect(cont.getAttribute('aria-busy')).toBe('true');
     expect(shell.state).toBeNull();
 
     q<HTMLButtonElement>(menu, '[data-action="load"]').click();
     expect(shell.screen).toBe('load');
     const load = q<HTMLButtonElement>(visibleScreen(root), '[data-slot="1"] .btn-primary');
-    expect(load.getAttribute('aria-disabled')).toBe('true');
+    expect(cont.hasAttribute('aria-busy')).toBe(false);
     load.click();
+    expect(load.getAttribute('aria-busy')).toBe('true');
     expect(shell.state).toBeNull();
 
     scene.set({ status: 'ready', progress: 1 });
-    expect(load.hasAttribute('aria-disabled')).toBe(false);
-    load.click();
+    await Promise.resolve();
     expect(shell.state?.shopName).toBe('Quán Cũ');
   });
 });
@@ -298,21 +281,22 @@ describe('Shell with a loading scene', () => {
 describe('boot screen in index.html', () => {
   const doc = new DOMParser().parseFromString(INDEX_HTML, 'text/html');
 
-  it('has a percent, a tip line and a hidden Thử lại button', () => {
+  it('has a tip line and a hidden Thử lại button, and its progress is on the bulbs only', () => {
     const boot = q(doc, '#boot');
-    expect(boot.querySelector('.boot-pct')).toBeTruthy();
+    expect(boot.querySelector('.boot-pct, .boot-bar')).toBeNull();
+    expect(doc.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
     expect(boot.querySelector('.boot-tip')).toBeTruthy();
     const retry = q<HTMLButtonElement>(boot, 'button.boot-retry');
     expect(retry.hidden).toBe(true);
     expect(retry.textContent).toBe('Thử lại');
   });
 
-  it('fills the bar from the files loaded, not a timed animation', () => {
+  it('lights the bulbs from the files loaded, not a timed animation', () => {
     expect(INDEX_HTML).not.toContain('boot-fill');
     expect(INDEX_HTML).toContain("observe({ type: 'resource', buffered: true })");
-    expect(INDEX_HTML).toContain('/*CST_ASSETS*/ { boot: [], scene: [], en: [] }');
+    expect(INDEX_HTML).toContain('/*CST_ASSETS*/ { boot: [], scene: [], en: [], fonts: [] }');
     expect(INDEX_HTML).toContain('/*CST_BOOT*/ {}');
-    expect(INDEX_HTML).toContain('Mạng đang chậm, game vẫn đang tải…');
+    expect(INDEX_HTML).toContain('Mạng đang chậm, quán vẫn đang mở.');
   });
 
   it('runs the boot script before the stylesheet and the game script can delay it', () => {
