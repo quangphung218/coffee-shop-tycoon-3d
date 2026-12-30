@@ -228,7 +228,7 @@ function partOf(state: GameState, stories: readonly StreetStoryId[], day: DayDem
   const options = optionsOf(size, stories);
   const best = options[bestOf(options)];
   const asked = optionOf(size, stories, best.way, day);
-  const share = STREET_GOAL_SHARES[storySet(stories)] * STREET_GOAL_DIFFICULTY[state.difficulty] * streetSizeMult(best.revenue * WEEK_LENGTH);
+  const share = STREET_GOAL_SHARES[storySet(stories)] * STREET_GOAL_DIFFICULTY[state.difficulty] * streetSizeMult(best.revenue * WEEK_LENGTH, stories);
   const revenue = Math.round(asked.revenue * share);
   return {
     capacity: Math.round(size.capacity),

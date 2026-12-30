@@ -469,8 +469,8 @@ describe('the goal by the size of the shop', () => {
     expect(STREET_GOAL_DIFFICULTY.hard).toBeGreaterThan(STREET_GOAL_DIFFICULTY.normal);
   });
 
-  it('asks a little more of a large shop, the same with one story and with two', () => {
-    for (const stories of [['feast'], ['rush', 'feast']] as StreetStoryId[][]) {
+  it('asks a little more of a large shop in a week with two stories, the same of every shop with one', () => {
+    for (const [stories, power] of [[['feast'], 0], [['rush', 'feast'], 0.01]] as [StreetStoryId[], number][]) {
       const s = withStories(stories);
       for (let i = 0; i < 3; i++) expect(dispatch(s, { type: 'buy_upgrade', upgradeId: 'tables' })).toBe(true);
       s.upgrades = { ...s.upgrades, better_machine: 3, fast_machine: 3, expand_area: 1 };
@@ -479,8 +479,8 @@ describe('the goal by the size of the shop', () => {
       look(s);
       const revenue = 7 * sellWayOptions(s).find((o) => o.way === bestSellWay(s))!.revenue;
       expect(revenue).toBeGreaterThan(120_000_000);
-      expect(asked(s) / STREET_GOAL_SHARES[storySet(stories)]).toBeCloseTo((revenue / 100_000_000) ** 0.01, 3);
-      expect(streetSizeMult(99_000_000)).toBe(1);
+      expect(asked(s) / STREET_GOAL_SHARES[storySet(stories)]).toBeCloseTo((revenue / 100_000_000) ** power, 3);
+      expect(streetSizeMult(99_000_000, stories)).toBe(1);
     }
   });
 

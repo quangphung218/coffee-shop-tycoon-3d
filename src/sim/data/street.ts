@@ -144,19 +144,20 @@ export const MEAN_DAY: DayDemand = {
  * 3-cup weeks, so keep the third digit.
  */
 export const STREET_GOAL_SHARES: Readonly<Record<StorySet, number>> = {
-  feast: 1.107,
-  rival: 1.114,
-  rush: 1.123,
-  'feast+rival': 1.124,
-  'feast+rush': 1.126,
-  'rival+rush': 1.135,
+  feast: 1.118,
+  rival: 1.117,
+  rush: 1.131,
+  'feast+rival': 1.108,
+  'feast+rush': 1.124,
+  'rival+rush': 1.132,
 };
 /** Hard asks for a little more: its guests and prices already take up to 3% off what the good player earns for the same size. */
 export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.02 };
 /**
- * Week revenue from which a larger shop is asked for more than its size, and
- * the power of that. Small: the model already counts what a campaign costs, so
- * a shop of any size keeps nearly the same part of what it says.
+ * Week revenue from which a larger shop is asked for more than its size in a
+ * week with two stories, and the power of that. There the best way of a small
+ * shop is another one than that of a large shop, and picking it has to be
+ * worth the third cup. With one story every shop is asked for the same share.
  */
 export const STREET_GOAL_BIG_REVENUE = 100_000_000;
 export const STREET_GOAL_BIG_POWER = 0.01;
@@ -178,8 +179,8 @@ export function storySet(stories: readonly StreetStoryId[]): StorySet {
 }
 
 /** Goal × of a shop whose best way takes `weekRevenue` in the week. */
-export function streetSizeMult(weekRevenue: number): number {
-  return Math.pow(Math.max(1, weekRevenue / STREET_GOAL_BIG_REVENUE), STREET_GOAL_BIG_POWER);
+export function streetSizeMult(weekRevenue: number, stories: readonly StreetStoryId[]): number {
+  return stories.length < 2 ? 1 : Math.pow(Math.max(1, weekRevenue / STREET_GOAL_BIG_REVENUE), STREET_GOAL_BIG_POWER);
 }
 
 /** Price multiplier of a way in a week with these stories. */
