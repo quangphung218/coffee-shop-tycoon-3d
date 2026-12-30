@@ -152,6 +152,15 @@ describe('the mix', () => {
     for (const s of ctx.sources) expect(route(s).slice(-3)).toEqual([duck, music, ctx.limiter]);
   });
 
+  it('has the levels and the limiter of #276', () => {
+    const audio = ready();
+    const { music, sfx } = buses(audio) as Record<'music' | 'sfx', { gain: FakeParam }>;
+    audio.setVolumes(1, 1);
+    expect([music, sfx].map((b) => b.gain.setTargetAtTime.mock.lastCall?.[0])).toEqual([0.4, 0.6]);
+    const { threshold, knee, ratio, attack, release } = ctx.limiter as Record<string, FakeParam>;
+    expect([threshold, knee, ratio, attack, release].map((p) => p!.value)).toEqual([-10, 6, 12, 0.003, 0.2]);
+  });
+
   it('a sound of the guests is 30% softer in a full shop', () => {
     /** The product of the gains that a door sound passes before its slider. */
     const level = (guests: number): number => {
