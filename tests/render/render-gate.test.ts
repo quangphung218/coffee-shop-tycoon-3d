@@ -303,6 +303,23 @@ describe('World.update with the game paused (#111)', () => {
       vi.restoreAllMocks();
     });
 
+    it('after a failed download the next change of the setting asks again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { w, scene } = await world();
+      const bad = network(async () => Promise.reject(new TypeError('Failed to fetch')));
+      w.update(game(), 0);
+      w.loadModels();
+      await settled();
+      expect(bad).toHaveBeenCalledTimes(1);
+      const fetch = network(good);
+      w.setQuality('low');
+      w.setQuality('medium');
+      await settled();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(chairs(scene)).not.toBeNull();
+      vi.restoreAllMocks();
+    });
+
     it('leaves a world that is gone alone', async () => {
       let give!: (r: unknown) => void;
       network(() => new Promise((r) => (give = r)));

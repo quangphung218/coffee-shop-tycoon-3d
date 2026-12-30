@@ -1,13 +1,14 @@
 // The Blender models (#266): the file in the repo against its limits and the
 // measures of CHAIR, how the shop changes to it, and what a bad file does.
-import { type BufferGeometry, Color, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, Raycaster, Scene, Vector3 } from 'three';
+import { type BufferGeometry, Color, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { readModels, shopModels } from '../../src/render/scene/models';
 import { PALETTE, WOOD_MATERIAL } from '../../src/render/scene/parts';
+import { commandForHit, Picker } from '../../src/render/scene/picking';
 import { CHAIR, ShopView, type LookTier } from '../../src/render/scene/shop';
 import { CHAIR_SIZE } from '../../src/sim/nav/footprints';
 import { createNewGame } from '../../src/sim/state';
-import { buyUpgrade } from '../../src/sim/upgrades';
+import { buyUpgrade, getShopLayout } from '../../src/sim/upgrades';
 import { ensureRetention } from '../../src/sim/retention';
 import { modelsFile, nodeZlib } from './models-file';
 
@@ -134,6 +135,36 @@ describe('the baked shade', () => {
   });
 });
 
+describe('what the colours and the shadow of tier 3 are made of', () => {
+  it('the baked shade darkens the paint, and warms it', () => {
+    const { shade, part } = readModels(file).get('chair')!;
+    const color = models.chair(1).getAttribute('color');
+    const seat = new Color(PALETTE.mint);
+    let dark = 0;
+    for (let i = 0; i < shade.length; i++) {
+      if (part[i] !== 1) continue;
+      // 0.4, 0.27 and 0.25 of red, green and blue are left in full shade.
+      expect(color.getX(i), `red ${i}`).toBeCloseTo(seat.r * (0.4 + 0.6 * shade[i]!), 4);
+      expect(color.getY(i), `green ${i}`).toBeCloseTo(seat.g * (0.27 + 0.73 * shade[i]!), 4);
+      expect(color.getZ(i), `blue ${i}`).toBeCloseTo(seat.b * (0.25 + 0.75 * shade[i]!), 4);
+      if (shade[i]! < 0.85) dark++;
+    }
+    expect(dark).toBeGreaterThan(8);
+  });
+
+  it('the rough shape of the shadow is as high as the back at every tier', () => {
+    for (const t of TIERS) {
+      const geo = models.chair(t);
+      const { start, count } = geo.userData.shadow;
+      let top = 0;
+      for (let i = start; i < start + count; i++) top = Math.max(top, geo.getAttribute('position').getY(geo.index!.getX(i)));
+      let back = 0;
+      for (let i = 0; i < start; i++) back = Math.max(back, geo.getAttribute('position').getY(geo.index!.getX(i)));
+      expect(Math.abs(top - back), `tier ${t}`).toBeLessThan(0.03);
+    }
+  });
+});
+
 describe('a full shop', () => {
   it('spends no more than 36,000 triangles on 56 chairs at Cao, their shadows included', () => {
     const worst = Math.max(...TIERS.map((t) => drawn(models.chair(t)) + models.chair(t).userData.shadow.count / 3));
@@ -217,6 +248,48 @@ describe('ShopView.useModels', () => {
     const full = drawn(chairs.geometry);
     expect(inShadow(chairs)).toBeLessThan(full / 4);
     expect(drawn(chairs.geometry)).toBe(full);
+    shop.dispose();
+  });
+
+  it.each(TIERS)('a tap takes every spot of the chair it took before, the gaps of the back too: cash and cups (tier %s)', (tier) => {
+    const state = furnished();
+    // Levels of the tables give the look tier.
+    const shop = new ShopView(new Scene(), 'medium');
+    for (let i = 0; i < 6 && getShopLayout(state).furnitureTier < tier; i++) buyUpgrade(state, 'tables');
+    expect(getShopLayout(state).furnitureTier).toBe(tier);
+    const table = state.tables[0]!;
+    shop.update(state, 0, 0, 0);
+    const camera = new OrthographicCamera(-1.2, 1.2, 1.2, -1.2, 0.1, 100);
+    const { x, z } = table.pos;
+    // The view of the game: 45 degrees round, 35 up.
+    camera.position.set(x + 20, 20, z + 20);
+    camera.lookAt(x, 0.7, z);
+    camera.updateMatrixWorld();
+    const picker = new Picker(camera, shop);
+    const N = 90;
+    const taps = (): string[] => {
+      shop.root.updateMatrixWorld(true);
+      const out: string[] = [];
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) out.push(JSON.stringify(picker.hitAt(i + 0.5, j + 0.5, N, N)));
+      return out;
+    };
+    const before = taps();
+    shop.useModels(models);
+    const { chairs } = internals(shop);
+    const after = taps();
+    // The chair of a table in front may cover a spot of one behind it.
+    const lost = before.filter((h, i) => h !== 'null' && after[i] === 'null');
+    expect(before.filter((h) => h !== 'null').length).toBeGreaterThan(400);
+    expect(lost).toEqual([]);
+    expect(chairs.geometry.userData.shadow).toBeDefined();
+    // The chair as it is drawn does let rays through there, so the check can fail.
+    chairs.raycast = InstancedMesh.prototype.raycast;
+    expect(taps().filter((h, i) => h === 'null' && before[i] !== 'null').length).toBeGreaterThan(20);
+    // What the tap on a chair does.
+    table.cash = 20_000;
+    expect(commandForHit(state, { kind: 'table', tableId: table.id })).toMatchObject({ type: 'collect_cash' });
+    Object.assign(table, { cash: 0, trash: 1 });
+    expect(commandForHit(state, { kind: 'table', tableId: table.id })).toMatchObject({ type: 'clean_table' });
     shop.dispose();
   });
 

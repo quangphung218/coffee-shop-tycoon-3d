@@ -1191,6 +1191,7 @@ Ghế trong quán là mẫu 3D làm bằng Blender (#266). Script dựng mẫu, 
 | --- | --- |
 | `scripts/models/build.py` | Dựng mẫu bằng gói Python `bpy`, tính bóng nướng, xuất `.glb` thô. |
 | `scripts/models/pack.mjs` | Gộp đỉnh trùng, giảm độ chính xác của số (`KHR_mesh_quantization`), ghi file cuối. |
+| `scripts/models/requirements.in` | Phiên bản `bpy` cần dùng. |
 | `scripts/models/requirements.txt` | Phiên bản và hash của `bpy` và các gói đi kèm. |
 | `src/render/scene/models/shop-models.glb` | File game tải. |
 | `src/render/scene/models.ts` | Đọc file và tô màu từng phần theo `palette.ts`. |
@@ -1212,6 +1213,17 @@ Cần `uv` và khoảng 1 GB đĩa trống. Môi trường nằm ngoài repo.
    ```
 
 Phiên bản đang dùng là `bpy` 5.3.1. SHA-256 của gói cho Mac Apple Silicon là `d25e7d51d617d671bd759c62e28df5457beef92b0d250ed2d18aa900906983dd`. `requirements.txt` có hash cho cả Linux và Windows. Chưa ai chạy thử script trên hai hệ đó.
+
+`requirements.txt` do lệnh tạo ra. Để đổi phiên bản `bpy`:
+
+1. Sửa số phiên bản trong `scripts/models/requirements.in`.
+2. Tạo lại file:
+
+   ```sh
+   uv pip compile --universal --generate-hashes --no-header --python-version 3.13 -o scripts/models/requirements.txt scripts/models/requirements.in
+   ```
+
+3. Cài lại các gói, rồi dựng lại mẫu.
 
 ### Dựng lại mẫu
 

@@ -63,7 +63,9 @@ console.log(`check-dist: ${enFile} is its own chunk`);
 // #266: the Blender models load after the scene shows. One file, named by one
 // chunk, and that chunk is in neither list: the menu and the scene do not wait for it.
 const early = new Set([...lists.boot, ...lists.scene].map(([f]) => f));
-for (const glb of readdirSync(assets).filter((n) => n.endsWith('.glb'))) {
+const glbs = readdirSync(assets).filter((n) => n.endsWith('.glb'));
+if (glbs.length !== 1) fail(`expected one .glb file in ${assets}, found ${glbs.length}`);
+for (const glb of glbs) {
   const users = names.filter((n) => readFileSync(join(assets, n), 'utf8').includes(glb));
   if (users.length !== 1) fail(`expected one chunk that loads ${glb}, found ${users.length}`);
   for (const f of [glb, users[0]]) if (early.has(`assets/${f}`)) fail(`${f} is in the boot or scene list: load it with import() after the scene`);

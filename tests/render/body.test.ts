@@ -595,6 +595,32 @@ describe('people in the shop', () => {
     expect(blendSeconds(0.8, 'walk')).toBeCloseTo(0.36, 9);
   });
 
+  it('a student has no backpack on for as long as they sit at all, on the way down and up too (#266)', () => {
+    const s = open();
+    const c = s.add({ persona: 'student', pos: { x: 0, z: 2 }, target: { x: 0, z: 2 } });
+    s.run(0.5);
+    const shape = slots(createCharacter({ role: 'customer', look: 1, persona: 'student' })).accessory.geometry;
+    const packs: Mesh[] = [];
+    s.scene.traverseVisible((o) => void (o instanceof Mesh && o.geometry === shape && packs.push(o)));
+    expect(packs).toHaveLength(1);
+    const pack = packs[0]!;
+    const seen = { up: 0, part: 0, down: 0 };
+    const check = (): void => {
+      let sit = -1;
+      s.actors.eachPerson((_x, _z, _h, k) => void (sit = Math.max(sit, k)));
+      seen[sit === 0 ? 'up' : sit < 1 ? 'part' : 'down']++;
+      if (sit > 0) expect(pack.visible, `at ${sit}`).toBe(false);
+    };
+    expect(pack.visible).toBe(true);
+    s.seatAt(c);
+    s.run(12, 2, check);
+    c.state = 'leaving';
+    s.run(3, 2, check);
+    expect(seen.part).toBeGreaterThan(40);
+    expect(seen.down).toBeGreaterThan(30);
+    expect(pack.visible).toBe(true);
+  });
+
   it('snaps onto the chair after a clock jump, stands up before walking off, and never jumps in between', () => {
     const s = open();
     const c = s.add({});

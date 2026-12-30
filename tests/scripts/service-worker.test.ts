@@ -80,6 +80,10 @@ describe('dist/sw.js of a real build', () => {
     const changed = copy('changed');
     fs.writeFileSync(`${changed}/index.html`, `${fs.readFileSync(`${changed}/index.html`, 'utf8')}\n`);
     expect(checkDist(changed)).toMatchObject({ status: 1, stderr: expect.stringContaining('old hash for index.html') });
+    // The Blender chair (#266).
+    const plain = copy('plain');
+    fs.rmSync(`${plain}/${files.find(([f]) => f.endsWith('.glb'))![0]}`, { recursive: false, force: true });
+    expect(checkDist(plain)).toMatchObject({ status: 1, stderr: expect.stringContaining('expected one .glb file') });
     const none = copy('none');
     fs.rmSync(`${none}/sw.js`, { recursive: false, force: true });
     expect(checkDist(none).status).toBe(1);
