@@ -1111,14 +1111,14 @@ describe('rig and pool', () => {
       seen.add(`${acc.geometry.uuid}:${ACCESSORIES[persona].color}`);
     }
     expect(seen.size).toBe(5);
-    // The beanie rides on the head and covers the hair; a pooled body handed to
-    // another persona puts the slot back on the torso and shows the hair again.
+    // The beanie rides on the head, over plain hair that fits inside it; a pooled body handed
+    // to another persona puts the slot back on the torso and shows its own hair again.
     const ch = createCharacter({ role: 'customer', look: 1, persona: 'regular' });
     expect(slot(ch).accessory.parent).toBe(ch.head);
-    expect(slot(ch).hair.visible).toBe(false);
+    const under = slot(ch).hair.geometry;
     ch.setLook({ role: 'customer', look: 1, persona: 'student' });
     expect(slot(ch).accessory.parent).toBe(ch.torso);
-    expect(slot(ch).hair.visible).toBe(true);
+    expect(slot(ch).hair.geometry).not.toBe(under);
     // Staff never wear one.
     ch.setLook({ role: 'barista', look: 1, persona: 'family' });
     expect(slot(ch).accessory.visible).toBe(false);

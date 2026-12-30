@@ -1,4 +1,4 @@
-import { Mesh, Scene, SkinnedMesh, Vector3, type Object3D } from 'three';
+import { Box3, Color, Mesh, type MeshLambertMaterial, Scene, ShaderChunk, ShaderLib, SkinnedMesh, Vector3, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActors } from '../../src/render/actors';
 import {
@@ -18,8 +18,11 @@ import {
   type AnimName,
   type Pose,
 } from '../../src/render/actors/animations';
-import { ACCESSORIES, HEAD_TOP_Y, MOODS, createCharacter, type Character, type CharacterOptions } from '../../src/render/actors/rig';
+import { ACCESSORIES, HAIR_STYLES, MOODS, createCharacter, type Character, type CharacterOptions } from '../../src/render/actors/rig';
+import { SHARED_MATERIAL } from '../../src/render/scene/parts';
+import { CHAIR, TABLE } from '../../src/render/scene/shop';
 import { createStreet } from '../../src/render/street';
+import { CHAIR_OFFSET, CHAIR_SIZE } from '../../src/sim/nav/footprints';
 import { createNewGame } from '../../src/sim/state';
 import { UNIFORMS } from '../../src/sim/data/uniforms';
 import { getUpgrade, upgradeTier } from '../../src/sim/data/upgrades';
@@ -35,6 +38,8 @@ interface Slots {
   accessory: Mesh;
   hat: Mesh;
   hair: Mesh;
+  face: Mesh;
+  eyes: Mesh;
 }
 const slots = (ch: Character): Slots => ch as unknown as Slots;
 
@@ -82,17 +87,15 @@ const hand = (ch: Character, side: 'L' | 'R'): Vector3 => ch[`fore${side}`].loca
 describe('triangles of one person', () => {
   /** The issue's limit for a person with hair, face and clothes (#264). */
   const LIMIT = 5000;
-  /** What the face and hair of slice 4 may still add. */
-  const KEPT_FOR_FACE_AND_HAIR = 1800;
   /** The boxy body before this one drew this many triangles at every quality, in 16 draw calls or more. */
   const BEFORE = 3300;
 
-  it('leaves room under the limit for the face and hair, in every outfit with full hands', () => {
+  it('stays within the limit with every hair style, outfit and full hands', () => {
     for (const o of OUTFITS) {
       const ch = createCharacter(o);
       for (const anim of ['walk', 'drink', 'carry_tray', 'brew', 'clean'] as const) {
         ch.showProps(anim);
-        expect(cost(ch).triangles, `${o.role} ${o.persona ?? o.uniform ?? ''} ${anim}`).toBeLessThanOrEqual(LIMIT - KEPT_FOR_FACE_AND_HAIR);
+        expect(cost(ch).triangles, `${o.role} ${o.persona ?? o.uniform ?? ''} ${anim}`).toBeLessThanOrEqual(LIMIT);
       }
     }
   });
@@ -115,20 +118,23 @@ describe('triangles of one person', () => {
     }
   });
 
-  it('keeps the head under the label anchor', () => {
-    const ch = createCharacter({ role: 'customer', look: 0 });
-    posed(ch, restPose());
-    let top = 0;
-    eachVertex(ch, (p) => (top = Math.max(top, p.y)));
-    expect(top).toBeLessThanOrEqual(HEAD_TOP_Y);
-    expect(top).toBeGreaterThan(1.3);
+  it('keeps every head, with its hair, under the tags', () => {
+    for (let look = 0; look < 8; look++) {
+      const ch = createCharacter({ role: 'customer', look });
+      posed(ch, restPose());
+      let top = 0;
+      eachVertex(ch, (p) => (top = Math.max(top, p.y)));
+      expect(top).toBeGreaterThan(1.25);
+      const box = new Box3().setFromObject(slots(ch).hair, true);
+      expect(Math.max(top, box.max.y)).toBeLessThan(ch.labelAnchor.position.y - 0.08);
+    }
   });
 });
 
 describe('feet on the floor', () => {
   it('stands on the soles in every standing pose: never under the floor, never off it', () => {
     for (const low of [false, true]) {
-      const ch = createCharacter({ role: 'customer', look: 0, low });
+      const ch = createCharacter({ role: 'customer', look: low ? 3 : 4, low });
       for (const anim of ALL_ANIMS) {
         if (SEATED_ANIMS.has(anim)) continue;
         for (const f of fractions(16)) {
@@ -144,22 +150,16 @@ describe('feet on the floor', () => {
 });
 
 describe('seated guests, chair and table', () => {
-  // The furniture of src/render/scene/shop.ts in the guest's own frame: the
-  // table is 0.62 m ahead, the chair is round the origin with its back behind.
-  const TABLE_Z = 0.62;
-  const TABLE_TOP = 0.78;
-  /** How far under the top the slab reaches: 8 cm of wood or stone, 16 cm of cloth at tier 2. */
-  const TABLES = [
-    { tier: 1, r: 0.4, low: 0.7 },
-    { tier: 2, r: 0.43, low: 0.62 },
-    { tier: 3, r: 0.415, low: 0.7 },
-  ];
-  const SEAT = { half: 0.22, bottom: 0.415, top: 0.485 };
-  const CUSHION = 0.05;
-  const MARBLE = 0.025;
-  /** Front of the backrest, and its top at tier 3 (with the gold rail). */
-  const BACK_Z = -0.17;
-  const BACK_TOP = 1.27;
+  // The furniture of scene/shop.ts in the guest's own frame: the table is
+  // CHAIR_OFFSET ahead, the chair is round the origin with its back behind.
+  const TABLE_Z = CHAIR_OFFSET;
+  const TABLE_TOP: number = TABLE.top;
+  const TABLES = ([1, 2, 3] as const).map((tier) => ({ tier, r: TABLE.edge[tier].r, low: TABLE.top - TABLE.edge[tier].h }));
+  const SEAT = { half: CHAIR_SIZE / 2, bottom: CHAIR.seatBottom, top: CHAIR.seatTop };
+  const CUSHION = CHAIR.cushion;
+  const MARBLE = TABLE.marble;
+  const BACK_Z = CHAIR.backFront;
+  const BACK_TOP = CHAIR.backTop;
 
   /** How deep the body is in the table top at its worst point. */
   function inTable(ch: Character, table = TABLES[0]!, top = TABLE_TOP): number {
@@ -257,17 +257,19 @@ describe('things in the hands', () => {
     for (const o of OUTFITS) {
       const ch = createCharacter(o);
       const s = slots(ch);
+      // A guest a little taller than wide skews what is tipped by a degree; the team is one size.
+      const digits = o.role === 'customer' ? 1 : 5;
       for (const anim of ALL_ANIMS) {
         for (const f of fractions(12)) {
           const pose = poseFor(anim, f * ANIM_PERIOD[anim]);
           posed(ch, pose, anim);
           const where = `${anim} at ${f}`;
-          if (s.cup.visible) expect(tilt(s.cup), where).toBeCloseTo(pose.tip, 5);
-          if (s.jug.visible) expect(tilt(s.jug), where).toBeCloseTo(pose.pour, 5);
-          if (s.tray.visible) expect(tilt(s.tray), where).toBeCloseTo(0, 5);
-          if (s.rag.visible) expect(tilt(s.rag), where).toBeCloseTo(0, 5);
+          if (s.cup.visible) expect(tilt(s.cup), where).toBeCloseTo(pose.tip, digits);
+          if (s.jug.visible) expect(tilt(s.jug), where).toBeCloseTo(pose.pour, digits);
+          if (s.tray.visible) expect(tilt(s.tray), where).toBeCloseTo(0, digits);
+          if (s.rag.visible) expect(tilt(s.rag), where).toBeCloseTo(0, digits);
           const spot = o.persona && ACCESSORIES[o.persona].spot;
-          if (spot?.startsWith('hand') && s.accessory.visible) expect(tilt(s.accessory), where).toBeCloseTo(0, 5);
+          if (spot?.startsWith('hand') && s.accessory.visible) expect(tilt(s.accessory), where).toBeCloseTo(0, digits);
         }
       }
     }
@@ -331,11 +333,98 @@ describe('detail and dress', () => {
     }
   });
 
+  it('flushes the face, and only the face, of an angry guest', () => {
+    const ch = createCharacter({ role: 'customer', look: 0 });
+    const colors = (): string => String(ch.skin.geometry.getAttribute('color').array);
+    const calm = colors();
+    ch.setMood('angry');
+    expect(ch.colorOf('face')).not.toBe(ch.colorOf('skin'));
+    expect(colors()).not.toBe(calm);
+    ch.setMood('neutral');
+    expect(ch.colorOf('face')).toBe(ch.colorOf('skin'));
+    expect(colors()).toBe(calm);
+  });
+
   it('gives each mood its own face at both details', () => {
     for (const low of [false, true]) {
       const ch = createCharacter({ role: 'customer', look: 0, low });
-      const faces = new Set(MOODS.map((m) => (ch.setMood(m), (ch as unknown as { face: Mesh }).face.geometry.uuid)));
+      const faces = new Set(MOODS.map((m) => (ch.setMood(m), slots(ch).face.geometry.uuid)));
       expect(faces.size).toBe(MOODS.length);
+    }
+  });
+});
+
+describe('face, hair and size', () => {
+  const LOOKS = [0, 1, 2, 3, 4, 5, 6, 7];
+
+  it('has five hair styles among the guests, all of them in the warm-up frame', () => {
+    const styles = new Set(LOOKS.map((look) => slots(createCharacter({ role: 'customer', look })).hair.geometry));
+    expect(styles.size).toBe(HAIR_STYLES);
+    expect(HAIR_STYLES).toBe(5);
+    const scene = new Scene();
+    const actors = createActors(scene);
+    actors.prebuild();
+    const drawn = new Set<unknown>();
+    actors.drawWarm(() => scene.traverseVisible((o) => o instanceof Mesh && drawn.add(o.geometry)));
+    // A style that first uploads when its guest walks in would cost a frame then.
+    for (const g of styles) expect(drawn).toContain(g);
+    actors.dispose();
+  });
+
+  it('draws a light point in each eye, cheeks and ink, with the vertex colours of the shared material', () => {
+    const colors = (m: Mesh): Set<string> => {
+      const c = m.geometry.getAttribute('color');
+      return new Set(Array.from({ length: c.count }, (_, i) => new Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString()));
+    };
+    for (const low of [false, true]) {
+      const ch = createCharacter({ role: 'customer', look: 0, low });
+      const { eyes, face } = slots(ch);
+      expect(colors(eyes)).toEqual(new Set(['2f2018', 'ffffff']));
+      for (const mood of MOODS) {
+        ch.setMood(mood);
+        expect(colors(face), mood).toEqual(new Set(['2f2018', 'f2917c']));
+      }
+      // One material and program with the things in the hands: no draw call and no shader of its own.
+      expect(eyes.material).toBe(SHARED_MATERIAL);
+      expect(face.material).toBe(SHARED_MATERIAL);
+      // A blink closes the eyes where they are.
+      ch.setBlink(0.1);
+      expect(eyes.scale.y).toBe(0.1);
+    }
+  });
+
+  it('adds a warm rim to skin, clothes and hair, all with one function so they share a program', () => {
+    const ch = createCharacter({ role: 'customer', look: 0 });
+    const skin = ch.skin.material as MeshLambertMaterial;
+    const hair = slots(ch).hair.material as MeshLambertMaterial;
+    expect(hair.onBeforeCompile).toBe(skin.onBeforeCompile);
+    const shader = { fragmentShader: ShaderLib.lambert.fragmentShader };
+    skin.onBeforeCompile(shader as never, null as never);
+    expect(shader.fragmentShader).toContain('outgoingLight += diffuseColor.rgb * vec3( 1.0, 0.86, 0.66 )');
+    // The names it reads are still in this version of three.
+    expect(ShaderChunk.lights_fragment_begin).toContain('vec3 geometryNormal');
+    expect(ShaderChunk.lights_fragment_begin).toContain('vec3 geometryViewDir');
+  });
+
+  it('makes guests differ in height and width while they stand, not on a chair, and keeps the team one size', () => {
+    const size = (o: CharacterOptions, anim: AnimName): Vector3 => {
+      const ch = createCharacter(o);
+      posed(ch, poseFor(anim, 0), anim);
+      return ch.hips.scale.clone();
+    };
+    const guests = LOOKS.map((look) => size({ role: 'customer', look }, 'walk'));
+    for (const g of guests) {
+      expect(g.y).toBeGreaterThanOrEqual(0.94);
+      expect(g.y).toBeLessThanOrEqual(1.06);
+      expect(g.x).toBeGreaterThanOrEqual(0.97);
+      expect(g.x).toBeLessThanOrEqual(1.05);
+      expect(g.z).toBe(g.x);
+    }
+    expect(Math.max(...guests.map((g) => g.y)) - Math.min(...guests.map((g) => g.y))).toBeGreaterThan(0.08);
+    expect(Math.max(...guests.map((g) => g.x)) - Math.min(...guests.map((g) => g.x))).toBeGreaterThan(0.05);
+    for (const look of LOOKS) {
+      expect(size({ role: 'customer', look }, 'drink').toArray()).toEqual([1, 1, 1]);
+      expect(size({ role: 'barista', look }, 'walk').toArray()).toEqual([1, 1, 1]);
     }
   });
 });
@@ -722,6 +811,134 @@ describe('people in the shop', () => {
     });
     expect(sum / n).toBeGreaterThan(0.2);
     void guest;
+    s.actors.dispose();
+  });
+
+  // #271 left these wired in createActors with no test on the wiring.
+  const TORSO = 1;
+  const HEAD = 2;
+  /** The body of the only guest: the player is the other one. */
+  const guestBody = (s: ReturnType<typeof open>, c: Customer): SkinnedMesh => {
+    s.scene.updateMatrixWorld(true);
+    const at = s.actors.inspect(`c${c.id}`)!.pos;
+    return s.bodies().find((b) => Math.hypot(b.matrixWorld.elements[12]! - at.x, b.matrixWorld.elements[14]! - at.z) < 1e-3)!;
+  };
+  /** Lowest and highest value of `read` over `seconds`. */
+  const range = (s: ReturnType<typeof open>, seconds: number, read: () => number, minutesPerSecond = 0): [number, number] => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    s.run(seconds, minutesPerSecond, () => {
+      const v = read();
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    });
+    return [lo, hi];
+  };
+
+  it.each([false, true])('sways and nods while waiting only without reduced motion (%s)', (reducedMotion) => {
+    const s = open({ reducedMotion });
+    const c = s.add({ persona: 'student' });
+    s.run(1);
+    const b = guestBody(s, c);
+    // The weight goes from hip to hip (poseFor); the student nods to music and twists along (stylePose).
+    const roll = range(s, ANIM_PERIOD.queue, () => hipsOf(b).rotation.z);
+    const nod = range(s, ANIM_PERIOD.queue, () => bone(b, HEAD).rotation.x);
+    const twist = range(s, ANIM_PERIOD.queue, () => bone(b, TORSO).rotation.y);
+    const moved = ([lo, hi]: [number, number]): number => hi - lo;
+    if (reducedMotion) {
+      expect(moved(roll)).toBeLessThan(1e-6);
+      expect(moved(twist)).toBeLessThan(1e-6);
+    } else {
+      expect(moved(roll)).toBeGreaterThan(0.05);
+      expect(moved(twist)).toBeGreaterThan(0.08);
+      expect(moved(nod)).toBeGreaterThan(0.12);
+    }
+    s.actors.dispose();
+  });
+
+  it('lays the arms on a marble top, higher than on wood', () => {
+    const lift = (marble: number): number => {
+      ms = 1_000_000;
+      const s = open();
+      s.state.upgrades.marble_tables = marble;
+      const c = s.add({ id: 77 });
+      s.seatAt(c);
+      s.run(0.1);
+      const arm = bone(guestBody(s, c), ARM_L).rotation.x;
+      s.actors.dispose();
+      return arm;
+    };
+    // Up is negative: 3 rad for each metre the top is higher (fitSeat).
+    expect(lift(0) - lift(1)).toBeCloseTo(3 * TABLE.marble, 3);
+  });
+
+  it('keeps the eyes on the friend across the table', () => {
+    const wander = (friends: number): number => {
+      const s = open();
+      const c = s.add({});
+      s.seatAt(c);
+      const table = s.state.tables[0]!;
+      for (let i = 0; i < friends; i++) {
+        const o = s.add({});
+        s.seatAt(o);
+        o.target = { x: table.pos.x + 0.5, z: table.pos.z };
+        o.pos = { ...o.target };
+      }
+      s.run(1);
+      const b = guestBody(s, c);
+      const [lo, hi] = range(s, ANIM_PERIOD.drink, () => bone(b, HEAD).rotation.y);
+      s.actors.dispose();
+      return hi - lo;
+    };
+    const alone = wander(0);
+    expect(alone).toBeGreaterThan(0.1);
+    // The friend sits straight ahead, so the look round the room shrinks (to 45 %).
+    expect(wander(1)).toBeLessThan(alone * 0.6);
+  });
+
+  it('turns the head before the body on a new way', () => {
+    const s = open();
+    s.run(0.1);
+    // Comes up facing the counter and sets off for the door, so with nobody to look at.
+    const c = s.add({ state: 'leaving', pos: { x: 0, z: 2 } });
+    s.run(0.02);
+    const b = guestBody(s, c);
+    let most = 0;
+    s.run(0.6, 2, () => (most = Math.max(most, Math.abs(bone(b, HEAD).rotation.y))));
+    // The walk alone moves the head 0.1 at most.
+    expect(most).toBeGreaterThan(0.2);
+    s.actors.dispose();
+  });
+
+  it.each([false, true])('leans into a start and back at a stop, not with reduced motion (%s)', (reducedMotion) => {
+    const s = open({ reducedMotion });
+    s.run(0.1);
+    // From the door to the end of the line: one start, one stop.
+    const c = s.add({ pos: { x: 0, z: 5 } });
+    s.run(0.02);
+    const b = guestBody(s, c);
+    const [lo, hi] = range(s, 6, () => bone(b, TORSO).rotation.x, 2);
+    expect(s.actors.inspect(`c${c.id}`)!.anim).toBe('queue');
+    // The walk leans 0.07; the start adds to it, the stop leans back.
+    if (reducedMotion) {
+      expect(hi).toBeCloseTo(0.07, 4);
+      expect(lo).toBeGreaterThan(-0.001);
+    } else {
+      expect(hi).toBeGreaterThan(0.09);
+      expect(lo).toBeLessThan(-0.01);
+    }
+    s.actors.dispose();
+  });
+
+  it('breathes with the chest, 2 %, and keeps the head its size', () => {
+    const s = open();
+    const c = s.add({});
+    s.run(0.1);
+    const b = guestBody(s, c);
+    const [lo, hi] = range(s, 8, () => bone(b, TORSO).scale.y);
+    expect(lo).toBeCloseTo(1, 3);
+    expect(hi).toBeCloseTo(1.02, 3);
+    expect(bone(b, HEAD).scale.y * bone(b, TORSO).scale.y).toBeCloseTo(1, 9);
     s.actors.dispose();
   });
 

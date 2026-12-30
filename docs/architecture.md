@@ -705,7 +705,7 @@ stateDiagram-v2
   | --- | --- | --- | --- |
   | Văn phòng | Cặp da | Bước ngắn, nhanh, cúi đầu | Xem điện thoại |
   | Sinh viên | Ba lô | Nảy, vung tay mạnh | Ngả người, tay đút túi, gật gù |
-  | Khách quen | Mũ len tím (thay tóc) | Bình thường | Bình thường |
+  | Khách quen | Mũ len tím | Bình thường | Bình thường |
   | Sành cà phê | Khăn quàng | Chậm, thẳng lưng, ngẩng cằm | Chắp tay sau lưng |
   | Gia đình | Túi vải vàng tay trái | Thong thả | Nhìn quanh |
 
@@ -1183,10 +1183,14 @@ Số đo trước/sau: [reports/service-worker.md](reports/service-worker.md).
 - Nhân vật (`src/render/actors/rig.ts`, #264) là một `SkinnedMesh` với 11 xương: hông, thân, đầu, hai cánh tay trên, hai cẳng tay, hai đùi, hai cẳng chân. Hệ thống lấy nhân vật từ pool (`src/render/actors/pool.ts`) thay vì tạo mới.
   - Mọi người dùng chung buffer vị trí, pháp tuyến, trọng số xương và một vật liệu màu theo đỉnh. Mỗi người chỉ giữ buffer màu của mình.
   - Không `dispose` geometry của một người khi cảnh còn chạy. Three.js sẽ xoá buffer chung của mọi người.
-  - Mức Thấp dùng cùng bộ xương với lưới ít đoạn hơn (`setDetail`), khoảng 1.100 tam giác mỗi người thay vì khoảng 2.500. `tests/render/body.test.ts` giữ giới hạn này.
+  - Mức Thấp dùng cùng bộ xương với lưới ít đoạn hơn (`setDetail`), khoảng 1.100–1.600 tam giác mỗi người thay vì khoảng 3.300–4.300. `tests/render/body.test.ts` giữ trần 5.000 tam giác.
+  - Mắt, má, lông mày và miệng là hai mesh màu theo đỉnh, dùng `SHARED_MATERIAL`. `FACES` giữ số đo của năm tâm trạng. Đốm sáng nằm trong mesh mắt, nên chớp mắt khép cả hai.
+  - Có 5 kiểu tóc (`HAIR_STYLES`), chọn theo `look`. Dưới mũ, mọi người dùng một mái tóc chung nằm gọn trong mũ.
+  - `addRim` thêm viền sáng ấm vào vật liệu của thân, tóc và phụ kiện. Mọi vật liệu này dùng một hàm, nên chung một shader program.
+  - Khách cao thấp và rộng hẹp khác nhau vài phần trăm theo `look`. Khi khách ngồi, cỡ trở về 1 để vừa ghế và bàn. Nhân viên và người chơi luôn cỡ 1.
   - Cốc, khay, ca sữa, khăn và túi là mesh rời gắn vào cẳng tay. `applyPose` xoay chúng về phương đứng sau mỗi lần đổi dáng.
   - Dáng (`poseFor` trong `animations.ts`) viết bằng code. Đổi dáng đi từ dáng đang hiện: ngồi xuống 0,7 giây (`SIT_SECONDS`), đứng lên 0,45 giây (`STAND_SECONDS`), còn lại 0,18 giây.
-  - `fitSeat` nâng hông và tay theo nệm ghế cấp 2–3 và mặt bàn đá. Đổi chiều cao ghế hay bàn trong `scene/shop.ts` thì sửa `CUSHION`, `MARBLE` trong `actors/index.ts`.
+  - `fitSeat` nâng hông và tay theo nệm ghế cấp 2–3 và mặt bàn đá. Số đo bàn ghế chỉ có ở `TABLE` và `CHAIR` trong `scene/shop.ts`. Hình vẽ, dáng ngồi và test cùng đọc hai hằng số đó.
 - Âm thanh cùng loại có khoảng cách tối thiểu tính bằng giây thật, nên tốc độ 8x không chồng tiếng. Xem [Âm thanh](#âm-thanh).
 - Khi `state.paused` (màn Tạm dừng, Cài đặt mở từ Tạm dừng), `world.update` vẫn chạy mỗi khung. Hàm chỉ gọi `renderer.render` khi khung hình đổi (`RenderGate` trong `src/render/scene/renderGate.ts`, #111). Khung hình đổi trong các trường hợp sau:
 

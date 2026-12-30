@@ -60,7 +60,27 @@ export { SHARED_MATERIAL, machineGeometry };
  * gave the shop from GiftsView (gifts.ts).
  */
 
-const TABLE_TOP_Y = 0.78;
+/**
+ * Measures of tables and chairs in metres: the only place that has them. The
+ * models below, the people who sit (actors/index.ts) and the tests use these.
+ */
+export const TABLE = {
+  /** Height of the top, and of a marble slab laid on it. */
+  top: 0.78,
+  marble: 0.025,
+  /** Radius and thickness of the top per look tier: wood, a hanging cloth, stone with its rim. */
+  edge: { 1: { r: TABLE_RADIUS, h: 0.08 }, 2: { r: TABLE_RADIUS + 0.03, h: 0.16 }, 3: { r: TABLE_RADIUS + 0.015, h: 0.08 } },
+} as const;
+export const CHAIR = {
+  /** Under and top of the seat, and the height of the cushion on it from tier 2. */
+  seatBottom: 0.415,
+  seatTop: 0.485,
+  cushion: 0.05,
+  /** Front of the backrest (z), and its top at tier 3 with the gold rail. */
+  backFront: -0.17,
+  backTop: 1.27,
+} as const;
+const TABLE_TOP_Y = TABLE.top;
 const MAX_CUPS_PER_TABLE = 3;
 const CUP_SPOTS: readonly (readonly [number, number])[] = [
   [-0.18, 0.12],
@@ -98,22 +118,24 @@ function tube(rTop: number, rBottom: number, h: number, segments: number): Cylin
 
 /** Tier 2 lays a cloth with a coral runner over the top on a steel foot; tier 3 has a stone top with a gold rim and a gold foot. */
 function tableGeometry(tier: LookTier): BufferGeometry {
+  const edge = TABLE.edge[tier];
+  const y = TABLE_TOP_Y - edge.h / 2;
   const stem = part(cyl(0.06, 0.06, TABLE_TOP_Y - 0.08, 6), PALETTE.woodDark, 0, (TABLE_TOP_Y - 0.08) / 2, 0);
   const foot = (color: number): BufferGeometry => part(cyl(0.28, 0.3, 0.04, 8), color, 0, 0.02, 0);
   if (tier === 1) {
-    return merge([part(cyl(TABLE_RADIUS, TABLE_RADIUS, 0.08, 10), PALETTE.woodLight, 0, TABLE_TOP_Y - 0.04, 0), stem, foot(PALETTE.woodDark)]);
+    return merge([part(cyl(edge.r, edge.r, edge.h, 10), PALETTE.woodLight, 0, y, 0), stem, foot(PALETTE.woodDark)]);
   }
   if (tier === 2) {
     return merge([
-      part(cyl(TABLE_RADIUS + 0.01, TABLE_RADIUS + 0.03, 0.16, 10), PALETTE.cream, 0, TABLE_TOP_Y - 0.08, 0),
+      part(cyl(edge.r - 0.02, edge.r, edge.h, 10), PALETTE.cream, 0, y, 0),
       part(box(0.18, 0.004, 2 * TABLE_RADIUS + 0.02), PALETTE.coral, 0, TABLE_TOP_Y + 0.002, 0),
       stem,
       foot(PALETTE.steel),
     ]);
   }
   return merge([
-    part(cyl(TABLE_RADIUS, TABLE_RADIUS, 0.08, 10), PALETTE.stone, 0, TABLE_TOP_Y - 0.04, 0),
-    part(tube(TABLE_RADIUS + 0.015, TABLE_RADIUS + 0.015, 0.06, 10), PALETTE.gold, 0, TABLE_TOP_Y - 0.035, 0),
+    part(cyl(TABLE_RADIUS, TABLE_RADIUS, edge.h, 10), PALETTE.stone, 0, y, 0),
+    part(tube(edge.r, edge.r, 0.06, 10), PALETTE.gold, 0, TABLE_TOP_Y - 0.035, 0),
     stem,
     foot(PALETTE.gold),
   ]);
@@ -130,11 +152,13 @@ function chairGeometry(tier: LookTier): BufferGeometry {
   ] as const) {
     legs.push(part(box(0.05, 0.42, 0.05), tier === 2 ? PALETTE.steel : PALETTE.woodDark, lx, 0.21, lz));
   }
-  const parts = [...legs, part(box(CHAIR_SIZE, 0.07, CHAIR_SIZE), PALETTE.mint, 0, 0.45, 0)];
-  if (tier < 3) parts.push(part(box(CHAIR_SIZE, 0.45, 0.06), PALETTE.mint, 0, 0.7, -0.2));
-  if (tier >= 2) parts.push(part(box(CHAIR_SIZE - 0.06, 0.05, CHAIR_SIZE - 0.06), tier === 2 ? PALETTE.coral : PALETTE.cream, 0, 0.51, 0.02));
+  const { seatBottom, seatTop, cushion, backTop } = CHAIR;
+  const backZ = CHAIR.backFront - 0.03;
+  const parts = [...legs, part(box(CHAIR_SIZE, seatTop - seatBottom, CHAIR_SIZE), PALETTE.mint, 0, (seatBottom + seatTop) / 2, 0)];
+  if (tier < 3) parts.push(part(box(CHAIR_SIZE, 0.45, 0.06), PALETTE.mint, 0, 0.7, backZ));
+  if (tier >= 2) parts.push(part(box(CHAIR_SIZE - 0.06, cushion, CHAIR_SIZE - 0.06), tier === 2 ? PALETTE.coral : PALETTE.cream, 0, seatTop + cushion / 2, 0.02));
   if (tier === 3) {
-    parts.push(part(box(CHAIR_SIZE, 0.75, 0.06), PALETTE.mint, 0, 0.85, -0.2), part(box(CHAIR_SIZE + 0.02, 0.05, 0.08), PALETTE.gold, 0, 1.245, -0.2));
+    parts.push(part(box(CHAIR_SIZE, 0.75, 0.06), PALETTE.mint, 0, 0.85, backZ), part(box(CHAIR_SIZE + 0.02, 0.05, 0.08), PALETTE.gold, 0, backTop - 0.025, backZ));
   }
   return merge(parts);
 }
@@ -478,9 +502,9 @@ function crystalGeometry(): BufferGeometry {
 /** Marble slab laid on a table top (any tier), cream with stone veins; the second level adds a gold rim. */
 function marbleTopGeometry(level: number): BufferGeometry {
   const parts = [
-    part(cyl(TABLE_RADIUS, TABLE_RADIUS, 0.025, 10), PALETTE.cream, 0, TABLE_TOP_Y + 0.0125, 0),
-    part(box(0.5, 0.004, 0.02), PALETTE.stone, -0.04, TABLE_TOP_Y + 0.026, 0.08, 0.5),
-    part(box(0.36, 0.004, 0.015), PALETTE.stone, 0.06, TABLE_TOP_Y + 0.026, -0.12, -0.4),
+    part(cyl(TABLE_RADIUS, TABLE_RADIUS, TABLE.marble, 10), PALETTE.cream, 0, TABLE_TOP_Y + TABLE.marble / 2, 0),
+    part(box(0.5, 0.004, 0.02), PALETTE.stone, -0.04, TABLE_TOP_Y + TABLE.marble + 0.001, 0.08, 0.5),
+    part(box(0.36, 0.004, 0.015), PALETTE.stone, 0.06, TABLE_TOP_Y + TABLE.marble + 0.001, -0.12, -0.4),
   ];
   if (level >= 2) parts.push(part(tube(TABLE_RADIUS + 0.01, TABLE_RADIUS + 0.01, 0.03, 10), PALETTE.gold, 0, TABLE_TOP_Y + 0.0125, 0));
   return merge(parts);

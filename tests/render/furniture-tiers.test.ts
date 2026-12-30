@@ -1,7 +1,7 @@
-import { type BufferGeometry, Color, InstancedMesh, type Mesh, Raycaster, Scene, Vector3 } from 'three';
+import { type BufferGeometry, Color, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../../src/render/scene/parts';
-import { ShopView, type LookTier, type TieredPiece } from '../../src/render/scene/shop';
+import { CHAIR, TABLE, ShopView, type LookTier, type TieredPiece } from '../../src/render/scene/shop';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade, getShopLayout, nextUpgradeCost, type ShopLayout } from '../../src/sim/upgrades';
 import type { GameState, UpgradeId } from '../../src/sim/types';
@@ -142,6 +142,35 @@ describe('furniture and decor tier models', () => {
     const bulbs = v.tiered('bulb', 2);
     bulbs.computeBoundingBox();
     expect(bulbs.boundingBox!.max.x - bulbs.boundingBox!.min.x).toBeGreaterThan(0.5);
+    shop.dispose();
+  });
+
+  it('has the measures of TABLE and CHAIR, which the people who sit use', () => {
+    const shop = new ShopView(new Scene(), 'medium');
+    const v = internals(shop);
+    /** Height of the first face under a ray that falls at (x, z). */
+    const under = (geo: BufferGeometry, x: number, z: number, from = 2, up = false): number =>
+      new Raycaster(new Vector3(x, from, z), new Vector3(0, up ? 1 : -1, 0)).intersectObject(new Mesh(geo, new MeshBasicMaterial({ side: DoubleSide })))[0]!.point.y;
+    for (const t of TIERS) {
+      const chair = v.tiered('chair', t);
+      expect(under(chair, 0.1, 0.1), `seat ${t}`).toBeCloseTo(CHAIR.seatTop + (t >= 2 ? CHAIR.cushion : 0), 5);
+      expect(under(chair, 0, 0, 0, true), `under seat ${t}`).toBeCloseTo(CHAIR.seatBottom, 5);
+      const back = new Raycaster(new Vector3(0, 0.7, 1), new Vector3(0, 0, -1)).intersectObject(new Mesh(chair, new MeshBasicMaterial()))[0]!;
+      expect(back.point.z, `back ${t}`).toBeCloseTo(CHAIR.backFront, 5);
+      const table = v.tiered('table', t);
+      expect(under(table, 0.2, 0.1), `table ${t}`).toBeCloseTo(TABLE.top, 5);
+      expect(under(table, 0.2, 0.1, 0.1, true), `under table ${t}`).toBeCloseTo(TABLE.top - TABLE.edge[t].h, 5);
+      table.computeBoundingBox();
+      expect(table.boundingBox!.max.x, `rim ${t}`).toBeLessThanOrEqual(TABLE.edge[t].r + 1e-6);
+      expect(table.boundingBox!.max.x, `rim ${t}`).toBeGreaterThan(TABLE.edge[t].r * 0.94);
+    }
+    const tall = v.tiered('chair', 3);
+    tall.computeBoundingBox();
+    expect(tall.boundingBox!.max.y).toBeCloseTo(CHAIR.backTop, 5);
+    for (const slab of [1, 2] as const) {
+      const geo = (shop as unknown as { geo: Record<string, BufferGeometry> }).geo[`marble${slab}`]!;
+      expect(under(geo, 0.3, 0)).toBeCloseTo(TABLE.top + TABLE.marble, 5);
+    }
     shop.dispose();
   });
 
