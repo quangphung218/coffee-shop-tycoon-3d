@@ -63,6 +63,8 @@ export const until = async (t0, ms) => {
 };
 
 const dock = (page) => page.locator('nav.dock').waitFor();
+/** Waits for the Blender models (#266), so a picture never has the chairs of before; only when the scenario asks, as an older build has no such mark. */
+const modelsIn = (page) => page.waitForFunction(() => performance.getEntriesByName('cst:models').length > 0, null, { timeout: 15_000, polling: 100 });
 const frames = (page) => page.evaluate(() => window.__mediaFrames ?? 0);
 const setFocus = (page, f) =>
   page.evaluate((focus) => {
@@ -91,13 +93,16 @@ export async function openPanel(page, id, settleMs = 600) {
 /**
  * The running shop: waits for the dock and `settleMs` (camera ease, rain),
  * reads the HUD clock and the lights, then shoots: to `file` (JPEG, toasts
- * hidden) when the step names one, else a PNG.
+ * hidden) when the step names one, else a PNG. With `cost`, counts the
+ * triangles and draw calls of its frames for a second and shoots nothing.
  */
-async function sceneShot(page, t0, { settleMs = 2500, file, jpegQuality = 78, hideToasts = true } = {}) {
+async function sceneShot(page, t0, { settleMs = 2500, file, jpegQuality = 78, hideToasts = true, cost = false, models = false } = {}) {
   await dock(page);
+  if (models) await modelsIn(page);
   await sleep(settleMs);
   const clock = await hudClock(page);
   const light = await page.evaluate(probes.lightInfo);
+  if (cost) return { cost: await page.evaluate(probes.frameCost, 1000), clock, light };
   if (file) return { file: await writeShot(page, file, { quality: jpegQuality, hideToasts }), clock, light };
   return { png: await page.screenshot(hideToasts ? { style: HIDE_TOASTS } : {}), clock, light };
 }
@@ -542,8 +547,9 @@ async function machinesShot(page, t0, { settleMs = 2500, focus, ppm = 200, spots
 }
 
 /** The running shop after `settleMs`, with the camera centred on `focus` ({ x, y, z }) at `ppm` px/m; to `file` (JPEG), else a PNG. */
-async function closeShot(page, t0, { settleMs = 2500, focus, ppm = 90, file }) {
+async function closeShot(page, t0, { settleMs = 2500, focus, ppm = 90, file, models = false }) {
   await dock(page);
+  if (models) await modelsIn(page);
   await page.locator('#scene.is-ready').waitFor();
   await sleep(settleMs);
   await setFocus(page, { ...focus, ppm });

@@ -117,7 +117,10 @@ export function observeThree() {
       renderer.render = function (scene, camera) {
         window.__mediaScene = scene;
         window.__mediaCamera = camera;
-        return render.call(this, scene, camera);
+        render.call(this, scene, camera);
+        // Of this frame, the shadow map included.
+        const { triangles, calls } = renderer.info.render;
+        window.__mediaCost?.({ triangles, calls });
       };
     });
   });

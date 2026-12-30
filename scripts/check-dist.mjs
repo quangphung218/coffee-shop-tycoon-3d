@@ -60,6 +60,16 @@ for (const n of names) if (`assets/${n}` !== enFile && readFileSync(join(assets,
 if ([...lists.boot, ...lists.scene].some(([f]) => f === enFile)) fail(`${enFile} is also in the boot or scene list`);
 console.log(`check-dist: ${enFile} is its own chunk`);
 
+// #266: the Blender models load after the scene shows. One file, named by one
+// chunk, and that chunk is in neither list: the menu and the scene do not wait for it.
+const early = new Set([...lists.boot, ...lists.scene].map(([f]) => f));
+for (const glb of readdirSync(assets).filter((n) => n.endsWith('.glb'))) {
+  const users = names.filter((n) => readFileSync(join(assets, n), 'utf8').includes(glb));
+  if (users.length !== 1) fail(`expected one chunk that loads ${glb}, found ${users.length}`);
+  for (const f of [glb, users[0]]) if (early.has(`assets/${f}`)) fail(`${f} is in the boot or scene list: load it with import() after the scene`);
+  console.log(`check-dist: ${glb} loads after the scene`);
+}
+
 // #193: the Service Worker's precache list must be the build, file for file. A
 // file missing from it breaks offline play (or a lazy chunk after the next
 // deploy); a wrong hash stops the worker from ever installing.

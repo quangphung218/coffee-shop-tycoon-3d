@@ -420,7 +420,7 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
     fitSeat(drawn, layout.furnitureTier >= 2 ? CHAIR.cushion : 0, layout.premiumLevel.marble_tables > 0 ? TABLE.marble : 0);
     if (coinTime < actor.waveAt) actor.waveLeft = wavesLeft(actor);
     if (!still) addWave(drawn, coinTime - actor.waveAt, actor.waveLeft);
-    char.showProps(next, drawn.sit > 0.5);
+    char.showProps(next, drawn.sit);
     char.applyPose(drawn);
     char.applyBounce(actor.shownBounce);
     char.breathe(breathFor(bob, quiet));

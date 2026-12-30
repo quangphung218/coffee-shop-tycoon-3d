@@ -128,7 +128,86 @@ async function installed(page) {
   throw new Error('the worker is not active');
 }
 
+/** Settings of a case that starts at graphics `quality`. */
+const withQuality = (context, quality) => context.addInitScript((q) => localStorage.setItem('cst3d:settings', JSON.stringify({ musicVolume: 0, sfxVolume: 0, language: 'vi', quality: q })), quality);
+/** Whether the Blender models are in the scene (#266). */
+const modelsIn = (page) => page.evaluate(() => performance.getEntriesByName('cst:models').length > 0);
+async function modelsCome(page) {
+  for (const end = Date.now() + 15_000; Date.now() < end; await sleep(50)) if (await modelsIn(page)) return true;
+  return false;
+}
+
 const cases = [
+  () =>
+    runCase('models', { net: { rtt: 150, mbps: 1.6 } }, async ({ context, open, check }) => {
+      await context.addInitScript(() => {
+        window.__tasks = [];
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) window.__tasks.push([e.startTime, e.duration]);
+        }).observe({ type: 'longtask', buffered: true });
+      });
+      const page = await open();
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      await world(page);
+      check(await modelsCome(page), 'the Blender chairs come in');
+      await sleep(400);
+      const t = await page.evaluate(() => {
+        const file = performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.glb'));
+        const from = file[0]?.responseEnd ?? 0;
+        const swap = performance.getEntriesByName('cst:models')[0]?.startTime ?? from;
+        return {
+          files: file.length,
+          after: (file[0]?.startTime ?? 0) - performance.getEntriesByName('cst:world')[0].startTime,
+          tasks: window.__tasks.length,
+          longest: Math.max(0, ...window.__tasks.filter(([start, ms]) => start + ms > from && start < swap + 300).map(([, ms]) => ms)),
+        };
+      });
+      check(t.files === 1 && t.after > 0, `one .glb, asked for ${Math.round(t.after)} ms after cst:world`);
+      check(t.tasks > 0 && t.longest <= 50, `no long task as they come in at CPU 4x (longest ${Math.round(t.longest)} ms; ${t.tasks} in the whole load)`);
+    }),
+  () =>
+    runCase('models-low', {}, async ({ server, context, open, check }) => {
+      await withQuality(context, 'low');
+      const page = await open();
+      await world(page);
+      await sleep(4000);
+      check(!server.state.requests.some((r) => r.path.endsWith('.glb')) && !(await modelsIn(page)), 'Thấp asks for no .glb');
+    }),
+  ...['blocked', 'damaged'].map(
+    (how) => () =>
+      runCase(`models-${how}`, {}, async ({ server, context, open, check }) => {
+        if (how === 'blocked') server.state.drop = /\.glb$/;
+        else await context.route('**/*.glb', (route) => route.fulfill({ contentType: 'model/gltf-binary', body: Buffer.from('glTF, but not a whole one') }));
+        const asked = context.waitForEvent('request', { predicate: (r) => r.url().endsWith('.glb'), ...WAIT });
+        const page = await open();
+        await asked;
+        // From here on: before it, the scripts of this check have no storage on the empty page.
+        const errors = [];
+        context.on('weberror', (e) => errors.push(String(e.error())));
+        // The browser itself writes a line for a file that did not come; the game must not.
+        context.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('.glb') && errors.push(m.text()));
+        await page.locator(CONTINUE).tap();
+        await playing(page);
+        const clock = () => page.evaluate(() => document.querySelector('.hud [data-stat="clock"]').textContent);
+        const before = await clock();
+        await sleep(3000);
+        check((await clock()) !== before, 'the game runs');
+        check(!(await modelsIn(page)), 'the chairs from code stay');
+        check(errors.length === 0 && (await page.locator('.scene-load:not([hidden]), #boot.is-failed').count()) === 0, `no error and no message ${errors.join('; ')}`);
+      }),
+  ),
+  () =>
+    runCase('models-offline', { sw: 'allow' }, async ({ server, open, check }) => {
+      const first = await open();
+      await world(first);
+      await installed(first);
+      await first.close();
+      await server.stop();
+      const page = await open();
+      await world(page);
+      check(await modelsCome(page), 'the Blender chairs come from the cache of the build');
+    }),
   () =>
     runCase('save', { net: { rtt: 40, mbps: 20 } }, async ({ open, check }) => {
       for (const visit of ['first visit', 'second visit']) {

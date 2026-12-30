@@ -421,7 +421,10 @@ async function main() {
       await off.close();
       const en = await open();
       check((await en.locator('html').getAttribute('lang')) === 'en', 'the game opens in English offline');
-      void context;
+      // The other cases run at Thấp, which draws no Blender model (#266).
+      await context.addInitScript(() => localStorage.setItem('cst3d:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('cst3d:settings')), quality: 'medium' })));
+      const medium = await open();
+      check(await medium.waitForFunction(() => performance.getEntriesByName('cst:models').length > 0, null, { timeout: WAIT_MS }).then(() => true, () => false), 'the Blender models come from the cache at Vừa');
     });
 
     runCase('update', async ({ server, firstVisit, resume, check, dayOf, cardOf, takeOf, ready, toNight, isMorning, press, back }) => {

@@ -46,6 +46,12 @@ export interface World {
    */
   prepare(state: GameState, onStep?: (id: PrepareStep, fraction: number) => void): Promise<void>;
   setQuality(quality: Quality): void;
+  /**
+   * Loads the Blender models (#266) and changes the shapes when they are in; call
+   * when the page is idle after the scene shows. Low quality loads them once the
+   * setting goes up. Without them the shapes from code stay.
+   */
+  loadModels(): void;
   setCameraKeys(mode: CameraKeys): void;
   setCameraRotateSpeed(speed: CameraRotateSpeed): void;
   setEdgePan(enabled: boolean): void;
@@ -106,6 +112,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   /** The contact shadows, once loadGround() has them. */
   let ground: GroundShadows | null = null;
   let groundAsked = false;
+  /** loadModels() was called, and the file was asked for. */
+  let modelsWanted = false;
+  let modelsAsked = false;
   /** False until the contact shadows are in (or did not load): no still shadow map before it, then both fade in together. */
   let shadowsReady = false;
   let shadowSeconds = 0;
@@ -230,6 +239,25 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     shadowsReady = true;
   }
 
+  /** Loads the Blender models once, when they are wanted and the quality draws them. */
+  async function askModels(): Promise<void> {
+    if (!modelsWanted || modelsAsked || quality === 'low') return;
+    modelsAsked = true;
+    try {
+      const { loadShopModels } = await import('./models');
+      const models = await loadShopModels();
+      if (disposed) return;
+      shop.useModels(models);
+      // For the scripts that measure and take pictures: they wait for it.
+      performance.mark('cst:models');
+      // A paused game draws the new shapes too, and their shadow.
+      shadowClock.mark();
+      gate.invalidate();
+    } catch (err) {
+      console.warn('models did not load', err);
+    }
+  }
+
   /** Draws the scene; under the roof without the sprites that would show through it. */
   function draw(): void {
     if (opening && roofProgress(opening.k) < 1) view.scene.traverse(hideSprites);
@@ -298,6 +326,11 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       quality = q;
       shadowRig = SHADOWS[q];
       shadowClock.mark();
+      void askModels();
+    },
+    loadModels: () => {
+      modelsWanted = true;
+      void askModels();
     },
     setCameraKeys: (mode) => camera.setCameraKeys(mode),
     setCameraRotateSpeed: (speed) => camera.setRotateSpeed(speed),

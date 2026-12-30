@@ -12,12 +12,13 @@ import type { GameState } from '../../src/sim/types';
 // src/main.ts with a stand-in for the 3D world: what it does with the way in (#263).
 // The move itself is tested in way-in.test.ts, on a real page in scripts/check-opening.mjs.
 
-const world = { poses: [] as (StreetPose | null)[], states: [] as GameState[], resets: 0 };
+const world = { poses: [] as (StreetPose | null)[], states: [] as GameState[], resets: 0, models: [] as boolean[] };
 const fake = {
   update: (s: GameState) => void world.states.push(s),
   prepare: async (s: GameState) => void world.states.push(s),
   setOpening: (p: StreetPose | null) => void world.poses.push(p),
   resetCamera: () => void world.resets++,
+  loadModels: () => void world.models.push(performance.getEntriesByName('cst:world').length > 0),
   reducedMotion: () => false,
   onCommand: () => () => undefined,
   screenPoint: () => null,
@@ -63,7 +64,8 @@ async function openPage(save?: GameState, street?: string): Promise<void> {
 beforeEach(() => {
   vi.resetModules();
   vi.doMock('../../src/render/scene', () => ({ createWorld }));
-  Object.assign(world, { poses: [], states: [], resets: 0 });
+  Object.assign(world, { poses: [], states: [], resets: 0, models: [] });
+  performance.clearMarks();
   frames = [];
   clock = performance.now();
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
@@ -88,6 +90,19 @@ function openDay(): GameState {
   const s = createNewGame('Quán Mây', 'normal', 7);
   return Object.assign(s, { phase: 'opening', minute: 450 });
 }
+
+describe('main.ts and the Blender models (#266)', () => {
+  it('asks for them once, when the page is idle after cst:world', async () => {
+    let idle: (() => void)[] = [];
+    vi.stubGlobal('requestIdleCallback', (f: () => void) => idle.push(f));
+    await openPage();
+    expect(performance.getEntriesByName('cst:world')).toHaveLength(1);
+    expect(world.models).toEqual([]);
+    for (const f of idle.splice(0)) f();
+    expect(world.models).toEqual([true]);
+    idle = [];
+  });
+});
 
 describe('main.ts on the way in', () => {
   it('a saved day waits for the camera, which takes 1.2 s; then it runs', async () => {
