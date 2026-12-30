@@ -371,6 +371,12 @@ describe('bevelled furniture (#264)', () => {
     shop.setQuality('low');
     const low = total();
     expect(low).toBeLessThan(fine * 0.6);
+    // Nothing is left bevelled: the same as a shop opened at Thấp.
+    let opened = 0;
+    plain.root.traverse((o) => {
+      if (o instanceof Mesh) opened += triangles(o.geometry as BufferGeometry) * (o instanceof InstancedMesh ? o.count : 1);
+    });
+    expect(low).toBe(opened);
     expect(internals(shop).tables).toBe(tables);
     expect(internals(shop).tables.geometry).not.toBe(internals(plain).tables.geometry);
     expect(signature(internals(shop).chairs.geometry)).toBe(signature(internals(plain).chairs.geometry));

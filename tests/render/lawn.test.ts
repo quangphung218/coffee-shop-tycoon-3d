@@ -4,6 +4,7 @@ import { GroundShadows } from '../../src/render/scene/ground';
 import { FLOWERS, TUFTS, growsAt } from '../../src/render/scene/lawn';
 import { ShopView } from '../../src/render/scene/shop';
 import { SHARED_MATERIAL } from '../../src/render/scene/parts';
+import { createStreet } from '../../src/render/street';
 import { treeGeometry } from '../../src/render/street/geometry';
 import { NEAR_WALK } from '../../src/render/street/layout';
 import type { Quality } from '../../src/save/settings';
@@ -147,5 +148,27 @@ describe('street trees (#264)', () => {
       expect(top).toBeCloseTo(3.2, 0);
       expect(bottom).toBeGreaterThan(1.3);
     }
+  });
+
+  it('follow the quality, on the same mesh', () => {
+    const scene = new Scene();
+    const street = createStreet(scene, { quality: 'low' });
+    const looks = (): Map<InstancedMesh, number> => {
+      const out = new Map<InstancedMesh, number>();
+      scene.traverse((o) => o instanceof InstancedMesh && out.set(o, triangles(o)));
+      return out;
+    };
+    const low = looks();
+    const [trees] = [...low].find(([, n]) => n === 88)!;
+    street.setQuality('medium');
+    expect(triangles(trees)).toBe(792);
+    const { geometry } = trees;
+    // Nothing else on the street gets heavier.
+    for (const [mesh, n] of looks()) if (mesh !== trees) expect(n).toBe(low.get(mesh));
+    street.setQuality('low');
+    expect(triangles(trees)).toBe(88);
+    street.setQuality('high');
+    expect(trees.geometry).toBe(geometry);
+    street.dispose();
   });
 });
