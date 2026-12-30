@@ -1164,9 +1164,9 @@ Khi có bản mới:
 2. `sw.js` khác bản cũ: worker mới tải đủ file vào cache của nó. Mỗi file được so với hash (`integrity`). Một file sai hoặc thiếu thì lượt cài hỏng, bản cũ chạy tiếp, lần hỏi sau thử lại. Lượt cài đó không hiện thông báo.
 3. Worker mới chờ. Main Menu, Tạm dừng và Cài đặt hiện dòng "Có hàng mới về" kèm nút **Nhận hàng** (`src/ui/core/deliveryLine.ts`). Trong quán, thẻ "Có hàng mới về" chỉ hiện khi hết ngày. Xem [Màn đêm](#màn-đêm-265).
 4. Người chơi bấm **Nhận hàng**. Nút chuyển ngay sang trạng thái bận (`showBusy`). `takeDelivery` (`menuShell.ts`) chạy lần lượt.
-   1. Hỏi `appUpdate.reachable()`: bản mới có cache riêng (`KEPT`), hoặc server trả lời trong 3 giây. Nếu không, trang không tải lại và ghi "Hàng chưa tới, mai có lại."
-   2. Lưu ván (`saveForReload`). Nếu lưu lỗi, trang không tải lại, ghi lý do và có nút **Thử lại**.
-   3. Ghi dấu quay lại và tên quán đang gõ, khoá trang, gửi `SKIP_WAITING`. Trang tải lại khi worker mới nhận quyền.
+   1. Hỏi `appUpdate.reachable()`: bản mới có cache riêng (`KEPT`), hoặc server trả lời. Hai câu hỏi đi cùng lúc, chờ tối đa 3 giây. Khi cả hai đều không đạt, trang không tải lại và ghi "Hàng chưa tới, mai có lại."
+   2. Lưu ván (`saveForReload`). Nếu lưu lỗi, trang không tải lại, ghi lý do bằng màu lỗi và có nút **Thử lại**.
+   3. Ghi dấu quay lại và tên quán đang gõ, khoá trang và cảnh 3D (`inert`), gửi `SKIP_WAITING`. Trang tải lại khi worker mới nhận quyền.
 5. Trang bản mới mở lại đúng save đó, không qua Main Menu (#265). Xem [Quay lại đúng chỗ](#quay-lại-đúng-chỗ-sau-khi-tải-lại-265).
 6. Nếu người chơi không bấm, bản mới nhận quyền sau khi mọi tab đã đóng.
 
@@ -1179,7 +1179,11 @@ Màn đêm là cảnh phố buổi tối giữa hai ngày, có thùng hàng ở 
 1. Người chơi rời báo cáo ngày: **Sang ngày mới**, link mở bảng trong báo cáo, hoặc nút của màn tổng kết tuần. Cả ba đi qua `leaveReport` trong `game.ts`.
 2. `opening.night()` đưa camera ra phố và ẩn HUD. `main.ts` vẽ `createNightScene`: cùng quán, 18:30, đứng yên. Cảnh chỉ vẽ lại khi khung nhìn đổi.
 3. Thẻ hiện khi worker trả lời ghi chú (`NOTES`) và cache (`KEPT`), chậm nhất sau 1 giây. Trong 0,4 giây đầu, thẻ không nhận cú bấm, để cú bấm đúp vào **Sang ngày mới** không chọn thay người chơi.
-4. Nếu thẻ cao hơn thẻ menu, phố nhích lên phần chênh (`--night-card` trong `index.html`), để cửa và thùng hàng không bị che.
+4. Phố nhường chỗ cho thẻ, để cửa và thùng hàng không bị che. `main.ts` đặt chiều cao thẻ vào `--night-card` và class `has-box` cho `#street`.
+   - Màn dọc: phố dịch lên tới khi đáy thùng ở trên thẻ.
+   - Màn ngang: phố dịch sang trái và lên, để thùng nằm trong màn ở cạnh thẻ.
+   - Main Menu có dòng "Có hàng mới về" dùng cùng luật. Thẻ menu không dời chỗ.
+   - `npm run layout` (phần `update`) đo: ít nhất 70 % khung thùng nhìn thấy được, trừ màn hẹp hơn 360 px.
 5. **Nhận hàng**: xem bước 4 ở trên. `next_day` chưa chạy, nên save ghi ngày vừa hết.
 6. **Để mai** hoặc Esc: ngày mới chạy ngay ở bản cũ. Thùng quay lại vào cuối ngày sau.
 
@@ -1212,7 +1216,7 @@ Không `fetch` một file JSON để lấy ghi chú. Worker cũ có thể trả 
 
 #### Quay lại đúng chỗ sau khi tải lại (#265)
 
-Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`). Khi nhận hàng ở màn đêm, dấu có thêm `next: true`, bảng cần mở (`panel`), tên quán (`name`) và chiều cao thẻ (`card`).
+Dấu quay lại là một mục trong `sessionStorage` (`cst3d:return`). Dấu ghi slot vừa lưu và version của trang cũ (`src/save/returnMark.ts`). Khi nhận hàng ở màn đêm, dấu có thêm `next: true`, bảng cần mở (`panel`), tên quán (`name`) và chiều cao thẻ (`card`). Khi nhận hàng ở Tạm dừng hoặc Cài đặt, dấu có `paused: true`, và trang mới mở save ở màn Tạm dừng.
 
 1. Lưu xong, trang cũ ghi dấu, rồi gọi `apply()`. Khi không có ván đang chạy hoặc quán đã phá sản, trang không ghi dấu.
 2. Trang mới đọc dấu và xoá ngay (`takeMark`). Dấu chỉ dùng được một lần.

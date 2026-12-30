@@ -431,10 +431,10 @@ export class CameraController {
   private pointerY = -1;
   private pointerInside = false;
   private aspect = 1;
-  /** homeZoom of the current view size, less when the door would be outside: what reset() returns to (UX-502). */
+  /** homeZoom of the current view size: what reset() returns to (UX-502). */
   private homeLevel = DEFAULT_ZOOM;
-  /** Metres from home to the far side of the door across the view; 0 before there is a door. */
-  private doorAside = 0;
+  /** What setHome was given: home follows from it and the view. */
+  private middle: { x: number; z: number; door: { x: number; z: number } | null } = { x: 0, z: 0, door: null };
   /** Size of the view, CSS px. */
   private readonly view = { width: 1, height: 1 };
   /** The way in from the street (#263): shown in place of the player's view, which waits. */
@@ -467,21 +467,29 @@ export class CameraController {
 
   /**
    * Orbit centre used by resetCamera(), usually the middle of the shop floor.
-   * With `door`, the home zoom goes out until the door is in the view: a grown
-   * shop has its middle far from it, and a phone held upright is narrow.
+   * With `door`, home moves sideways until the door is in the view: a grown
+   * shop has its middle far from it, and a phone held upright is narrow. The
+   * zoom stays, or people would be too small to tap (UX-502).
    */
-  setHome(x: number, z: number, door?: { x: number; z: number }): void {
-    this.home.x = x;
-    this.home.z = z;
-    // How far the door is to the side, seen from DEFAULT_YAW.
-    this.doorAside = door ? Math.abs((door.x - x) * Math.cos(DEFAULT_YAW) - (door.z - z) * Math.sin(DEFAULT_YAW)) + DOOR_ROOM : 0;
-    this.homeLevel = this.homeFor(this.view.width, this.view.height);
+  setHome(x: number, z: number, door: { x: number; z: number } | null = null): void {
+    this.middle = { x, z, door };
+    this.placeHome();
   }
 
-  private homeFor(width: number, height: number): number {
-    const level = homeZoom(width, height);
-    if (this.doorAside === 0 || !(width > 0) || !(height > 0)) return level;
-    return Math.min(level, (VIEW_HEIGHT * width) / height / 2 / this.doorAside);
+  private placeHome(): void {
+    const { x, z, door } = this.middle;
+    this.home.x = x;
+    this.home.z = z;
+    if (!door) return;
+    const c = Math.cos(DEFAULT_YAW);
+    const s = Math.sin(DEFAULT_YAW);
+    // How far the door is to the right, and how far it may be.
+    const aside = (door.x - x) * c - (door.z - z) * s;
+    const over = Math.abs(aside) + DOOR_ROOM - (VIEW_HEIGHT * this.aspect) / 2 / this.homeLevel;
+    if (over <= 0) return;
+    const by = Math.sign(aside) * over;
+    this.home.x += by * c;
+    this.home.z -= by * s;
   }
 
   /**
@@ -576,13 +584,21 @@ export class CameraController {
    * zoom the player is at moves with it, so a pinch made before stays.
    */
   setViewport(width: number, height: number): void {
-    const next = this.homeFor(width, height);
+    const next = homeZoom(width, height);
     const ratio = next / this.homeLevel;
     this.homeLevel = next;
     this.view.width = width;
     this.view.height = height;
     this.aspect = height > 0 && width > 0 ? width / height : 1;
     this.target.zoom *= ratio;
+    // The door may need another home now; a player who has not moved goes with it.
+    const { x, z } = this.home;
+    const atHome = this.target.x === x && this.target.z === z;
+    this.placeHome();
+    if (atHome && (this.home.x !== x || this.home.z !== z)) {
+      this.target.x = this.current.x = this.lastTarget.x = this.home.x;
+      this.target.z = this.current.z = this.lastTarget.z = this.home.z;
+    }
     this.updateZoomMin();
     // No zoom animation on a turn: the rendered zoom jumps with the target.
     if (ratio !== 1) this.current.zoom = this.lastTarget.zoom = this.target.zoom;

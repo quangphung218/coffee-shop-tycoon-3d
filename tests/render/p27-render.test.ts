@@ -414,13 +414,20 @@ describe('camera limits for the largest shop', () => {
         expect(Math.abs(p.x), `${w}x${h}`).toBeLessThan(0.98);
         if (h > w) expect(Math.abs(p.y), `${w}x${h}`).toBeLessThan(0.9);
       }
-      // Where the door was in view, nothing changes; and people stay large enough to tap.
-      if (level === 0 || w > h) expect(cam.camera.zoom, `${w}x${h}`).toBe(homeZoom(w, h));
-      expect(cam.camera.zoom, `${w}x${h}`).toBeGreaterThan(cam.minZoom - 1e-9);
+      // People stay large enough to tap; where the door was in view already, nothing changes.
+      expect(cam.camera.zoom, `${w}x${h}`).toBe(homeZoom(w, h));
+      if (level === 0 || w > h) expect(cam.center, `${w}x${h}`).toEqual({ x: shop.center.x, z: shop.center.z });
       // The size of the view told once more, as after a resize, moves nothing.
-      const zoom = cam.camera.zoom;
+      const at = cam.center;
       cam.setViewport(w, h);
-      expect(cam.camera.zoom).toBe(zoom);
+      expect(cam.center).toEqual(at);
+      // The phone turned and turned back: the same view as at the start.
+      cam.setViewport(h, w);
+      // On its side the shortest phone is zoomed in most: there home moves less than 0.1 m.
+      if (h > w) expect(Math.hypot(cam.center.x - shop.center.x, cam.center.z - shop.center.z), `${h}x${w}`).toBeLessThan(0.1);
+      cam.setViewport(w, h);
+      expect(cam.center.x).toBeCloseTo(at.x, 9);
+      expect(cam.center.z).toBeCloseTo(at.z, 9);
       cam.dispose();
     }
     shop.dispose();

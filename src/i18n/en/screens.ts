@@ -356,7 +356,7 @@ export const enScreens: Record<keyof typeof viScreens, string> = {
   'screens.game.angryHint': 'Tap a waiting customer, or hire a Barista.',
   'screens.game.angryHintDay1': 'Tap a waiting customer to take the order.',
   'screens.game.invalidSave': 'The game data has an error, so it was not saved; the last save is kept',
-  'screens.game.quotaSave': 'Browser storage is full, so the game did not autosave. Go to the main menu and delete some saves in Other shops.',
+  'screens.game.quotaSave': 'Browser storage is full, not autosaved. On the main menu, delete some saves in Other shops.',
   'screens.game.milestoneAction': 'Read the story',
   'screens.game.storageFault': 'Browser storage is full or blocked. Try saving by hand in Pause.',
   'screens.game.noGame': 'No game is running',

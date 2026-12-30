@@ -127,9 +127,10 @@ describe('main.ts while the icons are late', () => {
   });
 });
 
+type Pose = { k: number; box?: boolean; still?: boolean } | null;
+const pose = (): Pose => world.poses.at(-1) as Pose;
+
 describe('main.ts while a newer build waits (#265)', () => {
-  type Pose = { k: number; box?: boolean; still?: boolean } | null;
-  const pose = (): Pose => world.poses.at(-1) as Pose;
   const street = (): HTMLElement => document.getElementById('street')!;
   let host: { onReady(): void };
   let sizes: (() => void)[] = [];
@@ -279,8 +280,10 @@ describe('main.ts on the way in', () => {
     saveGame(s, lineSlot('abc12345'), localStorage);
     leaveMark({ slot: lineSlot('abc12345'), from: '0.0.1', paused: true }, sessionStorage);
     await openPage();
-    await run(200);
+    // No way in under the open screen.
     expect(moving()).toBe(false);
+    expect(pose()).toBeNull();
+    await run(200);
     expect(document.querySelector('.w-pause')!.closest('[hidden]')).toBeNull();
     expect(world.states.at(-1)).toMatchObject({ minute: 450, tickAccumulator: 0, paused: true });
   });

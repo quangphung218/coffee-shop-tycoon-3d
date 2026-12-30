@@ -32,6 +32,19 @@ beforeEach(() => {
   document.body.innerHTML = BODY;
 });
 
+describe('the street makes room for the card (index.html); what is seen of the box: npm run layout', () => {
+  const css = /<style>([\s\S]*?)<\/style>/.exec(INDEX_HTML)![1]!.replace(/\s+/g, ' ');
+
+  it('goes up by what the card has over that of the menu, on an upright screen', () => {
+    expect(css).toMatch(/@media \(orientation: portrait\) \{ \.street-art \{ translate: 0 calc\(-1 \* max\(0px, var\(--night-card, 0px\) \+ [^;]*- var\(--card-h\)\)\);/);
+  });
+
+  it('follows one switch before and after the reload, so it does not jump', () => {
+    expect(css).toMatch(/#street:is\(\.has-box, \.is-dawn\) \{ --box-in: 1; \}/);
+    expect(css.match(/\.has-box/g)).toHaveLength(1);
+  });
+});
+
 describe('the street after "Nhận hàng"', () => {
   it('is the evening with its sign and its height, at any hour, and leaves the mark for main.ts', () => {
     leaveMark({ ...mark, next: true, name: 'Quán Mây Trắng Trên Đồi', card: 402 });

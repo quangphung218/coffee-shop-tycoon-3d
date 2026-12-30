@@ -940,7 +940,7 @@ describe('#84 Về màn hình chính from pause', () => {
     expect(t.shell.screen).toBe('menu');
   });
 
-  it('with storage full, the leave question says to free room in Tải game', () => {
+  it('with storage full, the leave question says to free room in Quán khác', () => {
     const storage = createMemoryStorage();
     const t = tab(storage);
     newRun(t.root, 'Đầy Bộ Nhớ');
@@ -949,7 +949,7 @@ describe('#84 Về màn hình chính from pause', () => {
     };
     t.shell.openPause();
     button(t.root, 'Về màn hình chính').click();
-    expect(t.root.querySelector('.ui-screen:not([hidden]) .confirm')!.textContent).toContain('Xoá bớt bản trong Tải game');
+    expect(t.root.querySelector('.ui-screen:not([hidden]) .confirm')!.textContent).toContain('xoá bớt bản trong Quán khác');
   });
 
   it('leaving never touches another tab\'s line', () => {

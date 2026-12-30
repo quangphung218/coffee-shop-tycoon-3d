@@ -112,6 +112,25 @@ describe('Nhận hàng, then the page of the new build (#265)', () => {
     expect(b.game.state!.paused).toBe(false);
   });
 
+  it('taken in Tạm dừng over the day report, the new page has the report under Tạm dừng, of the same day', async () => {
+    const a = load();
+    a.game.startGame(createGameState('Quán Thử', 'normal', 7));
+    a.toReport();
+    expect(a.game.state!.phase).toBe('report');
+    a.menu.updateReady();
+    a.game.openPause();
+    a.root.querySelector<HTMLElement>('.ui-screen:not([hidden]) [data-menu-line="update"] button')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const [slot] = a.onLeaveForUpdate.mock.calls[0]! as [SaveSlot, null];
+    a.close();
+    const b = load(a.storage, { returnTo: slot, returnMorning: null, returnPaused: true });
+    await Promise.resolve();
+    expect(b.menu.screens.current).toBe('pause');
+    b.click('.w-pause .btn-primary');
+    expect(b.find('.rpt-layer')!.hidden).toBe(false);
+    expect(b.game.state).toMatchObject({ day: 1, phase: 'report' });
+  });
+
   /** A save left by "Nhận hàng" at the end of day 1, and its slot. */
   async function saved(): Promise<{ storage: StorageLike; slot: SaveSlot }> {
     const a = await played(() => createGameState('Quán Thử', 'normal', 7), 1, true);

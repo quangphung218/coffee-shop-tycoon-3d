@@ -3959,16 +3959,44 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
       if (viewport.width < 360) return;
       // The street has moved to its place, and the scene after it.
       await settle(page);
-      await page.waitForTimeout(100);
-      const r = await page.evaluate(boxProbe);
+      let r = await page.evaluate(boxProbe);
+      for (let i = 0, last = ''; i < 50 && String(r.frame) !== last; i++) {
+        last = String(r.frame);
+        await page.waitForTimeout(100);
+        await settle(page);
+        r = await page.evaluate(boxProbe);
+      }
       const fails = r.error ? [r.error] : r.seen < BOX_SEEN ? [`${Math.round(r.seen * 100)} % of the box ${r.frame.join(',')} shows, under ${r.over.join(', ')}`] : [];
       results.push({ viewport: size, screen: `${screen}: thùng hàng`, pass: fails.length === 0, detail: `thấy ${Math.round((r.seen ?? 0) * 100)} %, cần ≥ ${BOX_SEEN * 100} %`, fails });
+    };
+    /** A phone on its side with a notch: the card moves in from it, the street does not. */
+    const boxByNotch = async (screen) => {
+      if (viewport.width !== 844) return;
+      const notch = (px) => page.evaluate((px) => ['--safe-left', '--safe-right'].forEach((k) => (px ? document.getElementById('ui').style.setProperty(k, px) : document.getElementById('ui').style.removeProperty(k))), px);
+      await notch('47px');
+      await boxSeen(`${screen}, có tai thỏ`);
+      await notch(null);
+      await settle(page);
+    };
+    /** The page after the reload draws the street where this one left it: the same rules under is-dawn (index.html). */
+    const streetStays = async (screen) => {
+      const door = () => page.evaluate(() => Object.values(document.getElementById('street-door').getBoundingClientRect().toJSON()).slice(0, 4));
+      const swap = (from, to) => page.evaluate(([from, to]) => document.getElementById('street').classList.replace(from, to), [from, to]);
+      const here = await door();
+      await swap('has-box', 'is-dawn');
+      await settle(page);
+      const there = await door();
+      await swap('is-dawn', 'has-box');
+      await settle(page);
+      const off = Math.max(...here.map((v, i) => Math.abs(v - there[i])));
+      results.push({ viewport: size, screen: `${screen}: phố sau khi tải lại`, pass: off < EPS, detail: `lệch ${off.toFixed(1)} px`, fails: off < EPS ? [] : [`the door of the street moves ${off.toFixed(1)} px over the reload`] });
     };
     if (lines === 3) {
       const before = await page.locator('nav.w-menu .menu-list').boundingBox();
       await quiet('menu', 'nav.w-menu', '.w-menu .menu-list .btn, .w-menu .menu-foot');
       await page.locator('.ui-screen.is-menu:has(> .w-menu)').evaluate((el) => (el.scrollTop = 0));
       await boxSeen('Hàng mới: menu');
+      await boxByNotch('Hàng mới: menu');
       const after = await page.locator('nav.w-menu .menu-list').boundingBox();
       const moved = Math.max(...['x', 'y'].map((k) => Math.abs(after[k] - before[k])));
       results.push({ viewport: size, screen: 'Hàng mới: menu, thẻ đứng yên', pass: moved < EPS, detail: `lệch ${moved.toFixed(1)} px`, fails: moved < EPS ? [] : [`the buttons moved ${moved.toFixed(1)} px`] });
@@ -4002,6 +4030,8 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
       results.push({ viewport: size, screen, pass: fails.length === 0, detail: `nút ≥ 58 và ${target} px, thẻ trong màn`, fails });
       await checkScreen(page, results, size, screen, { frame: '.w-delivery', scrollers: ['.w-delivery'] });
       await boxSeen(screen);
+      await boxByNotch(screen);
+      await streetStays(screen);
       await shot(page, `update-${screen.replace(/[^a-z0-9]+/gi, '-')}-${size}-${LOCALE}-${TEXT_SIZE}`);
     };
     await night(`Màn đêm: ${lines} ghi chú${full ? ', máy sắp đầy' : ''}`);
