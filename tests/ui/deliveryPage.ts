@@ -10,7 +10,7 @@ import { mountGame } from '../../src/ui/screens/game';
 import { createMenuShell, type Morning, type ShellOptions } from '../../src/ui/screens/menuShell';
 
 /** One load of the page in jsdom, for the tests of a newer build that waits (#265). Needs fake timers. */
-export function openPage(storage: StorageLike = createMemoryStorage(), extra: { returnTo?: SaveSlot | null; returnMorning?: Morning | null; scene?: SceneGate; transfer?: string; onGameStart?: ShellOptions['onGameStart']; attach?: boolean } = {}) {
+export function openPage(storage: StorageLike = createMemoryStorage(), extra: { returnTo?: SaveSlot | null; returnMorning?: Morning | null; returnPaused?: boolean; scene?: SceneGate; transfer?: string; onGameStart?: ShellOptions['onGameStart']; attach?: boolean } = {}) {
   const root = document.createElement('div');
   document.body.append(root);
   const { attach = true, ...rest } = extra;

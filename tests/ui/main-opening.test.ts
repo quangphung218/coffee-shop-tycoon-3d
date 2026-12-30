@@ -26,6 +26,7 @@ const fake = {
 // Any other method of World does nothing.
 const createWorld = (): World => new Proxy(fake, { get: (o, k) => (k === 'then' ? undefined : (Reflect.get(o, k) ?? (() => undefined))) }) as unknown as World;
 
+let gate: { readonly ready: boolean } | null = null;
 let frames: FrameRequestCallback[] = [];
 let clock = 0;
 /** Runs `n` frames of 1/60 s, with the promises between them. */
@@ -45,21 +46,32 @@ const focused = (): Element | null => document.activeElement;
 async function loadPage(street = ''): Promise<void> {
   document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(INDEX_HTML)![1]!.replace(/<script[\s\S]*?<\/script>/g, '');
   document.getElementById('street')!.className = street;
+  gate = null;
+  // The one main.ts makes: it watches it first.
+  const { SceneGate } = await import('../../src/ui/core/sceneGate');
+  const watch = SceneGate.prototype.watch;
+  SceneGate.prototype.watch = function (fn) {
+    gate ??= this;
+    watch.call(this, fn);
+  };
   await import('../../src/main');
 }
 /** Loads the page and waits for the scene; `save` is in the first slot. */
 async function openPage(save?: GameState, street?: string): Promise<void> {
   if (save) saveGame(save, '1', localStorage);
   await loadPage(street);
-  await vi.waitFor(
+  await sceneReady();
+  await run(2);
+}
+/** Until a tap on a play button goes through: the scene, the fonts and the icons are in. #scene.is-ready alone comes before the last two. */
+const sceneReady = (): Promise<void> =>
+  vi.waitFor(
     async () => {
       await run(1);
-      expect(document.getElementById('scene')!.classList.contains('is-ready')).toBe(true);
+      expect(gate?.ready).toBe(true);
     },
     { timeout: 30_000, interval: 5 },
   );
-  await run(2);
-}
 
 beforeEach(() => {
   vi.resetModules();
@@ -101,6 +113,96 @@ describe('main.ts and the Blender models (#266)', () => {
     for (const f of idle.splice(0)) f();
     expect(world.models).toEqual([true]);
     idle = [];
+  });
+});
+
+describe('main.ts while the icons are late', () => {
+  it('a page is open only once they are in', async () => {
+    vi.stubGlobal('fetch', () => new Promise((resolve) => setTimeout(resolve, 200, { ok: true, blob: async () => new Blob([]) })));
+    await openPage(openDay());
+    button('continue').click();
+    expect(moving()).toBe(true);
+    // On the way in the page swallows the taps of the window, those of the next test too.
+    await run(80);
+  });
+});
+
+describe('main.ts while a newer build waits (#265)', () => {
+  type Pose = { k: number; box?: boolean; still?: boolean } | null;
+  const pose = (): Pose => world.poses.at(-1) as Pose;
+  const street = (): HTMLElement => document.getElementById('street')!;
+  let host: { onReady(): void };
+  let sizes: (() => void)[] = [];
+  /** The cards of the menu and of the night measure themselves. */
+  const measure = (): void => sizes.forEach((f) => f());
+
+  beforeEach(() => {
+    sizes = [];
+    vi.doMock('../../src/ui/core/appUpdate', async (original) => ({
+      ...(await original<object>()),
+      createAppUpdate: (h: typeof host) => {
+        host = h;
+        return { start: async () => undefined, apply: () => undefined, takeLatest: () => undefined, notes: async () => undefined, kept: async () => true, reachable: async () => true, recover: async () => undefined };
+      },
+    }));
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(f: () => void) {
+        sizes.push(f);
+      }
+      observe(): void {}
+      disconnect(): void {}
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.closest('[hidden]') ? 0 : this.matches('.w-menu') ? 300 : this.matches('.w-delivery') ? 402 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.w-menu .menu-status') ? -70 : 0;
+    });
+  });
+  afterEach(() => void vi.doUnmock('../../src/ui/core/appUpdate'));
+
+  it('its box stands behind the menu, and the street makes room for the card with its line until the shop opens', async () => {
+    await openPage(openDay());
+    measure();
+    await run(1);
+    expect(pose()!.box).toBe(false);
+    expect(street().classList.contains('has-box')).toBe(false);
+    host.onReady();
+    await run(1);
+    expect(pose()!.box).toBe(true);
+    expect(street().classList.contains('has-box')).toBe(true);
+    expect(street().style.getPropertyValue('--night-card')).toBe('370px');
+    button('continue').click();
+    expect(street().classList.contains('has-box')).toBe(false);
+    expect(street().style.getPropertyValue('--night-card')).toBe('');
+    await run(80);
+  });
+
+  it('the night has the box, in a shop that stands still in the evening; Để mai goes in from there', async () => {
+    const s = Object.assign(openDay(), { phase: 'report', minute: 1200 });
+    await openPage(s);
+    host.onReady();
+    button('continue').click();
+    await run(2);
+    document.querySelector<HTMLButtonElement>('.rpt-layer [data-action="next-day"]')!.click();
+    await run(3);
+    measure();
+    world.states = [];
+    world.poses = [];
+    await run(30);
+    expect(world.poses.length).toBeGreaterThan(0);
+    for (const p of world.poses as Pose[]) expect(p).toMatchObject({ k: 0, box: true, still: true });
+    // `paused` is what lets the renderer rest (render-gate.test.ts); 18:30 is the evening of the picture.
+    expect(world.states.length).toBeGreaterThan(0);
+    for (const x of world.states) expect(x).toMatchObject({ paused: true, minute: 1110, shopName: 'Quán Mây' });
+    expect(street().style.getPropertyValue('--night-card')).toBe('402px');
+    await new Promise((r) => setTimeout(r, 420)); // CARD_GUARD_MS
+    document.querySelector<HTMLButtonElement>('.w-delivery [data-action="update-later"]')!.click();
+    expect(moving()).toBe(true);
+    expect(street().style.getPropertyValue('--night-card')).toBe('');
+    await run(80);
+    expect(pose()).toBeNull();
+    expect(world.states.at(-1)).toMatchObject({ day: 2, phase: 'preparation' });
   });
 });
 
@@ -169,6 +271,18 @@ describe('main.ts on the way in', () => {
     await run(5);
     expect(focused()?.closest('.hud') ?? null).toBeNull();
     expect(focused()?.textContent).toContain('Sang ngày mới');
+  });
+
+  it('taken in Tạm dừng, the save opens there: the clock does not run (#265)', async () => {
+    const s = openDay();
+    s.branchId = 'abc12345';
+    saveGame(s, lineSlot('abc12345'), localStorage);
+    leaveMark({ slot: lineSlot('abc12345'), from: '0.0.1', paused: true }, sessionStorage);
+    await openPage();
+    await run(200);
+    expect(moving()).toBe(false);
+    expect(document.querySelector('.w-pause')!.closest('[hidden]')).toBeNull();
+    expect(world.states.at(-1)).toMatchObject({ minute: 450, tickAccumulator: 0, paused: true });
   });
 
   it('after a reload for an update the save opens by itself, with its name on the sign and the way in (#265)', async () => {

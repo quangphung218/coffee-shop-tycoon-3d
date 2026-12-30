@@ -382,14 +382,29 @@ describe('a reload that opens the newer build (#265)', () => {
     await expect(none).resolves.toBeUndefined();
   });
 
-  it('with a cache it is reachable without asking the site', async () => {
+  it.each([
+    ['says no', () => Promise.resolve(false)],
+    ['does not answer', () => new Promise<boolean>(() => undefined)],
+  ])('with a cache it is reachable at once, though the site %s', async (_, site) => {
     const p = returning();
     p.reg.waiting = new FakeWorker();
     p.reg.waiting.kept = true;
-    p.online.mockResolvedValue(false);
+    p.online.mockImplementation(site);
     await p.update.start();
     await expect(p.update.reachable()).resolves.toBe(true);
-    expect(p.online).not.toHaveBeenCalled();
+  });
+
+  it('a silent worker is not waited for when the site answers, and the two together take REACH_MS at most', async () => {
+    const p = returning();
+    p.reg.waiting = new FakeWorker();
+    p.online.mockResolvedValue(true);
+    await p.update.start();
+    await expect(p.update.reachable()).resolves.toBe(true);
+    p.online.mockImplementation(() => new Promise(() => undefined));
+    let got: boolean | null = null;
+    void p.update.reachable().then((r) => (got = r));
+    await vi.advanceTimersByTimeAsync(REACH_MS);
+    expect(got).toBe(false);
   });
 
   it.each([true, false])('without one the site decides: it answers %s', async (answers) => {

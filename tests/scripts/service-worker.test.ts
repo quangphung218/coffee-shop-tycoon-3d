@@ -300,6 +300,23 @@ describe('src/sw/sw.js', () => {
     expect(w.cache).not.toBe(run(source, new FakeCaches(), network()).cache);
   });
 
+  it('says whether it opens with no network: only with its whole build in its cache (KEPT)', async () => {
+    const caches = new FakeCaches();
+    const w = run(source, caches, network());
+    const kept = async (): Promise<unknown> => {
+      const port = { postMessage: vi.fn() };
+      await w.fire('message', { data: { type: 'KEPT' }, ports: [port] });
+      expect(port.postMessage).toHaveBeenCalledOnce();
+      return port.postMessage.mock.calls[0]![0];
+    };
+    expect(await kept()).toBe(false);
+    await w.fire('install');
+    expect(await kept()).toBe(true);
+    // Cut short: the page goes in last.
+    caches.all.get(w.cache)!.delete(SCOPE);
+    expect(await kept()).toBe(false);
+  });
+
   it('takes over only when the page asks (SKIP_WAITING)', async () => {
     const w = run(source, new FakeCaches(), network());
     await w.fire('message', { data: null });

@@ -50,6 +50,8 @@ const full = (): never => {
   throw new DOMException('full', 'QuotaExceededError');
 };
 const settle = () => vi.advanceTimersByTimeAsync(0);
+/** The quiet line of the open screen. */
+const line = (p: Page): HTMLElement => [...p.root.querySelectorAll<HTMLElement>('[data-menu-line="update"]')].find((el) => !el.closest('.ui-screen')!.hasAttribute('hidden'))!;
 /** Nothing of a newer build is on the screen. */
 function quiet(p: Page): void {
   expect(p.card()).toBeNull();
@@ -205,6 +207,33 @@ describe('the night (#265)', () => {
     expect(p.onLeaveForUpdate).toHaveBeenCalledWith(expect.stringMatching(/^line:/), { panel });
   });
 
+  it('a newer build that comes in over the report brings its own notes, not those asked for when the day ended', async () => {
+    const p = open();
+    p.game.startGame(createNewGame('Quán Thử', 'normal', 7));
+    p.updateNotes.mockResolvedValue([{ version: '998.0.0', vi: ['Một'], en: ['One'] }]);
+    p.menu.updateReady();
+    p.toReport();
+    p.updateNotes.mockResolvedValue([{ version: '999.0.0', vi: ['Hai'], en: ['Two'] }]);
+    p.menu.updateReady();
+    await p.endDay();
+    expect(p.says().slice(1)).toEqual(['Hai']);
+  });
+
+  it('after a change of language the card is in the new one', async () => {
+    const p = await shop(false);
+    p.game.openPause();
+    p.menu.openSettings();
+    p.root.querySelector<HTMLInputElement>('input[data-setting="language"][value="en"]')!.click();
+    const en = (key: MessageKey): string => formatMessage('en', key);
+    await vi.waitFor(() => expect(line(p).textContent).toContain(en('screens.update.ready')));
+    p.menu.screens.show('pause');
+    p.click('.w-pause .btn-primary');
+    p.toReport();
+    await p.endDay();
+    expect(p.buttons()).toEqual([en('screens.update.take'), en('screens.update.later')]);
+    expect(p.says()[0]).toBe(en('screens.update.ready'));
+  });
+
   it('a bankrupt shop has no night: its screen stays, and the menu after it has the line', async () => {
     const p = await shop(false);
     p.toReport();
@@ -284,7 +313,9 @@ describe('Nhận hàng', () => {
       await p.press('update');
       const [title, why] = p.says();
       expect(title).toBe(vt('screens.update.notSaved'));
-      expect(why).toContain('bộ nhớ trình duyệt đầy');
+      // Its way to the saves to delete goes through the buttons that are there.
+      expect(why).toBe(vt('screens.update.quota'));
+      for (const label of ['screens.update.later', 'screens.menu.otherShops'] as const) expect(why).toContain(vt(label));
       expect(p.card()!.querySelector('[role="alert"]')!.textContent).toBe(why);
       expect(p.buttons()).toEqual([vt('screens.update.retry'), vt('screens.update.later')]);
     }
@@ -333,7 +364,6 @@ describe('Nhận hàng', () => {
 });
 
 describe('the quiet line', () => {
-  const line = (p: Page): HTMLElement => [...p.root.querySelectorAll<HTMLElement>('[data-menu-line="update"]')].find((el) => !el.closest('.ui-screen')!.hasAttribute('hidden'))!;
   const take = async (p: Page): Promise<void> => {
     line(p).querySelector('button')!.click();
     await settle();
@@ -392,10 +422,16 @@ describe('the quiet line', () => {
   });
 
   it('once the page is about to reload, no tap or key takes the game up again', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'scene';
+    document.body.append(canvas);
     const p = await shop(false);
     p.game.openPause();
+    expect(canvas.hasAttribute('inert')).toBe(false);
     await take(p);
     expect(p.root.inert).toBe(true);
+    // Nor a tap that falls through to the scene.
+    expect(canvas.hasAttribute('inert')).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(p.menu.screens.current).toBe('pause');
   });
@@ -423,17 +459,30 @@ describe('the quiet line', () => {
     expect(line(p).hidden).toBe(false);
   });
 
-  it('says why it did not reload, and can be pressed again', async () => {
+  /** Icon of the line and of its button, the words of the button, and whether it looks as an error. */
+  const look = (p: Page): unknown[] => [...[...line(p).querySelectorAll('.icon, svg')].map((i) => i.getAttribute('data-icon') ?? i.outerHTML), line(p).querySelector('button')!.textContent, line(p).classList.contains('is-failed')];
+
+  it.each(['pause', 'settings'] as const)('on %s says why it did not reload, a failed save as an error, and can be pressed again', async (screen) => {
     const p = await shop(false);
     p.game.openPause();
+    if (screen === 'settings') p.menu.openSettings();
+    const calm = look(p);
+    expect(calm.slice(-2)).toEqual([vt('screens.update.take'), false]);
     const setItem = p.storage.setItem;
     p.storage.setItem = full;
     await take(p);
     expect(line(p).textContent).toContain('bộ nhớ trình duyệt đầy');
+    const failed = look(p);
+    expect(failed.slice(-2)).toEqual([vt('screens.update.retry'), true]);
+    expect(failed[0]).not.toBe(calm[0]);
+    // Opened again it starts anew.
+    p.menu.screens.show(screen);
+    expect(look(p)).toEqual(calm);
     p.storage.setItem = setItem;
     p.updateReachable.mockResolvedValueOnce(false);
     await take(p);
     expect(line(p).textContent).toBe(`${vt('screens.update.late')}${vt('screens.update.take')}`);
+    expect(look(p)).toEqual(calm);
     expect(p.applyUpdate).not.toHaveBeenCalled();
     await take(p);
     expect(p.applyUpdate).toHaveBeenCalledOnce();
@@ -494,6 +543,14 @@ describe('what comes along over the reload', () => {
       async (p) => {
         p.menu.updateReady();
         p.click('nav.w-menu [data-menu-line="update"] button');
+        await settle();
+        expect(p.applyUpdate).toHaveBeenCalledOnce();
+      },
+      // Cài đặt over the menu: the name is on the screen under it.
+      async (p) => {
+        p.menu.updateReady();
+        p.menu.openSettings();
+        line(p).querySelector('button')!.click();
         await settle();
         expect(p.applyUpdate).toHaveBeenCalledOnce();
       },
