@@ -7,17 +7,20 @@ import { C5, createSounds, vary, varySpeed } from './sounds';
 
 /**
  * The sound of the shop, made with Web Audio, no files: short sounds of
- * events, music that follows the hour, the rush and the rain, and the room. prepare() creates the AudioContext in idle
- * time after the 3D scene is up: the first one of a browser session blocks the
- * main thread for ~145 ms, which the first tap would wait for (#194). It then
- * computes the instruments one by one; a sound that comes before its
- * instrument computes it at once. Nothing plays before unlock(), which main.ts
- * calls on the player's first click or key press (browsers block audio before
- * that), and again on any gesture while it is not running (iOS suspends it on
- * a call or the lock screen, #90). A hidden page is silent (#80):
- * setHidden(true) suspends the context and stops the timers. Which event makes
- * which sound, and how often, is in cues.ts; the notes are in sounds.ts and
- * music.ts, the talk and the rain in room.ts.
+ * events, music that follows the hour, the rush and the rain, and the room.
+ *
+ * prepare() creates the AudioContext in idle time after the 3D scene is up:
+ * the first one of a browser session blocks the main thread for ~145 ms, which
+ * the first tap would wait for (#194). It then computes the instruments one
+ * part at a time; a sound that comes before its instrument computes it at
+ * once. Nothing plays before unlock(), which main.ts calls on the player's
+ * first click or key press (browsers block audio before that), and again on
+ * any gesture while it is not running (iOS suspends it on a call or the lock
+ * screen, #90). A hidden page is silent (#80): setHidden(true) suspends the
+ * context and stops the timers and the loops of the room.
+ *
+ * Which event makes which sound, and how often, is in cues.ts; the notes are
+ * in sounds.ts and music.ts, the talk and the rain in room.ts.
  */
 
 export { soundForEvent, soundsForEvents, type ShopNow, type SoundName } from './cues';
