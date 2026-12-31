@@ -1510,9 +1510,9 @@ async function checkGuestTags(browser, viewport, name, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const { context, page } = await resumeSave(browser, viewport, save, '#ui > .guest-tag:not([hidden])', `() => { (${observeThree})(); (${steadyFrames})(); }`);
   try {
-    // Nunito comes in after the first frames (nunitoInShop), and the game may keep a tag's size of before: 1 to 4 px off, by chance.
+    // Nunito comes in after the first frames (nunitoInShop); the game reads the tags again by itself.
     await page.waitForFunction(() => document.documentElement.matches('.has-nunito, .nunito-late'));
-    await rereadTags(page);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     // Space would open Tạm dừng over the tags; nobody serves, so the line stands still by itself.
     const middle = { x: viewport.width / 2, y: viewport.height / 2 };
     const views = [

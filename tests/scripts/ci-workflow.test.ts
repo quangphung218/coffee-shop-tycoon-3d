@@ -33,9 +33,9 @@ describe('CI workflow (.github/workflows/check.yml)', () => {
     const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
     expect(pkg.scripts.check).toBe('tsc --noEmit && vitest run && vite build && node scripts/check-dist.mjs');
     expect(runsOf('build')).toEqual(['npm ci', 'npx tsc --noEmit', 'npx vite build', 'node scripts/check-dist.mjs']);
-    expect(runsOf('test')).toEqual(['npm ci', 'npx vitest run --shard=${{ matrix.part }}/3']);
+    expect(runsOf('test')).toEqual(['npm ci', 'npx vitest run --shard=${{ matrix.part }}/4']);
     // Each part once, and as many parts as the command divides by: no test is left out.
-    expect(jobOf('test')).toMatch(/^ {8}part: \[1, 2, 3\]$/m);
+    expect(jobOf('test')).toMatch(/^ {8}part: \[1, 2, 3, 4\]$/m);
     expect(jobOf('build') + jobOf('test')).not.toMatch(/continue-on-error|^ {4}if:/m);
   });
 

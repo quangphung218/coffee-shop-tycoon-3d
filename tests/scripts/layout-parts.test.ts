@@ -109,10 +109,11 @@ describe('guest tags', () => {
     expect(body).not.toMatch(/delay:|sleep\(/);
   });
 
-  it('measures once the final font is in and the game has read the tags again', () => {
+  it('measures once the final font is in, and leaves it to the game to read the tags again', () => {
     const font = body.indexOf(".matches('.has-nunito, .nunito-late')");
     expect(font).toBeGreaterThan(0);
-    expect(body.indexOf('await rereadTags(page);')).toBeGreaterThan(font);
-    expect(body.indexOf('guestTagFaults')).toBeGreaterThan(body.indexOf('await rereadTags(page);'));
+    expect(body.indexOf('guestTagFaults')).toBeGreaterThan(font);
+    // A nudge from the script would hide a tag that keeps the size of the first font.
+    expect(body).not.toContain('rereadTags');
   });
 });

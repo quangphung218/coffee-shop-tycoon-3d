@@ -121,6 +121,27 @@ describe('name tags', () => {
     }
   });
 
+  it('reads the size again when Nunito takes over in the shop', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(70);
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20);
+    try {
+      const { tags } = mount(() => ({ x: 30, y: 200, perMetre: 50 }));
+      const el = document.querySelector<HTMLElement>('.guest-tag')!;
+      const s = shop({ suong: memory() }, [customer(1, 'suong')]);
+      tags.update(s, false);
+      const before = parseFloat(el.style.left);
+      width.mockReturnValue(74);
+      document.documentElement.classList.add('nunito-late');
+      tags.update(s, false);
+      // At the left edge of the screen the tag's right end is its width away.
+      expect(parseFloat(el.style.left) - before).toBe(4);
+    } finally {
+      document.documentElement.classList.remove('nunito-late');
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
+
   it('reads the bubbles of the others in line from the scene', () => {
     const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(70);
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20);
