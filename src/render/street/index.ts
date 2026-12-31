@@ -60,6 +60,8 @@ export interface Street {
   /** Moves traffic and walkers by `dt` real seconds (frozen while paused) and sets the lamp glow for the game clock. */
   update(state: GameState, alpha: number, dt: number): void;
   setQuality(quality: Quality): void;
+  /** Dresses the walkers again, after useHairModels() (actors/rig.ts). */
+  dress(): void;
   /** The way in from the street (#263): the houses across the road, which stand before the camera, grow in its second half, and no traffic passes the door. Null in play. With `still` (#265) nobody walks by either: they would stand frozen before the door. */
   setOpening(k: number | null, still?: boolean): void;
   /** What must stay out of the still shadow map of medium quality (scene/ground.ts): the traffic, the people and the buildings. */
@@ -292,6 +294,10 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
       placeWalkers();
       rain.update(time, state.weather, reducedMotion());
       applyLamps(state, alpha);
+    },
+
+    dress(): void {
+      for (const w of walkers) w.char.dressLoose();
     },
 
     setQuality(q: Quality): void {

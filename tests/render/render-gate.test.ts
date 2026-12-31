@@ -244,6 +244,49 @@ describe('World.update with the game paused (#111)', () => {
       }
     });
 
+    /** People in `group` in the hair of Blender: the only loose mesh with colours in its vertices and a Lambert material. */
+    const combed = (scene: Scene, group: 'actors' | 'street'): number => {
+      let n = 0;
+      scene.getObjectByName(group)!.traverse((o) => {
+        const m = o as Mesh & { isSkinnedMesh?: boolean };
+        const mat = m.material as { type?: string; vertexColors?: boolean } | undefined;
+        if (m.isMesh && !m.isSkinnedMesh && mat?.type === 'MeshLambertMaterial' && mat.vertexColors) n++;
+      });
+      return n;
+    };
+
+    it('gives guests, walkers and who comes later the new hair, once its shader is ready', async () => {
+      network(good);
+      const { w, scene, compileAsync } = await world();
+      const state = game();
+      // Guests by the first hour; more in the next.
+      for (let i = 0; i < 90; i++) step(state, 1);
+      expect(state.customers.length).toBeGreaterThan(0);
+      w.update(state, 0);
+      await groundLoaded();
+      await settled();
+      let ready!: () => void;
+      const calls = compileAsync.mock.calls.length;
+      compileAsync.mockImplementationOnce(() => new Promise<void>((r) => (ready = r)));
+      w.loadModels();
+      await settled();
+      expect(compileAsync.mock.calls.length).toBe(calls + 1);
+      expect([combed(scene, 'actors'), combed(scene, 'street')]).toEqual([0, 0]);
+      expect(chairs(scene)).toBeNull();
+      ready();
+      await settled();
+      const [guests, walkers] = [combed(scene, 'actors'), combed(scene, 'street')];
+      expect(guests).toBeGreaterThan(0);
+      expect(walkers).toBeGreaterThan(0);
+      for (let i = 0; i < 90; i++) step(state, 1);
+      w.update(state, 0);
+      expect(combed(scene, 'actors')).toBeGreaterThan(guests);
+      w.setQuality('low');
+      expect([combed(scene, 'actors'), combed(scene, 'street')]).toEqual([0, 0]);
+      w.setQuality('medium');
+      expect(combed(scene, 'street')).toBe(walkers);
+    });
+
     it('asks for no file at Thấp, and for it once the setting goes up', async () => {
       const fetch = network(good);
       const { w, scene } = await world(800, 600, 'low');
@@ -297,6 +340,7 @@ describe('World.update with the game paused (#111)', () => {
       expect(warn).toHaveBeenCalledWith('models did not load', expect.any(Error));
       expect(error).not.toHaveBeenCalled();
       expect(chairs(scene)).toBeNull();
+      expect(combed(scene, 'street')).toBe(0);
       const before = render.mock.calls.length;
       w.update(state, 0);
       expect(render.mock.calls.length).toBe(before + 1);

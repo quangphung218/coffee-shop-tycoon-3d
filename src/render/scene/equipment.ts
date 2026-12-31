@@ -11,10 +11,10 @@ import { type Kit, PALETTE, ball, box, merge, part, tube } from './parts';
  * Each tier stays within 1.6 times the triangles of tier 1.
  */
 
-/** Body and accent colours of the espresso machine per better_machine level. */
-const MACHINE_TIERS: readonly (readonly [number, number])[] = [
+/** Body and accent colours of the espresso machine per better_machine level, from code and from Blender (models.ts). */
+export const MACHINE_TIERS: readonly (readonly [number, number])[] = [
   [PALETTE.steel, PALETTE.steelDark],
-  [0xe05a4f, 0xf2f2f2],
+  [PALETTE.machineRed, PALETTE.machineCream],
   [PALETTE.mint, PALETTE.gold],
   [PALETTE.gold, 0x3b2418],
 ];

@@ -2,7 +2,7 @@ import { type Object3D, Raycaster, Vector2, Vector3 } from 'three';
 import type { CameraKeys, CameraRotateSpeed, Quality } from '../../save/settings';
 import type { Command, GameState, StyleSlot } from '../../sim/types';
 import { createActors } from '../actors';
-import { HEAD_TOP_Y } from '../actors/rig';
+import { HEAD_TOP_Y, hairSample, useHairModels } from '../actors/rig';
 import { createStreet } from '../street';
 import { AmbientView } from './ambient';
 import { CameraController, type StreetFrame } from './camera';
@@ -246,8 +246,14 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     try {
       const { loadShopModels } = await import('./models');
       const models = await loadShopModels();
+      const hair = models.hair();
+      // The hair has a shader of its own (colours in the vertices): ready before anyone wears it, so no frame waits for it.
+      await view.renderer.compileAsync(hairSample(hair), camera.camera, view.scene);
       if (disposed) return;
       shop.useModels(models);
+      useHairModels(hair);
+      actors.dress();
+      street.dress();
       // For the scripts that measure and take pictures: they wait for it.
       performance.mark('cst:models');
       // A paused game draws the new shapes too, and their shadow.
