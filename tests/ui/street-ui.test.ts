@@ -177,8 +177,8 @@ describe('Monday on Việc', () => {
   });
 
   it('says that the picture counts the weather of the week, then that the goal does, and nothing of a goal in Chơi tự do', () => {
-    const picture = 'Số khách và lãi đã tính thời tiết, sự kiện tuần này.';
-    const goal = 'Mục tiêu đã tính thời tiết, sự kiện tuần này, và chỉ đổi theo cỡ quán.';
+    const picture = 'Số khách và lãi đã tính thời tiết, hội chợ và giá nhập của tuần này.';
+    const goal = 'Mục tiêu đã tính thời tiết, hội chợ và giá nhập của tuần này. Mục tiêu chỉ đổi theo cỡ quán và số sao.';
     const times = (state: GameState) => {
       const text = mount(state).body.textContent!;
       return [picture, goal].map((line) => text.split(line).length - 1);

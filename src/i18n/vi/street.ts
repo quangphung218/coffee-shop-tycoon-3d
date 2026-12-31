@@ -18,8 +18,8 @@ export const viStreet = {
   // The Monday box
   'street.pick': 'Chọn cách bán của tuần',
   'street.ads': 'Khi có quảng cáo',
-  'street.counted': 'Số khách và lãi đã tính thời tiết, sự kiện tuần này.',
-  'street.goalMoves': 'Mục tiêu đã tính thời tiết, sự kiện tuần này, và chỉ đổi theo cỡ quán.',
+  'street.counted': 'Số khách và lãi đã tính thời tiết, hội chợ và giá nhập của tuần này.',
+  'street.goalMoves': 'Mục tiêu đã tính thời tiết, hội chợ và giá nhập của tuần này. Mục tiêu chỉ đổi theo cỡ quán và số sao.',
   'street.change': 'Đổi',
   'street.changeSr': 'Đổi cách bán của tuần',
   'street.booked': 'Khách đoàn đã trả trước {item}, mai mới chọn được cách bán.',

@@ -412,6 +412,16 @@ describe('the numbers of the Monday screen', () => {
 });
 
 describe('the goal by the size of the shop', () => {
+  it('falls with the stars of the shop, once the doors open', () => {
+    const open = (rating: number): GameState => {
+      const s = monday(3);
+      s.rating = rating;
+      expect(dispatch(s, { type: 'start_day' })).toBe(true);
+      return s;
+    };
+    expect(open(4).week!.goal.revenue).toBeLessThan(open(4.6).week!.goal.revenue);
+  });
+
   it('grows with a purchase and a hire, and forgets a hire let go again before the doors open', () => {
     const s = monday(3);
     const first = { ...s.week!.goal };
