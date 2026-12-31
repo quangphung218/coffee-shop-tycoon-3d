@@ -347,7 +347,7 @@ Mọi ván mới chơi liên tục từng tuần 7 ngày. Mỗi tuần có sự 
 
 ### Chuyện của phố (#268)
 
-> **Ghi chú:** công tắc `STREET_STORIES` (`src/sim/data/street.ts`) đang **tắt**. Khi tắt, mọi ván chạy như trước #268. `GameState.streetStories` bật hoặc tắt luật cho một ván, dùng cho test.
+> **Ghi chú:** công tắc `STREET_STORIES` (`src/sim/data/street.ts`) đang **bật**. `GameState.streetStories` bật hoặc tắt luật cho một ván, dùng cho test. Ván tắt luật chạy như trước #268.
 
 Từ tuần 3, mỗi tuần có một chuyện của phố. Từ tuần 5, tuần lẻ có hai chuyện. Người chơi chọn một cách bán cho cả tuần. Cách bán lời nhất phụ thuộc cỡ quán, không chỉ phụ thuộc chuyện.
 
