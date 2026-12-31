@@ -31,7 +31,7 @@ describe('the parts of a changed file', () => {
   it('joins the parts of several files and leaves out what draws no UI', () => {
     expect(partsFor(['src/ui/screens/sceneLost.ts', 'src/ui/highExpiry.ts', 'src/sim/day.ts', 'docs/media.md'])).toEqual(['lost', 'reset']);
     expect(partsFor(['src/sim/day.ts'])).toEqual([]);
-    expect(partsFor(['src/ui/report/report.css'])).toEqual(expect.arrayContaining(['report', 'guests', 'landscape:report']));
+    expect(partsFor(['src/ui/report/report.css'])).toEqual(expect.arrayContaining(['report', 'guests:report', 'landscape:report']));
   });
 
   it('counts the same files as CI does', () => {

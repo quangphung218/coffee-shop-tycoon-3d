@@ -7,9 +7,9 @@ import { execFileSync } from 'node:child_process';
 export const UI_FILES = /^(src\/ui\/|src\/i18n\/|index\.html$|scripts\/check-layout\.mjs$|scripts\/lib\/)/;
 
 /** Everything that opens a panel of the dock. */
-const PANEL_PARTS = ['day', 'prep', 'p25', 'p27', 'styles', 'challenge', 'event:decision', 'street', 'small:panels', 'hire', 'rail', 'guests'];
+const PANEL_PARTS = ['day', 'prep', 'p25', 'p27', 'styles', 'challenge', 'event:decision', 'street', 'small:panels', 'hire', 'rail', 'guests:gift'];
 const HUD_PARTS = ['hud', 'event', 'day', 'rail', 'small', 'landscape:hud', 'landscape:dock'];
-const REPORT_PARTS = ['report', 'consent', 'p25', 'landscape:report', 'day', 'guests', 'street', 'reset'];
+const REPORT_PARTS = ['report', 'consent', 'p25', 'landscape:report', 'day', 'guests:report', 'street'];
 const MENU_PARTS = ['menu', 'update', 'small:touch'];
 
 /**
@@ -22,7 +22,7 @@ export const PARTS_OF = [
   [/^src\/ui\/hud\/guestTags\.ts$|^src\/ui\/core\/guestNames\.ts$/, ['guests']],
   [/^src\/ui\/hud\/(hireTip|serveHints|serveNext|carryHint)\.ts$/, ['hire', 'rail']],
   [/^src\/ui\/hud\/|^src\/i18n\/(vi|en)\/hud\.ts$/, HUD_PARTS],
-  [/^src\/ui\/panels\/tasks\.ts$|^src\/ui\/weekGoal\.ts$|^src\/i18n\/(vi|en)\/panels\/tasks\.ts$/, ['prep', 'p27', 'challenge', 'event:decision', 'day', 'street', 'guests', 'small:panels', 'hire']],
+  [/^src\/ui\/panels\/tasks\.ts$|^src\/ui\/weekGoal\.ts$|^src\/i18n\/(vi|en)\/panels\/tasks\.ts$/, ['prep', 'p27', 'challenge', 'event:decision', 'day', 'street', 'guests:gift', 'small:panels', 'hire']],
   [/^src\/ui\/panels\/inventory\.ts$/, ['prep', 'day', 'hire', 'street', 'small:panels', 'rail']],
   [/^src\/ui\/panels\/menu\.ts$/, ['p25', 'day', 'event:decision', 'street']],
   [/^src\/ui\/panels\/staff\.ts$/, ['p27', 'day', 'hire', 'street']],

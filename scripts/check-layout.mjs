@@ -168,7 +168,7 @@ import { changedFiles, partsFor } from './lib/layout-parts.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { foreignBuildError, isOwnBuild, withPreview } from './lib/preview.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
-import { spaceLetters, textFaults } from './lib/text-faults.mjs';
+import { linuxWidths, spaceLetters, textFaults } from './lib/text-faults.mjs';
 import { catalogueRegex, loadCatalogue, matchesCatalogue } from './lib/i18n.mjs';
 import { clockOf, loadSim, newGame, playDay, playFirstDay, playToReport, saveText } from './lib/saves.mjs';
 
@@ -244,6 +244,13 @@ const LM = (key, text, ranges, fixed) => matchesCatalogue(i18n.formatMessage, LO
  * with it here shows what has no room left before CI does. Unset = none.
  */
 const LETTER_SPACING = process.env.LAYOUT_LETTER_SPACING;
+/**
+ * On a Mac every text gets the width it has on the CI runner before it is
+ * measured (linuxWidths), so a line too long for CI is red here first.
+ * LAYOUT_FONTS=native measures the machine's own widths.
+ */
+const FONTS = process.env.LAYOUT_FONTS ?? (process.platform === 'darwin' && !LETTER_SPACING ? 'linux' : 'native');
+if (!['linux', 'native'].includes(FONTS)) throw new Error(`LAYOUT_FONTS must be linux or native, not ${FONTS}`);
 if (!['small', 'medium', 'large'].includes(TEXT_SIZE)) throw new Error(`LAYOUT_TEXT_SIZE must be small, medium or large, not ${TEXT_SIZE}`);
 const TEXT_SIZE_LABEL = { small: 'Nhỏ 100 %', medium: 'Vừa 115 %', large: 'Lớn 130 %' }[TEXT_SIZE];
 /** --font-scale of LAYOUT_TEXT_SIZE (src/save/settings.ts TEXT_SCALES). */
@@ -314,7 +321,8 @@ async function startPreview() {
 }
 
 /** Waits for the finite CSS animations (panel slide-in, report drop) to end, then two frames. */
-function settle(page) {
+async function settle(page) {
+  if (FONTS === 'linux') await page.evaluate(linuxWidths);
   return page.evaluate(async () => {
     const running = document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity);
     await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 3000))]);
@@ -1428,6 +1436,18 @@ function guestTagFaults(eps) {
   return { fails, tags: tags.map((t) => `${t.name} ${Math.round(t.r.right)},${Math.round(t.r.bottom)}`), sprites };
 }
 
+/** Waits until the camera, which eases to its place, has stood still for 12 frames; its context has observeThree. */
+async function cameraStill(page) {
+  await page.waitForFunction(() => {
+    const now = [...window.__mediaCamera.matrixWorldInverse.elements, ...window.__mediaCamera.projectionMatrix.elements];
+    const was = window.__cameraWas;
+    window.__cameraWas = now;
+    window.__cameraFrames = was && now.every((v, i) => Math.abs(v - was[i]) < 1e-4) ? window.__cameraFrames + 1 : 0;
+    return window.__cameraFrames >= 12;
+  });
+  await page.evaluate(() => void (window.__cameraFrames = 0));
+}
+
 /** #246: the name tags of two guests side by side, as the camera zooms and turns. */
 async function checkGuestTags(browser, viewport, name, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
@@ -1445,8 +1465,7 @@ async function checkGuestTags(browser, viewport, name, save, results) {
     ];
     for (const [view, move, both] of views) {
       await move();
-      // The camera eases to its place.
-      await sleep(900);
+      await cameraStill(page);
       await shot(page, `guests-${name}-${view}-${size}`);
       const m = await page.evaluate(guestTagFaults, EPS);
       const fails = [...m.fails];
@@ -2210,6 +2229,7 @@ async function checkP27Panels(browser, viewport, saves, results) {
   {
     const { context, page } = await resumeSave(browser, viewport, saves.tasks, 'nav.dock');
     try {
+      await setSpeed4(page);
       await openPanel(page, 'tasks');
       // The cups run low a few game minutes after 09:00: step 2 then has its longest text and its button.
       await page.locator(`${panel} [data-task="restock"] [data-action="apply-restock"]`).waitFor();
@@ -2630,9 +2650,17 @@ const WAITING_VIEWPORTS = [
 /** A button of the Main Menu by its action (mainMenu.ts), the one on show. */
 const menuButton = (action) => `nav.w-menu [data-action="${action}"]:visible`;
 
-/** Waits until the camera is in the shop and the HUD has slid in (#263, src/ui/core/opening.ts). */
+/**
+ * Waits until the camera is in the shop and the HUD has slid in (#263, src/ui/core/opening.ts).
+ * The way in takes 1.2 s, 2.35 s in a new game, and nothing is measured on it: a key ends it, as it
+ * does for a player (watchSkip). F8 has no other use; the sim stands still until the camera is in.
+ */
 async function inShop(page) {
-  await page.waitForFunction(() => !document.documentElement.matches('.is-opening, .hud-in') && document.querySelector('.hud:not([hidden])'), null, { timeout: 15_000 });
+  await page.waitForFunction(() => {
+    const html = document.documentElement;
+    if (html.matches('.is-opening')) for (const type of ['keydown', 'keyup']) html.dispatchEvent(new KeyboardEvent(type, { key: 'F8', code: 'F8', bubbles: true, cancelable: true }));
+    return !html.matches('.is-opening, .hud-in') && document.querySelector('.hud:not([hidden])');
+  }, null, { timeout: 15_000 });
 }
 
 const THREE_CHUNK = /\/assets\/three-[^/]+\.js$/;
@@ -5250,6 +5278,7 @@ async function main() {
   console.log(`Ngôn ngữ: ${LOCALE} (LAYOUT_LOCALE hoặc --locale)`);
   console.log(`Số phần chạy cùng lúc: ${LIMIT} (LAYOUT_JOBS)`);
   i18n = await loadCatalogue(ROOT);
+  console.log(`Bề rộng chữ: ${FONTS === 'linux' ? 'như CI (Linux)' : 'của máy này'} (LAYOUT_FONTS)`);
   if (LETTER_SPACING) console.log(`Giãn chữ: ${LETTER_SPACING} (LAYOUT_LETTER_SPACING)`);
   const open = async () => {
     const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
