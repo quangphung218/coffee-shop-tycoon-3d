@@ -72,7 +72,7 @@ function loadSlot1(root: HTMLElement): void {
 }
 
 describe('E-20 collect-payment and clean labels', () => {
-  it('"Chạm để thu tiền" only over a table with cash, then "Chạm để dọn" over a dirty one', () => {
+  it('"Bấm để thu tiền" only over a table with cash, then "Bấm để dọn" over a dirty one', () => {
     const storage = createMemoryStorage();
     storage.setItem(SERVE_HINT_KEY, 'order,brew,serve');
     const located: ServeHintTarget[] = [];
@@ -89,15 +89,15 @@ describe('E-20 collect-payment and clean labels', () => {
 
     a!.cash = 30000;
     s.update();
-    expect(shownHint(root)).toBe('Chạm để thu tiền');
-    expect(SERVE_HINT_TEXT.collect).toBe('Chạm để thu tiền');
+    expect(shownHint(root)).toBe('Bấm để thu tiền');
+    expect(SERVE_HINT_TEXT.collect).toBe('Bấm để thu tiền');
     expect(located.at(-1)).toEqual({ kind: 'table', id: a!.id });
     expect(s.dispatch(commandForHit(s.state!, { kind: 'table', tableId: a!.id })!)).toBe(true);
     s.update();
-    expect(shownHint(root)).not.toBe('Chạm để thu tiền');
+    expect(shownHint(root)).not.toBe('Bấm để thu tiền');
 
-    // Collect done: the dirty table gets "Chạm để dọn".
-    expect(shownHint(root)).toBe('Chạm để dọn');
+    // Collect done: the dirty table gets "Bấm để dọn".
+    expect(shownHint(root)).toBe('Bấm để dọn');
     expect(located.at(-1)).toEqual({ kind: 'table', id: b!.id });
     expect(s.dispatch(commandForHit(s.state!, { kind: 'table', tableId: b!.id })!)).toBe(true);
     s.update();
@@ -177,7 +177,7 @@ describe('E-20 day-1 walkout toast fold', () => {
     s.update();
     expect(angryToasts(s)).toHaveLength(0);
     expect(counter.hidden).toBe(false);
-    expect(counter.textContent).toBe('Khách bỏ đi: 3 · chạm khách có bong bóng để nhận order');
+    expect(counter.textContent).toBe('Khách bỏ đi: 3 · bấm khách có bong bóng để nhận order');
     expect(counter.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
     // No modal opened for it.
     expect(root.querySelectorAll('[role="dialog"], dialog')).toHaveLength(dialogs);
@@ -218,7 +218,7 @@ describe('UX-510 day-1 walkout counter says what to do', () => {
     s.handleEvents([{ type: 'angry', customerId: 2 }]);
     s.update();
     const counter = root.querySelector<HTMLElement>('.walkout-count')!;
-    expect(counter.textContent).toBe('Khách bỏ đi: 2 · chạm khách có bong bóng để nhận order');
+    expect(counter.textContent).toBe('Khách bỏ đi: 2 · bấm khách có bong bóng để nhận order');
 
     const hint = root.querySelector<HTMLElement>('.serve-hint')!;
     until(s, () => s.state!.customers.some((c) => c.state === 'queueing'));

@@ -225,26 +225,66 @@
       #street:is(.has-box, .is-dawn) {
         --box-in: 1;
       }
-      /* The menu stands on the left (ui.css): the door in the middle of the rest. */
+      /* On its side the street has a picture of its own (street-*-wide.webp): the whole shop front,
+         from the sky over the roof to the grass before the far pavement. --m is a metre: the height
+         of the screen decides, and a very wide one gets a larger street, so the picture always
+         covers it. The menu stands on the left (ui.css), --card-w wide and --menu-x from the edge. */
       @media (orientation: landscape) {
+        html {
+          --card-w: 440px;
+          --menu-x: 8vw;
+          --m: max(12vh, 70px, 100vw / 19.3);
+        }
         #street {
-          --door-x: calc(54vw + 220px);
-          --art-w: max(75vh, 108vw + 440px);
+          --art-w: calc(var(--m) * 9.1836);
+          --door-y: 40.5vh;
+          /* The door: in the middle of the rest, or further left so that the right end of the front
+             shows; never under the card, and never so far aside that the picture ends before an edge. */
+          --door-x: max(
+            min(var(--menu-x) + var(--card-w) + var(--m) * 1.9, 100vw - var(--m)),
+            100vw - var(--m) * 7.5,
+            min((100vw + var(--menu-x) + var(--card-w)) / 2, 100vw - var(--m) * 4.75, var(--m) * 12.9)
+          );
+          /* With a delivery its box, which reaches 1.82 m to the right, shows too (a phone on its side). */
+          --at-x: calc(var(--door-x) + var(--box-in, 0) * min(0px, 100vw - 4px - var(--m) * 1.82 - var(--door-x)));
         }
         .street-art {
-          --to: min(var(--art-w), 142vw);
-          --w: calc(var(--art-w) + var(--box-in, 0) * (var(--to) - var(--art-w)));
-          --y: calc(var(--w) * -0.4533);
-          top: calc(var(--y) + var(--box-in, 0) * min(0px, 100vh - 12px - env(safe-area-inset-bottom, 0px) - var(--w) * 0.4573));
+          top: calc(var(--door-y) - var(--art-w) * 0.65333);
           bottom: auto;
-          left: calc(var(--door-x) + var(--box-in, 0) * min(0px, 71vw - var(--door-x)));
-          width: var(--w);
+          left: var(--at-x);
+        }
+        /* 20.6 × 8.4 m, the door 13 m from the left and 3.4 m from the top. */
+        .street-pic,
+        .street-dawn {
+          position: absolute;
+          inset: auto;
+          top: 21.233%;
+          left: -91.555%;
+          width: 224.31%;
+          height: 68.6%;
         }
         .bulbs {
           top: max(12px, env(safe-area-inset-top, 0px));
           bottom: auto;
           left: var(--door-x);
           width: min(92vw - 480px, 560px);
+        }
+      }
+      /* Where the card would cover the left end of the front, it stands nearer to the edge. */
+      @media (min-width: 1000px) and (min-height: 501px) and (orientation: landscape) {
+        html {
+          --menu-x: clamp(28px, 100vw - var(--card-w) - var(--m) * 9.6, 8vw);
+        }
+      }
+      /* The menu and its text are larger from here on (--px in tokens.css). */
+      @media (min-width: 1920px) and (min-height: 900px) and (orientation: landscape) {
+        html {
+          --card-w: 528px;
+        }
+      }
+      @media (min-width: 2400px) and (min-height: 1200px) and (orientation: landscape) {
+        html {
+          --card-w: 616px;
         }
       }
       /* A small screen on its side, where the menu would cover them: at the top,
@@ -254,6 +294,26 @@
           top: calc(env(safe-area-inset-top, 0px) + 10px);
           left: 50%;
           width: min(92vw, 400px);
+        }
+      }
+      /* With room for it, the bulbs are those on the wall of the picture and of the 3D scene: one string,
+         not two. 1 unit of the drawing is 1 cm; --bx and --by (boot script) are where BULB_SPOTS of
+         src/render/scene/opening.ts puts a bulb, seen from the street (STREET_VIEW in camera.ts). */
+      @media (orientation: landscape) and (min-width: 1000px) and (min-height: 501px) {
+        html:not(.bulb-room) .bulbs {
+          top: var(--door-y);
+          left: var(--at-x);
+          width: calc(var(--m) * 5);
+          transform: none;
+        }
+        html:not(.bulb-room) .bulbs path {
+          display: none;
+        }
+        html:not(.bulb-room) .bulbs circle {
+          cx: var(--bx);
+          cy: var(--by);
+          r: 5.6px;
+          stroke-width: 1.2;
         }
       }
       /* Ván mới and Tải game while the scene loads (menuShell.ts): over the form. */
@@ -593,10 +653,21 @@
           worker = navigator.serviceWorker;
         } catch (e) {} // an iframe with sandbox: no worker there
         var cached = !!(worker && worker.controller);
+        // One file for a screen on its side, another for one held upright; the other only when it turns.
+        var sideways = window.matchMedia ? window.matchMedia('(orientation: landscape)') : null;
         var showPicture = function () {
-          pic.src = evening ? './street-evening.webp' : './street-day.webp';
-          if (night) dawn.src = './street-day.webp';
+          var end = sideways && sideways.matches ? '-wide.webp' : '.webp';
+          pic.src = (evening ? './street-evening' : './street-day') + end;
+          if (night) dawn.src = './street-day' + end;
         };
+        if (sideways && sideways.addEventListener)
+          sideways.addEventListener('change', function () {
+            if (!pic.isConnected || !pic.src) return;
+            // The gradient shows until the other one is in: this one would be stretched.
+            pic.classList.remove('is-in');
+            dawn.classList.remove('is-in');
+            showPicture();
+          });
         if (cached) {
           showPicture();
           // `optional` faces (fonts.css) are used only when they are there for the menu's first paint.
@@ -630,6 +701,13 @@
         // Bulbs: share p (0–1) of the whole load, at `now` percent. All 18 only when the shop is ready.
         var bulbs = document.getElementById('bulbs');
         var bulb = bulbs ? bulbs.querySelectorAll('circle') : [];
+        // On the wall of a wide screen (.bulbs in the style above): from the door outwards, so that
+        // the ones the menu may cover light up last.
+        for (var b = 0; b < bulb.length; b++) {
+          var out = (b % 2 ? -1 : 1) * (1.45 + (b >> 1) * 0.38);
+          bulb[b].style.setProperty('--bx', (out * 95.53 - 14.8).toFixed(1) + 'px');
+          bulb[b].style.setProperty('--by', (out * 3.83 + 6.2 + ((b >> 1) % 2) * 4.96).toFixed(1) + 'px');
+        }
         if (bulbs && T.bar) bulbs.setAttribute('aria-label', T.bar);
         var still = (saved && saved.reducedMotion === 'reduce') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
         var day = 0;

@@ -1,6 +1,7 @@
 import type { Command, GameState, Order } from '../../sim/types';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
+import { tapWords } from '../core/keyHint';
 
 /**
  * E-30 (T-111): a brewed drink left on the counter with nobody carrying it
@@ -12,7 +13,7 @@ import { t } from '../core/i18n';
  */
 
 /** The pill's text in the locale of the page load (Vietnamese); createCarryHint reads the catalogue when it builds the pill. */
-export const CARRY_HINT_TEXT = t('hud.carryHint');
+export const CARRY_HINT_TEXT = t('hud.carryHint', tapWords());
 
 /**
  * Game minutes a ready drink waits before the pill: a working server picks a
@@ -53,7 +54,7 @@ export function createCarryHint(dispatch: (cmd: Command) => boolean): CarryHint 
   /** Ready order id → game minute it was first seen ready and not carried. */
   const since = new Map<number, number>();
 
-  const label = h('span', { text: t('hud.carryHint') });
+  const label = h('span', { text: t('hud.carryHint', tapWords()) });
   const el = h(
     'button',
     {
@@ -81,7 +82,7 @@ export function createCarryHint(dispatch: (cmd: Command) => boolean): CarryHint 
       return orderId;
     },
     relabel() {
-      label.textContent = t('hud.carryHint');
+      label.textContent = t('hud.carryHint', tapWords());
     },
     reset() {
       since.clear();

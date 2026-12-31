@@ -178,7 +178,7 @@ describe('Uncarried drink pill', () => {
     setStaff(state, ['barista']);
     const { root, shell: s } = boot();
     s.startGame(state);
-    expect(CARRY_HINT_TEXT).toBe('Ly đã pha xong, chạm để mang ra hoặc thuê người phục vụ');
+    expect(CARRY_HINT_TEXT).toBe('Ly đã pha xong, bấm để mang ra hoặc thuê người phục vụ');
     expect(CARRY_HINT_TEXT).not.toMatch(EMOJI);
     // Stock for both days, so the barista keeps brewing.
     for (const item of state.inventory) item.qty = 100_000;

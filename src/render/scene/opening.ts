@@ -22,6 +22,8 @@ export interface OpeningPose {
   box?: boolean;
   /** Nothing moves on the street (the night between two days): drawn only when the pose changes. */
   still?: boolean;
+  /** Bulbs lit so far, from the door outwards, while the page still counts them; all without it. */
+  lit?: number;
 }
 
 export const ROOF_HEIGHT = 1.75;
@@ -36,7 +38,14 @@ const SKY_Z = -14;
 /** Metres over the ground at which the sky has its high colour. */
 const SKY_FADE = 9;
 const SKY = { day: [0xffd9b0, 0xa9d6e8], evening: [0xf29a7a, 0x3a3f78] } as const;
-const BULBS_EACH_SIDE = 9;
+export const BULBS = 18;
+/** Neighbour rows of the roof overlap; every other one lies this much higher, or both would be drawn in one plane, m. */
+const ROW_STEP = 0.012;
+
+/** Where bulb `i` hangs: metres to the right of the door and over the ground. From the door outwards, right and left in turn: index.html lights its bulbs in this order at these places. */
+export const bulbSpot = (i: number): { x: number; y: number } => ({ x: (i % 2 ? -1 : 1) * (1.45 + (i >> 1) * 0.38), y: 2.12 - ((i >> 1) % 2) * 0.05 });
+/** The bulbs hang this far out of the wall. */
+export const BULB_OUT = 0.3;
 
 export const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 export const smooth = (v: number): number => {
@@ -62,7 +71,7 @@ function gable(x: number, back: number, front: number): BufferGeometry {
 }
 
 /** The roof over the building, its front edge behind the sign, which it passes on the way up. */
-function roofParts(layout: ShopLayout): { solid: BufferGeometry; glass: BufferGeometry } {
+export function roofParts(layout: ShopLayout): { solid: BufferGeometry; glass: BufferGeometry } {
   const room = buildingArea(layout);
   const back = room.minZ - WALL_THICKNESS;
   const front = room.maxZ + WALL_THICKNESS - 0.4;
@@ -74,7 +83,7 @@ function roofParts(layout: ShopLayout): { solid: BufferGeometry; glass: BufferGe
   const parts: BufferGeometry[] = [];
   for (let i = 0; i < ROOF_ROWS; i++) {
     const t = (i + 0.5) / ROOF_ROWS;
-    const y = WALL_HEIGHT + t * ROOF_HEIGHT;
+    const y = WALL_HEIGHT + t * ROOF_HEIGHT + (i % 2) * ROW_STEP;
     const color = ROOF_COLORS[i % 2]!;
     parts.push(part(box(width, 0.08, row), color, cx, y, front - t * half, 0, tilt), part(box(width, 0.08, row), color, cx, y, back + t * half, 0, -tilt));
   }
@@ -95,6 +104,9 @@ function roofParts(layout: ShopLayout): { solid: BufferGeometry; glass: BufferGe
   for (let i = 0; i < 6; i++) parts.push(part(new IcosahedronGeometry(0.09, 0), i % 2 ? PALETTE.coral : PALETTE.plant, dx - 0.35 + i * 0.14, dy - 0.03, dz + 0.12));
   return { solid: merge(parts), glass: merge([part(box(0.62, 0.58, 0.08), 0xffd9a0, dx, dy + 0.3, dz + 0.01)]) };
 }
+
+/** Above every crown of treeParts, m. */
+const TREES_TOP = 7.2;
 
 function treeParts(x: number): BufferGeometry {
   const parts: BufferGeometry[] = [];
@@ -126,7 +138,7 @@ export class OpeningView {
   private readonly root = new Group();
   private readonly roof = new Group();
   private readonly backdrop = new Group();
-  private readonly trees = new Mesh(new BufferGeometry(), SHARED_MATERIAL);
+  readonly trees = new Mesh(new BufferGeometry(), SHARED_MATERIAL);
   private readonly roofMesh = new Mesh(new BufferGeometry(), SHARED_MATERIAL);
   private readonly roofGlass = new Mesh(new BufferGeometry(), GLASS_MATERIAL);
   private readonly bulbs = new Mesh(new BufferGeometry(), GLOW_MATERIAL);
@@ -177,8 +189,13 @@ export class OpeningView {
     // The bulbs hang on the wall.
     this.bulbs.position.y = -wallDrop(k) * WALL_HEIGHT;
     this.bulbs.visible = k < 0.85;
+    const { geometry } = this.bulbs;
+    geometry.setDrawRange(0, pose.lit === undefined ? Infinity : (geometry.getAttribute('position').count / BULBS) * pose.lit);
     this.backdrop.position.z = SKY_Z - 90 * k * k;
-    this.trees.scale.y = Math.max(0.001, 1 - smooth(k * 2 - 0.6));
+    // Down through the lawn: pressed flat they would lie on it as green discs.
+    const down = smooth(k * 2 - 0.6);
+    this.trees.position.y = -TREES_TOP * down;
+    this.trees.visible = down < 1;
     const evening = eveningFactor(minute);
     this.warm.opacity = 0.97 * evening * (1 - smooth(k * 2 - 1));
     this.stars.material.opacity = evening;
@@ -215,9 +232,12 @@ export class OpeningView {
     set(this.box, boxParts(layout.door.x));
     const front = buildingArea(layout).maxZ + WALL_THICKNESS;
     const bulbs: BufferGeometry[] = [];
-    for (const side of [-1, 1])
-      for (let i = 0; i < BULBS_EACH_SIDE; i++) bulbs.push(part(new IcosahedronGeometry(0.055, 0), PALETTE.bulb, layout.door.x + side * (1.45 + i * 0.42), 2.12 - (i % 2) * 0.05, front + 0.3));
+    for (let i = 0; i < BULBS; i++) {
+      const { x, y } = bulbSpot(i);
+      bulbs.push(part(new IcosahedronGeometry(0.055, 1), PALETTE.bulb, layout.door.x + x, y, front + BULB_OUT));
+    }
     set(this.bulbs, merge(bulbs));
+    this.bulbs.name = 'opening-bulbs';
     const pool = (x: number, w: number): BufferGeometry => new PlaneGeometry(w, 2.6).rotateX(-Math.PI / 2).translate(x, 0.02, front + 1.4);
     set(this.glow, merge([pool(layout.door.x, 2.4), pool(layout.door.x - 3.2, 2), pool(layout.door.x + 3.2, 2)]));
   }

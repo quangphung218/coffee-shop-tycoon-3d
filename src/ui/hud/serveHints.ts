@@ -5,7 +5,7 @@ import type { Command, GameState, Staff, StaffTaskKind } from '../../sim/types';
 import type { StorageLike } from '../../save/storage';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
-import { keyHint } from '../core/keyHint';
+import { keyHint, tapWords } from '../core/keyHint';
 import { SERVE_NEXT_KEY_LABEL } from './serveNext';
 
 /**
@@ -25,7 +25,7 @@ import { SERVE_NEXT_KEY_LABEL } from './serveNext';
  * Also folds day-1 walkouts: the first "Khách bỏ đi" is a toast, the rest
  * only count up in a small label that says what to do (UX-510). Once the
  * order step is done, a customer left in line for LONG_QUEUE_MINUTES brings
- * the "Chạm để nhận order" label back, once per run, until the next order.
+ * the "Bấm để nhận order" label back, once per run, until the next order.
  */
 
 export type ServeHintStep = 'order' | 'brew' | 'serve' | 'collect' | 'clean';
@@ -34,19 +34,19 @@ const MAIN_STEPS: readonly ServeHintStep[] = ['order', 'brew', 'serve', 'collect
 /** Each step's label, read from the catalogue in the current locale (#134). */
 export const SERVE_HINT_TEXT: Readonly<Record<ServeHintStep, string>> = {
   get order() {
-    return t('hud.serveHint.order');
+    return t('hud.serveHint.order', tapWords());
   },
   get brew() {
-    return t('hud.serveHint.brew');
+    return t('hud.serveHint.brew', tapWords());
   },
   get serve() {
-    return t('hud.serveHint.serve');
+    return t('hud.serveHint.serve', tapWords());
   },
   get collect() {
-    return t('hud.serveHint.collect');
+    return t('hud.serveHint.collect', tapWords());
   },
   get clean() {
-    return t('hud.serveHint.clean');
+    return t('hud.serveHint.clean', tapWords());
   },
 };
 /** Game minutes in line after which the order label comes back once (UX-510); half of BASE_PATIENCE (40). */
@@ -259,13 +259,13 @@ export function createServeHints(
       if (state.day !== 1) return true;
       walkouts += 1;
       if (walkouts === 1) return true;
-      walkoutEl.textContent = t('hud.serveHint.walkouts', { n: walkouts });
+      walkoutEl.textContent = t('hud.serveHint.walkouts', { n: walkouts, ...tapWords() });
       return false;
     },
     relabel() {
       // The next update writes the label again, in the new language (#134).
       if (shown !== null) text.textContent = SERVE_HINT_TEXT[shown];
-      if (walkouts >= 2) walkoutEl.textContent = t('hud.serveHint.walkouts', { n: walkouts });
+      if (walkouts >= 2) walkoutEl.textContent = t('hud.serveHint.walkouts', { n: walkouts, ...tapWords() });
     },
     update(state, covered) {
       const counted = walkouts >= 2 && !!state && !covered && state.day === 1;

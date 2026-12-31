@@ -9,15 +9,15 @@ const SCRIPT = /<script>([\s\S]*?)<\/script>/.exec(INDEX_HTML)![1]!;
 type Save = { savedAt: number; state: { phase: string; minute: number } } | string;
 
 /** Runs the boot script at `hour` over `saves`; the picture asked for. */
-function pictureAt(hour: number, saves: Save[], broken = false): string {
-  const { early, late } = visit(hour, saves, broken);
+function pictureAt(hour: number, saves: Save[], broken = false, wide?: boolean): string {
+  const { early, late } = visit(hour, saves, broken, null, wide);
   // A first visit asks for it only after the menu's script has run.
   expect(early).toBeUndefined();
   return late;
 }
 
 /** The same: the picture asked for by the script itself (`early`) and in the end, and what goes on <html> and in <head>. */
-function visit(hour: number, saves: Save[], broken = false, controller: object | null = null): { early: unknown; late: string; root: string[]; preloads: string[] } {
+function visit(hour: number, saves: Save[], broken = false, controller: object | null = null, wide?: boolean): { early: unknown; late: string; root: string[]; preloads: string[] } {
   const root: string[] = [];
   const preloads: string[] = [];
   let loaded = (): void => undefined;
@@ -51,7 +51,10 @@ function visit(hour: number, saves: Save[], broken = false, controller: object |
   }
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   new Function('window', 'document', 'localStorage', 'navigator', 'location', 'setTimeout', 'Date', SCRIPT.replace('fonts: []', "fonts: ['assets/nunito-x.woff2']"))(
-    { addEventListener: (type: string, fn: () => void) => type === 'DOMContentLoaded' && (loaded = fn) },
+    {
+      addEventListener: (type: string, fn: () => void) => type === 'DOMContentLoaded' && (loaded = fn),
+      ...(wide !== undefined && { matchMedia: (q: string) => ({ matches: q.includes('landscape') && wide, addEventListener: () => undefined }) }),
+    },
     document,
     storage,
     { serviceWorker: { controller } },
@@ -63,12 +66,23 @@ function visit(hour: number, saves: Save[], broken = false, controller: object |
 const save = (savedAt: number, phase: string, minute: number): Save => ({ savedAt, state: { phase, minute } });
 
 describe('street picture (#263)', () => {
-  it('has a day and an evening WebP of at most 20 KB', () => {
-    for (const name of ['day', 'evening']) {
+  it('has a day and an evening WebP of at most 20 KB upright and 40 KB for a wide screen', () => {
+    for (const [name, max, size] of [['day', 20, [900, 1200]], ['evening', 20, [900, 1200]], ['day-wide', 40, [2060, 840]], ['evening-wide', 40, [2060, 840]]] as const) {
       const file = `public/street-${name}.webp`;
-      expect(statSync(file).size, file).toBeLessThanOrEqual(20 * 1024);
-      expect(readFileSync(file, 'latin1').slice(8, 12)).toBe('WEBP');
+      expect(statSync(file).size, file).toBeLessThanOrEqual(max * 1024);
+      const bytes = readFileSync(file, 'latin1');
+      expect(bytes.slice(8, 12)).toBe('WEBP');
+      // A VP8 key frame: its width and height after the start code.
+      const at = bytes.indexOf('\x9d\x01\x2a') + 3;
+      const u14 = (i: number): number => (bytes.charCodeAt(i) | (bytes.charCodeAt(i + 1) << 8)) & 0x3fff;
+      expect([u14(at), u14(at + 2)], file).toEqual(size);
     }
+  });
+
+  it('asks for the one picture that fits how the screen is held (QA-001)', () => {
+    expect(pictureAt(10, [], false, true)).toBe('day-wide');
+    expect(pictureAt(20, [], false, true)).toBe('evening-wide');
+    expect(pictureAt(20, [], false, false)).toBe('evening');
   });
 
   it('follows the device with no day in progress', () => {

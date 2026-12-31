@@ -46,6 +46,8 @@ export interface OpeningParts {
   fade(ms: number): void;
   /** Rings the door bell; false while the sound is not running yet. */
   ring(): boolean;
+  /** The street stands as in the still picture until then: the bulbs of the page lie on those of the scene. Defaults to at once. */
+  settled(): boolean;
   /** The shop is the player's now. */
   arrived(): void;
   now?(): number;
@@ -129,7 +131,8 @@ export function createOpening(p: OpeningParts): Opening {
     frame() {
       const t = seconds();
       if (mode === 'street') {
-        grow = p.still() ? 1 : 1 + GROW * clamp01(t / GROW_S);
+        if (!p.settled()) since = now();
+        grow = p.still() ? 1 : 1 + GROW * clamp01(seconds() / GROW_S);
         p.show({ k: 0, door: 0, grow });
       } else if (mode === 'night') {
         // The screen may have turned: the view follows, and is drawn again only then.

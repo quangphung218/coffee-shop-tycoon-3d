@@ -140,6 +140,6 @@ describe('T-116 Khách quen UX', () => {
   it('UX-413: a week-end next-week line keeps its icon on the first text line', () => {
     const u = css(UI_CSS);
     expect(u).toMatch(/\.wk-next p\s*\{[^}]*align-items:\s*flex-start/);
-    expect(u).toMatch(/\.wk-next p > \.ic\s*\{[^}]*margin-top:\s*calc\(\(1lh - 16px\) \/ 2\)/);
+    expect(u).toMatch(/\.wk-next p > \.ic\s*\{[^}]*margin-top:\s*calc\(\(1lh - calc\(16 \* var\(--px\)\)\) \/ 2\)/);
   });
 });

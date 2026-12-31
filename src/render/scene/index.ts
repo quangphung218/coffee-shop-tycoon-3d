@@ -9,6 +9,7 @@ import { CameraController, type StreetFrame } from './camera';
 import { createDayCycle } from './dayCycle';
 import { BACK_COUNTER_HEIGHT } from './equipment';
 import type { GroundShadows } from './ground';
+import { HoverRing, LOOK_EVERY, hoverSpot } from './hover';
 import { OpeningView, roofProgress, smooth, type OpeningPose } from './opening';
 import { Picker } from './picking';
 import { RenderGate } from './renderGate';
@@ -120,6 +121,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   let shadowSeconds = 0;
   let fading = false;
   let wallsStopped = false;
+  /** A house goes down or comes up, or the ring under the mouse changes. */
+  let easing = false;
   let disposed = false;
   const shadowClock = new ShadowClock();
   const actorsRoot = view.scene.getObjectByName('actors');
@@ -127,6 +130,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   let quality = options.quality ?? 'medium';
   let shadowRig = SHADOWS[quality];
   const ray = new Raycaster();
+  const ndc = new Vector2();
   const projected = new Vector3();
   const handlers = new Set<(cmd: Command) => void>();
   let lastState: GameState | null = null;
@@ -149,6 +153,9 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
   };
   const gate = new RenderGate();
   const pose = new Float64Array(23);
+  const ring = new HoverRing(view.scene);
+  /** The mouse at the last look at what is under it, and seconds since. */
+  const looked = { x: -1, y: -1, for: 0 };
 
   const camera = new CameraController(canvas, {
     cameraKeys: options.cameraKeys,
@@ -156,16 +163,40 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     edgePan: options.edgePan,
     reducedMotion,
     onClick: (x, y) => {
-      if (!lastState || handlers.size === 0) return;
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      if (w <= 0 || h <= 0) return;
-      // People stand in front of the furniture, so they get the click first.
-      ray.setFromCamera(new Vector2((x / w) * 2 - 1, -(y / h) * 2 + 1), camera.camera);
-      const cmd = actors.pick(ray) ?? picker.pick(lastState, x, y, w, h);
+      const cmd = commandAt(x, y);
       if (cmd) for (const handler of handlers) handler(cmd);
     },
   });
+  /** What a click at a canvas point does. */
+  function commandAt(x: number, y: number): Command | null {
+    if (!lastState || handlers.size === 0) return null;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (w <= 0 || h <= 0) return null;
+    // People stand in front of the furniture, so they get the click first.
+    ray.setFromCamera(ndc.set((x / w) * 2 - 1, -(y / h) * 2 + 1), camera.camera);
+    return actors.pick(ray) ?? picker.pick(lastState, x, y, w, h);
+  }
+  /** The hand and the ring where a click would serve someone. True while the ring changes. */
+  function followMouse(state: GameState, dt: number): boolean {
+    const at = camera.hover;
+    looked.for += dt;
+    if (!at) {
+      if (looked.x >= 0) {
+        looked.x = -1;
+        canvas.style.cursor = '';
+        ring.show(null);
+      }
+    } else if (at.x !== looked.x || at.y !== looked.y || looked.for >= LOOK_EVERY) {
+      looked.x = at.x;
+      looked.y = at.y;
+      looked.for = 0;
+      const cmd = commandAt(at.x, at.y);
+      canvas.style.cursor = cmd ? 'pointer' : '';
+      ring.show(cmd && shop.current && hoverSpot(cmd, state, shop.current, (key) => actors.inspect(key)));
+    }
+    return ring.update(dt);
+  }
   const picker = new Picker(camera.camera, shop);
   view.onResize((w, h) => {
     camera.setViewport(w, h);
@@ -208,6 +239,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     actors.update(state, alpha);
     street.setOpening(opening?.k ?? null, opening?.still);
     street.update(lit, alpha, dt);
+    easing = street.clearView(camera.yaw, camera.pitch, shop.extent, dt);
+    easing = followMouse(state, dt) || easing;
     dayCycle.update(lit, alpha, shop.center.x, shop.center.z);
     shop.tintLawn(dayCycle.light.evening);
     ground?.update(actors, dayCycle.light.sunDir);
@@ -300,7 +333,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       pose[20] = cam.quaternion.y;
       pose[21] = cam.quaternion.z;
       pose[22] = cam.quaternion.w;
-      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active || wallsStopped || fading;
+      const moving = relaid || shop.wallsMoving || shop.giftsChanged || upgradeFx.active || wallsStopped || fading || easing;
       if (gate.shouldDraw({ frozen: state.paused, pose, moving })) render(state);
     },
     async prepare(state: GameState, onStep?: (id: PrepareStep, fraction: number) => void): Promise<void> {
@@ -407,6 +440,7 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
       ambient.dispose();
       openingView?.dispose();
       upgradeFx.dispose();
+      ring.dispose();
       disposed = true;
       ground?.dispose();
       shop.dispose();

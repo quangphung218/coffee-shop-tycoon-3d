@@ -22,6 +22,7 @@ Báo cáo mới thêm một hàng vào bảng dưới đây.
 
 | Báo cáo | Nội dung |
 | --- | --- |
+| [reports/p31-desktop-opening.md](reports/p31-desktop-opening.md) | #263 #264 #265, sửa lỗi desktop: màn mở đầu khổ ngang, nhà lân cận, chuột, chữ trên màn từ 1920 px. Thời gian mở game và khung hình so với `60441fa`. |
 | [reports/blender-hair-machine.md](reports/blender-hair-machine.md) | #266 phần 2 và 3, bốn kiểu tóc và máy pha espresso làm bằng Blender: dung lượng, tam giác, thời gian mở game và khung hình so với v0.63.0 và main. |
 | [reports/blender-chair.md](reports/blender-chair.md) | #266 phần 1, ghế làm bằng Blender: dung lượng, tam giác, thời gian mở game và khung hình so với `06391c8`, phần còn lại cho máy pha và tóc. |
 | [reports/street-stories.md](reports/street-stories.md) | #268, chuyện của phố và cách bán của tuần (đang bật): tiêu chí, số màn thứ Hai so với chơi thật, kết quả ở ba mức khó, bốn mẹo hạ mục tiêu, tỉ lệ khách gặp món hết hàng, chỗ khác với issue. |

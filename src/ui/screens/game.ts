@@ -12,6 +12,7 @@ import type { Command, GameEvent, GameState, NamedGuestId } from '../../sim/type
 import { setAnalyticsConsent, wireAnalytics } from '../analyticsEvents';
 import { formatMessage } from '../../i18n/format';
 import { h, isTyping } from '../core/dom';
+import { tapWords } from '../core/keyHint';
 import { currentLocale, t } from '../core/i18n';
 import { newestLines } from '../core/playerNotes';
 import { namedGuestName } from '../core/guestNames';
@@ -21,7 +22,7 @@ import { objectInText } from '../core/objectNames';
 import { icon } from '../core/icons';
 import { formatClock } from '../core/format';
 import type { Refusal } from '../core/deliveryLine';
-import { MAX_TOASTS, Toasts, type ToastInput } from '../core/toast';
+import { Toasts, type ToastInput } from '../core/toast';
 import { createHighExpiryWatch, highExpiryToast, isExpiryNotify } from '../highExpiry';
 import { HIRED_STOCK_TOAST, hiredStockToast, moreStockHelps, resetRegularToasts, toastForEvent, uniformUnlockToast, weekChallengeToast } from '../hud/events';
 import { createHud, HUD_SPEEDS, type Hud } from '../hud/hud';
@@ -92,9 +93,9 @@ export const SPEED_HINT_ACTION = formatMessage('vi', 'screens.game.speedHintActi
 /** Key of the toast of an object a named guest gave (#257). */
 const GUEST_GIFT_TOAST = 'guest-gift';
 /** Added once per run to the first "Khách bỏ đi" toast. */
-export const ANGRY_HINT = formatMessage('vi', 'screens.game.angryHint');
+export const ANGRY_HINT = formatMessage('vi', 'screens.game.angryHint', tapWords());
 /** The same line on day 1, which teaches self-service: no hiring yet (UX-501). */
-export const ANGRY_HINT_DAY1 = formatMessage('vi', 'screens.game.angryHintDay1');
+export const ANGRY_HINT_DAY1 = formatMessage('vi', 'screens.game.angryHintDay1', tapWords());
 /** Day 1: the "Khách bỏ đi" toast hides by itself after this long (UX-306). */
 export const DAY1_WALKOUT_TOAST_MS = 6000;
 /** A save refused because the running game holds values a save cannot (#86); the slot keeps its last good save. */
@@ -390,8 +391,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       screens.show('bankrupt');
     }
     report.update(state, state?.phase === 'report' && screens.current === null);
-    // Over the report one toast at most; its footer already says the day was saved.
-    toasts.limit = report.visible ? 1 : MAX_TOASTS;
+    // None over the report, the week summary or the night after them; the footer already says the day was saved.
+    // They are lost with the page (Nhận hàng, a closed tab), so the report itself says what the evening opened (levelUpBand).
+    // A bankrupt run has no morning to wait for: its screen says at once why a save did not load.
+    toasts.hold = state?.phase === 'report' && !state.bankrupt;
     syncDock();
   }
 
@@ -872,10 +875,10 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
         }
         if (toast && event.type === 'angry' && state.day === 1) toast = { ...toast, visibleMs: DAY1_WALKOUT_TOAST_MS };
         // UX-501: day 1 gets the tap line without hiring; the hire line waits for a later day.
-        if (toast && event.type === 'angry' && state.day === 1) toast = { ...toast, text: `${toast.text ?? ''} ${t('screens.game.angryHintDay1')}`.trim() };
+        if (toast && event.type === 'angry' && state.day === 1) toast = { ...toast, text: `${toast.text ?? ''} ${t('screens.game.angryHintDay1', tapWords())}`.trim() };
         else if (toast && event.type === 'angry' && !angryHinted) {
           angryHinted = true;
-          toast = { ...toast, text: `${toast.text ?? ''} ${t('screens.game.angryHint')}`.trim() };
+          toast = { ...toast, text: `${toast.text ?? ''} ${t('screens.game.angryHint', tapWords())}`.trim() };
         }
         // #239: more guests come after a day-1 hire, so its toast says so and leads to the stock step.
         const hired = hiredStockToast(event, state);
@@ -943,7 +946,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       screens.show('load');
       load.receive(payload);
     },
-    transferWaiting: () => toasts.show({ key: 'transfer', replace: true, level: 'info', icon: 'i-load', title: t('loadGame.link.waiting'), text: t('loadGame.link.waitingText'), visibleMs: 8000 }),
+    transferWaiting: () => toasts.show({ key: 'transfer', now: true, replace: true, level: 'info', icon: 'i-load', title: t('loadGame.link.waiting'), text: t('loadGame.link.waitingText'), visibleMs: 8000 }),
     linkPending: () => load.linkPending(),
     updateReady(take) {
       takeUpdate = take;

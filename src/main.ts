@@ -63,6 +63,17 @@ function clearStreet(): void {
   street.classList.add('is-gone');
 }
 
+/**
+ * The bulbs lit so far, while those of the page lie on those of the scene (the same query as `.bulbs` in index.html);
+ * undefined once they are gone, or where they hang apart. The canvas covers the page's for a moment: without this all
+ * 18 would light up in the scene and some go out again.
+ */
+function bulbsOnWall(): number | undefined {
+  const bulbs = document.getElementById('bulbs');
+  if (!bulbs || typeof matchMedia !== 'function' || !matchMedia('(orientation: landscape) and (min-width: 1000px) and (min-height: 501px)').matches) return undefined;
+  return document.documentElement.classList.contains('bulb-room') ? undefined : bulbs.querySelectorAll('.is-lit').length;
+}
+
 const clearBulbs = (): void => document.getElementById('bulbs')?.remove();
 
 /** True when the site answers, i.e. the network is back. */
@@ -159,7 +170,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
   const createWayIn = (m: ShopModule): Opening =>
     m.createOpening({
       html: document.documentElement,
-      show: (pose) => world?.setOpening(pose && { ...pose, box: boxAtDoor, frame: streetFrame() }),
+      show: (pose) => world?.setOpening(pose && { ...pose, box: boxAtDoor, lit: bulbsOnWall(), frame: streetFrame() }),
       still: () => world?.reducedMotion() ?? false,
       // Not CSS: ui.css cuts its animations to 1 ms with less motion.
       fade: (ms) => void canvas.animate([{ opacity: 0 }, { opacity: 1 }], ms),
@@ -168,6 +179,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         audio.play('doorbell');
         return true;
       },
+      settled: () => document.getElementById('bulbs') === null,
       // The HUD could not take the focus while it was hidden.
       arrived: () => game?.focusShop(),
     });
@@ -374,7 +386,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
       reducedMotion: s.reducedMotion === 'reduce',
     });
     // From the street at once: prepare() warms up what the menu shows.
-    if (opening) w.setOpening({ k: 0, door: 0, grow: 1, frame: streetFrame() });
+    if (opening) w.setOpening({ k: 0, door: 0, grow: 1, lit: bulbsOnWall(), frame: streetFrame() });
     scene.setComponent('world', { status: 'done' });
     at('shaders');
     // Clicks in the scene go through the same dispatch as the UI.

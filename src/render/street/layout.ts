@@ -423,6 +423,46 @@ export function buildingLots(): BuildingLot[] {
   return lots;
 }
 
+/** A ground rectangle (the shop with its patio). */
+export interface GroundRect {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** A house that is lowered keeps this much, m: its place in the row still shows. */
+export const LOT_STUB = 0.4;
+
+/**
+ * How high `lot` may stand so that it hides nothing of `shop` from a camera at `yaw` and `pitch`: its full height
+ * unless it stands between the two. Its top hides the ground behind it as far as height / tan(pitch), and `s` metres
+ * behind it, along the view, the shop begins.
+ */
+export function clearHeight(lot: BuildingLot, shop: Readonly<GroundRect>, yaw: number, pitch: number): number {
+  // The way the camera looks over the ground.
+  const dx = -Math.sin(yaw);
+  const dz = -Math.cos(yaw);
+  // The lot moved along it meets the shop where its centre meets the shop grown by half a lot.
+  let enter = 0;
+  let leave = Infinity;
+  for (const [at, d, min, max] of [
+    [lot.x, dx, shop.minX - lot.width / 2, shop.maxX + lot.width / 2],
+    [lot.z, dz, shop.minZ - lot.depth / 2, shop.maxZ + lot.depth / 2],
+  ] as const) {
+    if (Math.abs(d) < 1e-6) {
+      if (at < min || at > max) return lot.height;
+      continue;
+    }
+    const a = (min - at) / d;
+    const b = (max - at) / d;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.min(leave, Math.max(a, b));
+  }
+  if (leave < enter) return lot.height;
+  return Math.min(lot.height, Math.max(LOT_STUB, enter * Math.tan(pitch)));
+}
+
 /** Kind and spot of a kerb prop. The first half of the list is every other prop, kept on low quality. */
 export interface PropSpot {
   kind: 'tree' | 'lamp';
@@ -450,6 +490,9 @@ export function propSpots(): PropSpot[] {
   for (const p of all) (seen[p.kind]++ % 2 === 0 ? first : rest).push(p);
   return first.concat(rest);
 }
+
+/** The lamp across the road that stands before the shop front in the street view of the menu (STREET_VIEW in scene/camera.ts): it is not there until the houses are. */
+export const inStreetView = (s: PropSpot): boolean => s.kind === 'lamp' && !s.facesPlusZ && Math.abs(s.x - 2.5) < 1;
 
 /** Rain falls inside this box around the shop and the street. */
 export const RAIN_BOX = { minX: -22, maxX: 22, minZ: -8, maxZ: 28, top: 14 } as const;

@@ -276,7 +276,7 @@ Trong giờ mở cửa, mục tiêu của ngày giữ lần đo có doanh thu l�
 | Khách chịu giá thường, tuần `rival` | 35 % | 44 % | Người bình thường ở mức Khó mất cúp gần như mọi tuần `rival`. |
 | Khách chịu giá thường, cặp có `rival` | 26 % | 34 % | Với 32 %, `soft` và `hands` lãi gần bằng nhau ở `rival` + `rush`. |
 | Khách không để ý giá, cặp có `feast` | 20 % | 18 % | Với 20 %, quán lớn chọn `high` ở cả hai cặp có `feast`. |
-| Tỉ lệ mục tiêu | 1,20–1,36 theo tuần | 1,106–1,130 theo chuyện | Mô hình gần lãi thật, nên sáu tỉ lệ gần bằng nhau. |
+| Tỉ lệ mục tiêu | 1,20–1,36 theo tuần | 1,106–1,131 theo chuyện | Mô hình gần lãi thật, nên sáu tỉ lệ gần bằng nhau. |
 | Mũ của cỡ quán | −0,08 | 0 một chuyện; 0,01 hai chuyện | Mô hình đã trừ tiền chiến dịch. |
 | Mức Khó | 0,99 | 1,02 | Để từng nhóm ở mức Khó không dễ hơn mức Thường. |
 

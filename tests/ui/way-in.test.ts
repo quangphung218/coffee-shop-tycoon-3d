@@ -14,10 +14,10 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function setup(over: { still?: () => boolean } = {}) {
+function setup(over: { still?: () => boolean; settled?: () => boolean } = {}) {
   let t = 1000;
   const poses: (StreetPose | null)[] = [];
-  const parts = { html: document.documentElement, show: (p: StreetPose | null) => void poses.push(p), still: vi.fn(over.still ?? (() => false)), fade: vi.fn(), ring: vi.fn(() => true), arrived: vi.fn(), now: () => t };
+  const parts = { html: document.documentElement, show: (p: StreetPose | null) => void poses.push(p), still: vi.fn(over.still ?? (() => false)), fade: vi.fn(), ring: vi.fn(() => true), arrived: vi.fn(), now: () => t, settled: over.settled ?? (() => true) };
   const opening = createOpening(parts satisfies OpeningParts);
   const run = (seconds: number): void => {
     for (let i = 0; i < Math.round(seconds * 60); i++) {
@@ -27,6 +27,22 @@ function setup(over: { still?: () => boolean } = {}) {
   };
   return { opening, poses, parts, run };
 }
+
+describe('behind the menu', () => {
+  it('comes closer only once the bulbs of the page are gone: until then they lie on those of the scene', () => {
+    let settled = false;
+    const { opening, poses, run } = setup({ settled: () => settled });
+    opening.street();
+    run(5);
+    expect(poses.at(-1)!.grow).toBe(1);
+    settled = true;
+    run(0.1);
+    expect(poses.at(-1)!.grow).toBeGreaterThan(1);
+    expect(poses.at(-1)!.grow).toBeLessThan(1.01);
+    run(20);
+    expect(poses.at(-1)!.grow).toBeCloseTo(1.04);
+  });
+});
 
 describe('the camera goes in', () => {
   it.each([

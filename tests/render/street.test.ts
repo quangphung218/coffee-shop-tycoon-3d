@@ -1,7 +1,8 @@
-import { Color, DirectionalLight, HemisphereLight, InstancedMesh, Mesh, MeshLambertMaterial, Scene } from 'three';
+import { Color, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import { createStreet } from '../../src/render/street';
+import { vehicleBodyGeometry, vehicleDetailGeometry } from '../../src/render/street/geometry';
 import {
   FAR_WALK,
   KERB_PROP_Z,
@@ -17,8 +18,12 @@ import {
   WALKER_RADIUS,
   WALK_LINES,
   buildingLots,
+  clearHeight,
   createLighting,
   densityFor,
+  inStreetView,
+  LOT_STUB,
+  VEHICLE_LENGTH,
   lightingAt,
   minLaneGap,
   minWalkerGap,
@@ -26,6 +31,7 @@ import {
   rainY,
   RAIN_BOX,
   travelX,
+  type VehicleKind,
   vehicleSlots,
   walkerSlots,
   wrapX,
@@ -370,9 +376,9 @@ describe('createStreet', () => {
     };
     const all = shown();
     expect(all).toBeGreaterThan(0);
-    // Behind the menu without the houses across the street (2 meshes); from the tap on without the 6 of the traffic.
+    // Behind the menu without the houses across the street and the bus (2 meshes each); from the tap on without the 6 of the traffic.
     street.setOpening(0);
-    expect(all - shown()).toBe(2);
+    expect(all - shown()).toBe(4);
     street.setOpening(1e-4);
     expect(all - shown()).toBe(8);
     street.setOpening(null);
@@ -382,7 +388,7 @@ describe('createStreet', () => {
     street.setOpening(0, true);
     expect([all - shown(), people.visible]).toEqual([8, false]);
     street.setOpening(0);
-    expect([all - shown(), people.visible]).toEqual([2, true]);
+    expect([all - shown(), people.visible]).toEqual([4, true]);
     street.setOpening(null);
     expect([shown(), people.visible]).toEqual([all, true]);
     street.dispose();
@@ -475,6 +481,114 @@ describe('createStreet', () => {
     state.minute = 20 * 60;
     street.update(state, 0, 0.016);
     expect(bulb!.emissiveIntensity).toBeGreaterThan(1);
+    street.dispose();
+  });
+});
+
+/** Metres right of the door in the view from the street (STREET_VIEW: yaw 0.3, the middle of the door's wall in the middle). */
+const seenAt = (x: number, z: number): number => Math.cos(0.3) * x - Math.sin(0.3) * (z - 6);
+/** Half the door, half the sign over it and half the entrance with its two planters. */
+const DOOR_HALF = 0.8;
+const SIGN_HALF = 1.35;
+const ENTRANCE_HALF = 2.1;
+
+describe('the street behind the menu (QA-001, QA-005)', () => {
+  it('has no tree and no lamp before the door or the sign', () => {
+    const before = propSpots().filter((s) => s.z > 6 && !inStreetView(s) && Math.abs(seenAt(s.x, s.z)) < (s.kind === 'tree' ? SIGN_HALF + 1.05 : ENTRANCE_HALF));
+    expect(before).toEqual([]);
+    // The one that stood there: the test sees the fault.
+    const gone = propSpots().filter(inStreetView);
+    expect(gone).toHaveLength(1);
+    expect(Math.abs(seenAt(gone[0]!.x, gone[0]!.z))).toBeLessThan(ENTRANCE_HALF);
+  });
+
+  it('lets nothing on the road cover the door for longer than a second', () => {
+    const STEP = 0.05;
+    /** How much of the door a vehicle hides, m from its foot: what shows of its height over the door step. */
+    const hiddenBy = (kind: VehicleKind, z: number): number => {
+      const top = Math.max(...[vehicleBodyGeometry(kind), vehicleDetailGeometry(kind)].map((g) => (g.computeBoundingBox(), g.boundingBox!.max.y)));
+      return Math.cos(0.13) * top - Math.sin(0.13) * Math.cos(0.3) * (z - 6);
+    };
+    expect(hiddenBy('bus', LANES[0]!.z)).toBeGreaterThan(1.4);
+    const longest = (quality: Quality, bus: boolean): number => {
+      const d = densityFor(quality);
+      // Without those that hide less than a quarter of the door: a car hides its foot only.
+      const slots = vehicleSlots({ car: d.cars, bike: d.bikes, bus: d.buses }).filter((s) => (bus || s.kind !== 'bus') && hiddenBy(s.kind, LANES[s.lane]!.z) >= 0.5);
+      let [run, most] = [0, 0];
+      for (let t = 0; t < 180; t += STEP) {
+        const covers = slots.some((s) => {
+          const lane = LANES[s.lane]!;
+          return Math.abs(seenAt(travelX(s.start, lane.dir, lane.speed, t), lane.z)) < DOOR_HALF + (VEHICLE_LENGTH[s.kind] / 2) * Math.cos(0.3);
+        });
+        run = covers ? run + STEP : 0;
+        most = Math.max(most, run);
+      }
+      return most;
+    };
+    for (const q of QUALITIES) expect(longest(q, false), q).toBeLessThanOrEqual(1);
+    expect(longest('high', true)).toBeGreaterThan(1);
+  });
+});
+
+describe('houses between the camera and the shop (QA-002)', () => {
+  const small = { minX: -5, maxX: 5, minZ: -5, maxZ: 6.2 };
+  const large = { minX: -7, maxX: 14, minZ: -6, maxZ: 9 };
+  /** Whether a lot `height` m tall hides a point of the ground in `shop`: walks its top's shadow away from the camera. */
+  const hides = (lot: ReturnType<typeof buildingLots>[number], height: number, shop: typeof small, yaw: number, pitch: number): boolean => {
+    const reach = height / Math.tan(pitch);
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) for (let s = 0; s <= 60; s++) {
+      const x = lot.x + (i / 8 - 0.5) * lot.width - Math.sin(yaw) * reach * (s / 60);
+      const z = lot.z + (j / 8 - 0.5) * lot.depth - Math.cos(yaw) * reach * (s / 60);
+      if (x > shop.minX && x < shop.maxX && z > shop.minZ && z < shop.maxZ) return true;
+    }
+    return false;
+  };
+
+  it('stand no higher than what hides nothing of the shop, at every angle, and at their full height elsewhere', () => {
+    const lots = buildingLots();
+    let [lowered, before] = [0, 0];
+    for (const shop of [small, large]) {
+      for (let yaw = 0; yaw < 2 * Math.PI; yaw += Math.PI / 12) {
+        for (const pitch of [0.45, DEFAULT_PITCH, 1.1]) {
+          for (const lot of lots) {
+            const h = clearHeight(lot, shop, yaw, pitch);
+            if (hides(lot, lot.height, shop, yaw, pitch)) before++;
+            if (h < lot.height) lowered++;
+            if (h < lot.height) expect(hides({ ...lot, width: lot.width * 1.05, depth: lot.depth * 1.05 }, lot.height * 1.1, shop, yaw, pitch), `${lot.x},${lot.z} yaw ${yaw.toFixed(2)} for nothing`).toBe(true);
+            // The stub at the kerb may lie over a hand's width of grass.
+            if (h > LOT_STUB) expect(hides(lot, h - 0.02, shop, yaw, pitch), `${lot.x},${lot.z} yaw ${yaw.toFixed(2)}`).toBe(false);
+          }
+        }
+      }
+    }
+    expect(before).toBeGreaterThan(50);
+    expect(lowered).toBeGreaterThanOrEqual(before);
+  });
+
+  it('leaves the view the game starts with as it was', () => {
+    for (const shop of [small, large]) for (const lot of buildingLots()) expect(lot.height - clearHeight(lot, shop, DEFAULT_YAW, DEFAULT_PITCH)).toBeLessThan(0.6);
+  });
+
+  it('go down and come up smoothly, then rest', () => {
+    const { scene } = newScene();
+    const street = createStreet(scene, { quality: 'medium' });
+    const lots = buildingLots();
+    const body = scene.getObjectByName('street')!.children.find((o) => o instanceof InstancedMesh && o.count === lots.length) as InstancedMesh;
+    const m = new Matrix4();
+    const depths = (): number[] => lots.map((_, i) => (body.getMatrixAt(i, m), -m.elements[13]!));
+    const yaw = Math.PI / 2;
+    const low = lots.map((l) => l.height - clearHeight(l, large, yaw, DEFAULT_PITCH));
+    const i = low.indexOf(Math.max(...low));
+    expect(low[i]).toBeGreaterThan(1.5);
+    expect(street.clearView(yaw, DEFAULT_PITCH, large, 1 / 60)).toBe(true);
+    const first = depths()[i]!;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(low[i]! * 0.3);
+    for (let n = 0; n < 120; n++) street.clearView(yaw, DEFAULT_PITCH, large, 1 / 60);
+    depths().forEach((d, k) => expect(d).toBeCloseTo(low[k]!, 5));
+    expect(street.clearView(yaw, DEFAULT_PITCH, large, 1 / 60)).toBe(false);
+    for (let n = 0; n < 120; n++) street.clearView(DEFAULT_YAW, DEFAULT_PITCH, small, 1 / 60);
+    expect(depths()[i]).toBeCloseTo(lots[i]!.height - clearHeight(lots[i]!, small, DEFAULT_YAW, DEFAULT_PITCH), 5);
     street.dispose();
   });
 });

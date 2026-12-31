@@ -9,6 +9,7 @@ import {
   DEFAULT_YAW,
   DragTracker,
   MAX_PITCH,
+  MIN_PITCH,
   MAX_ZOOM,
   MIN_ZOOM,
   ROTATE_SPEED_SCALE,
@@ -566,6 +567,49 @@ describe('CameraController touch (#77)', () => {
     expect(c.z).toBeGreaterThanOrEqual(-11 - 1e-6);
     expect(c.z).toBeLessThanOrEqual(11 + 1e-6);
     expect(Math.max(Math.abs(c.x), Math.abs(c.z))).toBeCloseTo(11, 3);
+  });
+
+  it('zooms to the pointer: the ground under it stays there, in and out, and nothing moves at the limits (QA-008)', () => {
+    const { cam, canvas } = make();
+    cam.setBounds(-14, 14, -12, 12);
+    run(cam, 1);
+    const wheel = (x: number, y: number, deltaY: number): void => void canvas.dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY, cancelable: true }));
+    const at = { x: 260, y: 300 };
+    const under = groundAt(cam, at.x, at.y);
+    for (const deltaY of [-240, 120]) {
+      wheel(at.x, at.y, deltaY);
+      // On the way too, not only at the end.
+      for (let i = 0; i < 90; i++) {
+        run(cam, 1 / 60);
+        const now = screenOf(cam, under);
+        expect(Math.hypot(now.x - at.x, now.y - at.y), `frame ${i} of ${deltaY}`).toBeLessThan(1);
+      }
+    }
+    // In the middle it is a plain zoom.
+    const before = cam.center;
+    for (let i = 0; i < 40; i++) wheel(at.x, at.y, -400);
+    run(cam, 2);
+    const near = cam.center;
+    expect(Math.hypot(near.x - before.x, near.z - before.z)).toBeGreaterThan(0.5);
+    for (let i = 0; i < 5; i++) wheel(at.x, at.y, -400);
+    run(cam, 2);
+    expect(cam.center.x).toBeCloseTo(near.x, 6);
+    expect(cam.center.z).toBeCloseTo(near.z, 6);
+  });
+
+  it('cuts off no house: all that can stand before or behind the camera is in its depth range (QA-002)', () => {
+    const { cam } = make();
+    run(cam, 1);
+    const c = cam.camera;
+    for (let yaw = 0; yaw < 2 * Math.PI; yaw += Math.PI / 8) {
+      const look = new Vector3(-Math.sin(yaw) * Math.cos(MIN_PITCH), -Math.sin(MIN_PITCH), -Math.cos(yaw) * Math.cos(MIN_PITCH));
+      const eye = look.clone().multiplyScalar(-40);
+      for (const [x, y, z] of [[45, 0, 9], [-45, 0, 9], [45, 9, 32], [-45, 9, 32], [30, 0, 23], [-30, 9, 23]] as const) {
+        const depth = new Vector3(x, y, z).sub(eye).dot(look);
+        expect(depth).toBeGreaterThan(c.near);
+        expect(depth).toBeLessThan(c.far);
+      }
+    }
   });
 
   it('ends a one-finger rotate when a second finger lands, and the last finger left does not rotate', () => {

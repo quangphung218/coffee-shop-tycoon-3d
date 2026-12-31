@@ -570,9 +570,9 @@ describe('HUD keeps its clusters on one row (T451)', () => {
    * Mounts the HUD with a stubbed layout: Điều khiển wraps (offsetTop 56)
    * unless the bar's classes include one of `fitsWith` ('' = as it is).
    */
-  function mountFit(fitsWith: string[], narrow = false): { bar: HTMLElement; resize(): void } {
+  function mountFit(fitsWith: string[], narrow = false, wide = false): { bar: HTMLElement; resize(): void } {
     const observers: ResizeObserverCallback[] = [];
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: narrow && query === '(max-width: 1023px)' }));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: (narrow && query === '(max-width: 1023px)') || (wide && query === '(min-width: 1920px) and (min-height: 900px)') }));
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -608,6 +608,25 @@ describe('HUD keeps its clusters on one row (T451)', () => {
     resize();
     expect(bar.classList.contains('is-compact')).toBe(true);
     expect(bar.classList.contains('is-stacked')).toBe(false);
+  });
+
+  it('gets smaller before it hides a word on a large screen, and only there (QA-007)', () => {
+    const cases: [string, string][] = [
+      ['', 'hud'],
+      ['is-snug', 'hud is-snug'],
+      ['is-plain', 'hud is-snug is-plain'],
+      ['is-compact', 'hud is-snug is-plain is-compact'],
+    ];
+    for (const [fits, left] of cases) {
+      const { bar, resize } = mountFit([fits], false, true);
+      resize();
+      expect(bar.className).toBe(left);
+      vi.restoreAllMocks();
+      document.body.replaceChildren();
+    }
+    const { bar, resize } = mountFit(['is-snug', 'is-compact']);
+    resize();
+    expect(bar.className).toBe('hud is-compact');
   });
 
   it('falls back to the two stacked rows when even the short words do not fit', () => {

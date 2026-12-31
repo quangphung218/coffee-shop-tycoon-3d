@@ -278,15 +278,21 @@ function bounceTiming(el: Element): { duration: number; easing: string } {
  */
 export const STACKED_STEPS = ['is-tight', 'is-compact', 'is-narrow', 'is-narrowest'] as const;
 
+/** Steps from 1920 px up, where the UI is larger (QA-007): the HUD at a smaller scale (tokens.css) before any word hides. */
+export const WIDE_STEPS = ['is-snug', 'is-plain'] as const;
+
 /**
  * Class sets fitRow can leave on the HUD bar: each prefix of STACKED_STEPS
- * (stacked), and is-compact, is-compact is-tight, is-compact is-stacked (one row).
+ * (stacked), each prefix of WIDE_STEPS alone and before the next ones, and is-compact, is-compact is-tight, is-compact is-stacked (one row).
  */
 export const HUD_STEP_SETS: readonly (readonly string[])[] = [
   ...STACKED_STEPS.map((_, i) => STACKED_STEPS.slice(0, i + 1)),
-  ['is-compact'],
-  ['is-compact', 'is-tight'],
-  ['is-compact', 'is-stacked'],
+  ...WIDE_STEPS.map((_, i) => WIDE_STEPS.slice(0, i + 1)),
+  ...[[], WIDE_STEPS].flatMap((wide) => [
+    [...wide, 'is-compact'],
+    [...wide, 'is-compact', 'is-tight'],
+    [...wide, 'is-compact', 'is-stacked'],
+  ]),
 ];
 
 /**
@@ -1166,7 +1172,7 @@ export function createHud(actions: HudActions): Hud {
   // From 1024 px up the three clusters must share one row (ui.css). Their
   // widths follow the data (a nine-digit sum, Tem, an event's name), so no
   // breakpoint can promise that: lay them out in full, and while a cluster
-  // starts below Hôm nay try .is-compact (the short words), then .is-tight
+  // starts below Hôm nay try a smaller scale on a large screen (WIDE_STEPS), then .is-compact (the short words), then .is-tight
   // (one speed button, #132), then .is-stacked (the tablet's two rows). Classes switch before paint, so nothing jumps.
   // Below 1024 px the grid of ui.css stacks Hôm nay over Tiến độ left of
   // Điều khiển; from 641 px the full speed group leaves that column too
@@ -1174,13 +1180,15 @@ export function createHud(actions: HudActions): Hud {
   // past Điều khiển's left edge .is-tight takes the phone's short forms.
   const clusters = [...bar.querySelectorAll<HTMLElement>(':scope > .hud-cluster')];
   const controls = clusters.find((c) => c.dataset.cluster === 'controls');
+  /** Where tokens.css draws the UI larger than the design. */
+  const wideMq = typeof matchMedia === 'function' ? matchMedia('(min-width: 1920px) and (min-height: 900px)') : null;
   const stackedMq = typeof matchMedia === 'function' ? matchMedia('(max-width: 1023px)') : null;
   // A larger "Cỡ chữ" (#137) needs more: the short words of .is-compact, then
   // tighter clusters (.is-narrow), then tighter padding, no coin and the phase
   // as its icon (.is-narrowest), taken one by one while Hôm nay or Tiến độ
   // still runs under Điều khiển. No step hides a chip (ui.css).
   function fitRow(): void {
-    bar.classList.remove('is-stacked', ...STACKED_STEPS);
+    bar.classList.remove('is-stacked', ...WIDE_STEPS, ...STACKED_STEPS);
     if (el.hidden || !stackedMq) return;
     if (stackedMq.matches) {
       const runsUnder = (): boolean => {
@@ -1201,6 +1209,11 @@ export function createHud(actions: HudActions): Hud {
     }
     const oneRow = (): boolean => clusters.every((c) => Math.abs(c.offsetTop - clusters[0]!.offsetTop) < 1);
     if (oneRow()) return;
+    if (wideMq?.matches)
+      for (const step of WIDE_STEPS) {
+        bar.classList.add(step);
+        if (oneRow()) return;
+      }
     bar.classList.add('is-compact');
     if (oneRow()) return;
     // With 8x and Tua (#132) the full speed group can be what overflows: try the one cycling button first.

@@ -1,7 +1,8 @@
 import {
   AdditiveBlending,
   CanvasTexture,
-  Mesh,
+  InstancedMesh,
+  Matrix4,
   MeshBasicMaterial,
   Object3D,
   PlaneGeometry,
@@ -126,15 +127,41 @@ export const POINT_INTENSITY = 9;
 const POINT_COLOR = 0xffc27a;
 const POINT_DISTANCE = 9;
 const POINT_Y = 2.1;
-/** Opacity of a floor light pool at full glow, and its size: the counter's under the pendants, a round one in the seating. */
-export const POOL_OPACITY = 0.5;
+/** Opacity of a floor light pool at full glow: light enough that a price chip over it keeps its edge. */
+export const POOL_OPACITY = 0.42;
 const POOL_COLOR = 0xffc988;
 const POOL_Y = 0.015;
 const POOL_COUNTER_DEPTH = 2.4;
 const POOL_COUNTER_MARGIN = 1;
-const POOL_SEATING = 2.8;
-/** Counter and seating, like the PointLights. */
-const POOLS = 2;
+/** Depth of the pool under a row of tables, and how far it reaches past the first and the last of them. */
+const POOL_ROW = 3;
+/** Tables of a row: at most this far apart across it, and from one to the next along it. */
+const ROW_ACROSS = 0.7;
+const ROW_GAP = 3.4;
+/** Most pools of a shop: the counter's and a row's each. One mesh draws them all. */
+export const MAX_POOLS = 12;
+
+export interface FloorPool {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+}
+
+/** Where light falls on the floor in the evening (QA-009): along the counter and on every row of tables indoors. */
+export function floorPools(layout: ShopLayout): FloorPool[] {
+  const { counter } = layout;
+  const out: FloorPool[] = [{ x: counter.pos.x, z: counter.pos.z, width: counter.width + POOL_COUNTER_MARGIN, depth: POOL_COUNTER_DEPTH }];
+  const rows: { minX: number; maxX: number; z: number }[] = [];
+  const inside = layout.tables.filter((t) => t.zone !== 'outdoor').map((t) => t.pos);
+  for (const { x, z } of inside.sort((a, b) => a.x - b.x)) {
+    const row = rows.find((r) => Math.abs(r.z - z) < ROW_ACROSS && x - r.maxX < ROW_GAP);
+    if (row) row.maxX = x;
+    else rows.push({ minX: x, maxX: x, z });
+  }
+  for (const r of rows) out.push({ x: (r.minX + r.maxX) / 2, z: r.z, width: r.maxX - r.minX + POOL_ROW, depth: POOL_ROW });
+  return out.slice(0, MAX_POOLS);
+}
 
 /** Soft round falloff for the light pools; null without a DOM (tests, workers). */
 function poolTexture(): Texture | null {
@@ -208,7 +235,8 @@ export class AmbientView {
   private readonly reducedMotion: () => boolean;
   private config: Readonly<AmbientConfig>;
   private readonly lights: PointLight[] = [];
-  private readonly pools: Mesh[] = [];
+  /** The floor pools of floorPools(); null at low quality. */
+  private pools: InstancedMesh | null = null;
   private readonly poolGeometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private readonly poolMaterial: MeshBasicMaterial;
   private readonly light = createLighting();
@@ -277,7 +305,7 @@ export class AmbientView {
   }
 
   stats(): AmbientStats {
-    return { glow: this.glow, pointLights: this.lights.length, pools: this.pools.length, motion: this.config.motion, steam: this.steam.active };
+    return { glow: this.glow, pointLights: this.lights.length, pools: this.pools?.count ?? 0, motion: this.config.motion, steam: this.steam.active };
   }
 
   dispose(): void {
@@ -286,8 +314,7 @@ export class AmbientView {
       l.dispose();
     }
     this.lights.length = 0;
-    for (const p of this.pools) p.removeFromParent();
-    this.pools.length = 0;
+    this.dropPools();
     this.poolGeometry.dispose();
     this.poolMaterial.map?.dispose();
     this.poolMaterial.dispose();
@@ -297,13 +324,13 @@ export class AmbientView {
 
   /** Adds or removes PointLights and floor pools to match the quality (only on a quality change). */
   private syncLights(): void {
-    const pools = this.config.pools ? POOLS : 0;
-    while (this.pools.length > pools) this.pools.pop()!.removeFromParent();
-    while (this.pools.length < pools) {
-      const p = new Mesh(this.poolGeometry, this.poolMaterial);
+    if (!this.config.pools) this.dropPools();
+    else if (!this.pools) {
+      const p = (this.pools = new InstancedMesh(this.poolGeometry, this.poolMaterial, MAX_POOLS));
       p.name = 'light-pool';
       p.raycast = () => {};
-      this.pools.push(p);
+      p.position.y = POOL_Y;
+      p.count = 0;
       this.shop.root.add(p);
     }
     const want = Math.min(MAX_POINT_LIGHTS, this.config.pointLights);
@@ -321,6 +348,12 @@ export class AmbientView {
     this.placeFixtures();
   }
 
+  private dropPools(): void {
+    this.pools?.removeFromParent();
+    this.pools?.dispose();
+    this.pools = null;
+  }
+
   /** Puts the PointLights over the counter and the seating, and the steam over the espresso machine. */
   private placeFixtures(): void {
     const layout = this.layout;
@@ -331,15 +364,13 @@ export class AmbientView {
       const p = i === 0 ? layout.counter.pos : seating;
       this.lights[i]!.position.set(p.x, POINT_Y, p.z);
     }
-    for (let i = 0; i < this.pools.length; i++) {
-      const pool = this.pools[i]!;
-      if (i === 0) {
-        pool.position.set(layout.counter.pos.x, POOL_Y, layout.counter.pos.z);
-        pool.scale.set(layout.counter.width + POOL_COUNTER_MARGIN, 1, POOL_COUNTER_DEPTH);
-      } else {
-        pool.position.set(seating.x, POOL_Y, seating.z);
-        pool.scale.set(POOL_SEATING, 1, POOL_SEATING);
-      }
+    if (this.pools) {
+      const m = new Matrix4();
+      const spots = floorPools(layout);
+      spots.forEach((p, i) => this.pools!.setMatrixAt(i, m.makeScale(p.width, 1, p.depth).setPosition(p.x, 0, p.z)));
+      this.pools.count = spots.length;
+      this.pools.instanceMatrix.needsUpdate = true;
+      this.pools.computeBoundingSphere();
     }
     const machine = layout.machines[0];
     if (machine) this.steam.group.position.set(machine.pos.x - 0.2, STEAM_Y, machine.pos.z + 0.05);

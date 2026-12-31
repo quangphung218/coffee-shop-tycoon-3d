@@ -307,10 +307,9 @@ describe('#162 notices that wait on the phone', () => {
   it('drops the older toast on a wide screen, as before', () => {
     stubMedia(false);
     const toasts = new Toasts();
-    toasts.limit = 1;
-    toasts.show({ level: 'warning', title: 'A' });
-    toasts.show({ level: 'warning', title: 'B' });
-    toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
+    for (const title of ['A', 'B', 'C', 'D']) toasts.show({ level: 'warning', title });
+    expect(toasts.count).toBe(3);
+    for (let i = 0; i < 3; i++) toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
     expect(toasts.count).toBe(0);
   });
 });

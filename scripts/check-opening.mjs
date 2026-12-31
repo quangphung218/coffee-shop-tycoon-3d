@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
 import { launchBrowser } from './lib/browser.mjs';
-import { ROOT, sleep } from './lib/capture.mjs';
+import { observeThree, ROOT, sleep } from './lib/capture.mjs';
 import { startPages } from './lib/pages-server.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { loadSim, playToScene, saveText } from './lib/saves.mjs';
@@ -220,6 +220,68 @@ const cases = [
         await page.close();
       }
     }),
+  ...[[1280, 800], [1920, 1080], [2560, 1080], [5120, 1440]].map(
+    ([width, height]) => () =>
+      runCase(`wide-${width}x${height}`, { context: { viewport: { width, height }, deviceScaleFactor: 1, isMobile: false, hasTouch: false } }, async ({ server, context, open, check }) => {
+        // three.js waits, so the still picture is on show (QA-001).
+        let go;
+        const held = new Promise((done) => (go = done));
+        await context.route(/assets\/three-/, async (route) => (await held, route.continue()));
+        let play;
+        const later = new Promise((done) => (play = done));
+        await context.route(/assets\/game-.*\.js/, async (route) => (await later, route.continue()));
+        await context.addInitScript(observeThree);
+        const page = await open();
+        await page.locator('#street-pic.is-in').waitFor(WAIT);
+        await sleep(400);
+        const pics = server.state.requests.filter((r) => /street-.*\.webp$/.test(r.path)).map((r) => r.path.split('/').pop());
+        check(pics.length === 1 && /-wide\.webp$/.test(pics[0]), `one street picture, the wide one (${pics.join(', ')})`);
+        const at = await page.evaluate(() => {
+          const r = document.getElementById('street-pic').getBoundingClientRect();
+          return [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom].map(Math.round);
+        });
+        check(at.every((v) => v <= 0), `the picture fills the screen (${at.join(', ')} px to its edges)`);
+        // One case is enough for the sizes between and beyond: the same picture, placed by the same rules.
+        if (width === 5120) {
+          const bare = [];
+          for (const [w, h] of [[1000, 520], [1024, 768], [1366, 768], [1920, 600], [1920, 1200], [2560, 1440], [3440, 1440], [3840, 1080], [3840, 2160], [5120, 2160]]) {
+            await page.setViewportSize({ width: w, height: h });
+            const free = await page.evaluate(() => {
+              const r = document.getElementById('street-pic').getBoundingClientRect();
+              return Math.max(r.left, r.top, innerWidth - r.right, innerHeight - r.bottom);
+            });
+            if (free > 0.5) bare.push(`${w}x${h}: ${Math.round(free)} px`);
+          }
+          check(bare.length === 0, `the picture fills ten more sizes${bare.length ? ` (bare: ${bare.join(', ')})` : ''}`);
+          await page.setViewportSize({ width, height });
+        }
+        const bulbs = await page.evaluate(() => {
+          const door = document.getElementById('street-door').getBoundingClientRect();
+          const all = [...document.querySelectorAll('#bulbs circle')].map((b) => b.getBoundingClientRect());
+          // On the wall: 18 of them, all within 5 m of the door and 0.6 m of the height of its lintel.
+          return all.filter((r) => Math.abs(r.x - door.x) < 5 * door.width && Math.abs(r.y - door.y) < 0.6 * door.width).length;
+        });
+        check(bulbs === 18, `one string of bulbs, on the wall (${bulbs} of 18)`);
+        const before = await lit(page);
+        go();
+        await page.locator('#scene.is-ready').waitFor(WAIT);
+        await sleep(200);
+        // The canvas covers the bulbs of the page for a moment: those of the scene light up no sooner.
+        const [mine, scene] = await page.evaluate(() => {
+          let shown = 0;
+          window.__mediaScene.traverse((o) => {
+            if (o.name === 'opening-bulbs') shown = (18 * Math.min(o.geometry.drawRange.count, o.geometry.getAttribute('position').count)) / o.geometry.getAttribute('position').count;
+          });
+          return [document.querySelectorAll('#bulbs .is-lit').length, shown];
+        });
+        check(before < 18 && mine >= before && mine < 18 && scene === mine, `${before} bulbs lit while the scene is on its way, then ${mine} on the page and ${scene} in the scene`);
+        play();
+        await world(page);
+        await sleep(1500);
+        // The case that went through ten sizes moved the page itself.
+        if (width !== 5120) await still(page, check, 'wide');
+      }),
+  ),
   () =>
     runCase('nosave', { withSave: false, net: { rtt: 40, mbps: 20 } }, async ({ open, check }) => {
       const page = await open();
