@@ -392,6 +392,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
     }
     report.update(state, state?.phase === 'report' && screens.current === null);
     // None over the report, the week summary or the night after them; the footer already says the day was saved.
+    // They are lost with the page (Nhận hàng, a closed tab), so the report itself says what the evening opened (levelUpBand).
     // A bankrupt run has no morning to wait for: its screen says at once why a save did not load.
     toasts.hold = state?.phase === 'report' && !state.bankrupt;
     syncDock();
@@ -945,7 +946,7 @@ export function mountGame(base: MenuShell, options: ShellOptions): Shell & GameM
       screens.show('load');
       load.receive(payload);
     },
-    transferWaiting: () => toasts.show({ key: 'transfer', replace: true, level: 'info', icon: 'i-load', title: t('loadGame.link.waiting'), text: t('loadGame.link.waitingText'), visibleMs: 8000 }),
+    transferWaiting: () => toasts.show({ key: 'transfer', now: true, replace: true, level: 'info', icon: 'i-load', title: t('loadGame.link.waiting'), text: t('loadGame.link.waitingText'), visibleMs: 8000 }),
     linkPending: () => load.linkPending(),
     updateReady(take) {
       takeUpdate = take;

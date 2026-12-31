@@ -4,6 +4,7 @@ import { getMenuItem } from '../../sim/data/menu';
 import { NAMED_GUESTS } from '../../sim/data/namedGuests';
 import { milestoneAt, regularBookEntry } from '../../sim/data/regularMilestones';
 import { regularById } from '../../sim/data/regulars';
+import { UNIFORMS } from '../../sim/data/uniforms';
 import { DAY_EVENTS, WEEK_LENGTH } from '../../sim/data/week';
 import { debtLimit } from '../../sim/economy';
 import { FRIEND_VISITS } from '../../sim/namedGuests';
@@ -19,7 +20,7 @@ import { formatSavedAt } from '../core/format';
 import { namedGuestName } from '../core/guestNames';
 import { currentLocale, t } from '../core/i18n';
 import { money as moneyText, rating } from '../core/l10n';
-import { itemName, levelName, runName, upgradeName } from '../core/names';
+import { itemName, levelName, runName, uniformName, upgradeName } from '../core/names';
 import { objectInText } from '../core/objectNames';
 import { regularName } from '../core/regularNames';
 import { DAY_EVENT_ICONS, LEVEL_ICON, MENU_ICONS, MISSION_ICON, UPGRADE_ICONS, WEATHER_ICONS } from '../core/iconMap';
@@ -885,7 +886,8 @@ function chipEl(c: UnlockChip): HTMLElement {
 /**
  * "Lên cấp N" card at the top of the summary: a level badge that pops in, the
  * new level's name, and what it unlocks as icon chips grouped Món mới /
- * Nâng cấp / Dụng cụ. A status in place, not a modal. Null when the day
+ * Nâng cấp / Dụng cụ. A new uniform stands beside the
+ * level's name: its toast waits for the morning and goes with the page (Nhận hàng, a closed tab). A status in place, not a modal. Null when the day
  * brought no level-up.
  */
 export function levelUpBand(r: DailyReport): HTMLElement | null {
@@ -912,6 +914,7 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
       ),
     );
   }
+  const uniforms = UNIFORMS.filter((u) => u.unlockLevel === up.level).map((u) => uniformName(u.id));
   const hidden = total - (LEVELUP_CHIPS - room);
   if (hidden > 0) items.push(h('li', { class: 'rpt-unlock-more', attrs: { 'data-block': 'unlocks-more' }, text: `+${hidden}` }));
   return h(
@@ -926,7 +929,7 @@ export function levelUpBand(r: DailyReport): HTMLElement | null {
     h(
       'div',
       { class: 'rpt-levelup-text' },
-      h('p', { class: 'rpt-levelup-title' }, h('b', { text: t('report.levelUp.title', { n: up.level }) }), `\u00a0· ${levelName(levelDef(up.level).level)}`),
+      h('p', { class: 'rpt-levelup-title' }, h('b', { text: t('report.levelUp.title', { n: up.level }) }), `\u00a0· ${levelName(levelDef(up.level).level)}`, uniforms.length > 0 ? h('span', { attrs: { 'data-block': 'levelup-uniform' }, text: `\u00a0· ${t('report.levelUp.uniform', { names: uniforms.join(', ') })}` }) : null),
       items.length === 0
         ? h('span', { class: 'rpt-muted', text: t('report.levelUp.nothing') })
         : h('ul', { class: 'rpt-unlocks', attrs: { 'aria-label': t('report.levelUp.unlocks') } }, ...items),

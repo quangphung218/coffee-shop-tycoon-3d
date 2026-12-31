@@ -450,6 +450,15 @@ describe('daily report: missions, XP and level-up', () => {
     expect(q(band, '[data-block="unlocks-more"]').textContent).toBe('+5');
   });
 
+  it('names the uniform a level opens beside the level, never behind "+N": its toast is lost with the page (QA-004)', () => {
+    const none: Unlocks = { menu: [], upgrades: [], tools: [] };
+    const many: Unlocks = { menu: ['mocha', 'frappe', 'cake', 'cookie'], upgrades: [], tools: [] };
+    const said = (level: number, u: Unlocks): string | undefined => q(summary(report({ levelUp: { level, unlocks: u } })), '[data-block="level-up"]').querySelector('[data-block="levelup-uniform"]')?.textContent ?? undefined;
+    expect(said(3, many)).toBe('\u00a0· mở đồng phục Áo bạc hà, mũ lưỡi trai');
+    expect(said(5, none)).toBe('\u00a0· mở đồng phục Áo latte, mũ nồi');
+    expect(said(4, many)).toBeUndefined();
+  });
+
   it('keeps the card to a 40 px badge, and never clips a chip line (UX-519)', () => {
     const css = readFileSync('src/ui/report/report.css', 'utf8');
     const badge = /\.rpt-levelup-badge \.ic\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';

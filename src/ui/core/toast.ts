@@ -33,6 +33,8 @@ export interface ToastInput {
   replace?: boolean;
   /** One button in the toast ("Chuyển 2x"): runs `run`, then closes the toast. */
   action?: ToastAction;
+  /** Answers what the player just did (a pasted link): shows at once, also while the others are held. */
+  now?: boolean;
   /** Hides after this many ms, at any level (an error too); default TOAST_VISIBLE_MS for info and success only. */
   visibleMs?: number;
 }
@@ -100,7 +102,8 @@ function mergedLines(m: Merged): { title: string; text: string } {
  * focus, so they cannot move it off what the player is doing. Info and success hide after 4 s
  * (the countdown stops while hovered or focused); warning and error stay
  * until closed. At most 3 are shown; the oldest goes first. While the day is
- * over (`hold`) none shows: they wait and come up with the next morning.
+ * over (`hold`) they wait and come up with the next morning, except one that
+ * answers the player (`now`).
  */
 export class Toasts {
   readonly el: HTMLElement;
@@ -152,7 +155,7 @@ export class Toasts {
     return this.live.length;
   }
 
-  /** While true every toast, the ones on the screen too, waits; then they come up, the oldest first (QA-004). */
+  /** While true every toast but a `now` one, the ones on the screen too, waits; then they come up, the oldest first (QA-004). */
   get hold(): boolean {
     return this.held !== null;
   }
@@ -160,15 +163,16 @@ export class Toasts {
   set hold(on: boolean) {
     if (on === this.hold) return;
     if (on) {
-      this.held = this.live.map(asShown);
-      for (const t of [...this.live]) this.close(t, false);
+      const off = this.live.filter((t) => !t.input.now);
+      this.held = off.map(asShown);
+      for (const t of off) this.close(t, false);
       return;
     }
     const held = this.held ?? [];
     this.held = null;
     // What does not fit comes up as the ones before it close: `waiting` gives its last first.
-    this.waiting.push(...held.splice(this.cap).reverse());
-    for (const input of held) this.show(input);
+    this.waiting.push(...held.reverse());
+    while (this.waiting.length > 0 && this.live.length < this.cap) this.show(this.waiting.pop()!);
   }
 
   show(input: ToastInput): void {
@@ -176,7 +180,7 @@ export class Toasts {
     // A newer toast of a waiting key takes its place.
     const at = this.waiting.findIndex((w) => keyOf(w) === key);
     if (at >= 0) this.waiting.splice(at, 1);
-    if (this.held) {
+    if (this.held && !input.now) {
       const same = this.held.findIndex((w) => keyOf(w) === key);
       if (same >= 0) this.held.splice(same, 1);
       this.held.push(input);
@@ -306,6 +310,6 @@ export class Toasts {
     const i = this.live.indexOf(t);
     if (i >= 0) this.live.splice(i, 1);
     t.el.remove();
-    if (next && this.waiting.length > 0 && this.live.length < this.cap) this.show(this.waiting.pop()!);
+    if (next && !this.held && this.waiting.length > 0 && this.live.length < this.cap) this.show(this.waiting.pop()!);
   }
 }

@@ -17,6 +17,7 @@ import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
 import { createDailyReport } from '../../src/ui/report';
 import { WEEK_AVG_MIN_DAYS } from '../../src/ui/report/report';
 import { nextWeekGoalText } from '../../src/ui/screens/weekEnd';
+import type { GameMount } from '../../src/ui/screens/menuShell';
 import { createShell, type Shell } from '../../src/ui/screens/shell';
 import { cupsLineText, weekGoalBlock } from '../../src/ui/weekGoal';
 
@@ -147,6 +148,47 @@ describe('UX-102 toasts while the Daily Report is open', () => {
     expect(shell!.report.visible).toBe(false);
     expect(shell!.toasts.hold).toBe(false);
     expect(shell!.toasts.el.textContent).toContain('Bốn');
+  });
+
+  it('a uniform the evening opens stands in the report, as its toast waits for a morning that "Nhận hàng", a closed tab or the menu may take away', () => {
+    const state = onReport(2);
+    state.shopLevel = 3;
+    const unlocks = { menu: [], upgrades: [], tools: [] };
+    state.lastReport!.levelUp = { level: 3, unlocks };
+    mountShell(state);
+    shell!.handleEvents([{ type: 'level_up', level: 3, unlocks }, { type: 'dayEnded', day: 2 }]);
+    shell!.update();
+    expect(shell!.toasts.count).toBe(0);
+    expect(shell!.report.el.querySelector('[data-block="level-up"]')!.textContent).toContain('Áo bạc hà, mũ lưỡi trai');
+    shell!.report.el.querySelector<HTMLButtonElement>('[data-action="next-day"]')!.click();
+    expect(shell!.toasts.el.textContent).toContain('Mở khoá đồng phục Áo bạc hà, mũ lưỡi trai');
+  });
+
+  it('says at once that a pasted save link waits, also over the report (QA-004)', () => {
+    mountShell(onReport(2));
+    shell!.handleEvents([{ type: 'dayEnded', day: 2 }]);
+    shell!.update();
+    shell!.handleEvents([{ type: 'notify', level: 'warning', key: 'staff.hired', params: { name: 'Bốn' }, text: 'Đã tuyển Bốn' }]);
+    (shell as unknown as GameMount).transferWaiting();
+    shell!.update();
+    expect([...shell!.toasts.el.querySelectorAll('.toast-title')].map((e) => e.textContent)).toEqual(['Đã nhận link ván']);
+    // Closing it lets none of the held ones up.
+    shell!.toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
+    expect(shell!.toasts.count).toBe(0);
+  });
+
+  it('gives what it held around a toast that is still up', () => {
+    const t = new Toasts();
+    const titles = (): string[] => [...t.el.querySelectorAll('.toast-title')].map((e) => e.textContent ?? '');
+    t.show({ level: 'warning', title: 'A' });
+    t.show({ level: 'info', title: 'Link', key: 'transfer', now: true });
+    t.hold = true;
+    expect(titles()).toEqual(['Link']);
+    for (const title of ['B', 'C']) t.show({ level: 'warning', title });
+    t.hold = false;
+    expect(titles()).toEqual(['Link', 'A', 'B']);
+    t.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
+    expect(titles()).toEqual(['A', 'B', 'C']);
   });
 
   it('holds back what shows and what comes, then gives all of it, the oldest first', () => {

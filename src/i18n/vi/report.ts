@@ -171,6 +171,7 @@ export const viReport = {
   'report.levelUp.menu': 'Món mới',
   'report.levelUp.upgrades': 'Nâng cấp',
   'report.levelUp.tools': 'Dụng cụ',
+  'report.levelUp.uniform': 'mở đồng phục {names}',
   'report.levelUp.nothing': 'Cấp này chưa mở thêm món hay dụng cụ.',
   'report.levelUp.unlocks': 'Mở khoá',
 

@@ -153,6 +153,7 @@ export const enReport: Record<keyof typeof viReport, string> = {
   'report.levelUp.menu': 'New items',
   'report.levelUp.upgrades': 'Upgrades',
   'report.levelUp.tools': 'Tools',
+  'report.levelUp.uniform': 'uniform: {names}',
   'report.levelUp.nothing': 'This level opens no new items or tools.',
   'report.levelUp.unlocks': 'Unlocked',
 
