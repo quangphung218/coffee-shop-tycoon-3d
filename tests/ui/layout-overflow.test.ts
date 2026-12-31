@@ -132,9 +132,9 @@ describe('fixed widths inside a panel', () => {
 
   it('caps the role dropdown button and list', () => {
     const btn = PANELS.find((r) => r.selector === '.dd-btn');
-    expect(decl(btn!.body, 'min-width')).toBe('min(184px, 100%)');
+    expect(decl(btn!.body, 'min-width')).toBe('min(calc(184 * var(--px)), 100%)');
     const list = PANELS.filter((r) => r.selector === '.dd-list').map((r) => decl(r.body, 'min-width'));
-    expect(list).toEqual(['max(100%, min(240px, 42vw - var(--space-16)))', 'max(100%, 240px)']);
+    expect(list).toEqual(['max(100%, min(calc(240 * var(--px)), 42vw - var(--space-16)))', 'max(100%, 240px)']);
   });
 
   it('lets the foot totals wrap instead of pushing past the edge', () => {

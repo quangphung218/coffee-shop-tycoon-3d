@@ -121,6 +121,7 @@
     'Helvetica Neue', Arial, sans-serif;
   /* "Cỡ chữ" (#137): Settings sets --font-scale on <html> (1, 1.15 or 1.3); every
      text size below and the type scale built on it follow. */
+  --px: 1px;
   --font-size-xs: calc(12px * var(--font-scale, 1));
   --font-size-sm: calc(14px * var(--font-scale, 1));
   --font-size-md: calc(16px * var(--font-scale, 1));
@@ -230,6 +231,56 @@
   --size-bar: 16px;
   --size-avatar: 40px;
   --size-report-col: 280px;
+}
+
+/* QA-007: from 1920 × 900 px the whole UI is 1.2 times as large, from 2400 × 1200 px 1.4 times. --px is one
+   pixel of the design: ui.css, panels.css and report.css use it for sizes with no token. Settings' --font-scale
+   goes on top. index.html (--card-w) has the same two queries. */
+@media (min-width: 1920px) and (min-height: 900px) {
+  :root {
+    --px: 1.2px;
+    --font-size-xs: calc(12 * var(--px) * var(--font-scale, 1));
+    --font-size-sm: calc(14 * var(--px) * var(--font-scale, 1));
+    --font-size-md: calc(16 * var(--px) * var(--font-scale, 1));
+    --font-size-lg: calc(20 * var(--px) * var(--font-scale, 1));
+    --font-size-xl: calc(24 * var(--px) * var(--font-scale, 1));
+    --font-size-2xl: calc(32 * var(--px) * var(--font-scale, 1));
+    --font-size-3xl: calc(40 * var(--px) * var(--font-scale, 1));
+    --font-size-4xl: calc(48 * var(--px) * var(--font-scale, 1));
+    --space-1: calc(4 * var(--px));
+    --space-2: calc(8 * var(--px));
+    --space-3: calc(12 * var(--px));
+    --space-4: calc(16 * var(--px));
+    --space-6: calc(24 * var(--px));
+    --space-8: calc(32 * var(--px));
+    --space-12: calc(48 * var(--px));
+    --space-16: calc(64 * var(--px));
+    --radius-sm: calc(8 * var(--px));
+    --radius-md: calc(12 * var(--px));
+    --radius-lg: calc(20 * var(--px));
+    --radius-xl: calc(28 * var(--px));
+    --size-target: calc(44 * var(--px));
+    --size-target-lg: calc(56 * var(--px));
+    --size-hud-pill: calc(48 * var(--px));
+    --size-control-sm: calc(32 * var(--px));
+    --size-control-md: calc(44 * var(--px));
+    --size-control-lg: calc(56 * var(--px));
+    --size-hud-row: calc(48 * var(--px));
+    --size-panel: calc(380 * var(--px));
+    --size-dialog: calc(760 * var(--px));
+    --size-icon-sm: calc(16 * var(--px));
+    --size-icon-md: calc(24 * var(--px));
+    --size-icon-lg: calc(32 * var(--px));
+    --size-icon-xl: calc(48 * var(--px));
+    --size-bar: calc(16 * var(--px));
+    --size-avatar: calc(40 * var(--px));
+    --size-report-col: calc(280 * var(--px));
+  }
+}
+@media (min-width: 2400px) and (min-height: 1200px) {
+  :root {
+    --px: 1.4px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

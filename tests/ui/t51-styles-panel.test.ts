@@ -184,6 +184,6 @@ describe('Phong cách quán panel', () => {
   it('keeps every tap target at least --size-target', () => {
     const rule = (sel: string): string => CSS.match(new RegExp(`(^|\\n)${sel.replace(/[.[\]']/g, '\\$&')} \\{([^}]*)\\}`))?.[2] ?? '';
     expect(rule('.style-opt')).toContain('min-height: var(--size-target)');
-    expect(rule('.style-swatch')).toContain('height: 44px');
+    expect(rule('.style-swatch')).toContain('height: calc(44 * var(--px))');
   });
 });

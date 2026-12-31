@@ -728,8 +728,8 @@
 }
 /* The 48 px atlas cell drawn at 40 px (the cell scales with its box). */
 .rpt-levelup-badge .ic {
-  width: 40px;
-  height: 40px;
+  width: calc(40 * var(--px));
+  height: calc(40 * var(--px));
 }
 @keyframes rpt-badge-pop {
   0% {
@@ -858,7 +858,7 @@
 
 /* Autosave status */
 .rpt-save {
-  flex: 1 1 240px;
+  flex: 1 1 calc(240 * var(--px));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -876,7 +876,7 @@
   color: var(--text-primary);
 }
 .rpt-save.is-error p {
-  flex: 1 1 220px;
+  flex: 1 1 calc(220 * var(--px));
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -898,7 +898,7 @@
   display: none;
 }
 .rpt-consent-text {
-  flex: 1 1 200px;
+  flex: 1 1 calc(200 * var(--px));
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -1231,7 +1231,7 @@
 }
 /* Two short columns: kept narrow so Điểm sits next to its criterion on a wide dialog. */
 .rpt-margins.wk-points {
-  max-width: 360px;
+  max-width: calc(360 * var(--px));
 }
 .wk-points tfoot td {
   border-top: var(--size-outline-sm) solid var(--border-outline);
@@ -1909,7 +1909,7 @@
   gap: var(--space-2);
 }
 .rpt-margins.wk-street-table {
-  max-width: 420px;
+  max-width: calc(420 * var(--px));
   font-size: min(var(--font-size-label), 6.5cqi);
 }
 .rpt-margins.wk-street-table thead th {

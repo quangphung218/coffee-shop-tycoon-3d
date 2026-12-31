@@ -143,15 +143,15 @@ describe('compact Menu rows', () => {
 describe('compact switch CSS', () => {
   it('draws a 40 × 24 track and a 14 px thumb inside the focus-ring band', () => {
     const track = rule('.toggle-compact .toggle-track');
-    expect(track).toMatch(/width:\s*40px/);
-    expect(track).toMatch(/height:\s*24px/);
+    expect(track).toMatch(/width:\s*calc\(40 \* var\(--px\)\)/);
+    expect(track).toMatch(/height:\s*calc\(24 \* var\(--px\)\)/);
     const thumb = rule('.toggle-compact .toggle-thumb');
-    expect(thumb).toMatch(/width:\s*14px/);
-    expect(thumb).toMatch(/height:\s*14px/);
+    expect(thumb).toMatch(/width:\s*calc\(14 \* var\(--px\)\)/);
+    expect(thumb).toMatch(/height:\s*calc\(14 \* var\(--px\)\)/);
     expect(thumb).toMatch(/top:\s*var\(--size-focus-width\)/);
     expect(thumb).toMatch(/left:\s*var\(--size-focus-width\)/);
     // On: the same band from the right edge.
-    expect(rule(".toggle.toggle-compact[aria-checked='true'] .toggle-thumb")).toMatch(/left:\s*calc\(100% - 14px - var\(--size-focus-width\)\)/);
+    expect(rule(".toggle.toggle-compact[aria-checked='true'] .toggle-thumb")).toMatch(/left:\s*calc\(100% - calc\(14 \* var\(--px\)\) - var\(--size-focus-width\)\)/);
   });
 
   it('keeps the hit area at least the 44 px target', () => {
@@ -163,7 +163,7 @@ describe('compact switch CSS', () => {
 
   it('keeps the switch on the first line and the label under the meta', () => {
     const row = rule('.item.menu-row');
-    expect(row).toMatch(/grid-template-columns:\s*32px minmax\(0, 1fr\) auto;/);
+    expect(row).toMatch(/grid-template-columns:\s*calc\(32 \* var\(--px\)\) minmax\(0, 1fr\) auto;/);
     // The switch spans both lines, so the first line is only as tall as name + meta (T-47: a labelled row ≤ 96 px).
     expect(row).toMatch(/grid-template-areas:\s*'icon text control'\s*'\. status control';/);
     expect(rule('.menu-row > .toggle')).toMatch(/align-self:\s*start/);

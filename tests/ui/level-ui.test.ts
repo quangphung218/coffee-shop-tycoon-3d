@@ -453,8 +453,8 @@ describe('daily report: missions, XP and level-up', () => {
   it('keeps the card to a 40 px badge, and never clips a chip line (UX-519)', () => {
     const css = readFileSync('src/ui/report/report.css', 'utf8');
     const badge = /\.rpt-levelup-badge \.ic\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(badge).toMatch(/width:\s*40px/);
-    expect(badge).toMatch(/height:\s*40px/);
+    expect(badge).toMatch(/width:\s*calc\(40 \* var\(--px\)\)/);
+    expect(badge).toMatch(/height:\s*calc\(40 \* var\(--px\)\)/);
     // Full names make chips wider; a fixed height with overflow hidden would drop a chip without "+N".
     expect(css).not.toMatch(/\.rpt-unlocks[^{]*\{[^}]*(max-height|overflow:\s*hidden|flex-wrap:\s*nowrap)/);
   });
