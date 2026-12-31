@@ -1143,6 +1143,7 @@ Script so worktree với `origin/main`, kể cả file chưa commit, rồi chỉ
 | `src/ui/styles/ui.css` (cả bộ, `LAYOUT_JOBS=4`) | 1.246 | 240 giây |
 
 - Nếu file dùng cho mọi màn đã đổi, script đo cả bộ. Ví dụ: `ui.css`, `tokens.css`, `index.html`.
+- Nếu chỉ chữ tiếng Anh đổi (`src/i18n/en*`), script đo bằng tiếng Anh. Nếu chữ của cả hai ngôn ngữ đổi, script đo tiếng Việt và in lệnh để đo tiếng Anh.
 - Nếu không file giao diện nào đổi, script không đo gì và báo như vậy.
 - CI luôn đo cả bộ. Nếu danh sách thiếu một phần, CI vẫn bắt được lỗi.
 

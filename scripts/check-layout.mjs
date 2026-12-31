@@ -171,7 +171,7 @@ import { chromium } from 'playwright';
 import { BROWSER_ARGS, launchBrowser, skipDrawing } from './lib/browser.mjs';
 import { jobLimit, partOf, pickJobs, runJobs } from './lib/jobs.mjs';
 import { observeThree } from './lib/capture.mjs';
-import { changedFiles, partsFor } from './lib/layout-parts.mjs';
+import { changedFiles, localeFor, partsFor } from './lib/layout-parts.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
 import { foreignBuildError, isOwnBuild, withPreview } from './lib/preview.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
@@ -230,12 +230,17 @@ const DRAW = process.env.LAYOUT_DRAW === '1' || Boolean(SHOTS);
  * Unset = small (100 %), the default.
  */
 const TEXT_SIZE = process.env.LAYOUT_TEXT_SIZE ?? 'small';
+/** --changed: only what draws the files that differ from origin/main (scripts/lib/layout-parts.mjs). */
+const CHANGED_FILES = process.argv.includes('--changed') ? changedFiles(ROOT) : null;
 /**
  * LAYOUT_LOCALE=en (or --locale en, #134): every page opens in that language
  * (the `language` setting) and the checks find buttons and read lines by the
- * catalogue's text in it. Unset = vi.
+ * catalogue's text in it. Unset = vi, or the language of the changed texts
+ * with --changed.
  */
-const LOCALE = (process.argv.includes('--locale') ? process.argv[process.argv.indexOf('--locale') + 1] : process.env.LAYOUT_LOCALE) ?? 'vi';
+const ASKED_LOCALE = process.argv.includes('--locale') ? process.argv[process.argv.indexOf('--locale') + 1] : process.env.LAYOUT_LOCALE;
+const TEXTS = localeFor(CHANGED_FILES ?? []);
+const LOCALE = ASKED_LOCALE ?? TEXTS.locale;
 if (!['vi', 'en'].includes(LOCALE)) throw new Error(`LAYOUT_LOCALE / --locale must be vi or en, not ${LOCALE}`);
 /** src/i18n/format.ts, loaded in main() before any page opens. */
 let i18n = null;
@@ -2017,6 +2022,9 @@ async function checkPrepSheet(browser, viewport, save, results) {
     await checkScreen(page, results, size, 'Việc: Chuẩn bị ngày 1 (tràn)', PANEL_FRAME);
     await shot(page, `prep-day1-${viewport.width}`);
     await checkPrepNotice(page, results, size, panel);
+    // The step's other text, "Xong · đã nhập đủ…": every other part measures the sheet before the restock.
+    await page.locator(`${panel} .prep-steps [data-task="restock"][data-done="true"]`).waitFor();
+    await checkScreen(page, results, size, 'Việc: Chuẩn bị ngày 1, đã nhập đủ', PANEL_FRAME);
   } finally {
     await context.close();
   }
@@ -4863,12 +4871,10 @@ function printTable(title, rows) {
 
 const job = (name, run) => ({ name, run });
 
-/** --changed: the parts that draw what differs from origin/main (scripts/lib/layout-parts.mjs). */
-const CHANGED = process.argv.includes('--changed');
 /** LAYOUT_ONLY: the parts, or single jobs ("menu:load"), to run; undefined = all. */
-const ONLY = process.env.LAYOUT_ONLY ? process.env.LAYOUT_ONLY.split(',') : CHANGED ? partsFor(changedFiles(ROOT)) : undefined;
+const ONLY = process.env.LAYOUT_ONLY ? process.env.LAYOUT_ONLY.split(',') : CHANGED_FILES ? partsFor(CHANGED_FILES) : undefined;
 /** LAYOUT_JOBS: how many of JOBS run at the same time (#192); a `--changed` run is short and takes 3. */
-const LIMIT = jobLimit(process.env.LAYOUT_JOBS ?? (CHANGED ? '3' : undefined));
+const LIMIT = jobLimit(process.env.LAYOUT_JOBS ?? (CHANGED_FILES ? '3' : undefined));
 /** LAYOUT_DAY_WIDTHS=390 narrows the day runs. */
 const DAY_WIDTHS = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
 
@@ -5345,11 +5351,12 @@ const JOBS = [
 
 async function main() {
   const jobs = pickJobs(JOBS, ONLY);
-  if (CHANGED && jobs.length === 0) {
+  if (CHANGED_FILES && jobs.length === 0) {
     console.log('Không file giao diện nào khác origin/main: không có phần nào để đo.');
     return;
   }
-  if (CHANGED) console.log(`Phần đo theo file đã đổi: ${ONLY?.join(', ') ?? 'tất cả'}`);
+  if (CHANGED_FILES) console.log(`Phần đo theo file đã đổi: ${ONLY?.join(', ') ?? 'tất cả'}`);
+  if (TEXTS.both && !ASKED_LOCALE) console.log('!! Chữ vi và en cùng đổi, lượt này chỉ đo vi. Chạy thêm: npm run layout -- --changed --locale en');
   // One Chrome on the GPU at a time: wait for a running measurement, and keep one from starting while this runs.
   const lock = await acquirePerfLock(ROOT, { label: `check-layout${ONLY ? ` LAYOUT_ONLY=${ONLY.join(',')}` : ''}` });
   console.log(`Cỡ chữ: ${TEXT_SIZE_LABEL} (LAYOUT_TEXT_SIZE)`);

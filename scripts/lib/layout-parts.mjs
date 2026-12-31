@@ -8,7 +8,8 @@ export const UI_FILES = /^(src\/ui\/|src\/i18n\/|index\.html$|scripts\/check-lay
 
 /** Everything that opens a panel of the dock. */
 const PANEL_PARTS = ['day', 'prep', 'p25', 'p27', 'styles', 'challenge', 'event:decision', 'street', 'small:panels', 'hire', 'rail', 'guests:gift'];
-const HUD_PARTS = ['hud', 'event', 'day', 'rail', 'small', 'landscape:hud', 'landscape:dock'];
+/** The HUD, the dock, and the parts that measure a toast against them. */
+const HUD_PARTS = ['hud', 'event', 'day', 'rail', 'small', 'landscape:hud', 'landscape:dock', 'hire', 'guests:gift'];
 const REPORT_PARTS = ['report', 'consent', 'p25', 'landscape:report', 'day', 'guests:report', 'street'];
 const MENU_PARTS = ['menu', 'update', 'small:touch'];
 
@@ -24,12 +25,14 @@ export const PARTS_OF = [
   [/^src\/ui\/hud\/|^src\/i18n\/(vi|en)\/hud\.ts$/, HUD_PARTS],
   [/^src\/ui\/panels\/tasks\.ts$|^src\/ui\/weekGoal\.ts$|^src\/i18n\/(vi|en)\/panels\/tasks\.ts$/, ['prep', 'p27', 'challenge', 'event:decision', 'day', 'street', 'guests:gift', 'small:panels', 'hire']],
   [/^src\/ui\/panels\/inventory\.ts$/, ['prep', 'day', 'hire', 'street', 'small:panels', 'rail']],
-  [/^src\/ui\/panels\/menu\.ts$/, ['p25', 'day', 'event:decision', 'street']],
+  [/^src\/ui\/panels\/menu\.ts$/, ['p25', 'day', 'event:decision', 'street', 'small:panels']],
   [/^src\/ui\/panels\/staff\.ts$/, ['p27', 'day', 'hire', 'street']],
   [/^src\/ui\/panels\/upgrades\.ts$/, ['p27', 'day', 'small:panels']],
   [/^src\/ui\/panels\/styles\.ts$|^src\/ui\/seasonHints\.ts$/, ['styles', 'day', 'rail']],
   [/^src\/ui\/panels\/marketing\.ts$/, ['day', 'rail']],
   [/^src\/ui\/panels\/street\.ts$|^src\/i18n\/(vi|en)\/street\.ts$|^src\/i18n\/viStreet\.ts$|^src\/ui\/core\/streetText\.ts$/, ['street']],
+  // report.ts draws with it too.
+  [/^src\/ui\/panels\/widgets\.ts$/, [...PANEL_PARTS, 'report']],
   [/^src\/ui\/panels\/|^src\/i18n\/(vi|en)\/panels(\/shop)?\.ts$/, PANEL_PARTS],
   [/^src\/ui\/screens\/(loadGame|newGame)\.ts$|^src\/i18n\/(vi|en)\/loadGame\.ts$|^src\/ui\/core\/(overwrite|qr)\.ts$/, ['menu']],
   [/^src\/ui\/screens\/(mainMenu|menuShell)\.ts$|^src\/ui\/core\/bulbs\.ts$/, MENU_PARTS],
@@ -46,6 +49,16 @@ export function partsFor(files) {
   const lists = ui.map((f) => PARTS_OF.find(([pattern]) => pattern.test(f))?.[1]);
   if (lists.includes(undefined)) return undefined;
   return [...new Set(lists.flat())];
+}
+
+/**
+ * The language to measure the changed `files` in: English when only English
+ * texts changed, else Vietnamese. `both`: texts of both changed, so the other
+ * language needs a run of its own.
+ */
+export function localeFor(files) {
+  const [vi, en] = ['vi', 'en'].map((l) => files.some((f) => new RegExp(`^src/i18n/${l}(\\.ts$|/|[A-Z])`).test(f)));
+  return { locale: en && !vi ? 'en' : 'vi', both: vi && en };
 }
 
 /** The files that differ from the merge base with `base`, committed or not, new ones included. */

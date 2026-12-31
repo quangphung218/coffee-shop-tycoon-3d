@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { noDraw, skipDrawing } from '../../scripts/lib/browser.mjs';
 import { pickJobs } from '../../scripts/lib/jobs.mjs';
-import { PARTS_OF, UI_FILES, partsFor } from '../../scripts/lib/layout-parts.mjs';
+import { PARTS_OF, UI_FILES, localeFor, partsFor } from '../../scripts/lib/layout-parts.mjs';
 import { withPreview } from '../../scripts/lib/preview.mjs';
 
 const FS_MODULE = 'node:fs';
@@ -32,6 +32,38 @@ describe('the parts of a changed file', () => {
     expect(partsFor(['src/ui/screens/sceneLost.ts', 'src/ui/highExpiry.ts', 'src/sim/day.ts', 'docs/media.md'])).toEqual(['lost', 'reset']);
     expect(partsFor(['src/sim/day.ts'])).toEqual([]);
     expect(partsFor(['src/ui/report/report.css'])).toEqual(expect.arrayContaining(['report', 'guests:report', 'landscape:report']));
+  });
+
+  // Each of these left a red part out once (review of #295).
+  it.each([
+    ['src/i18n/vi/hud.ts', 'guests:gift'],
+    ['src/i18n/en/hud.ts', 'hire'],
+    ['src/ui/hud/hud.ts', 'guests:gift'],
+    ['src/ui/hud/panels.ts', 'hire'],
+    ['src/ui/panels/menu.ts', 'small:panels'],
+    ['src/ui/panels/widgets.ts', 'report'],
+    ['src/ui/panels/widgets.ts', 'p25'],
+  ])('%s runs %s', (file, part) => {
+    expect(FILES).toContain(file);
+    expect(partsFor([file])).toContain(part);
+  });
+
+  it('measures in the language of the changed texts, and says when the other one needs a run', () => {
+    expect(localeFor(['src/i18n/en/report.ts', 'src/ui/report/report.ts'])).toEqual({ locale: 'en', both: false });
+    expect(localeFor(['src/i18n/en.ts'])).toEqual({ locale: 'en', both: false });
+    expect(localeFor(['src/i18n/vi/report.ts', 'src/i18n/en/report.ts'])).toEqual({ locale: 'vi', both: true });
+    expect(localeFor(['src/i18n/viStreet.ts'])).toEqual({ locale: 'vi', both: false });
+    expect(localeFor(['src/ui/report/report.ts'])).toEqual({ locale: 'vi', both: false });
+  });
+
+  it('stops the CI job when git cannot tell what changed', () => {
+    expect(read('.github/workflows/check.yml')).toMatch(/^ {10}CHANGED=\$\(git diff --name-only "\$BASE" HEAD\)$/m);
+  });
+
+  it('measures the guests at every size of GUEST_VIEWPORTS', () => {
+    const sizes = /const GUEST_VIEWPORTS = \[(.+)\];/.exec(SCRIPT)![1]!.match(/width:/g)!.length;
+    const used = [...SCRIPT.matchAll(/runGuests\(browser, GUEST_VIEWPORTS\[(\d)\]/g)].map((m) => Number(m[1]));
+    expect(used).toEqual(Array.from({ length: sizes }, (_, i) => i));
   });
 
   it('counts the same files as CI does', () => {
