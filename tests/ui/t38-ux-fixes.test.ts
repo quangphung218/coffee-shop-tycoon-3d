@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // T-38: report, toast and week-end fixes UX-101..110 (004 and 012 are elsewhere).
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
+import { levelDef } from '../../src/sim/data/levels';
 import { WEEK_LENGTH, weekGoal } from '../../src/sim/data/week';
 import { grantWeekReward } from '../../src/sim/progression';
 import { buildDailyReport } from '../../src/sim/report';
 import { createDayStats, createNewGame } from '../../src/sim/state';
-import type { DayStats, GameState } from '../../src/sim/types';
+import type { DayStats, GameEvent, GameState } from '../../src/sim/types';
 import { rollWeekPlan, scoreWeek, summarizeWeek } from '../../src/sim/week';
 import { Toasts } from '../../src/ui/core/toast';
 import { createHud } from '../../src/ui/hud/hud';
@@ -172,6 +173,65 @@ describe('UX-102 toasts while the Daily Report is open', () => {
     t.clear();
     t.hold = false;
     expect(titles()).toEqual([]);
+  });
+});
+
+describe('QA-004 notices wait for the morning, whatever comes over the report', () => {
+  const levelUp: GameEvent = { type: 'level_up', level: 3, unlocks: levelDef(3).unlocks };
+  const shown = (): string[] => [...shell!.toasts.el.querySelectorAll('.toast-title')].map((e) => e.textContent ?? '');
+  const isUniform = (s: string): boolean => s.startsWith('Mở khoá đồng phục');
+  /** The last tick of a day with a level that opens a uniform, and a warning after it. */
+  function endOfDay(state: GameState): HTMLElement {
+    const root = mountShell(state);
+    shell!.handleEvents([levelUp, { type: 'dayEnded', day: state.day }]);
+    shell!.update();
+    shell!.toasts.show({ level: 'warning', title: 'Cảnh báo' });
+    expect(shell!.report.visible).toBe(true);
+    expect(shown()).toEqual([]);
+    return root;
+  }
+
+  it('the week summary over it', () => {
+    const root = endOfDay(atWeek2Report());
+    shell!.report.el.querySelector<HTMLButtonElement>('.rpt-foot .btn-primary')!.click();
+    shell!.update();
+    expect(shell!.screen).toBe('weekEnd');
+    expect(shell!.report.visible).toBe(false);
+    expect(shown()).toEqual([]);
+    root.querySelector<HTMLButtonElement>('[data-screen="weekEnd"] .btn-primary')!.click();
+    shell!.update();
+    expect(shell!.state!.phase).toBe('preparation');
+    expect(shown().some(isUniform)).toBe(true);
+    expect(shown()).toContain('Cảnh báo');
+  });
+
+  it('the pause screen over it and away again', () => {
+    endOfDay(onReport(2));
+    shell!.openPause();
+    shell!.update();
+    expect(shell!.screen).toBe('pause');
+    expect(shown()).toEqual([]);
+  });
+
+  it('on a phone held upright they come one after the other', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    endOfDay(onReport(2));
+    shell!.report.el.querySelector<HTMLButtonElement>('[data-action="next-day"]')!.click();
+    shell!.update();
+    expect(shown()).toHaveLength(1);
+    expect(shown().some(isUniform)).toBe(true);
+    shell!.toasts.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
+    expect(shown()).toEqual(['Cảnh báo']);
+    vi.unstubAllGlobals();
+  });
+
+  it('a bankrupt run has no morning: its notices show', () => {
+    const state = onReport(2);
+    state.bankrupt = true;
+    mountShell(state);
+    shell!.update();
+    shell!.toasts.show({ level: 'error', title: 'Không mở được bản lưu' });
+    expect(shown()).toEqual(['Không mở được bản lưu']);
   });
 });
 

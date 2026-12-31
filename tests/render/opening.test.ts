@@ -103,6 +103,18 @@ describe('one string of bulbs, on the wall (QA-001)', () => {
     expect(layout.door.x).toBe(0);
   });
 
+  it('lights them with those of the page, from the door outwards, and all of them once those are gone', () => {
+    const view = new OpeningView(new Scene());
+    const bulbs = (lit?: number): number => {
+      view.update(layout, { k: 0, door: 0, grow: 1, ...(lit !== undefined && { lit }) }, 12 * 60);
+      const { geometry } = (view as unknown as { bulbs: Mesh }).bulbs;
+      const all = geometry.getAttribute('position').count;
+      return (Math.min(all, geometry.drawRange.count) / all) * BULBS;
+    };
+    expect([bulbs(0), bulbs(7), bulbs(18), bulbs()]).toEqual([0, 7, 18, 18]);
+    view.dispose();
+  });
+
   it('has the bulbs of the page where the scene has its own', () => {
     // The boot script, run on 18 circles that keep what it sets.
     const set: Record<string, string>[] = Array.from({ length: BULBS }, () => ({}));

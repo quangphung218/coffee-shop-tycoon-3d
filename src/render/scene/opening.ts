@@ -22,6 +22,8 @@ export interface OpeningPose {
   box?: boolean;
   /** Nothing moves on the street (the night between two days): drawn only when the pose changes. */
   still?: boolean;
+  /** Bulbs lit so far, from the door outwards, while the page still counts them; all without it. */
+  lit?: number;
 }
 
 export const ROOF_HEIGHT = 1.75;
@@ -184,6 +186,8 @@ export class OpeningView {
     // The bulbs hang on the wall.
     this.bulbs.position.y = -wallDrop(k) * WALL_HEIGHT;
     this.bulbs.visible = k < 0.85;
+    const { geometry } = this.bulbs;
+    geometry.setDrawRange(0, pose.lit === undefined ? Infinity : (geometry.getAttribute('position').count / BULBS) * pose.lit);
     this.backdrop.position.z = SKY_Z - 90 * k * k;
     this.trees.scale.y = Math.max(0.001, 1 - smooth(k * 2 - 0.6));
     const evening = eveningFactor(minute);

@@ -582,7 +582,7 @@ describe('CameraController touch (#77)', () => {
       for (let i = 0; i < 90; i++) {
         run(cam, 1 / 60);
         const now = screenOf(cam, under);
-        expect(Math.hypot(now.x - at.x, now.y - at.y), `frame ${i} of ${deltaY}`).toBeLessThan(i < 80 ? 8 : 1);
+        expect(Math.hypot(now.x - at.x, now.y - at.y), `frame ${i} of ${deltaY}`).toBeLessThan(1);
       }
     }
     // In the middle it is a plain zoom.

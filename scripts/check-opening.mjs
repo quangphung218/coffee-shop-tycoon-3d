@@ -220,6 +220,39 @@ const cases = [
         await page.close();
       }
     }),
+  ...[[1280, 800], [1920, 1080], [2560, 1080], [5120, 1440]].map(
+    ([width, height]) => () =>
+      runCase(`wide-${width}x${height}`, { context: { viewport: { width, height }, deviceScaleFactor: 1, isMobile: false, hasTouch: false } }, async ({ server, context, open, check }) => {
+        // three.js waits, so the still picture is on show (QA-001).
+        let go;
+        const held = new Promise((done) => (go = done));
+        await context.route(/assets\/three-/, async (route) => (await held, route.continue()));
+        const page = await open();
+        await page.locator('#street-pic.is-in').waitFor(WAIT);
+        await sleep(400);
+        const pics = server.state.requests.filter((r) => /street-.*\.webp$/.test(r.path)).map((r) => r.path.split('/').pop());
+        check(pics.length === 1 && /-wide\.webp$/.test(pics[0]), `one street picture, the wide one (${pics.join(', ')})`);
+        const at = await page.evaluate(() => {
+          const r = document.getElementById('street-pic').getBoundingClientRect();
+          return [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom].map(Math.round);
+        });
+        check(at.every((v) => v <= 0), `the picture fills the screen (${at.join(', ')} px to its edges)`);
+        const bulbs = await page.evaluate(() => {
+          const door = document.getElementById('street-door').getBoundingClientRect();
+          const all = [...document.querySelectorAll('#bulbs circle')].map((b) => b.getBoundingClientRect());
+          // On the wall: 18 of them, all within 5 m of the door and 0.6 m of the height of its lintel.
+          return all.filter((r) => Math.abs(r.x - door.x) < 5 * door.width && Math.abs(r.y - door.y) < 0.6 * door.width).length;
+        });
+        check(bulbs === 18, `one string of bulbs, on the wall (${bulbs} of 18)`);
+        const before = await lit(page);
+        go();
+        await world(page);
+        // The canvas covers the bulbs of the page: those of the scene light up no sooner.
+        check(before < 18, `${before} bulbs lit while the scene is on its way`);
+        await sleep(1500);
+        await still(page, check, 'wide');
+      }),
+  ),
   () =>
     runCase('nosave', { withSave: false, net: { rtt: 40, mbps: 20 } }, async ({ open, check }) => {
       const page = await open();

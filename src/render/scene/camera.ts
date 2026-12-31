@@ -432,6 +432,8 @@ export class CameraController {
   private pointerY = -1;
   private pointerInside = false;
   private pointerIsMouse = false;
+  /** The middle of the view seen from the pointer of a wheel zoom still under way, CSS px. */
+  private wheelAt: { x: number; y: number } | null = null;
   private aspect = 1;
   /** homeZoom of the current view size: what reset() returns to (UX-502). */
   private homeLevel = DEFAULT_ZOOM;
@@ -532,6 +534,7 @@ export class CameraController {
     t.yaw = DEFAULT_YAW;
     t.pitch = DEFAULT_PITCH;
     t.zoom = this.homeLevel;
+    this.wheelAt = null;
     t.x = this.home.x;
     t.z = this.home.z;
     this.stopSpin();
@@ -665,8 +668,10 @@ export class CameraController {
     c.z = dampMoving(c.z, f.z, t.z, PAN_DAMPING, dt);
     c.yaw = dampMoving(c.yaw, f.yaw, t.yaw, ROTATE_DAMPING, dt);
     c.pitch = dampMoving(c.pitch, f.pitch, t.pitch, ROTATE_DAMPING, dt);
+    const zoom = c.zoom;
     c.zoom = dampMoving(c.zoom, f.zoom, t.zoom, ZOOM_DAMPING, dt);
     if (dt > 0) Object.assign(f, t);
+    this.followWheel(zoom);
     this.apply();
   }
 
@@ -788,6 +793,7 @@ export class CameraController {
     this.measurePinch();
     const t = this.target;
     t.zoom = zoomFromPinch(t.zoom, gap, this.pinch.gap, this.zoomMin);
+    this.wheelAt = null;
     const h = this.canvas.clientHeight;
     if (!(h > 0)) return;
     // The rendered pose (current), so the ground on screen follows the fingers while the zoom eases.
@@ -884,17 +890,27 @@ export class CameraController {
     e.preventDefault();
     // Line-mode wheels (Firefox) report deltas in lines, not px.
     const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-    const t = this.target;
-    const before = t.zoom;
-    t.zoom = zoomFromWheel(before, delta, this.zoomMin);
+    this.target.zoom = zoomFromWheel(this.target.zoom, delta, this.zoomMin);
     this.trackPointer(e);
-    const { clientWidth: w, clientHeight: h } = this.canvas;
-    if (!(h > 0)) return;
-    // The ground under the pointer stays there: the centre goes toward it by what each px is worth less.
-    pinchPanDelta(t.yaw, t.pitch, w / 2 - this.pointerX, h / 2 - this.pointerY, (VIEW_HEIGHT / h) * (1 / before - 1 / t.zoom), this.pan);
-    t.x = clamp(t.x + this.pan.x, this.bounds.minX, this.bounds.maxX);
-    t.z = clamp(t.z + this.pan.z, this.bounds.minZ, this.bounds.maxZ);
+    this.wheelAt = { x: this.canvas.clientWidth / 2 - this.pointerX, y: this.canvas.clientHeight / 2 - this.pointerY };
   };
+
+  /** Wheel zoom: the ground under the pointer stays there on every frame, as the centre goes with the zoom of that frame. */
+  private followWheel(from: number): void {
+    const at = this.wheelAt;
+    const h = this.canvas.clientHeight;
+    const { target: t, current: c, lastTarget: f, bounds: b } = this;
+    if (!at || !(h > 0)) return;
+    // By what each px between the pointer and the middle is worth less.
+    pinchPanDelta(c.yaw, c.pitch, at.x, at.y, (VIEW_HEIGHT / h) * (1 / from - 1 / c.zoom), this.pan);
+    const x = clamp(t.x + this.pan.x, b.minX, b.maxX) - t.x;
+    const z = clamp(t.z + this.pan.z, b.minZ, b.maxZ) - t.z;
+    for (const pose of [t, c, f]) {
+      pose.x += x;
+      pose.z += z;
+    }
+    if (Math.abs(c.zoom - t.zoom) < 1e-4) this.wheelAt = null;
+  }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (!shouldCameraHandleKey(e)) return;

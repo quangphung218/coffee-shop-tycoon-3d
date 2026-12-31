@@ -129,6 +129,9 @@
 // (streetStories on in that save only) at STREET_VIEWPORTS: each story and
 // each way's name on one line, the picture inside its button, Mở cửa always on
 // top, also with the rows open; Menu, Nhân viên and Kho; then Tổng kết tuần.
+// QA-001 and QA-007 (part "menu"): on a wide screen the card leaves the door
+// free, and from 1920 px on its text is larger; menu, HUD and day report are
+// measured at LARGE_VIEWPORTS too.
 // LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, guests, menu, reset, small, landscape, rail, lost, update, hire, street, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything. A part name that does not exist
@@ -174,6 +177,11 @@ const VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 768, height: 1024 },
   { width: 1440, height: 900 },
+];
+/** Desktops where the whole UI is larger (QA-007, --px in tokens.css). */
+const LARGE_VIEWPORTS = [
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
 ];
 /** Dock panels in dock order (src/ui/panels/index.ts PREP_PANELS). */
 const PANELS = [
@@ -632,7 +640,7 @@ async function checkHudPhases(page, results, viewport) {
 }
 
 /** Viewports where only the HUD is checked (no panels or day). */
-const HUD_ONLY = [{ width: 1280, height: 800 }];
+const HUD_ONLY = [{ width: 1280, height: 800 }, ...LARGE_VIEWPORTS];
 
 async function runHudOnly(browser, viewport, results) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
@@ -667,6 +675,7 @@ const EVENT_DAY = [
   { width: 1280, height: 800, late: true },
   // The event's name shows again from 1440 px (ui.css).
   { width: 1440, height: 900, late: true },
+  { width: 1920, height: 1080, late: true },
 ];
 /** The event with the longest name (DAY_EVENT_LABELS "Kiểm tra vệ sinh", #133). */
 const EVENT = 'health_inspection';
@@ -1111,10 +1120,11 @@ async function checkConsentStrip(browser, viewport, save, results) {
   }
 }
 
-/** #164: phone sizes where the first screen of the Daily Report must hold the result, tomorrow's fix and Sang ngày mới. */
+/** #164: phone sizes, and large desktops, where the first screen of the Daily Report must hold the result, tomorrow's fix and Sang ngày mới. */
 const PHONE_REPORT_VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 360, height: 640 },
+  ...LARGE_VIEWPORTS,
 ];
 
 /**
@@ -1212,6 +1222,11 @@ async function checkPhoneReport(browser, viewport, save, results) {
       detail: m.out ? `${Object.entries(m.out).map(([k, v]) => `${k} ${v}`).join('; ')}; thân ${m.body} px` : '—',
       fails: m.fails,
     });
+    // A wide report has its rows open side by side.
+    if (viewport.width > 1000) {
+      await checkScreen(page, results, size, 'Báo cáo ngày', REPORT_FRAME);
+      return;
+    }
     // Each folded row opens in place: the card still holds everything, every button stays a full target.
     const heads = await page.locator('.rpt-layer:not([hidden]) #rpt-summary [data-fold-head]').all();
     for (const head of heads) {
@@ -2635,6 +2650,7 @@ const BULB_ROOM = 8;
 const MENU_VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 1280, height: 720 },
+  ...LARGE_VIEWPORTS,
 ];
 
 /**
@@ -2725,9 +2741,34 @@ async function checkMainMenu(browser, viewport, save, results) {
     results.push({ viewport: size, screen: 'Màn hình chính: nhãn nút một dòng', pass: fails.length === 0, detail: `${wrapped.count} nhãn một dòng; ${small.count} nút ≥ ${target} px`, fails });
     await checkScreen(page, results, size, 'Màn hình chính', { frame: root, scrollers: [root] });
     await checkMenuTaps(page, results, size, 'Màn hình chính');
+    if (viewport.width > viewport.height) await checkWideMenu(page, results, size, viewport);
   } finally {
     await context.close();
   }
+}
+
+/**
+ * QA-001 and QA-007 on a wide screen: the card leaves the door and its planters free, is as wide as
+ * index.html places the street for (--card-w), and from 1920 px on its text is larger than the design's 14 and 16 px.
+ */
+async function checkWideMenu(page, results, size, { width }) {
+  const m = await page.evaluate(() => {
+    const card = document.querySelector('nav.w-menu').getBoundingClientRect();
+    const door = document.getElementById('street-door').getBoundingClientRect();
+    const probe = document.body.appendChild(document.createElement('div'));
+    probe.style.width = 'var(--card-w)';
+    const planned = probe.getBoundingClientRect().width;
+    probe.remove();
+    const px = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize);
+    return { right: card.right, width: card.width, planned, entrance: door.left - 1.9 * door.width, roof: door.left, text: px('nav.w-menu .menu-small .btn-label') };
+  });
+  const scale = TEXT_SIZE === 'large' ? 1.3 : 1;
+  const fails = [];
+  if (m.right > m.entrance) fails.push(`the card ends at ${m.right.toFixed(0)} px, over the entrance from ${m.entrance.toFixed(0)} px on`);
+  if (Math.abs(m.width - m.planned) > 1) fails.push(`the card is ${m.width.toFixed(0)} px wide, --card-w ${m.planned.toFixed(0)}`);
+  const least = 14 * scale * (width >= 2400 ? 1.4 : width >= 1920 ? 1.2 : 1);
+  if (m.text < least - 0.1) fails.push(`small text ${m.text} px, expected ${least.toFixed(1)}`);
+  results.push({ viewport: size, screen: 'Màn hình chính: thẻ không che cửa, chữ theo khổ màn', pass: fails.length === 0, detail: `thẻ tới ${m.right.toFixed(0)}, lối vào từ ${m.entrance.toFixed(0)} px; chữ nhỏ ${m.text} px`, fails });
 }
 
 /**
@@ -3888,7 +3929,7 @@ const DELIVERY_VIEWPORTS = {
   small: [{ width: 320, height: 640 }, { width: 360, height: 640 }],
   phone: [{ width: 390, height: 844 }],
   landscape: [{ width: 568, height: 320 }, { width: 844, height: 390 }],
-  wide: [{ width: 768, height: 1024 }, { width: 1440, height: 900 }],
+  wide: [{ width: 768, height: 1024 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }],
 };
 /** Share of the box at the door that no card covers and that lies in the screen (#265). */
 const BOX_SEEN = 0.7;
