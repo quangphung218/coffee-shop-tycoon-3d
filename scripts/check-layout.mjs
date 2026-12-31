@@ -1170,6 +1170,7 @@ const PHONE_REPORT_VIEWPORTS = [
   { width: 360, height: 640 },
   ...LARGE_VIEWPORTS,
   MAXIMISED,
+  { width: 1920, height: 1001 },
 ];
 
 /**

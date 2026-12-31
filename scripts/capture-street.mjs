@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Draws the still pictures behind the Main Menu (#263) from the real 3D scene:
-// public/street-day.webp (10:00) and public/street-evening.webp (19:00) for a
+// public/street-day.webp (11:00) and public/street-evening.webp (18:30) for a
 // screen held upright, and the same with -wide for one on its side.
 //
 //   npm run media:street            (builds first)
