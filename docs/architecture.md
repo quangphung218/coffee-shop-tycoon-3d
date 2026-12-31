@@ -630,7 +630,7 @@ Nhu cầu gồm phần của khách và số ly quầy lễ hội đã nhận c�
 
 `openShop` cũng ghi `today.campaignMult`: hệ số khách của chiến dịch mạnh nhất lúc mở cửa (`campaignMultiplier`, 1 khi không có). Sáng hôm sau, chiến dịch chỉ được tính thêm khi hệ số hôm nay lớn hơn. Chiến dịch đã chạy hôm qua thì số bán hôm qua đã gồm nó. Save cũ thiếu trường này thì nhu cầu chỉ theo số bán.
 
-Các ngày khác không đọc `modelDemand`. Nếu ngày nào cũng mua theo số lớn hơn, 88% ván Thường đạt 3 cốc ở tuần 1. Biên của `p22-strategies.test.ts` là 75%.
+Các ngày khác không đọc `modelDemand`. Nếu ngày nào cũng mua theo số lớn hơn, 88% ván Thường đạt 3 cốc ở tuần 1. Biên trong `tests/integration/p22-order.ts` là 75%.
 
 Khi gợi ý trống, `restockedFor(state)` chọn câu cho bảng Việc và bảng Kho, ở mọi ngày:
 

@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { arrivalRate, canAdmit } from '../../src/sim/customers';
 import { totalUpgradeEffect } from '../../src/sim/data/upgrades';
