@@ -1,4 +1,4 @@
-import { BufferGeometry, DirectionalLight, InstancedBufferGeometry, InstancedMesh, Scene, Vector3, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial, type OrthographicCamera } from 'three';
+import { BufferGeometry, DirectionalLight, InstancedBufferGeometry, InstancedMesh, Matrix4, Scene, Vector3, type InterleavedBufferAttribute, type Mesh, type MeshBasicMaterial, type OrthographicCamera } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import { POSE_EPSILON, RenderGate, type GateFrame } from '../../src/render/scene/renderGate';
@@ -6,8 +6,11 @@ import { createNightScene } from '../../src/game';
 import { dispatch, step } from '../../src/sim';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade, getShopLayout } from '../../src/sim/upgrades';
-import { DEFAULT_ZOOM, homeZoom } from '../../src/render/scene/camera';
+import { DEFAULT_YAW, DEFAULT_ZOOM, homeZoom } from '../../src/render/scene/camera';
+import { BACK_COUNTER_HEIGHT } from '../../src/render/scene/equipment';
 import { ShopView } from '../../src/render/scene/shop';
+import { buildingLots } from '../../src/render/street/layout';
+import { ensureRetention } from '../../src/sim/retention';
 import type { GameState } from '../../src/sim/types';
 import { modelsFile } from './models-file';
 
@@ -236,9 +239,117 @@ describe('World.update with the game paused (#111)', () => {
       dispatch(state, { type: 'set_paused', paused: true });
       frames(w, render, state, 200);
       expect(frames(w, render, state, 200)).toBe(0);
+      // In a paused game nothing else moves: the ring asks for its own frames, to the last of its fade.
+      const faded = ring as Mesh & { material: MeshBasicMaterial };
+      let drawn = -1;
+      render.mockImplementation(() => void (drawn = faded.material.opacity));
+      move(at);
+      expect([ring.visible, drawn]).toEqual([true, faded.material.opacity]);
+      canvas.send('pointerleave', { pointerType: 'mouse', pointerId: 1 });
+      frames(w, render, state, 200);
+      expect([ring.visible, drawn]).toEqual([false, 0]);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shows the ring under a guest to serve, and on the coffee machine with a drink to make (QA-008)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, scene, canvas } = await world();
+      w.onCommand(() => undefined);
+      const state = game();
+      // Nobody works here: the first guests stand in line.
+      for (let i = 0; i < 240 && !state.customers.some((c) => c.state === 'queueing'); i++) step(state, 1);
+      const guest = state.customers.find((c) => c.state === 'queueing')!;
+      frames(w, render, state, 240);
+      const ring = scene.getObjectByName('hover-ring')!;
+      const cursor = (): string => (canvas as unknown as { style: { cursor: string } }).style.cursor;
+      const over = (x: number, y: number): void => {
+        canvas.send('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1 });
+        frames(w, render, state, 40);
+      };
+      const onScreen = (p: Vector3): { x: number; y: number } => {
+        const at = p.clone().project(render.mock.calls.at(-1)![1] as OrthographicCamera);
+        return { x: ((at.x + 1) / 2) * 800, y: ((1 - at.y) / 2) * 600 };
+      };
+      // The point over the head of the guest, then a metre down.
+      const head = w.screenPoint({ kind: 'customer', id: guest.id })!;
+      over(head.x, head.y + head.perMetre);
+      expect([cursor(), ring.visible]).toEqual(['pointer', true]);
+      expect(onScreen(ring.position).x).toBeCloseTo(head.x, 0);
+      expect(ring.position.y).toBeLessThan(0.1);
+
+      const machine = getShopLayout(state).machines[0]!.pos;
+      const order = { id: 9001, customerId: guest.id, itemId: 'espresso', status: 'pending' } as unknown as GameState['orders'][number];
+      // The mocked draw leaves out what three does first.
+      scene.updateMatrixWorld();
+      const top = onScreen(new Vector3(machine.x, BACK_COUNTER_HEIGHT + 0.25, machine.z));
+      over(top.x, top.y);
+      expect(ring.visible).toBe(false);
+      state.orders.push(order);
+      frames(w, render, state, 40);
+      expect([cursor(), ring.visible]).toEqual(['pointer', true]);
+      expect([ring.position.x, ring.position.z]).toEqual([machine.x, machine.z]);
+      expect(ring.position.y).toBeGreaterThan(BACK_COUNTER_HEIGHT);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('houses that stand before the shop go down (QA-002)', () => {
+    const lots = buildingLots().length;
+    /** The largest shop but for its last `left` expansions, seen from 82°, and how high its houses stand (0: on the ground). */
+    async function turned(left: number) {
+      const { w, render, scene } = await world();
+      const state = game();
+      state.shopLevel = 10;
+      const expand = (): void => {
+        state.money = 1e9;
+        ensureRetention(state).tickets = 99;
+        expect(buyUpgrade(state, 'expand_area').ok).toBe(true);
+      };
+      for (let i = left; i < 4; i++) expand();
+      const houses = scene.getObjectByName('street')!.children.find((o) => o instanceof InstancedMesh && o.count === lots) as InstancedMesh;
+      const m = new Matrix4();
+      const heights = (): number[] => Array.from({ length: lots }, (_, i) => (houses.getMatrixAt(i, m), m.elements[13]!));
+      frames(w, render, state, 240);
+      const before = Math.min(...heights());
+      w.rotateCamera((82 * Math.PI) / 180 - DEFAULT_YAW);
+      frames(w, render, state, 600);
+      return { w, render, state, expand, heights, before };
+    }
+
+    it('when the camera turns', async () => {
+      vi.useFakeTimers({ toFake: ['performance'] });
+      try {
+        const { heights, before } = await turned(0);
+        expect(before).toBeGreaterThan(-0.6);
+        expect(Math.min(...heights())).toBeLessThan(-1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('all the way in a paused game, which draws only what changes', async () => {
+      vi.useFakeTimers({ toFake: ['performance'] });
+      try {
+        const { w, render, state, expand, heights } = await turned(1);
+        dispatch(state, { type: 'set_paused', paused: true });
+        frames(w, render, state, 200);
+        const start = heights();
+        let drawn: number[] = [];
+        render.mockImplementation(() => void (drawn = heights()));
+        // The camera stands still; only the houses move.
+        expand();
+        frames(w, render, state, 400);
+        expect(heights()).not.toEqual(start);
+        expect(drawn).toEqual(heights());
+        expect(frames(w, render, state, 60)).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('and the Blender models (#266)', () => {
