@@ -1179,12 +1179,14 @@ async function checkSaveLine(browser, viewport, save, results) {
 
 async function checkPhoneReport(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
+  // Its rows are open: at a large "Cỡ chữ" tomorrow's card may need a scroll, as on every desktop.
+  const wide = viewport.width > 1000;
   const { context, page } = await resumeSave(browser, viewport, save, '.rpt-layer:not([hidden]) [data-block="figures"]');
   try {
     await page.waitForFunction(() => !document.querySelector('.rpt-layer:not([hidden]) [data-block="busy"]') && document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]'));
     await settle(page);
     await shot(page, `report-first-${size}`);
-    const m = await page.evaluate(({ eps, wholeCard }) => {
+    const m = await page.evaluate(({ eps, wholeCard, tomorrow }) => {
       const fails = [];
       const body = [...document.querySelectorAll('.rpt-layer:not([hidden]) .rpt-body')].find((el) => !el.hidden);
       if (!body) return { fails: ['no shown .rpt-body'] };
@@ -1195,8 +1197,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
       for (const [name, sel, box] of [
         ['thẻ kết quả', '[data-block="figures"]', b],
         ...(wholeCard ? [['thẻ Ngày mai', '[data-block="tomorrow"]', b]] : []),
-        ['dòng Mở khoá', '[data-block="tomorrow-unlocks"]', b],
-        ['dòng thời tiết', '[data-block="tomorrow-plan"]', b],
+        ...(tomorrow ? [['dòng Mở khoá', '[data-block="tomorrow-unlocks"]', b], ['dòng thời tiết', '[data-block="tomorrow-plan"]', b]] : []),
         ['Sang ngày mới', '[data-action="next-day"]', view],
       ]) {
         const el = document.querySelector(`.rpt-layer:not([hidden]) ${sel}`);
@@ -1214,7 +1215,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
         if (r.width > 1 && r.left < b.right - eps && b.left < r.right - eps && r.top < b.bottom - eps && b.top < r.bottom - eps) fails.push(`toast "${t.textContent.trim().slice(0, 40)}" over .rpt-body`);
       }
       return { fails, out, body: `${body.clientHeight} / ${body.scrollHeight}` };
-    }, { eps: EPS, wholeCard: TEXT_SIZE !== 'large' || viewport.height > 740 });
+    }, { eps: EPS, wholeCard: TEXT_SIZE !== 'large' || (viewport.height > 740 && !wide), tomorrow: TEXT_SIZE !== 'large' || !wide });
     results.push({
       viewport: size,
       screen: 'Báo cáo ngày: kết quả, Ngày mai, Sang ngày mới không cuộn',
@@ -1223,7 +1224,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
       fails: m.fails,
     });
     // A wide report has its rows open side by side.
-    if (viewport.width > 1000) {
+    if (wide) {
       await checkScreen(page, results, size, 'Báo cáo ngày', REPORT_FRAME);
       return;
     }
@@ -2774,7 +2775,7 @@ async function checkWideMenu(page, results, size, { width }) {
     const planned = probe.getBoundingClientRect().width;
     probe.remove();
     const px = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize);
-    return { right: card.right, width: card.width, planned, entrance: door.left - 1.9 * door.width, roof: door.left, text: px('nav.w-menu .menu-small .btn-label'), under: card.bottom - Math.max(...[...document.querySelectorAll('nav.w-menu .btn')].filter((b) => b.checkVisibility({ visibilityProperty: true })).map((b) => b.getBoundingClientRect().bottom)) };
+    return { right: card.right, width: card.width, planned, entrance: door.left - 1.9 * door.width, roof: door.left, text: px('nav.w-menu .menu-small .btn-label'), under: document.querySelector('nav.w-menu .menu-foot').getBoundingClientRect().top - Math.max(...[...document.querySelectorAll('nav.w-menu .btn')].filter((b) => b.checkVisibility({ visibilityProperty: true })).map((b) => b.getBoundingClientRect().bottom)) };
   });
   const scale = TEXT_SIZE === 'large' ? 1.3 : 1;
   const fails = [];
@@ -2782,9 +2783,9 @@ async function checkWideMenu(page, results, size, { width }) {
   if (Math.abs(m.width - m.planned) > 1) fails.push(`the card is ${m.width.toFixed(0)} px wide, --card-w ${m.planned.toFixed(0)}`);
   const least = 14 * scale * (width >= 2400 ? 1.4 : width >= 1920 ? 1.2 : 1);
   // The room for the status line showed as a gap under the last buttons.
-  if (m.under > (40 * least) / 14 / scale) fails.push(`${m.under.toFixed(0)} px free under the last button of the card`);
+  if (m.under > (24 * least) / 14 / scale) fails.push(`${m.under.toFixed(0)} px free between the last button and the foot of the card`);
   if (m.text < least - 0.1) fails.push(`small text ${m.text} px, expected ${least.toFixed(1)}`);
-  results.push({ viewport: size, screen: 'Màn hình chính: thẻ không che cửa, chữ theo khổ màn', pass: fails.length === 0, detail: `thẻ tới ${m.right.toFixed(0)}, lối vào từ ${m.entrance.toFixed(0)} px; chữ nhỏ ${m.text} px; dưới nút cuối ${m.under.toFixed(0)} px`, fails });
+  results.push({ viewport: size, screen: 'Màn hình chính: thẻ không che cửa, chữ theo khổ màn', pass: fails.length === 0, detail: `thẻ tới ${m.right.toFixed(0)}, lối vào từ ${m.entrance.toFixed(0)} px; chữ nhỏ ${m.text} px; nút cuối cách chân thẻ ${m.under.toFixed(0)} px`, fails });
 }
 
 /**
