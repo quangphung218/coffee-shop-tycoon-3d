@@ -86,4 +86,4 @@ jobs:
           MEDIA_GPU: any
           LAYOUT_LOCALE: ${{ matrix.locale }}
           LAYOUT_TEXT_SIZE: ${{ matrix.text-size }}
-          LAYOUT_JOBS: '3'
+          LAYOUT_JOBS: '4'

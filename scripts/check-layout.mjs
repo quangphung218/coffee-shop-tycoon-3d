@@ -161,7 +161,7 @@ import { join, normalize, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { BROWSER_ARGS, launchBrowser } from './lib/browser.mjs';
+import { BROWSER_ARGS, launchBrowser, skipDrawing } from './lib/browser.mjs';
 import { jobLimit, pickJobs, runJobs } from './lib/jobs.mjs';
 import { observeThree } from './lib/capture.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
@@ -212,6 +212,9 @@ const SHOW = 6;
 const OFFLINE = process.env.LAYOUT_OFFLINE === '1';
 /** LAYOUT_SHOTS=<dir>: the landscape checks also save a screenshot of each screen they measure there. */
 const SHOTS = process.env.LAYOUT_SHOTS;
+
+/** LAYOUT_DRAW=1, or LAYOUT_SHOTS (its pictures show the shop): the pages draw the 3D scene. The checks read boxes only, so by default nothing is drawn (skipDrawing). */
+const DRAW = process.env.LAYOUT_DRAW === '1' || Boolean(SHOTS);
 
 /**
  * LAYOUT_TEXT_SIZE=medium|large (#137): every page opens at that "Cỡ chữ"
@@ -5228,6 +5231,7 @@ async function main() {
   const server = await startPreview();
   const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
   if (LETTER_SPACING) spaceLetters(browser, LETTER_SPACING);
+  if (!DRAW) skipDrawing(browser);
   const part = (name) => !ONLY || ONLY.includes(name);
   let rows;
   try {
