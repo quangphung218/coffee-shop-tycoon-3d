@@ -398,6 +398,17 @@ describe('the numbers of the Monday screen', () => {
     expect(shops).toBe(216);
     expect(same / shops).toBeGreaterThanOrEqual(0.95);
   });
+
+  it('count less work from extra hands in a shop without a server', () => {
+    const gain = (staff: number): number => {
+      const s = monday(3, { staff });
+      expect(s.staff.filter((m) => m.role === 'server')).toHaveLength(staff - 1);
+      const [soft, , hands] = sellWayOptions(s);
+      return hands!.capacity / soft!.capacity;
+    };
+    expect(gain(1)).toBeCloseTo(1.15, 2);
+    expect(gain(2)).toBeGreaterThan(gain(1) + 0.02);
+  });
 });
 
 describe('the goal by the size of the shop', () => {
