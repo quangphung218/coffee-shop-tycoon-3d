@@ -102,7 +102,7 @@ Sáng mỗi ngày, thời tiết lấy theo lịch. Save cũ không có `week` v
 
 ## Mục tiêu tuần
 
-> **Ghi chú:** từ tuần 3, tuần có chuyện của phố (#268) dùng mục tiêu khác: mục tiêu theo cỡ quán, số sao, chuyện, thời tiết, hội chợ và giá nguyên liệu của tuần. Luật này nằm ở [architecture.md](../architecture.md#chuyện-của-phố-268). Phần dưới áp dụng cho tuần 1, tuần 2 và ván tắt chuyện của phố.
+> **Ghi chú:** khi công tắc `STREET_STORIES` bật, từ tuần 3 tuần có chuyện của phố (#268) dùng mục tiêu khác: mục tiêu theo cỡ quán, số sao, chuyện, thời tiết, hội chợ và giá nguyên liệu của tuần. Luật này nằm ở [architecture.md](../architecture.md#chuyện-của-phố-268). Phần dưới áp dụng cho tuần 1, tuần 2 và ván tắt chuyện của phố.
 
 Mục tiêu tuần N lấy từ `weekGoal(difficulty, N)` (`src/sim/data/week.ts`) và lưu ở `state.week.goal`. Tuần 1 là `WEEK_GOALS`, có mục tiêu lợi nhuận riêng. Từ tuần 2, doanh thu bằng `WEEK_GOAL_BASE` (Dễ 35, Thường 32, Khó 33 triệu) nhân hệ số, làm tròn tới 100.000. Hệ số tuần 2, 3, 4 nằm trong `WEEK_GOAL_MULTS`. Từ tuần 5 hệ số tăng thêm `WEEK_GOAL_LATE_GROWTH` mỗi tuần (+0,1 ở cả ba độ khó), không có trần và mục tiêu không bao giờ giảm. Mục tiêu sao giữ nguyên.
 
