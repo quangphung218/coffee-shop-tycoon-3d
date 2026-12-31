@@ -364,6 +364,7 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 **Trong tuần có chuyện:**
 
 - `sellPriceMult`, `wageMult`, `staffSpeedMult` và `priceArrivalMult` đọc cách bán. `set_policy` trả `false`, và hai quyết định về `standard` khi tuần bắt đầu.
+- Tuần `feast` + `rush`, `high` bán đắt hơn 50 % (`FEAST_RUSH_HIGH_PRICE_MULT`). Tuần `feast` khác bán đắt hơn 60 %.
 - `hands` tăng tốc độ của cả nhân viên và người chơi (`playerSpeedMult`).
 - Không khách nào bỏ đi ở quầy vì giá. Phần khách đó không vào quán (`itemWalkoutArrivalMult`).
 - `weekUpgradeCharge` bằng 0: tiền nâng cấp không trừ vào lãi tuần.
@@ -373,12 +374,14 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 **Mục tiêu tuần** theo thứ tự:
 
 1. `sizeOf` tính quán ở một ngày trung tính: trời nắng, giá gốc, đủ món đã mở, không chiến dịch.
-2. Sức làm là min mềm (mũ `SOFT_MIN_POWER`) của hai giới hạn: đội làm việc và chỗ ngồi. Người phục vụ mang tối đa `CAPACITY_PER_SERVER` khách một ngày; phần còn lại người chơi và người pha chế tự mang. Cách `hands` nhân thêm `HANDS_CAPACITY_MULT`.
+2. Sức làm là min mềm (mũ `SOFT_MIN_POWER`) của hai giới hạn: đội làm việc và chỗ ngồi. Người phục vụ mang tối đa `CAPACITY_PER_SERVER` khách một ngày; phần còn lại người chơi và người pha chế tự mang. Cách `hands` nhân thêm `HANDS_CAPACITY_MULT`. Quán không có người phục vụ nhân `HANDS_ALONE_CAPACITY_MULT`, nhỏ hơn.
 3. `servedOf` tính số khách phục vụ được theo từng giờ mở cửa. Giờ cao điểm có gấp 2,5 lần khách, nên quán vừa đủ sức cho cả ngày vẫn mất khách ở giờ đó. Tối đa `HOUR_CARRY_GUESTS` khách chưa kịp phục vụ chờ sang giờ sau.
-4. `optionOf` tính số khách, sức làm và lãi ngày của mỗi cách bán. Mô hình coi như chiến dịch mạnh nhất đang chạy: cộng khách và trừ tiền chiến dịch. Kết quả là trung bình của các loại ngày trong `MEAN_DAY` (nắng, nóng, mưa, có hoặc không có hội chợ).
+4. `optionOf` tính số khách, sức làm và lãi ngày của mỗi cách bán. Mô hình coi như chiến dịch mạnh nhất đang chạy: cộng khách và trừ tiền chiến dịch. Kết quả là trung bình bảy ngày của lịch tuần (`state.week.plan`). Mỗi ngày đọc thời tiết, sự kiện và giá nguyên liệu của ngày đó (`demandsOf`).
 5. `profitPerGuest` là phần còn lại của ngày chia cho số nhỏ hơn giữa số khách và sức làm. Phần còn lại chưa trừ lương thường, tiền nhà và tiền chiến dịch. Vì vậy số khách trong quán nhân `profitPerGuest` xếp ba cách đúng theo thứ tự lãi.
 6. Cách lời nhất cho doanh thu và lãi của một ngày. Kết quả nhân `STREET_GOAL_SHARES[storySet(stories)]`, hệ số độ khó và hệ số cỡ quán (`streetSizeMult`). `STREET_GOAL_SHARES` giữ tỉ lệ riêng của từng chuyện và từng cặp chuyện.
-7. Mục tiêu = các ngày đã ghi (`booked`) + hôm nay + các ngày còn lại theo cỡ quán hiện tại. Ngày đã ghi và hôm nay tính theo thời tiết, hội chợ và giá nguyên liệu thật của ngày đó. Các ngày còn lại tính theo `MEAN_DAY`. Vì vậy mục tiêu giảm sau ngày mưa và tăng sau ngày hội chợ.
+7. Mục tiêu = các ngày đã ghi (`booked`) + hôm nay + các ngày còn lại theo cỡ quán hiện tại. Mọi ngày tính theo lịch tuần, đã rút xong từ sáng thứ Hai. Vì vậy mục tiêu không đổi khi ngày mưa hay ngày hội chợ tới. Mục tiêu chỉ đổi khi cỡ quán đổi.
+
+Cách bán lời nhất được chọn cho cả tuần, không chọn riêng từng ngày.
 
 `refreshStreetGoal` tính lại lúc sang ngày, lúc mở cửa, mỗi giờ, và sau mỗi lệnh đổi cỡ quán (`SIZE_COMMANDS`). Trước giờ mở cửa, hôm nay tính theo quán lúc đó. Vì vậy thuê người rồi cho nghỉ trước giờ mở cửa thì mục tiêu không đổi. Từ lúc mở cửa, hôm nay tính theo quán lớn nhất đã thấy trong ngày, so bằng doanh thu (`peak`). Vì vậy người chơi không hạ được mục tiêu bằng cách cho nhân viên nghỉ hay để dành tiền nâng cấp.
 
@@ -398,7 +401,8 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 
 - **Bảng Việc sáng thứ Hai:** `streetBox` hiện chuyện của tuần và ba nút, mỗi nút một cách bán. Chọn xong, hộp chỉ còn chuyện và tên cách bán. Nút **Đổi** còn tới lúc mở cửa. Hộp không đánh dấu cách nào lời nhất.
 - **Hình của mỗi cách:** `wayRows` đổi `sellWayOptions` ra 16 cột. Sức làm lớn nhất nằm ở cột 13. Mỗi khách bên trong đứng trên chồng xu cao 0 đến 10 xu, làm tròn 0,1 xu. Chiều cao tính lại theo số cột đã làm tròn. Khách màu xám là khách đứng ngoài. Vì vậy diện tích phần xu tỉ lệ với tiền còn lại của một ngày. Hai cách lãi gần nhau có diện tích gần nhau.
-- **Mục tiêu đổi theo ngày:** câu `street.goalMoves` nói mục tiêu đổi theo thời tiết, hội chợ và giá nguyên liệu. Khi chưa chọn cách bán, câu này nằm ở hộp ba nút. Sau đó câu này nằm ở khối Mục tiêu tuần. Ván chơi tự do không có mục tiêu tuần, nên không có câu này.
+- **Câu giải thích số:** câu `street.counted` nằm dưới ba nút. Câu này nói số khách và lãi đã tính thời tiết, sự kiện của tuần. Câu `street.goalMoves` nằm ở khối Mục tiêu tuần sau khi chọn. Câu này nói mục tiêu chỉ đổi theo cỡ quán. Ván chơi tự do không có mục tiêu tuần, nên chỉ có câu đầu.
+- **Câu về Giá cao:** tuần `feast` + `rush`, `highLessText` ghi Giá cao bán +50%, không phải +60%, vì hội có nhiều hàng quán.
 - **Menu và Nhân viên:** `wayRow` thay hàng Mức giá và Mức lương. `highExpiry.ts` và `weekGoal.ts` không mời đặt mức Cao trong tuần có chuyện.
 - **Tuần ngay trước tuần có chuyện:** sáng thứ Hai cả hai mức về Chuẩn. Vì vậy `highDaysLeft` không đếm qua Chủ nhật. Bảng Menu, Nhân viên và gợi ý mục tiêu (`sizeGoalHint`) đều đọc hàm này.
 - **Khách đoàn sáng thứ Hai:** khi chưa chọn cách bán, lời mời đoàn nhắc chọn trước. Trả lời đoàn xong (Nhận hay Bỏ qua) thì câu nhắc mất.
