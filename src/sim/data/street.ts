@@ -13,7 +13,7 @@ import type { Difficulty, SellWay, StreetReasonCode, StreetStoryId } from '../ty
  * a week starts (streetStoriesOn), so a week already under way keeps its rules.
  * `GameState.streetStories` overrides it for one game (tests and previews).
  */
-export const STREET_STORIES = false;
+export const STREET_STORIES = true;
 
 /** First week with a story. */
 export const STREET_FIRST_WEEK = 3;
