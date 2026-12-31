@@ -21,3 +21,5 @@ export function findChrome(): string | null;
 export function gpuName(browser: Browser): Promise<string>;
 export function isSoftwareGl(gpu: string): boolean;
 export function launchBrowser(options?: LaunchOptions): Promise<GpuBrowser>;
+export function noDraw(): void;
+export function skipDrawing(browser: Pick<Browser, 'newContext'>): void;

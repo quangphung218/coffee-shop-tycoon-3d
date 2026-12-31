@@ -162,10 +162,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { BROWSER_ARGS, launchBrowser, skipDrawing } from './lib/browser.mjs';
-import { jobLimit, pickJobs, runJobs } from './lib/jobs.mjs';
+import { jobLimit, partOf, pickJobs, runJobs } from './lib/jobs.mjs';
 import { observeThree } from './lib/capture.mjs';
+import { changedFiles, partsFor } from './lib/layout-parts.mjs';
 import { acquirePerfLock } from './lib/perf-lock.mjs';
-import { foreignBuildError, isOwnBuild } from './lib/preview.mjs';
+import { foreignBuildError, isOwnBuild, withPreview } from './lib/preview.mjs';
 import { dockAboveModal } from './lib/probes.mjs';
 import { spaceLetters, textFaults } from './lib/text-faults.mjs';
 import { catalogueRegex, loadCatalogue, matchesCatalogue } from './lib/i18n.mjs';
@@ -1483,6 +1484,19 @@ async function checkGuestLine(browser, viewport, save, results) {
   }
 }
 
+/** The name tags of the three lines of guests and the line at the door, at one of GUEST_VIEWPORTS. */
+async function runGuests(browser, viewport, mods, results, out) {
+  const saves = [['quán đầu', guestQueueSave(mods, false)], ['quán mở rộng', guestQueueSave(mods, true)], ['cách xa', guestQueueSave(mods, false, 4)]];
+  const size = `${viewport.width}×${viewport.height}`;
+  try {
+    for (const [name, save] of saves) await checkGuestTags(browser, viewport, name, save, results);
+    await checkGuestLine(browser, viewport, guestLineSave(mods), results);
+  } catch (err) {
+    out.error(`${size}: ${err.stack ?? err}`);
+    results.push({ viewport: size, screen: 'Khách có tên', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+  }
+}
+
 /** #257: sizes of the check of a gift: the two of the issue, the smallest phone, the narrowest landscape, a desktop. */
 const GIFT_VIEWPORTS = [{ width: 390, height: 844 }, { width: 844, height: 390 }, ...GUEST_VIEWPORTS];
 
@@ -2197,6 +2211,8 @@ async function checkP27Panels(browser, viewport, saves, results) {
     const { context, page } = await resumeSave(browser, viewport, saves.tasks, 'nav.dock');
     try {
       await openPanel(page, 'tasks');
+      // The cups run low a few game minutes after 09:00: step 2 then has its longest text and its button.
+      await page.locator(`${panel} [data-task="restock"] [data-action="apply-restock"]`).waitFor();
       // #163: the gift card and the special order sit in folded rows; open them, then the achievements.
       await page.locator(`${panel} [data-fold="gift"]`).click();
       await page.locator(`${panel} [data-fold="order"]`).click();
@@ -3836,6 +3852,9 @@ async function checkRail(browser, viewport, results) {
 
     await openShop(page);
     await setSpeed4(page);
+    // The notice stays up until the first guest is in line and the serve hint shows: neither may lie on the other.
+    await page.evaluate(() => document.querySelectorAll('#ui > .toasts > .toast').forEach((t) => t.dispatchEvent(new PointerEvent('pointerenter'))));
+    await page.locator('#ui > .serve-hint').waitFor({ timeout: 20_000 });
     await settle(page);
     await hudSettled(page);
     push('Rail: mở cửa', await probe(page));
@@ -4196,6 +4215,8 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
       const off = Math.max(...here.map((v, i) => Math.abs(v - there[i])));
       results.push({ viewport: size, screen: `${screen}: phố sau khi tải lại`, pass: off < EPS, detail: `lệch ${off.toFixed(1)} px`, fails: off < EPS ? [] : [`the door of the street moves ${off.toFixed(1)} px over the reload`] });
     };
+    // The game asks for a newer build once it is idle; a day that ends before that has no card.
+    await page.locator('nav.w-menu [data-menu-line="update"]').waitFor();
     if (lines === 3) {
       const before = await page.locator('nav.w-menu .menu-list').boundingBox();
       const button = await page.locator('nav.w-menu [data-action="update"]').boundingBox();
@@ -4621,6 +4642,8 @@ async function checkStreet(browser, viewport, saves, results) {
     const { page } = monday;
     if (!(await page.locator(`${panel} [data-block="street"]`).isVisible())) await openPanel(page, 'tasks');
     await page.locator(`${panel} [data-way]`).first().waitFor();
+    // The panel slides in.
+    await settle(page);
     const open = await page.locator(`${panel} .panel-foot [data-action="open"]`).boundingBox();
     results.push({ viewport: size, screen: 'Việc: nút Mở cửa khi có chuyện', pass: open !== null && open.y >= 0 && open.y + open.height <= viewport.height, detail: open ? `${Math.round(open.y)}–${Math.round(open.y + open.height)} px` : 'không thấy', fails: open && open.y + open.height <= viewport.height ? [] : ['nút nằm ngoài màn hình'] });
     await checkScreen(page, results, size, 'Việc: ba cách bán', PANEL_FRAME);
@@ -4734,8 +4757,10 @@ function printTable(title, rows) {
 
 const job = (name, run) => ({ name, run });
 
-/** LAYOUT_ONLY: the parts to run; undefined = all. */
-const ONLY = process.env.LAYOUT_ONLY ? process.env.LAYOUT_ONLY.split(',') : undefined;
+/** --changed: the parts that draw what differs from origin/main (scripts/lib/layout-parts.mjs). */
+const CHANGED = process.argv.includes('--changed');
+/** LAYOUT_ONLY: the parts, or single jobs ("menu:load"), to run; undefined = all. */
+const ONLY = process.env.LAYOUT_ONLY ? process.env.LAYOUT_ONLY.split(',') : CHANGED ? partsFor(changedFiles(ROOT)) : undefined;
 /** LAYOUT_JOBS: how many of JOBS run at the same time (#192). */
 const LIMIT = jobLimit(process.env.LAYOUT_JOBS);
 /** LAYOUT_DAY_WIDTHS=390 narrows the day runs. */
@@ -5077,21 +5102,10 @@ const JOBS = [
       }
     }
   }),
-  job('guests', async ({ browser, mods, report, overflow, out }) => {
-    const saves = [['quán đầu', guestQueueSave(mods, false)], ['quán mở rộng', guestQueueSave(mods, true)], ['cách xa', guestQueueSave(mods, false, 4)]];
-    const line = guestLineSave(mods);
-    const longWait = guestWaitSave(report);
-    const giftDay = guestGiftReportSave(report);
-    for (const viewport of GUEST_VIEWPORTS) {
-      const size = `${viewport.width}×${viewport.height}`;
-      try {
-        for (const [name, save] of saves) await checkGuestTags(browser, viewport, name, save, overflow);
-        await checkGuestLine(browser, viewport, line, overflow);
-      } catch (err) {
-        out.error(`${size}: ${err.stack ?? err}`);
-        overflow.push({ viewport: size, screen: 'Khách có tên', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
-      }
-    }
+  job('guests:phone', async ({ browser, mods, overflow, out }) => runGuests(browser, GUEST_VIEWPORTS[0], mods, overflow, out)),
+  job('guests:landscape', async ({ browser, mods, overflow, out }) => runGuests(browser, GUEST_VIEWPORTS[1], mods, overflow, out)),
+  job('guests:wide', async ({ browser, mods, overflow, out }) => runGuests(browser, GUEST_VIEWPORTS[2], mods, overflow, out)),
+  job('guests:gift', async ({ browser, mods, overflow, out }) => {
     // The longest line, and the longest toast in Vietnamese.
     const gifts = ['luan', 'thinh'].map((guest) => [guest, guestGiftSave(mods, guest)]);
     for (const viewport of GIFT_VIEWPORTS) {
@@ -5103,6 +5117,10 @@ const JOBS = [
         overflow.push({ viewport: size, screen: 'Khách tặng đồ', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
       }
     }
+  }),
+  job('guests:report', async ({ browser, report, overflow, out }) => {
+    const longWait = guestWaitSave(report);
+    const giftDay = guestGiftReportSave(report);
     for (const viewport of GUEST_REPORT_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;
       try {
@@ -5221,6 +5239,11 @@ const JOBS = [
 
 async function main() {
   const jobs = pickJobs(JOBS, ONLY);
+  if (CHANGED && jobs.length === 0) {
+    console.log('Không file giao diện nào khác origin/main: không có phần nào để đo.');
+    return;
+  }
+  if (CHANGED) console.log(`Phần đo theo file đã đổi: ${ONLY?.join(', ') ?? 'tất cả'}`);
   // One Chrome on the GPU at a time: wait for a running measurement, and keep one from starting while this runs.
   const lock = await acquirePerfLock(ROOT, { label: `check-layout${ONLY ? ` LAYOUT_ONLY=${ONLY.join(',')}` : ''}` });
   console.log(`Cỡ chữ: ${TEXT_SIZE_LABEL} (LAYOUT_TEXT_SIZE)`);
@@ -5228,21 +5251,18 @@ async function main() {
   console.log(`Số phần chạy cùng lúc: ${LIMIT} (LAYOUT_JOBS)`);
   i18n = await loadCatalogue(ROOT);
   if (LETTER_SPACING) console.log(`Giãn chữ: ${LETTER_SPACING} (LAYOUT_LETTER_SPACING)`);
-  const server = await startPreview();
-  const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
-  if (LETTER_SPACING) spaceLetters(browser, LETTER_SPACING);
-  if (!DRAW) skipDrawing(browser);
-  const part = (name) => !ONLY || ONLY.includes(name);
-  let rows;
-  try {
-    const mods = part('day') || part('event') || part('prep') || part('styles') || part('challenge') || part('consent') || part('report') || part('menu') || part('reset') || part('landscape') || part('lost') || part('update') || part('guests') || part('hire') || part('street') ? await loadTree() : null;
-    const report = part('day') || part('consent') || part('report') || part('guests') ? firstDaySave(mods) : null;
-    rows = await runJobs(jobs, { limit: LIMIT, ctx: { browser, mods, report } });
-  } finally {
-    await browser.close();
-    server?.kill();
-    lock.release();
-  }
+  const open = async () => {
+    const browser = OFFLINE ? offlineBrowser() : await launchBrowser({ headless: process.env.LAYOUT_HEADED !== '1' });
+    if (LETTER_SPACING) spaceLetters(browser, LETTER_SPACING);
+    if (!DRAW) skipDrawing(browser);
+    return browser;
+  };
+  const rows = await withPreview(startPreview, open, async (browser) => {
+    const has = (...parts) => jobs.some((j) => parts.includes(partOf(j.name)));
+    const mods = has('day', 'event', 'prep', 'styles', 'challenge', 'consent', 'report', 'menu', 'reset', 'landscape', 'lost', 'update', 'guests', 'hire', 'street') ? await loadTree() : null;
+    const report = has('day', 'consent', 'report', 'guests') ? firstDaySave(mods) : null;
+    return runJobs(jobs, { limit: LIMIT, ctx: { browser, mods, report } });
+  }).finally(lock.release);
   const { overflow, shift } = rows;
   printTable('Tràn ngang', overflow);
   printTable('CLS bảng Kho', shift);

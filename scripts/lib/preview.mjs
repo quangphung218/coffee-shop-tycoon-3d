@@ -14,3 +14,20 @@ export function isOwnBuild(html, distDir) {
 export function foreignBuildError(port, env) {
   return new Error(`port ${port} serves another build (another worktree's vite preview?): set ${env} to a free port`);
 }
+
+/**
+ * Runs `use(browser)` with the server of `serve()` up and the browser of `open()`
+ * open, and stops both whatever happens. A server left up keeps the script's
+ * process alive: with no browser installed, check-layout.mjs never ended.
+ */
+export async function withPreview(serve, open, use) {
+  const server = await serve();
+  let browser = null;
+  try {
+    browser = await open();
+    return await use(browser);
+  } finally {
+    await browser?.close();
+    server?.kill();
+  }
+}
