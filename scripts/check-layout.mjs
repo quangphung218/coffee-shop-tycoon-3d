@@ -136,25 +136,32 @@
 // report does not scroll at Cỡ chữ Nhỏ; the lines over the menu card start on
 // the screen in a low window (MENU_STATUS_VIEWPORTS).
 // LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, guests, menu, reset, small, landscape, rail, lost, update, hire, street, comma-separated) runs those parts
-// only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
-// can be split; the default runs everything. A part name that does not exist
-// stops the run.
+// only, or one job of a part (guests:phone), and LAYOUT_DAY_WIDTHS (e.g. 390)
+// narrows the day runs, so a long run can be split; the default runs
+// everything. A part name that does not exist stops the run.
+// --changed runs the parts that measure what the files changed since
+// origin/main draw (scripts/lib/layout-parts.mjs), three at a time.
 // LAYOUT_JOBS=<n> (#192) runs up to n parts at the same time in the one
 // browser; the default is 1, for a machine shared with other work. The tables
 // keep the same rows in the same order. A part that throws or measures
 // nothing is a FAIL row with its name.
+// The pages draw no 3D (skipDrawing in scripts/lib/browser.mjs): three.js still
+// moves the camera and the guests, so every box is where it would be, and a CPU
+// that draws WebGL has nothing to draw. LAYOUT_DRAW=1 or LAYOUT_SHOTS draws.
 // Holds the machine's perf lock (scripts/lib/perf-lock.mjs) while Chrome is
 // open: it shares the GPU with perf:frames and measure-startup, so it waits
 // for a running measurement (PERF_LOCK_WAIT_S) and keeps one from starting
 // over it.
-// LAYOUT_LETTER_SPACING=0.02em adds that letter-spacing to all text: Linux (CI)
-// draws the font wider than macOS, so this shows what fits with no room left.
+// LAYOUT_FONTS=linux, the default on a Mac, gives every text the width it has on
+// CI (linuxWidths in scripts/lib/text-faults.mjs); LAYOUT_FONTS=native does not.
+// LAYOUT_LETTER_SPACING=0.02em adds that letter-spacing to all text instead: what
+// fits with no room left.
 // LAYOUT_SHOTS=<dir> saves a screenshot of each landscape dock and report screen there.
 // LAYOUT_OFFLINE=1 is for a sandbox that cannot bind a port or start Chrome's
 // helper processes: no vite preview, the pages get dist/ through Playwright
 // routes and each context gets its own Playwright Chromium in one process
 // (--single-process; software WebGL, so slower, layout only).
-// Prints PASS/FAIL tables; exits 1 on any FAIL.
+// Prints PASS/FAIL tables; exits 1 on any FAIL, and when there is no browser.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, normalize, resolve } from 'node:path';
@@ -1761,7 +1768,7 @@ async function resumeSave(browser, viewport, save, ready, init) {
   await page.locator('#boot').waitFor({ state: 'detached' });
   await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
   await page.locator(menuButton('continue')).click();
-    await inShop(page);
+  await inShop(page);
   await page.locator(ready).first().waitFor();
   return { context, page };
 }
@@ -4789,8 +4796,8 @@ const job = (name, run) => ({ name, run });
 const CHANGED = process.argv.includes('--changed');
 /** LAYOUT_ONLY: the parts, or single jobs ("menu:load"), to run; undefined = all. */
 const ONLY = process.env.LAYOUT_ONLY ? process.env.LAYOUT_ONLY.split(',') : CHANGED ? partsFor(changedFiles(ROOT)) : undefined;
-/** LAYOUT_JOBS: how many of JOBS run at the same time (#192). */
-const LIMIT = jobLimit(process.env.LAYOUT_JOBS);
+/** LAYOUT_JOBS: how many of JOBS run at the same time (#192); a `--changed` run is short and takes 3. */
+const LIMIT = jobLimit(process.env.LAYOUT_JOBS ?? (CHANGED ? '3' : undefined));
 /** LAYOUT_DAY_WIDTHS=390 narrows the day runs. */
 const DAY_WIDTHS = process.env.LAYOUT_DAY_WIDTHS?.split(',').map(Number);
 

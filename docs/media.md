@@ -1039,11 +1039,13 @@ Lệnh kiểm các điểm sau:
   - Bảng Nhân viên, xác nhận Đào tạo đang mở: phải hiện chip đặc điểm, thanh KN, xác nhận.
   - Bảng Nâng cấp ở cấp quán 10: phải có ít nhất 2 dòng giá có Tem.
 
-Lệnh in bảng PASS/FAIL và trả mã lỗi 1 khi có FAIL. `LAYOUT_HEADED=1` mở cửa sổ Chrome thật.
+Lệnh in bảng PASS/FAIL và trả mã lỗi 1 khi có FAIL. Lệnh cũng trả mã lỗi 1 khi máy không có trình duyệt. `LAYOUT_HEADED=1` mở cửa sổ Chrome thật.
+
+Trang đo không vẽ cảnh 3D: `skipDrawing` trong `scripts/lib/browser.mjs` bỏ các lệnh vẽ của WebGL. three.js vẫn tính vị trí camera, khách và nhãn, nên số đo không đổi. Để vẽ lại cảnh 3D, đặt `LAYOUT_DRAW=1`. `LAYOUT_SHOTS` tự bật chế độ này.
 
 Trong lúc Chrome mở, lệnh giữ lockfile đo hiệu năng của máy (`scripts/lib/perf-lock.mjs`). Lockfile này chung với `perf:frames` và `measure-startup`. Nếu có lượt đo đang chạy, lệnh chờ tối đa `PERF_LOCK_WAIT_S` (mặc định 1800 s; `0` là từ chối ngay).
 
-Lệnh chạy Chrome headless trên GPU (dòng `browser:` đầu lượt) và hết khoảng 5 phút. Với `LAYOUT_JOBS=3`, lệnh hết khoảng 2 phút ([Chạy nhiều phần cùng lúc](#chạy-nhiều-phần-cùng-lúc)). Với Chromium của Playwright (WebGL bằng CPU), lệnh chậm hơn và dùng nhiều lõi hơn.
+Trên Mac M2 đang bận, `LAYOUT_JOBS=4` đo cả bộ trong khoảng 4 phút ([Chạy nhiều phần cùng lúc](#chạy-nhiều-phần-cùng-lúc)). Khi sửa một bảng, chạy [phần liên quan tới file đã đổi](#đo-phần-liên-quan-tới-file-đã-đổi).
 
 Số đo và cách chứng minh tương đương với bản chơi cả ngày: [reports/layout-saves.md](reports/layout-saves.md). Kết quả kiểm gần nhất: [reports/p27-retention.md](reports/p27-retention.md#2-kết-quả-kiểm).
 
@@ -1081,7 +1083,20 @@ Phần `styles` (#114) quét tab ô Phong cách quán ở cùng các bề ngang.
 
 ### Kiểm khoảng dư cho Linux
 
-Chrome trên Linux (CI) vẽ cùng một font rộng hơn trên Mac. Để thấy trước chỗ hết khoảng dư, giãn mọi chữ thêm 2 %:
+Chrome trên Linux (CI) làm tròn bề rộng mỗi chữ cái tới 1 px. Chrome trên Mac giữ phần lẻ và không có cờ để làm tròn. Vì vậy, cùng một dòng chữ có bề rộng khác nhau trên hai máy.
+
+Trên Mac, script tự chỉnh mỗi đoạn chữ về bề rộng trên CI trước khi đo (`linuxWidths` trong `scripts/lib/text-faults.mjs`). Sai số so với CI, đo trên 99 cụm HUD:
+
+| `LAYOUT_FONTS` | Lệch trung bình | Lệch lớn nhất | Cụm trùng khớp |
+| --- | --- | --- | --- |
+| `linux` (mặc định trên Mac) | 0,21 px | 1 px | 74 |
+| `native` (bề rộng của Mac) | −1,70 px | 30 px | 15 |
+
+Ví dụ: ở commit `6a99f28`, CI báo lỗi Daily Report phải cuộn ở 1920×1080. Trên Mac, `linux` báo cùng lỗi với cùng số 66 px. `native` báo đạt.
+
+Script không chỉnh chữ trong lúc ghi CLS của bảng Kho.
+
+Để tìm chỗ sắp hết khoảng dư, giãn mọi chữ thêm 2 %:
 
 ```sh
 LAYOUT_LETTER_SPACING=0.02em LAYOUT_TEXT_SIZE=large node scripts/check-layout.mjs
@@ -1094,25 +1109,12 @@ Các phép kiểm khác (chiều cao, số hàng HUD) cũng đo trên chữ đã
 `LAYOUT_JOBS` là số phần tối đa chạy cùng lúc, trong một Chrome và một `vite preview`. Mặc định là 1. Nếu máy đang rảnh, chạy:
 
 ```sh
-LAYOUT_JOBS=3 npm run layout
+LAYOUT_JOBS=4 npm run layout
 ```
 
-Số đo trên Mac M2 8 nhân, 16 GB, Chrome trên GPU, 551 kiểm tra, 3 lượt mỗi giá trị, cùng một `dist/`:
+Trên Mac M2 8 nhân đang chạy việc khác, 1.246 phép đo với `LAYOUT_JOBS=4` hết 250 giây. Không đặt 8: load của máy lên 30.
 
-| `LAYOUT_JOBS` | Thời gian | RSS đỉnh của lệnh và Chrome |
-| --- | --- | --- |
-| 1 | 308, 309, 316 s | khoảng 1,5 GB |
-| 3 | 119, 121, 120 s | khoảng 2,3 GB |
-
-Trên CI (4 nhân, 16 GB), WebGL vẽ bằng CPU nên mức giảm ít hơn. Bảng sau đo 120 kiểm tra trên cùng một runner:
-
-| `LAYOUT_JOBS` | Cỡ chữ Nhỏ | Cỡ chữ Lớn |
-| --- | --- | --- |
-| 1 | 291, 289 s | 291 s |
-| 2 | 250 s | 248 s |
-| 3 | 214 s | 211, 211 s |
-
-Job `layout` trong `check.yml` dùng 3. Khi đo lại, so các giá trị trên cùng một runner, vì hai runner chênh nhau nhiều hơn mức giảm này.
+Job `layout` trong `check.yml` dùng 6. Phần lớn thời gian của một phần là chờ, nên 4 nhân chạy được 6 phần. Mỗi job hết khoảng 5 phút. Số đo: [reports/layout-speed.md](reports/layout-speed.md).
 
 - Bảng kết quả giữ nguyên thứ tự và số kiểm tra ở mọi giá trị `LAYOUT_JOBS`.
 - Khi `LAYOUT_JOBS` lớn hơn 1, log của mỗi phần in thành một khối lúc phần đó xong.
@@ -1121,9 +1123,29 @@ Job `layout` trong `check.yml` dùng 3. Khi đo lại, so các giá trị trên 
 
 Để thêm một phép kiểm mới, đặt vòng lặp vào `job('<phần>', …)` trong danh sách `JOBS` của `scripts/check-layout.mjs`.
 
+### Đo phần liên quan tới file đã đổi
+
+Khi sửa một file giao diện, chạy:
+
+```sh
+npm run layout -- --changed
+```
+
+Script so worktree với `origin/main`, kể cả file chưa commit, rồi chỉ đo các phần vẽ file đó. Danh sách file và phần nằm trong `scripts/lib/layout-parts.mjs`. Mặc định 3 phần chạy cùng lúc.
+
+| File đã đổi | Số phép đo | Thời gian (máy đang bận) |
+| --- | --- | --- |
+| `src/ui/screens/loadGame.ts` | 202 | 48 giây |
+| `src/ui/report/report.css` | 239 | 72 giây |
+| `src/ui/panels/tasks.ts` | 418 | 132 giây |
+
+- Nếu file dùng cho mọi màn đã đổi, script đo cả bộ. Ví dụ: `ui.css`, `tokens.css`, `index.html`.
+- Nếu không file giao diện nào đổi, script không đo gì và báo như vậy.
+- CI luôn đo cả bộ. Nếu danh sách thiếu một phần, CI vẫn bắt được lỗi.
+
 ### Chạy từng phần
 
-Nếu cả lượt dài quá giới hạn lệnh, chạy từng phần. Chạy `npm run build` một lần trước:
+Nếu cả lượt dài quá giới hạn lệnh, chạy từng phần. `LAYOUT_ONLY` nhận tên phần (`guests`) hoặc tên một job của phần (`guests:phone`). Chạy `npm run build` một lần trước:
 
 ```sh
 LAYOUT_ONLY=day LAYOUT_DAY_WIDTHS=390,768 node scripts/check-layout.mjs
