@@ -5,7 +5,7 @@ export const enStreet: Record<keyof typeof viStreet, string> = {
   'street.story.rival': 'The shop opposite cuts prices',
   'street.story.rush': 'Street festival, a big crowd',
   'street.story.feast': 'Guests just got a bonus',
-  'street.feastRush': 'The festival has many stalls, so High prices are {pct} this week, not {usual}.',
+  'street.feastRush': 'The festival has many stalls, so High prices are only {pct} this week (other bonus weeks: {usual}).',
   'street.way.soft': 'Low prices',
   'street.way.high': 'High prices',
   'street.way.hands': 'Extra hands',

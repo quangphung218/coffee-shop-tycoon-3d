@@ -15,8 +15,8 @@ import type { Command, DayEventId, DayStats, Difficulty, GameState, SellWay, Str
 import { nextWeekGoal, scoreWeek, weekUpgradeCharge } from '../../src/sim/week';
 import { playDay, runOpenDay } from '../integration/helpers';
 
-/** The Monday of week `index`, reached without playing: the evening before, then next_day. */
-function monday(index: number, opts: { on?: boolean; seed?: number; staff?: number } = {}): GameState {
+/** The Sunday evening before week `index`, reached without playing: the week is scored, next_day not sent yet. */
+function sundayBefore(index: number, opts: { on?: boolean; seed?: number; staff?: number } = {}): GameState {
   const { on = true, seed = 7, staff = 2 } = opts;
   const s = createNewGame('Quán phố', 'normal', seed);
   s.streetStories = on;
@@ -30,6 +30,12 @@ function monday(index: number, opts: { on?: boolean; seed?: number; staff?: numb
   s.day = s.today.day = (index - 1) * 7;
   s.week!.result = { revenue: 0, revenueTarget: 1, stars: 4, starsTarget: 4, score: 0, cups: 0, days: [] };
   s.phase = 'report';
+  return s;
+}
+
+/** The Monday of week `index`: that evening, then next_day. */
+function monday(index: number, opts: { on?: boolean; seed?: number; staff?: number } = {}): GameState {
+  const s = sundayBefore(index, opts);
   expect(dispatch(s, { type: 'next_day' })).toBe(true);
   s.events = [];
   return s;
@@ -618,12 +624,19 @@ describe('the goal by the size of the shop', () => {
     expect(bests.size).toBe(2);
   });
 
-  it('is the same on the evening before and on Monday, and does not move with a day that goes as the calendar said', () => {
+  it('is on Monday what the week end showed on the evening before', () => {
+    for (const index of [3, 4, 5]) {
+      for (const seed of [7, 8, 9]) {
+        const s = sundayBefore(index, { seed });
+        const eve = structuredClone(nextWeekGoal(s).goal);
+        expect(dispatch(s, { type: 'next_day' })).toBe(true);
+        expect(s.week!.goal, `seed ${seed}, week ${index}`).toEqual(eve);
+      }
+    }
+  });
+
+  it('does not move with a day that goes as the calendar said', () => {
     const s = monday(3);
-    const eve = structuredClone(s.week!.goal);
-    s.week!.goal = { ...s.week!.goal, revenue: 0, profit: 0 };
-    look(s);
-    expect(s.week!.goal).toEqual(eve);
     // The shop stays as it is: a closed day is booked as it was counted on Monday.
     plan(s, ['rainy', 'none']);
     look(s);

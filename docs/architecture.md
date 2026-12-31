@@ -347,7 +347,7 @@ Mọi ván mới chơi liên tục từng tuần 7 ngày. Mỗi tuần có sự 
 
 ### Chuyện của phố (#268)
 
-> **Ghi chú:** công tắc `STREET_STORIES` (`src/sim/data/street.ts`) đang **bật**. `GameState.streetStories` bật hoặc tắt luật cho một ván, dùng cho test. Ván tắt luật chạy như trước #268.
+> **Ghi chú:** công tắc `STREET_STORIES` (`src/sim/data/street.ts`) đang **bật**. `GameState.streetStories` bật hoặc tắt luật cho một ván, dùng cho test. Ván tắt luật chạy như trước #268, trừ mốc 330 ly của thử thách `sell_item`.
 
 Từ tuần 3, mỗi tuần có một chuyện của phố. Từ tuần 5, tuần lẻ có hai chuyện. Người chơi chọn một cách bán cho cả tuần. Cách bán lời nhất phụ thuộc cỡ quán, không chỉ phụ thuộc chuyện.
 
@@ -402,7 +402,7 @@ Cách bán lời nhất được chọn cho cả tuần, không chọn riêng t�
 - **Bảng Việc sáng thứ Hai:** `streetBox` hiện chuyện của tuần và ba nút, mỗi nút một cách bán. Chọn xong, hộp chỉ còn chuyện và tên cách bán. Nút **Đổi** còn tới lúc mở cửa. Hộp không đánh dấu cách nào lời nhất.
 - **Hình của mỗi cách:** `wayRows` đổi `sellWayOptions` ra 16 cột. Sức làm lớn nhất nằm ở cột 13. Mỗi khách bên trong đứng trên chồng xu cao 0 đến 10 xu, làm tròn 0,1 xu. Chiều cao tính lại theo số cột đã làm tròn. Khách màu xám là khách đứng ngoài. Vì vậy diện tích phần xu tỉ lệ với tiền còn lại của một ngày. Hai cách lãi gần nhau có diện tích gần nhau.
 - **Câu giải thích số:** câu `street.counted` nằm dưới ba nút. Câu này nói số khách và lãi đã tính thời tiết, hội chợ và giá nguyên liệu của tuần. Các sự kiện khác không có hệ số khách hay giá, nên không nằm trong số. Câu `street.goalMoves` nằm ở khối Mục tiêu tuần sau khi chọn. Câu này nói mục tiêu chỉ đổi theo cỡ quán và số sao. Ván chơi tự do không có mục tiêu tuần, nên chỉ có câu đầu.
-- **Câu về Giá cao:** tuần `feast` + `rush`, `highLessText` ghi Giá cao bán +50%, không phải +60%, vì hội có nhiều hàng quán.
+- **Câu về Giá cao:** tuần `feast` + `rush`, `highLessText` ghi Giá cao chỉ +50% vì hội có nhiều hàng quán. Câu này cũng ghi +60% của tuần `feast` khác.
 - **Menu và Nhân viên:** `wayRow` thay hàng Mức giá và Mức lương. `highExpiry.ts` và `weekGoal.ts` không mời đặt mức Cao trong tuần có chuyện.
 - **Tuần ngay trước tuần có chuyện:** sáng thứ Hai cả hai mức về Chuẩn. Vì vậy `highDaysLeft` không đếm qua Chủ nhật. Bảng Menu, Nhân viên và gợi ý mục tiêu (`sizeGoalHint`) đều đọc hàm này.
 - **Khách đoàn sáng thứ Hai:** khi chưa chọn cách bán, lời mời đoàn nhắc chọn trước. Trả lời đoàn xong (Nhận hay Bỏ qua) thì câu nhắc mất.

@@ -2,23 +2,24 @@
 
 Trang này ghi số đo của luật "chuyện của phố" và lý do chọn các con số. Trang dành cho người chỉnh cân bằng và người làm giao diện của luật này. Luật và hàm đọc nằm ở [architecture.md](../architecture.md#chuyện-của-phố-268).
 
-Công tắc `STREET_STORIES` đang **tắt**. Khi tắt, mọi ván chạy đúng như trước.
+Công tắc `STREET_STORIES` đang **bật**. Tuần đã bắt đầu trước khi bật giữ luật cũ tới hết tuần.
 
 ## Kết quả
 
-Công tắc còn **tắt** vì lượt kiểm thứ hai (seed 481–540) chưa chơi xong. Lượt kiểm đầu (seed 421–480) trượt một gate. Hai gate trượt ở vòng 3 nay cách ngưỡng xa.
+Trên seed 481–540, **mọi gate đạt**, nên công tắc bật. Hai gate trượt ở vòng 3 nay cách ngưỡng xa.
 
-| Gate | Cần | Vòng 3, seed 361–420 | Lượt 1, seed 421–480 | Đạt |
+| Gate | Cần | Vòng 3, seed 361–420 | Lượt 1, seed 421–480 | Lượt 2, seed 481–540 |
 | --- | --- | --- | --- | --- |
-| Số màn thứ Hai so với chơi thật: quán hai nhân viên, `feast` + `rival` | ≥ 90 % số tuần mất ≤ 7 % | 87 % | 98 % (85 tuần) | Có |
-| Tuần hai chuyện, 6 quán: một cách bán hay nhất ở `feast` + `rush` | ≤ 80 % số tuần | 80,04 % | 63,7 % (302/474 tuần) | Có |
-| Tuần hai chuyện, 6 quán: đọc số so với thuộc bảng, tỉ lệ 3 cúp | ≥ +10 điểm | +13,3 điểm | +17,1 điểm | Có |
-| Người giỏi, `rival`, 3 cúp | 40–75 % | 64 % | 76,3 % (87/114 tuần) | **Không** |
+| Số màn thứ Hai so với chơi thật: quán hai nhân viên, `feast` + `rival` | ≥ 90 % số tuần mất ≤ 7 % | 87 % | 98 % (85 tuần) | 100 % (103 tuần) |
+| Tuần hai chuyện, 6 quán: một cách bán hay nhất ở `feast` + `rush` | ≤ 80 % số tuần | 80,04 % | 63,7 % (302/474 tuần) | 63,4 % (354/558 tuần) |
+| Tuần hai chuyện, 6 quán: đọc số so với thuộc bảng, tỉ lệ 3 cúp | ≥ +10 điểm | +13,3 điểm | +17,1 điểm | +19,6 điểm |
+| Người giỏi, `rival`, 3 cúp | 40–75 % | 64 % | **76,3 %, trượt** | 72,2 % (70/97 tuần) |
 
-- Nguyên nhân và cách sửa của gate trượt nằm ở [Cách đo](#cách-đo). Bộ số đã sửa chưa có kết quả trên seed mới.
-- Số và hình màn thứ Hai chỉ đúng ở cả 24 ô (4 quán × 6 nhóm chuyện).
+- Lượt 1 trượt một gate. Nguyên nhân và cách sửa nằm ở [Cách đo](#cách-đo).
+- Ba nhóm chuyện nằm sát trần 75 % ở lượt 2: `feast` 73 %, `rival` 72 %, `feast` + `rival` 72 %. Khoảng cách tới trần chỉ 0,3–0,5 sai số chuẩn, nên một lượt seed khác có thể vượt.
+- Số và hình màn thứ Hai chỉ đúng ở cả 24 ô (4 quán × 6 nhóm chuyện), ở cả hai lượt.
 
-Các bảng dưới đây là số của lượt 1. Người chơi trong bảng là bot (`tests/longsim/street.ts`). Chưa có người thật nào chơi thử luật này.
+Người chơi trong bảng là bot (`tests/longsim/street.ts`). Chưa có người thật nào chơi thử luật này.
 
 ## Cách đo
 
@@ -26,7 +27,7 @@ Các bảng dưới đây là số của lượt 1. Người chơi trong bảng 
 2. Chốt số trong commit `882af28`. Chạy seed 421–480 đúng một lần. Một trên 172 phép so trượt: `rival`, người giỏi được 3 cúp 76,3 % (87 trên 114 tuần), trần 75 %.
 3. Tìm nguyên nhân. Mục tiêu của `rival` hơi thấp: 160 seed đầu cho 62 %, 60 seed sau cho 76 %, gộp lại 66 %.
 4. Khớp lại tỉ lệ mục tiêu trên cả 220 seed. Ba tỉ lệ tăng 0,002–0,004: `rival`, `feast`, `rival` + `rush`. Không sửa gate nào.
-5. Chốt số trong commit `6b9b58f`. Lượt kiểm thứ hai dùng seed 481–540, chạy đúng một lần. Lượt này chưa xong.
+5. Chốt số trong commit `6b9b58f`. Chạy seed 481–540 đúng một lần.
 
 Sai số chuẩn tính bằng bootstrap theo seed, vì các tuần của một ván không độc lập.
 
@@ -57,29 +58,29 @@ Gate: với từng nhóm chuyện, cách mà số màn thứ Hai chỉ vào mấ
 | Quán | Chuyện | Số tuần | Mất, trung vị | Tuần mất ≤ 7 % | Mất nhiều nhất | Đạt |
 | --- | --- | --- | --- | --- | --- | --- |
 | Giỏi | `feast` | 112 | 0,0 % | 100 % | 0,0 % | Có |
-| Giỏi | `rival` | 114 | 0,0 % | 100 % | 1,4 % | Có |
-| Giỏi | `rush` | 134 | 0,0 % | 100 % | 0,0 % | Có |
-| Giỏi | `feast` + `rival` | 85 | 0,0 % | 100 % | 4,8 % | Có |
-| Giỏi | `feast` + `rush` | 79 | 0,0 % | 99 % | 7,3 % | Có |
-| Giỏi | `rival` + `rush` | 76 | 0,0 % | 100 % | 1,1 % | Có |
+| Giỏi | `rival` | 97 | 0,0 % | 100 % | 1,7 % | Có |
+| Giỏi | `rush` | 151 | 0,0 % | 100 % | 0,0 % | Có |
+| Giỏi | `feast` + `rival` | 103 | 0,0 % | 100 % | 4,4 % | Có |
+| Giỏi | `feast` + `rush` | 93 | 0,0 % | 99 % | 7,3 % | Có |
+| Giỏi | `rival` + `rush` | 44 | 0,0 % | 100 % | 1,7 % | Có |
 | Ngừng nâng cấp | `feast` | 112 | 0,0 % | 100 % | 0,0 % | Có |
-| Ngừng nâng cấp | `rival` | 114 | 0,0 % | 100 % | 0,0 % | Có |
-| Ngừng nâng cấp | `rush` | 134 | 0,0 % | 100 % | 0,0 % | Có |
-| Ngừng nâng cấp | `feast` + `rival` | 85 | 0,0 % | 100 % | 0,0 % | Có |
-| Ngừng nâng cấp | `feast` + `rush` | 79 | 0,0 % | 100 % | 0,0 % | Có |
-| Ngừng nâng cấp | `rival` + `rush` | 76 | 0,0 % | 100 % | 0,0 % | Có |
+| Ngừng nâng cấp | `rival` | 97 | 0,0 % | 100 % | 0,0 % | Có |
+| Ngừng nâng cấp | `rush` | 151 | 0,0 % | 100 % | 0,0 % | Có |
+| Ngừng nâng cấp | `feast` + `rival` | 103 | 0,0 % | 100 % | 0,0 % | Có |
+| Ngừng nâng cấp | `feast` + `rush` | 93 | 0,0 % | 100 % | 3,3 % | Có |
+| Ngừng nâng cấp | `rival` + `rush` | 44 | 0,0 % | 100 % | 0,0 % | Có |
 | Hai nhân viên | `feast` | 112 | 0,0 % | 100 % | 0,0 % | Có |
-| Hai nhân viên | `rival` | 114 | 0,0 % | 100 % | 3,4 % | Có |
-| Hai nhân viên | `rush` | 134 | 0,0 % | 100 % | 0,0 % | Có |
-| Hai nhân viên | `feast` + `rival` | 85 | 0,0 % | 98 % | 7,6 % | Có |
-| Hai nhân viên | `feast` + `rush` | 79 | 0,0 % | 100 % | 2,6 % | Có |
-| Hai nhân viên | `rival` + `rush` | 76 | 0,0 % | 100 % | 0,0 % | Có |
+| Hai nhân viên | `rival` | 97 | 0,0 % | 100 % | 0,3 % | Có |
+| Hai nhân viên | `rush` | 151 | 0,0 % | 100 % | 0,0 % | Có |
+| Hai nhân viên | `feast` + `rival` | 103 | 0,0 % | 100 % | 6,0 % | Có |
+| Hai nhân viên | `feast` + `rush` | 93 | 0,0 % | 100 % | 2,3 % | Có |
+| Hai nhân viên | `rival` + `rush` | 44 | 0,0 % | 100 % | 0,0 % | Có |
 | Không phục vụ | `feast` | 112 | 0,0 % | 100 % | 0,0 % | Có |
-| Không phục vụ | `rival` | 114 | 0,0 % | 100 % | 6,3 % | Có |
-| Không phục vụ | `rush` | 134 | 0,0 % | 100 % | 0,0 % | Có |
-| Không phục vụ | `feast` + `rival` | 85 | 0,0 % | 100 % | 6,7 % | Có |
-| Không phục vụ | `feast` + `rush` | 79 | 0,0 % | 100 % | 0,0 % | Có |
-| Không phục vụ | `rival` + `rush` | 76 | 0,0 % | 100 % | 5,1 % | Có |
+| Không phục vụ | `rival` | 97 | 0,0 % | 100 % | 4,3 % | Có |
+| Không phục vụ | `rush` | 151 | 0,0 % | 100 % | 0,0 % | Có |
+| Không phục vụ | `feast` + `rival` | 103 | 0,0 % | 99 % | 7,3 % | Có |
+| Không phục vụ | `feast` + `rush` | 93 | 0,0 % | 100 % | 0,0 % | Có |
+| Không phục vụ | `rival` + `rush` | 44 | 0,0 % | 100 % | 0,0 % | Có |
 
 ### Vì sao số cũ chỉ sai
 
@@ -110,8 +111,8 @@ Hình làm tròn số khách tới một phần 13 sức làm lớn nhất. Chi�
 
 | Quán | Chuyện | Số tuần | Mất, trung vị | Tuần mất ≤ 7 % | Mất nhiều nhất | Đạt |
 | --- | --- | --- | --- | --- | --- | --- |
-| Giỏi | `feast` + `rush` | 79 | 0,0 % | 99 % | 7,3 % | Có |
-| Hai nhân viên | `feast` + `rival` | 85 | 0,0 % | 98 % | 7,6 % | Có |
+| Giỏi | `feast` + `rush` | 93 | 0,0 % | 99 % | 7,3 % | Có |
+| Không phục vụ | `feast` + `rival` | 103 | 0,0 % | 99 % | 7,3 % | Có |
 
 ## Hai luật đổi ở vòng 4
 
@@ -127,7 +128,7 @@ Lịch thời tiết và sự kiện đã rút xong từ sáng thứ Hai. Số, 
 
 Với giá +60 %, `high` là cách tốt nhất của 80 % số tuần ở cặp này. Bốn trên sáu quán luôn chọn `high`. Quán nhỏ không có lý do để chọn cách khác.
 
-Giá cao ở cặp này nay là +50 % (`FEAST_RUSH_HIGH_PRICE_MULT`). Nút hiện +50 %. Hộp có câu "Hội có nhiều hàng quán, nên Giá cao tuần này là +50%, không phải +60%." Tuần `feast` khác giữ +60 %.
+Giá cao ở cặp này nay là +50 % (`FEAST_RUSH_HIGH_PRICE_MULT`). Nút hiện +50 %. Hộp có câu "Hội có nhiều hàng quán, nên Giá cao tuần này chỉ +50% (tuần lĩnh thưởng khác: +60%)."
 
 ## Mục tiêu theo lịch của tuần
 
@@ -146,41 +147,41 @@ Mức hơn của đọc số tới từ `stops`, `slow`, `two_staff` và `no_ser
 
 ## Tiêu chí
 
-Cột "Kiểm" là seed 421–480, mỗi người chơi 60 ván.
+Cột "Kiểm" là seed 481–540, mỗi người chơi 60 ván.
 
 | Tiêu chí | Giới hạn | Kiểm | Đạt |
 | --- | --- | --- | --- |
-| Tuần 3–6, giỏi, 3 cúp | 50–75 % | 64,6 % | Có |
+| Tuần 3–6, giỏi, 3 cúp | 50–75 % | 63,7 % | Có |
 | Tuần 3–6, giỏi, từ 2 cúp | ≥ 85 % | 100,0 % | Có |
 | Tuần 3–6, bình thường, từ 1 cúp | ≥ 80 % | 100,0 % | Có |
-| Tuần 8–12, giỏi, 3 cúp | 40–75 % | 67,3 % | Có |
+| Tuần 8–12, giỏi, 3 cúp | 40–75 % | 69,3 % | Có |
 | Tuần 8–12, giỏi, từ 2 cúp | ≥ 85 % | 100,0 % | Có |
 | Tuần 8, 10, 12 (một chuyện), giỏi, 3 cúp | 35–80 % | 68,9 % | Có |
-| Tuần 9, 11 (hai chuyện), giỏi, 3 cúp | 35–80 % | 65,0 % | Có |
-| Tuần 7, giỏi, 3 cúp | ≤ 80 % | 56,7 % | Có |
-| Tuần 3–12, giỏi, 3 cúp, từng nhóm trong 6 nhóm chuyện | 40–75 % | 56–76 % | **Không** |
+| Tuần 9, 11 (hai chuyện), giỏi, 3 cúp | 35–80 % | 70,0 % | Có |
+| Tuần 7, giỏi, 3 cúp | ≤ 80 % | 70,0 % | Có |
+| Tuần 3–12, giỏi, 3 cúp, từng nhóm trong 6 nhóm chuyện | 40–75 % | 59–73 % | Có |
 | Tuần 7–12, bình thường, từ 1 cúp | ≥ 75 % | 100,0 % | Có |
 | Tuần hai chuyện, bình thường, từ 1 cúp | ≥ 80 % | 100,0 % | Có |
-| Tuần 3–6, cách bán hay nhất chiếm nhiều nhất | ≤ 60 % | 34,6 % | Có |
-| Tuần 4–6, lãi thêm so với cách hay nhất tuần trước (trung vị) | ≥ 5 % | 36,7 % | Có |
-| Hai chuyện, quán giỏi, một cách bán hay nhất | ≤ 60 % | 35,0 % | Có |
-| Hai chuyện, 6 quán, một cách bán hay nhất | ≤ 60 % | 37,4 % | Có |
-| Hai chuyện, 6 quán, theo từng cặp | ≤ 80 % | 72,0 %; 63,7 %; 62,3 % | Có |
-| Hai chuyện, 6 quán, 3 cúp: đọc số so với thuộc bảng | ≥ +10 điểm | 71,0 % / 54,0 % | Có |
-| Hai chuyện, quán giỏi, 3 cúp: đọc số so với thuộc bảng | không thấp hơn | 61,7 % / 58,3 % | Có |
-| Hai chuyện, 3 cúp: giỏi so với ngừng nâng cấp | không thấp hơn | 61,7 % / 47,9 % | Có |
+| Tuần 3–6, cách bán hay nhất chiếm nhiều nhất | ≤ 60 % | 35,4 % | Có |
+| Tuần 4–6, lãi thêm so với cách hay nhất tuần trước (trung vị) | ≥ 5 % | 37,2 % | Có |
+| Hai chuyện, quán giỏi, một cách bán hay nhất | ≤ 60 % | 42,1 % | Có |
+| Hai chuyện, 6 quán, một cách bán hay nhất | ≤ 60 % | 38,7 % | Có |
+| Hai chuyện, 6 quán, theo từng cặp | ≤ 80 % | 73,0 %; 63,4 %; 59,8 % | Có |
+| Hai chuyện, 6 quán, 3 cúp: đọc số so với thuộc bảng | ≥ +10 điểm | 74,4 % / 54,9 % | Có |
+| Hai chuyện, quán giỏi, 3 cúp: đọc số so với thuộc bảng | không thấp hơn | 66,7 % / 61,3 % | Có |
+| Hai chuyện, 3 cúp: giỏi so với ngừng nâng cấp | không thấp hơn | 66,7 % / 54,2 % | Có |
 | Số màn thứ Hai so với chơi thật, 4 quán × 6 nhóm | trung vị ≤ 3 %; ≥ 90 % số tuần ≤ 7 % | 24/24 ô đạt | Có |
 | Hình ba nút so với chơi thật, 4 quán × 6 nhóm | như trên | 24/24 ô đạt | Có |
 | Trong mô hình: lãi của cách được chọn so với cách tốt nhất | ≥ 93 % | 100,0 % | Có |
-| Tuần 3–6, 3 cúp: giỏi so với cách bán cố định tốt nhất | ≥ +15 điểm | 64,6 % / 25,4 % | Có |
-| Số cúp trung bình: giỏi so với ngừng nâng cấp | không thấp hơn | 2,65 / 2,57 | Có |
+| Tuần 3–6, 3 cúp: giỏi so với cách bán cố định tốt nhất | ≥ +15 điểm | 63,7 % / 23,3 % | Có |
+| Số cúp trung bình: giỏi so với ngừng nâng cấp | không thấp hơn | 2,67 / 2,58 | Có |
 | Dễ: giỏi 3 cúp, tuần 3–6 và 8–12; bình thường từ 1 cúp | ≥ Thường; ≥ 90 % | 100 %; 100 %; 100 % | Có |
-| Khó: giỏi 3 cúp, tuần 3–6; tuần 8–12 | < Thường | 49 %; 55 % | Có |
-| Giỏi, 3 cúp, tuần 3–12: Dễ ≥ Thường ≥ Khó | đúng thứ tự | 100 %; 65 %; 52 % | Có |
+| Khó: giỏi 3 cúp, tuần 3–6; tuần 8–12 | < Thường | 47 %; 49 % | Có |
+| Giỏi, 3 cúp, tuần 3–12: Dễ ≥ Thường ≥ Khó | đúng thứ tự | 100 %; 67 %; 48 % | Có |
 | Khó không dễ hơn Thường ở từng nhóm chuyện | trong sai số đo | 6/6 nhóm đạt | Có |
-| Khó, bình thường, tuần 3–6, không cúp | < 22 % | 1,2 % | Có |
-| Bốn mẹo hạ mục tiêu, tuần 3–6, 8–12 và 3–12 | ≤ +5 điểm | cao nhất +1,0 | Có |
-| Khách gặp món hết hàng, trung bình từng nhóm chuyện | ≤ 5 % | cao nhất 0,24 % | Có |
+| Khó, bình thường, tuần 3–6, không cúp | < 22 % | 0,4 % | Có |
+| Bốn mẹo hạ mục tiêu, tuần 3–6, 8–12 và 3–12 | ≤ +5 điểm | cao nhất +0,3 | Có |
+| Khách gặp món hết hàng, trung bình từng nhóm chuyện | ≤ 5 % | cao nhất 0,23 % | Có |
 | Quán phá sản | không có | 0 | Có |
 
 ## Kết quả theo từng chuyện
@@ -189,12 +190,12 @@ Tỉ lệ tuần được 3 cúp của người chơi giỏi, tuần 3–12. Sau
 
 | Chuyện | Số tuần | Dễ | Thường | Khó | Khó − Thường | Cho phép tới | Đạt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `feast` | 112 | 100 % | 69 % ±4,4 | 55 % ±4,7 | −13,4 | +10,5 | Có |
-| `rival` | 114 | 100 % | 76 % ±4,0 | 59 % ±4,6 | −17,5 | +10,0 | **Không** |
-| `rush` | 134 | 100 % | 59 % ±4,2 | 55 % ±4,3 | −3,7 | +9,9 | Có |
-| `feast` + `rival` | 85 | 100 % | 61 % ±5,3 | 60 % ±5,3 | −1,2 | +12,3 | Có |
-| `feast` + `rush` | 79 | 100 % | 56 % ±5,6 | 44 % ±5,6 | −11,4 | +13,0 | Có |
-| `rival` + `rush` | 76 | 100 % | 68 % ±5,3 | 28 % ±5,1 | −40,8 | +12,1 | Có |
+| `feast` | 112 | 100 % | 73 % ±4,2 | 54 % ±4,7 | −19,6 | +10,3 | Có |
+| `rival` | 97 | 100 % | 72 % ±4,6 | 54 % ±5,1 | −18,6 | +11,2 | Có |
+| `rush` | 151 | 100 % | 60 % ±4,0 | 47 % ±4,1 | −13,2 | +9,3 | Có |
+| `feast` + `rival` | 103 | 100 % | 72 % ±4,4 | 53 % ±4,9 | −18,4 | +10,9 | Có |
+| `feast` + `rush` | 93 | 100 % | 65 % ±5,0 | 45 % ±5,2 | −19,4 | +11,7 | Có |
+| `rival` + `rush` | 44 | 100 % | 59 % ±7,4 | 18 % ±5,8 | −40,9 | +15,4 | Có |
 
 ## Tuần hai chuyện
 
@@ -202,62 +203,62 @@ Tỉ lệ 3 cúp ở tuần hai chuyện.
 
 | Quán | Đọc số | Thuộc bảng | Chênh (điểm) |
 | --- | --- | --- | --- |
-| Giỏi | 62 % | 58 % | +3,3 |
-| Ngừng nâng cấp | 48 % | 22 % | +25,8 |
-| Chậm (`slow`) | 52 % | 25 % | +26,7 |
-| Hai nhân viên | 94 % | 81 % | +12,9 |
-| Sáu nhân viên | 78 % | 72 % | +6,7 |
-| Không phục vụ | 93 % | 66 % | +27,1 |
-| **Gộp 6 quán** | 71 % | 54 % | +17,1 |
+| Giỏi | 67 % | 61 % | +5,4 |
+| Ngừng nâng cấp | 54 % | 27 % | +27,1 |
+| Chậm (`slow`) | 61 % | 32 % | +29,6 |
+| Hai nhân viên | 93 % | 78 % | +15,0 |
+| Sáu nhân viên | 79 % | 68 % | +11,2 |
+| Không phục vụ | 93 % | 63 % | +29,2 |
+| **Gộp 6 quán** | 74 % | 55 % | +19,6 |
 
 Cách tốt nhất theo mô hình, số tuần `soft` / `high` / `hands`:
 
 | Cặp | Quán giỏi | 6 quán |
 | --- | --- | --- |
-| `feast` + `rival` | 79 / 5 / 1 | 367 / 138 / 5 |
-| `feast` + `rush` | 0 / 71 / 8 | 0 / 302 / 172 |
-| `rival` + `rush` | 5 / 0 / 71 | 172 / 0 / 284 |
+| `feast` + `rival` | 94 / 8 / 1 | 451 / 163 / 4 |
+| `feast` + `rush` | 0 / 84 / 9 | 0 / 354 / 204 |
+| `rival` + `rush` | 7 / 0 / 37 | 106 / 0 / 158 |
 
 ## Ba mức khó
 
-Tỉ lệ tuần, luật bật, seed 421–480.
+Tỉ lệ tuần, luật bật, seed 481–540.
 
 | Mức | Người chơi | Tuần 3–6: 3 cúp / từ 2 / từ 1 | Tuần 8–12: 3 cúp / từ 2 / từ 1 | Cúp trung bình | Tiền cuối tuần 12 (triệu) |
 | --- | --- | --- | --- | --- | --- |
-| Dễ | Giỏi | 100 % / 100 % / 100 % | 100 % / 100 % / 100 % | 3,00 | 4.244 |
-| Dễ | Bình thường | 0 % / 8 % / 100 % | 0 % / 23 % / 100 % | 1,18 | 373 |
-| Thường | Giỏi | 65 % / 100 % / 100 % | 67 % / 100 % / 100 % | 2,65 | 3.561 |
-| Thường | Bình thường | 0 % / 0 % / 100 % | 0 % / 0 % / 100 % | 1,00 | 305 |
-| Khó | Giỏi | 49 % / 100 % / 100 % | 55 % / 100 % / 100 % | 2,52 | 2.734 |
-| Khó | Bình thường | 0 % / 0 % / 99 % | 0 % / 0 % / 100 % | 0,99 | 222 |
+| Dễ | Giỏi | 100 % / 100 % / 100 % | 100 % / 100 % / 100 % | 3,00 | 4.327 |
+| Dễ | Bình thường | 0 % / 9 % / 100 % | 0 % / 20 % / 100 % | 1,16 | 380 |
+| Thường | Giỏi | 64 % / 100 % / 100 % | 69 % / 100 % / 100 % | 2,67 | 3.670 |
+| Thường | Bình thường | 0 % / 0 % / 100 % | 0 % / 0 % / 100 % | 1,00 | 312 |
+| Khó | Giỏi | 47 % / 100 % / 100 % | 49 % / 100 % / 100 % | 2,48 | 2.851 |
+| Khó | Bình thường | 0 % / 0 % / 100 % | 0 % / 0 % / 100 % | 1,00 | 229 |
 
 Ván tắt luật (`streetStories = false`) chạy như trước #268. `tests/integration/street-stories.test.ts` so tiền, khách và mục tiêu của 5 tuần ở ba mức khó với số ghi từ v0.62.0.
 
 ## Bốn mẹo hạ mục tiêu
 
-Số trong bảng là chênh lệch tỉ lệ 3 cúp so với người chơi giỏi, tính bằng điểm phần trăm, seed 421–480. Giới hạn là +5.
+Số trong bảng là chênh lệch tỉ lệ 3 cúp so với người chơi giỏi, tính bằng điểm phần trăm, seed 481–540. Giới hạn là +5.
 
 | Mẹo | Tuần 3–6 | Tuần 8–12 | Tuần 3–12 |
 | --- | --- | --- | --- |
-| Cho nhân viên nghỉ rồi gọi lại | +0,0 | +0,3 | +0,0 |
-| Sa thải rồi thuê lại | −15,0 | −8,7 | −10,5 |
-| Để dành tiền tới thứ Hai | −0,8 | −0,3 | +0,3 |
-| Để dành tiền tới thứ Ba | −3,8 | +1,0 | −0,7 |
+| Cho nhân viên nghỉ rồi gọi lại | +0,0 | +0,3 | +0,2 |
+| Sa thải rồi thuê lại | −15,0 | −12,0 | −14,2 |
+| Để dành tiền tới thứ Hai | −0,8 | −1,7 | −1,2 |
+| Để dành tiền tới thứ Ba | −1,2 | −1,3 | −1,8 |
 
 Trong giờ mở cửa, mục tiêu của ngày giữ lần đo có doanh thu lớn nhất. Trước giờ mở cửa, mục tiêu theo quán lúc đó. Vì vậy thuê người rồi cho nghỉ trước giờ mở cửa thì mục tiêu không đổi.
 
 ## Khách gặp món hết hàng
 
-"Nhập gợi ý" tính theo khách của ngày: chuyện, cách bán, thời tiết và sự kiện. Bảng ghi tỉ lệ khách gặp món hết hàng của người chơi giỏi, seed 421–480.
+"Nhập gợi ý" tính theo khách của ngày: chuyện, cách bán, thời tiết và sự kiện. Bảng ghi tỉ lệ khách gặp món hết hàng của người chơi giỏi, seed 481–540.
 
 | Chuyện | Trung bình | Tuần cao nhất |
 | --- | --- | --- |
-| `feast` | 0,07 % | 1,0 % |
-| `rival` | 0,04 % | 1,2 % |
-| `rush` | 0,01 % | 0,9 % |
-| `feast` + `rival` | 0,24 % | 1,4 % |
-| `feast` + `rush` | 0,13 % | 1,3 % |
-| `rival` + `rush` | 0,10 % | 1,0 % |
+| `feast` | 0,04 % | 1,2 % |
+| `rival` | 0,02 % | 0,2 % |
+| `rush` | 0,02 % | 0,8 % |
+| `feast` + `rival` | 0,23 % | 1,3 % |
+| `feast` + `rush` | 0,16 % | 1,2 % |
+| `rival` + `rush` | 0,16 % | 1,2 % |
 
 ## Khác với issue
 
@@ -275,7 +276,7 @@ Trong giờ mở cửa, mục tiêu của ngày giữ lần đo có doanh thu l�
 | Khách chịu giá thường, tuần `rival` | 35 % | 44 % | Người bình thường ở mức Khó mất cúp gần như mọi tuần `rival`. |
 | Khách chịu giá thường, cặp có `rival` | 26 % | 34 % | Với 32 %, `soft` và `hands` lãi gần bằng nhau ở `rival` + `rush`. |
 | Khách không để ý giá, cặp có `feast` | 20 % | 18 % | Với 20 %, quán lớn chọn `high` ở cả hai cặp có `feast`. |
-| Tỉ lệ mục tiêu | 1,20–1,36 theo tuần | 1,106–1,131 theo chuyện | Mô hình gần lãi thật, nên sáu tỉ lệ gần bằng nhau. |
+| Tỉ lệ mục tiêu | 1,20–1,36 theo tuần | 1,106–1,130 theo chuyện | Mô hình gần lãi thật, nên sáu tỉ lệ gần bằng nhau. |
 | Mũ của cỡ quán | −0,08 | 0 một chuyện; 0,01 hai chuyện | Mô hình đã trừ tiền chiến dịch. |
 | Mức Khó | 0,99 | 1,02 | Để từng nhóm ở mức Khó không dễ hơn mức Thường. |
 

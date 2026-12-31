@@ -8,7 +8,7 @@ export const viStreet = {
   'street.story.rival': 'Quán đối diện giảm giá',
   'street.story.rush': 'Phố có hội, rất đông khách',
   'street.story.feast': 'Khách vừa lĩnh thưởng',
-  'street.feastRush': 'Hội có nhiều hàng quán, nên Giá cao tuần này là {pct}, không phải {usual}.',
+  'street.feastRush': 'Hội có nhiều hàng quán, nên Giá cao tuần này chỉ {pct} (tuần lĩnh thưởng khác: {usual}).',
   'street.way.soft': 'Giá mềm',
   'street.way.high': 'Giá cao',
   'street.way.hands': 'Thêm người phụ',

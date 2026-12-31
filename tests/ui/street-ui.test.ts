@@ -170,7 +170,7 @@ describe('Monday on Việc', () => {
 
   it('says why High adds less with feast and rush, while the way can be picked, and in no other week', () => {
     const line = (stories: StreetStoryId[]) => mount(mondayWith(stories)).body.querySelector('[data-line="high-less"]')?.textContent;
-    const why = 'Hội có nhiều hàng quán, nên Giá cao tuần này là +50%, không phải +60%.';
+    const why = 'Hội có nhiều hàng quán, nên Giá cao tuần này chỉ +50% (tuần lĩnh thưởng khác: +60%).';
     expect(line(['feast', 'rush'])).toBe(why);
     expect(line(['rush', 'feast'])).toBe(why);
     for (const stories of [['feast'], ['rush'], ['rival'], ['feast', 'rival'], ['rival', 'rush']] as StreetStoryId[][]) expect(line(stories)).toBeUndefined();
