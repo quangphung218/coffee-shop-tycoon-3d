@@ -364,17 +364,42 @@ describe('World.update with the game paused (#111)', () => {
       vi.restoreAllMocks();
     });
 
+    it('leaves a world alone that goes while the shader of the hair compiles', async () => {
+      network(good);
+      const { w, scene, compileAsync } = await world();
+      w.update(game(), 0);
+      await groundLoaded();
+      await settled();
+      let ready!: () => void;
+      compileAsync.mockImplementationOnce(() => new Promise<void>((r) => (ready = r)));
+      const mark = vi.spyOn(performance, 'mark');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      w.loadModels();
+      await settled();
+      w.dispose();
+      ready();
+      await settled();
+      // Nothing touches what is gone, so nothing fails either.
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+      expect(mark).not.toHaveBeenCalledWith('cst:models');
+      expect(chairs(scene)).toBeNull();
+      mark.mockRestore();
+    });
+
     it('leaves a world that is gone alone', async () => {
       let give!: (r: unknown) => void;
       network(() => new Promise((r) => (give = r)));
-      const { w, scene } = await world();
+      const { w, scene, compileAsync } = await world();
       const mark = vi.spyOn(performance, 'mark');
       w.update(game(), 0);
       w.loadModels();
       await settled();
       w.dispose();
+      compileAsync.mockClear();
       give(await good());
       await settled();
+      expect(compileAsync).not.toHaveBeenCalled();
       expect(mark).not.toHaveBeenCalledWith('cst:models');
       expect(chairs(scene)).toBeNull();
       mark.mockRestore();

@@ -544,8 +544,12 @@ HAIR_TRIANGLES = (460, 460, 480, 560)
 
 # ---------- Espresso machine (x and z from its middle, y from the floor) ----------
 
-# Top of the back counter: BACK_COUNTER_HEIGHT in src/render/scene/equipment.ts.
-COUNTER = 0.9
+def counter_height():
+    """BACK_COUNTER_HEIGHT, read from the game's source: the machine stands on it."""
+    found = re.search(r"export const BACK_COUNTER_HEIGHT = ([\d.]+);", (ROOT / "src/render/scene/equipment.ts").read_text(encoding="utf-8"))
+    if not found:
+        sys.exit("build.py: no BACK_COUNTER_HEIGHT in src/render/scene/equipment.ts")
+    return float(found.group(1))
 
 
 def crate(part, centre, size, edge, steps=1):
@@ -607,7 +611,7 @@ def star_badge(centre, r):
 
 def machine():
     """Espresso machine with its front to +z. Cups, hopper and star are meshes of their own: the level of the machine says which show."""
-    y = COUNTER
+    y = counter_height()
     top = y + 0.62
     front = 0.25
     pieces = [

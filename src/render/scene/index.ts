@@ -246,6 +246,8 @@ export function createWorld(canvas: HTMLCanvasElement, options: WorldOptions = {
     try {
       const { loadShopModels } = await import('./models');
       const models = await loadShopModels();
+      // Gone in the meantime: its renderer must not compile, and nobody frees what it would share.
+      if (disposed) return;
       const hair = models.hair();
       // The hair has a shader of its own (colours in the vertices): ready before anyone wears it, so no frame waits for it.
       await view.renderer.compileAsync(hairSample(hair), camera.camera, view.scene);

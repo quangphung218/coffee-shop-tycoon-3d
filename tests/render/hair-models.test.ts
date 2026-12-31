@@ -105,6 +105,13 @@ describe('who wears it', () => {
     expect(blender(createCharacter({ role: 'customer', look: -4 }))).toBe(true);
   });
 
+  it('goes with the world it came for: the next one starts with the hair from code', () => {
+    useHairModels(hair);
+    expect(blender(createCharacter({ role: 'customer', look: 1 }))).toBe(true);
+    disposeSharedRig();
+    expect(blender(createCharacter({ role: 'customer', look: 1 }))).toBe(false);
+  });
+
   it('follows the detail, the hat and the look of one person', () => {
     useHairModels(hair);
     const ch = createCharacter({ role: 'barista', look: 3 });

@@ -101,7 +101,7 @@ describe('shop-models.glb', () => {
   it('leaves the noon scene at Cao under its 150,000 triangles', () => {
     const inFrame = (geo: BufferGeometry): number => drawn(geo) + geo.userData.shadow.count / 3;
     expect(inFrame(models.chair(1))).toBeLessThanOrEqual(FRAME_LIMIT);
-    for (let level = 0; level <= 4; level++) expect(inFrame(models.espresso(level, tierAt(level))), `machine ${level}`).toBeLessThanOrEqual(MACHINE_FRAME_LIMIT);
+    for (let level = 0; level <= 6; level++) expect(inFrame(models.espresso(level, tierAt(level))), `machine ${level}`).toBeLessThanOrEqual(MACHINE_FRAME_LIMIT);
     for (const geo of models.hair()) {
       expect(drawn(geo)).toBeLessThanOrEqual(HAIR_TRIANGLES);
       expect(geo.userData.shadow).toBeUndefined();
@@ -259,8 +259,11 @@ describe('the espresso machine', () => {
     expect(new Set(at.slice(1).map(foot)).size).toBe(3);
     // The star is flat gold on the dark plate of level 3 only.
     expect(drawn(at[3]!) - drawn(models.espresso(3, 2))).toBe(10);
-    // A level past the last look keeps it.
-    expect(paints(models.espresso(4, 3))).toEqual(paints(at[3]!));
+    // better_machine goes on to level 6 (extraLevels); past the last look it keeps it.
+    for (const level of [4, 5, 6]) {
+      expect(paints(models.espresso(level, 3)), `${level}`).toEqual(paints(at[3]!));
+      expect(drawn(models.espresso(level, 3)), `${level}`).toBe(drawn(at[3]!));
+    }
   });
 
   it('has no two faces in the same place, the coffee and the cups too (#261)', () => {
