@@ -24,10 +24,10 @@ const SUPERSAMPLE = 2;
 const UPRIGHT = { width: 900, height: 1200, maxBytes: 20 * 1024, door: { x: 450, y: 588, perMetre: 98 } };
 const WIDE = { width: 2060, height: 840, maxBytes: 40 * 1024, door: { x: 1300, y: 340, perMetre: 100 } };
 const PICTURES = [
-  { file: 'street-day.webp', minute: 10 * 60, shape: UPRIGHT },
-  { file: 'street-evening.webp', minute: 19 * 60, shape: UPRIGHT },
-  { file: 'street-day-wide.webp', minute: 10 * 60, shape: WIDE },
-  { file: 'street-evening-wide.webp', minute: 19 * 60, shape: WIDE },
+  { file: 'street-day.webp', minute: 11 * 60, shape: UPRIGHT },
+  { file: 'street-evening.webp', minute: 18 * 60 + 30, shape: UPRIGHT },
+  { file: 'street-day-wide.webp', minute: 11 * 60, shape: WIDE },
+  { file: 'street-evening-wide.webp', minute: 18 * 60 + 30, shape: WIDE },
 ];
 
 /**

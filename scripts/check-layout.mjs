@@ -2385,7 +2385,21 @@ async function checkStylesPanel(browser, viewport, save, results) {
     );
     const wrapped = await page.evaluate(wrappedText, { sel: `${panel} .seg-opt span`, eps: EPS });
     const dialogs = await page.evaluate(() => [...document.querySelectorAll('dialog[open], [role="dialog"]:not([hidden]), [aria-modal="true"]')].filter((e) => e.checkVisibility()).length);
-    const fails = [...small.out, ...tabs, ...wrapped.out, ...extra.fails, ...(dialogs ? [`${dialogs} dialog(s) open`] : [])];
+    // The tick of the chosen tab, whole inside its round corner.
+    const tick = await page.evaluate(
+      ({ root, eps }) => {
+        const tab = document.querySelector(`${root} [data-seg="style-slot"] input:checked + span`);
+        const css = getComputedStyle(tab, '::before');
+        const own = getComputedStyle(tab);
+        const [top, right] = [parseFloat(css.top), parseFloat(css.right)];
+        const radius = Math.min(parseFloat(own.borderTopRightRadius), tab.clientHeight / 2, tab.clientWidth / 2);
+        const [dx, dy] = [radius - right, radius - top];
+        const out = dx > 0 && dy > 0 ? Math.hypot(dx, dy) - radius : -Math.min(top, right);
+        return out > eps ? [`the tick of the chosen tab is ${out.toFixed(1)} px outside its round corner`] : [];
+      },
+      { root: panel, eps: EPS },
+    );
+    const fails = [...small.out, ...tabs, ...tick, ...wrapped.out, ...extra.fails, ...(dialogs ? [`${dialogs} dialog(s) open`] : [])];
     results.push({ viewport: size, screen, pass: fails.length === 0, detail: `${extra.detail}; ${small.count} nút + 4 tab ≥ ${target} px; ${wrapped.count} nhãn .seg một dòng`, fails });
   };
   const needs = async (page, sels) => {
@@ -2760,15 +2774,17 @@ async function checkWideMenu(page, results, size, { width }) {
     const planned = probe.getBoundingClientRect().width;
     probe.remove();
     const px = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize);
-    return { right: card.right, width: card.width, planned, entrance: door.left - 1.9 * door.width, roof: door.left, text: px('nav.w-menu .menu-small .btn-label') };
+    return { right: card.right, width: card.width, planned, entrance: door.left - 1.9 * door.width, roof: door.left, text: px('nav.w-menu .menu-small .btn-label'), under: card.bottom - Math.max(...[...document.querySelectorAll('nav.w-menu .btn')].filter((b) => b.checkVisibility({ visibilityProperty: true })).map((b) => b.getBoundingClientRect().bottom)) };
   });
   const scale = TEXT_SIZE === 'large' ? 1.3 : 1;
   const fails = [];
   if (m.right > m.entrance) fails.push(`the card ends at ${m.right.toFixed(0)} px, over the entrance from ${m.entrance.toFixed(0)} px on`);
   if (Math.abs(m.width - m.planned) > 1) fails.push(`the card is ${m.width.toFixed(0)} px wide, --card-w ${m.planned.toFixed(0)}`);
   const least = 14 * scale * (width >= 2400 ? 1.4 : width >= 1920 ? 1.2 : 1);
+  // The room for the status line showed as a gap under the last buttons.
+  if (m.under > (40 * least) / 14 / scale) fails.push(`${m.under.toFixed(0)} px free under the last button of the card`);
   if (m.text < least - 0.1) fails.push(`small text ${m.text} px, expected ${least.toFixed(1)}`);
-  results.push({ viewport: size, screen: 'Màn hình chính: thẻ không che cửa, chữ theo khổ màn', pass: fails.length === 0, detail: `thẻ tới ${m.right.toFixed(0)}, lối vào từ ${m.entrance.toFixed(0)} px; chữ nhỏ ${m.text} px`, fails });
+  results.push({ viewport: size, screen: 'Màn hình chính: thẻ không che cửa, chữ theo khổ màn', pass: fails.length === 0, detail: `thẻ tới ${m.right.toFixed(0)}, lối vào từ ${m.entrance.toFixed(0)} px; chữ nhỏ ${m.text} px; dưới nút cuối ${m.under.toFixed(0)} px`, fails });
 }
 
 /**

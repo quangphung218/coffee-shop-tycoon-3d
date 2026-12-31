@@ -17,7 +17,7 @@ afterEach(() => {
 function setup(over: { still?: () => boolean; settled?: () => boolean } = {}) {
   let t = 1000;
   const poses: (StreetPose | null)[] = [];
-  const parts = { html: document.documentElement, show: (p: StreetPose | null) => void poses.push(p), still: vi.fn(over.still ?? (() => false)), fade: vi.fn(), ring: vi.fn(() => true), arrived: vi.fn(), now: () => t, ...(over.settled && { settled: over.settled }) };
+  const parts = { html: document.documentElement, show: (p: StreetPose | null) => void poses.push(p), still: vi.fn(over.still ?? (() => false)), fade: vi.fn(), ring: vi.fn(() => true), arrived: vi.fn(), now: () => t, settled: over.settled ?? (() => true) };
   const opening = createOpening(parts satisfies OpeningParts);
   const run = (seconds: number): void => {
     for (let i = 0; i < Math.round(seconds * 60); i++) {

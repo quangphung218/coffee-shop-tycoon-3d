@@ -231,6 +231,7 @@ export class OpeningView {
       bulbs.push(part(new IcosahedronGeometry(0.055, 1), PALETTE.bulb, layout.door.x + x, y, front + BULB_OUT));
     }
     set(this.bulbs, merge(bulbs));
+    this.bulbs.name = 'opening-bulbs';
     const pool = (x: number, w: number): BufferGeometry => new PlaneGeometry(w, 2.6).rotateX(-Math.PI / 2).translate(x, 0.02, front + 1.4);
     set(this.glow, merge([pool(layout.door.x, 2.4), pool(layout.door.x - 3.2, 2), pool(layout.door.x + 3.2, 2)]));
   }

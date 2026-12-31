@@ -145,7 +145,7 @@ describe('Nhận hàng, then the page of the new build (#265)', () => {
     registerPrepPanels();
     const { storage, slot } = await saved();
     let html!: HTMLElement;
-    const opening = createOpening({ html: (html = document.createElement('html')), show: () => undefined, still: () => still, fade: () => undefined, ring: () => true, arrived: () => undefined });
+    const opening = createOpening({ html: (html = document.createElement('html')), show: () => undefined, settled: () => true, still: () => still, fade: () => undefined, ring: () => true, arrived: () => undefined });
     opening.street();
     const off = watchSkip(window, opening);
     const b = load(storage, { returnTo: slot, returnMorning: { panel: 'staff' }, onGameStart: (_s, loaded) => void opening.enter(loaded) });

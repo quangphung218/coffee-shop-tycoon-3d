@@ -169,7 +169,8 @@ Nếu thêm render target mới giữ nội dung qua nhiều khung, dựng lại
 | Kéo chuột | Xoay `DRAG_ROTATE_SPEED` rad/px. Lúc kéo, vận tốc được làm mượt; thả ra thì camera trôi tiếp với vận tốc đó (tối đa `MAX_INERTIA` = 4 rad/s), giảm dần theo `INERTIA_DECAY`. Bấm vào cảnh dừng ngay. Không trôi khi Giảm chuyển động bật (cài đặt `reducedMotion` là `reduce` hay `prefers-reduced-motion`). |
 | Phím xoay, phím pan, pan mép màn | Tăng tốc và giảm tốc theo `KEY_RAMP`, không bật tắt đột ngột. |
 | Bám đích | `current` đuổi theo `target` bằng `dampMoving` (`ROTATE_DAMPING`, `ZOOM_DAMPING`, `PAN_DAMPING`), nên chuyển động giống nhau ở mọi tốc độ khung hình. |
-| Lăn chuột (zoom) | Zoom trong `minZoom`–`MAX_ZOOM` (2,5). `minZoom` là `MIN_ZOOM` (0,6), hoặc nhỏ hơn khi quán (`ShopView.extent` qua `setBounds`, cộng 1 đơn vị mỗi bên) không lọt khung hình ở 0,6 từ mọi góc xoay (`fitZoom`, tính lại khi đổi cỡ khung): quán cấp 4 trên điện thoại dọc. |
+| Lăn chuột (zoom) | Zoom trong `minZoom`–`MAX_ZOOM` (2,5). `minZoom` là `MIN_ZOOM` (0,6), hoặc nhỏ hơn khi quán (`ShopView.extent` qua `setBounds`, cộng 1 đơn vị mỗi bên) không lọt khung hình ở 0,6 từ mọi góc xoay (`fitZoom`, tính lại khi đổi cỡ khung): quán cấp 4 trên điện thoại dọc. Chỗ sàn dưới con trỏ đứng yên trong suốt lúc zoom (`followWheel`). |
+| Rê chuột | Chỉ với chuột. Khi con trỏ nằm trên vật bấm được, con trỏ thành hình tay và `HoverRing` (`hover.ts`) vẽ một vòng sáng trên sàn. Cảnh tìm vật dưới con trỏ tối đa 10 lần mỗi giây. |
 | Chạm (màn cảm ứng) | Một ngón kéo là xoay như kéo chuột, chạm nhẹ là bấm. Ngón thứ hai chạm xuống thì huỷ xoay và huỷ bấm tới khi nhấc hết ngón: kẹp hai ngón zoom theo tỉ lệ khoảng cách hai ngón (`zoomFromPinch`, cùng giới hạn `minZoom`–`MAX_ZOOM` với lăn chuột), kéo hai ngón pan theo trung điểm (`pinchPanDelta`, mặt sàn dưới ngón đi theo ngón), cùng giới hạn pan với phím. Canvas `#scene` có `touch-action: none` nên trình duyệt không zoom hay cuộn trang. Pan mép màn tắt khi đang có ngón chạm. |
 
 Tâm xoay chỉ pan trong `extent` nới thêm 6 đơn vị mỗi bên. **Đặt lại camera** về góc, độ cao và zoom 1 mặc định, tâm ở giữa tòa nhà (phòng chính cộng khu mở rộng, `ShopView.center`). Khi quán đã mở rộng và màn dọc hẹp, cửa quán nằm ngoài màn. Lúc đó `CameraController.setHome` dời tâm ngang về phía cửa, vừa đủ để thấy cả cửa. Zoom giữ nguyên, để khách không nhỏ hơn cỡ chạm.
@@ -210,7 +211,7 @@ Cú bấm vào khách, máy pha hay bàn đổi thành lệnh qua `commandForCus
 | `doorbell`, `brew`, `cash`, `angry`, `served`, `cleaned` | Âm thanh (trừ `cleaned`), hiệu ứng trong cảnh; `served`/`angry` còn sinh review. |
 | `named_guest_arrived` | Một khách có tên quay lại (#246). Kèm `customerId`, `guestId`, câu nói `line` (`good`, `wait`, `sold_out`, `friend`, `object`) và món `itemId`. `src/ui/hud/guestTags.ts` hiện câu đó ở cửa trong 4 giây. Lần tới đầu tiên không phát sự kiện. |
 | `named_guest_gift` | Khách có tên vừa được phục vụ thì tặng quán món đồ (`stage: 1`) hoặc đổi món đó một lần (`stage: 2`) (#257). Kèm `customerId`, `guestId`. `guestTags.ts` hiện câu nói 4 giây, rồi `game.ts` mới hiện toast có nút "Xem chuyện". Món đang cất thì đổi mà không phát sự kiện. |
-| `notify`, `low_stock`, `review` | Toast. `notify` mang `key` (khoá trong `src/i18n/vi.ts`) và `params`; toast hiện `t(key, params)` theo ngôn ngữ đang chọn. Trường `text` là cùng câu đó bằng tiếng Việt, giữ cho code cũ đọc trong lúc chuyển UI sang key (#134). Xem [Chuỗi hiển thị (#134)](#chuỗi-hiển-thị-134). |
+| `notify`, `low_stock`, `review` | Toast. Khi báo cáo ngày hoặc tổng kết tuần đang mở, toast chờ tới sáng hôm sau (`Toasts.hold`). `notify` mang `key` (khoá trong `src/i18n/vi.ts`) và `params`; toast hiện `t(key, params)` theo ngôn ngữ đang chọn. Trường `text` là cùng câu đó bằng tiếng Việt, giữ cho code cũ đọc trong lúc chuyển UI sang key (#134). Xem [Chuỗi hiển thị (#134)](#chuỗi-hiển-thị-134). |
 | `spend` | Toast; `kind: 'upgrade'` còn phát âm `upgrade`. Phát mỗi lần trừ tiền thành công khi nhập một nguyên liệu (`restock`), mua nâng cấp (`upgrade`) hay chạy marketing (`campaign`); kèm `label` (tên; nâng cấp ghi thêm cấp mới, ví dụ "Máy pha lên cấp 2"), `amount` và `moneyLeft` (tiền còn lại). Đây là thông báo duy nhất của giao dịch, không kèm `notify` thành công. Giao dịch bị từ chối không phát. |
 | `level_up` | Quán lên cấp lúc `closeDay`; kèm `level` mới và `unlocks` (món, nâng cấp, dụng cụ còn khóa ngay trước lần lên cấp này, `levelUnlocks`). Toast, âm `levelup`, `fresh`. |
 | `week_unlocks` | Sáng ngày trong tuần có mở khóa theo lịch; kèm `day` (ngày trong tuần) và `unlocks`. Toast, `fresh`. |
@@ -994,9 +995,11 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
 ### Khởi động
 
 1. `index.html` vẽ ảnh phố `#street` ngay khi HTML tới (#263). Lớp này có màu nền trời, một ảnh tĩnh và dãy 18 bóng đèn `#bulbs`. CSS và SVG đều inline. Bản build dời `<link rel="stylesheet">` xuống dưới `#boot`, nên lần vẽ đầu không đợi CSS. JS vẫn chỉ chạy khi CSS đã tải.
-   - Script inline chọn `street-day.webp` hoặc `street-evening.webp`. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Lần đầu mở trang, ảnh chỉ được tải sau khi menu hiện. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
+   - Có bốn ảnh: ngày và tối, khổ dọc (`street-day.webp`, `street-evening.webp`) và khổ ngang (`street-day-wide.webp`, `street-evening-wide.webp`). Trang chỉ tải một ảnh, theo giờ và theo chiều của màn. Service Worker giữ cả bốn.
+   - Script inline chọn ảnh ngày hoặc ảnh tối. Nếu save mới nhất đang giữa ngày chơi, script dùng giờ của quán. Nếu không, script dùng giờ trên máy. Lần đầu mở trang, ảnh chỉ được tải sau khi menu hiện. Ảnh không tải được thì màu nền trời giữ nguyên, không có thông báo.
    - Cảnh 3D sau menu tiếp nối ảnh đã chọn: ảnh tối thì ở 18:30, ảnh ngày thì ở 11:00 (`createStreetScene` trong `src/shopScene.ts`). Có save thì cảnh là quán trong save mới nhất. Sim không chạy trên cảnh này.
-   - `#street-door` trong `index.html` ghi chỗ của cửa quán và số px mỗi mét. `main.ts` đọc phần tử này để đặt camera, nên cảnh 3D trùng với ảnh.
+   - `#street-door` trong `index.html` ghi chỗ của cửa quán và số px mỗi mét. `main.ts` đọc phần tử này để đặt camera, nên cảnh 3D trùng với ảnh. Ở màn ngang, `--door-x`, `--door-y` và `--m` tính chỗ này từ bề ngang thẻ menu (`--card-w`). Nhờ vậy, thẻ không che lối vào và ảnh phủ kín màn.
+   - Ở màn ngang từ 1000 px, bóng đèn nằm trên tường quán, trùng với bóng đèn của cảnh 3D (`bulbSpot`). Trong lúc tải, cảnh 3D chỉ thắp số bóng mà trang đã thắp (`OpeningPose.lit`).
    - `main.ts` xoá ảnh và tên quán một giây sau khi canvas có `is-ready`. Bóng đèn ở lại tới khi quán sẵn sàng. `#street-door` ở lại.
    - `#boot` chỉ dành cho trình đọc màn hình cho tới khi mạng chậm hoặc file lỗi. Khi đó thẻ của nó hiện, với một mẹo chơi. Mẹo về phím (`KEYBOARD_TIP_KEYS`, `src/ui/core/tips.ts`) chỉ được chọn khi máy không phải màn cảm ứng.
 2. Bóng đèn là chỗ duy nhất hiện tiến độ. Số bóng sáng bằng `floor(% × 18 / 100)`, nên đủ 18 bóng chỉ khi quán đã sẵn sàng. Trình đọc màn hình đọc % qua `role="progressbar"`.
@@ -1010,6 +1013,7 @@ Chạy `npm run audio` để đo số tiếng mỗi giây, tỉ lệ lặp, LUFS
    - Đổi sang English trong Cài đặt: màn cũ giữ nguyên tới khi chunk tới, rồi mọi màn đổi trong một bước. Tải lỗi thì giữ tiếng Việt và báo ở dòng trạng thái.
    - Chunk có thể tới khi người chơi đã sang Ván mới, Tải game hoặc vào quán. Khi đó `syncLanguage` (`menuShell.ts`) đổi ngôn ngữ ở lần Main Menu, Cài đặt hoặc Tạm dừng hiện tiếp theo. Nhờ vậy, nội dung đang nhập không mất.
    - `--font-scale` là 1, 1,15 hoặc 1,3 theo Cài đặt › Trợ năng › Cỡ chữ. Mọi `--font-size-*` trong `tokens.css` nhân với biến này. `#boot` dùng px cố định, không theo cỡ chữ.
+   - `--px` là 1px, 1,2px từ khổ 1920×900 và 1,4px từ khổ 2400×1200. Mọi cỡ chữ, khoảng cách và bề ngang thẻ nhân với biến này. Đặt kích thước mới từ 5 px trở lên thì viết `calc(N * var(--px))`.
    - Main Menu đọc tóm tắt slot bằng `listSlotSummaries`, không nâng cấp hay ghi save. Tóm tắt có tên quán, ngày, tiền, giờ lưu, ngày nhận quà gần nhất và chuỗi quà trong `retention.login`.
    - Dòng "Quà ngày N đang chờ" dưới **Tiếp tục** so ngày đó với ngày trên máy, không import sim. Hàm dùng là `localDateKey` trong `src/ui/core/today.ts` và `pendingGiftDay` trong `mainMenu.ts`.
    - Phần quà ngày chỉ thêm vào chunk chính hai hàm nhỏ đó và phần đọc `retention.login.lastDate`, `streak` trong `slots.ts`. Bấm **Tiếp tục** mới đọc đầy đủ qua `loadGame`.
@@ -1383,6 +1387,7 @@ Bóng đổ (`src/render/scene/shadows.ts`, `ground.ts`, `SHADOWS` trong `render
 
   Nếu chunk không tải được, quán chỉ thiếu bóng tiếp xúc.
 - Yêu cầu vẽ lại giữ nguyên tới khi có một khung được vẽ, vì `RenderGate` có thể bỏ khung lúc tạm dừng.
+- `Street.clearView` hạ nhà che quán theo góc camera (`clearHeight` trong `layout.ts`). Nhà thấp nhất còn `LOT_STUB` chiều cao. Nhà ngoài tầm che giữ nguyên.
 - Người, xe và toà nhà không vào map tĩnh. `withoutCasters` tắt `castShadow` của chúng trong đúng khung vẽ map, rồi bật lại. Thêm vật biết đi trên phố thì thêm nó vào `Street.uncast`.
 - Mức Cao vẽ map 2048 px mỗi khung, có cả người và xe.
 - `GroundShadows` vẽ mọi bóng tiếp xúc bằng một mesh instanced, một draw call, tối đa `MAX_CONTACTS` (160). Mỗi bàn và các ghế của nó là một bản (`chairs`). Đồ đạc được ghi trước, rồi tới bóng chân của mọi người, sau cùng là bóng ngược nắng. Quán lớn nhất đủ 56 khách ngồi và 15 người đứng vẫn vừa giới hạn này.
@@ -1398,7 +1403,7 @@ Cạnh bo, tán lá và cỏ (#264):
 - Không vát cạnh các hộp 1×1×1 của tường và sàn. Game kéo giãn chúng, nên cạnh vát cũng bị kéo dài.
 - Tán lá là các quả cầu gộp lại: chậu cây tối đa 500 tam giác, cây phố tối đa 800. Mức Thấp giữ cây 88 tam giác.
 - `Lawn` (`lawn.ts`) nằm trong chunk `ground`. Nó thay bãi cỏ trơn ở mức Vừa và Cao, rồi hiện dần cùng bóng đổ. Bãi cỏ mới dùng chung geometry với bãi cỏ trơn, nên `tintLawn` đổi màu cả hai.
-- 120 bụi cỏ và 46 hoa tốn hai draw call. `growsAt` giữ chúng ngoài quán, ngoài sân và ngoài lối vào. `plant` trồng lại khi bố cục đổi.
+- 330 bụi cỏ và 120 hoa tốn hai draw call. Quanh quán mọc dày, càng ra mép bãi cỏ càng thưa. `growsAt` giữ chúng ngoài quán, ngoài sân và ngoài lối vào. `plant` trồng lại khi bố cục đổi.
 
 Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 
@@ -1425,7 +1430,7 @@ Mặt tiền và chi tiết quán (`src/render/scene/facade.ts`):
 - `shopLightsOn(minute, weather)`: đèn quán bật từ chiều, khi `lamps` của `lightingAt` đạt `LIGHTS_ON_LAMPS` (0,44, khoảng 17:45 ngày nắng). Trời mưa bật sớm hơn `RAIN_LEAD` (45 phút game).
 - `warmGlow(minute, weather)`: 0 trước lúc bật, tăng mượt lên 1 trong `LIGHTS_ON_RAMP` (20 phút game) sau lúc bật. Trời mưa giữ tối thiểu 0,4 cả ngày.
 - Hệ số này làm kính cửa sổ, cửa và ống biển neon phát sáng (`GLASS_MATERIAL` emissive), bóng đèn sáng hơn và biển hiệu ấm lên.
-- Mức Vừa và Cao thêm 2 vùng sáng ấm trên sàn: quầy dưới đèn thả và khu ghế ngồi. Mỗi vùng là mesh phẳng blending cộng, chỉ đổi opacity theo hệ số. Ban ngày opacity là 0. Mesh luôn `visible` để `compileAsync` trong `world.prepare()` biên dịch sẵn shader. Mức Thấp không có.
+- Mức Vừa và Cao thêm vùng sáng ấm trên sàn: một ở quầy và một ở mỗi dãy bàn trong nhà (`floorPools`, tối đa `MAX_POOLS`). Mọi vùng là một `InstancedMesh` phẳng blending cộng, chỉ đổi opacity theo hệ số. Ban ngày opacity là 0. Mesh luôn `visible` để `compileAsync` trong `world.prepare()` biên dịch sẵn shader. Mức Thấp không có.
 - Mức Vừa và Cao thêm 2 `PointLight` ấm không đổ bóng. Đèn và vùng sáng tạo theo mức đồ họa chứ không theo giờ.
 - Chuyển động chỉ xoay mesh có sẵn. Chuyển động gồm quạt trần quay, chậu cây và cây cửa rung lệch pha, diềm mái hiên phấp phới. Hơi nước trên máy pha khi có đơn `brewing` cũng là chuyển động.
 - Chuyển động dừng khi game tạm dừng. Chuyển động tắt ở mức Thấp và khi Giảm chuyển động bật. Giảm chuyển động bật khi cài đặt `reducedMotion` là `reduce` (`world.setReducedMotion`) hay trình duyệt bật `prefers-reduced-motion`.

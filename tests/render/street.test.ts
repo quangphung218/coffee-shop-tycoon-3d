@@ -512,13 +512,12 @@ describe('the street behind the menu (QA-001, QA-005)', () => {
     expect(hiddenBy('bus', LANES[0]!.z)).toBeGreaterThan(1.4);
     const longest = (quality: Quality, bus: boolean): number => {
       const d = densityFor(quality);
-      const slots = vehicleSlots({ car: d.cars, bike: d.bikes, bus: d.buses }).filter((s) => bus || s.kind !== 'bus');
+      // Without those that hide less than a quarter of the door: a car hides its foot only.
+      const slots = vehicleSlots({ car: d.cars, bike: d.bikes, bus: d.buses }).filter((s) => (bus || s.kind !== 'bus') && hiddenBy(s.kind, LANES[s.lane]!.z) >= 0.5);
       let [run, most] = [0, 0];
       for (let t = 0; t < 180; t += STEP) {
         const covers = slots.some((s) => {
           const lane = LANES[s.lane]!;
-          // Less than a quarter of the door: a car hides its foot only.
-          if (hiddenBy(s.kind, lane.z) < 0.5) return false;
           return Math.abs(seenAt(travelX(s.start, lane.dir, lane.speed, t), lane.z)) < DOOR_HALF + (VEHICLE_LENGTH[s.kind] / 2) * Math.cos(0.3);
         });
         run = covers ? run + STEP : 0;

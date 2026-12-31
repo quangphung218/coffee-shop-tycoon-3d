@@ -421,13 +421,21 @@ export function poolBox() {
     const g = o.geometry;
     if (!g.boundingBox) g.computeBoundingBox();
     const b = g.boundingBox;
-    for (const x of [b.min.x, b.max.x]) {
-      for (const y of [b.min.y, b.max.y]) {
-        for (const z of [b.min.z, b.max.z]) {
-          const q = new o.position.constructor(x, y, z).applyMatrix4(o.matrixWorld).project(cam);
-          const sx = r.left + ((q.x + 1) / 2) * r.width;
-          const sy = r.top + ((1 - q.y) / 2) * r.height;
-          [x0, y0, x1, y1] = [Math.min(x0, sx), Math.min(y0, sy), Math.max(x1, sx), Math.max(y1, sy)];
+    // One instance per pool; a build before #264 has one mesh for one pool.
+    for (let i = 0; i < (o.isInstancedMesh ? o.count : 1); i++) {
+      const at = o.matrixWorld.clone();
+      if (o.isInstancedMesh) {
+        o.getMatrixAt(i, at);
+        at.premultiply(o.matrixWorld);
+      }
+      for (const x of [b.min.x, b.max.x]) {
+        for (const y of [b.min.y, b.max.y]) {
+          for (const z of [b.min.z, b.max.z]) {
+            const q = new o.position.constructor(x, y, z).applyMatrix4(at).project(cam);
+            const sx = r.left + ((q.x + 1) / 2) * r.width;
+            const sy = r.top + ((1 - q.y) / 2) * r.height;
+            [x0, y0, x1, y1] = [Math.min(x0, sx), Math.min(y0, sy), Math.max(x1, sx), Math.max(y1, sy)];
+          }
         }
       }
     }

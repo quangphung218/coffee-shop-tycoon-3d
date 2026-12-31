@@ -22,7 +22,7 @@ Mỗi lệnh dưới đây có một mục riêng:
 | `npm run media -- --scenario gifts --out <thư mục>` | Ảnh đồ khách tặng. | [Ảnh đồ khách tặng](#ảnh-đồ-khách-tặng) |
 | `npm run media -- --scenario light --base <commit> --out <thư mục>` | Bảng trước/sau bóng và ánh sáng của quán. | [Ảnh #264: bóng và ánh sáng](#ảnh-264-bóng-và-ánh-sáng) |
 | `npm run media:loading` | Ảnh màn tải qua mạng chậm và lúc lỗi. | [Ảnh màn tải](#ảnh-màn-tải) |
-| `npm run media:street` | Hai ảnh phố sau Main Menu: `public/street-day.webp`, `public/street-evening.webp`. | [Ảnh phố sau menu](#ảnh-phố-sau-menu) |
+| `npm run media:street` | Bốn ảnh phố sau Main Menu: `public/street-day.webp`, `public/street-evening.webp` và bản khổ ngang `-wide` của mỗi ảnh. | [Ảnh phố sau menu](#ảnh-phố-sau-menu) |
 | `npm run layout` | Kiểm tràn ngang và CLS. | [Kiểm lề và CLS](#kiểm-lề-và-cls) |
 | `npm run icons` | Atlas icon 3D. | [Icon 3D](#icon-3d) |
 | `npm run models` | Mẫu 3D làm bằng Blender: `src/render/scene/models/shop-models.glb`. | [Mẫu Blender](#mẫu-blender) |
@@ -117,14 +117,15 @@ npm run media:street
 
 Lệnh làm các bước sau:
 
-1. Build game và mở quán ở ngày 2, trời nắng, lúc 10:00 rồi 19:00.
+1. Build game và mở quán ở ngày 2, trời nắng, lúc 11:00 rồi 18:30, như cảnh 3D sau menu.
 2. Chụp cảnh phố sau menu của một save, đặt cửa quán đúng chỗ của `#street-door`. Các số nằm ở `FRAME` trong `scripts/capture-street.mjs`.
    Ảnh không có người và xe. Nếu có, xe đứng khác chỗ ở mỗi ảnh và hiện hai lần khi trời sáng dần (#265).
 3. Ghi `public/street-day.webp` và `public/street-evening.webp`, khổ 900×1200.
+4. Ghi `public/street-day-wide.webp` và `public/street-evening-wide.webp` cho màn ngang, khổ 2060×840.
 
-Mỗi ảnh nặng tối đa 20 KB. Lệnh chọn chất lượng cao nhất còn vừa mức này. Nếu không có mức nào vừa, lệnh báo lỗi.
+Ảnh dọc nặng tối đa 20 KB, ảnh ngang tối đa 40 KB. Lệnh chọn chất lượng cao nhất còn vừa mức này. Nếu không có mức nào vừa, lệnh báo lỗi.
 
-Để xem ảnh PNG gốc, đặt `STREET_PNG=<thư mục>`. Service Worker tự giữ hai ảnh này vì chúng nằm trong `public/`.
+Để xem ảnh PNG gốc, đặt `STREET_PNG=<thư mục>`. Service Worker tự giữ bốn ảnh này vì chúng nằm trong `public/`.
 
 ## File tạo ra
 
