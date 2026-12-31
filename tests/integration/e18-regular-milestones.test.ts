@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { MILESTONE_COUNT, MILESTONE_VISITS, REGULAR_BOOK, movedInRegulars } from '../../src/sim/data/regularMilestones';
 import { newRegularOrder } from '../../src/sim/data/regulars';

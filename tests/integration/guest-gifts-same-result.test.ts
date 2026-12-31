@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { shopObjects } from '../../src/sim/data/shopObjects';
 import { dispatch } from '../../src/sim/index';

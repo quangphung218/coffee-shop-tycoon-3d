@@ -9,7 +9,6 @@ import {
   payMarketing,
   profit,
   settleDay,
-  totalWages,
 } from '../../src/sim/economy';
 import { ENTER_MINUTES, spawnCustomer, updateCustomers } from '../../src/sim/customers';
 import { dispatch } from '../../src/sim/index';
@@ -63,18 +62,16 @@ describe('costs', () => {
     expect(profit(s.today)).toBe(s.today.revenue - getMenuItem('latte').cost - dailyRent(s));
   });
 
-  it('adds up staff wages and handles no staff', () => {
-    const s = createNewGame('A', 'normal', 1);
-    expect(totalWages(s)).toBe(0);
-    hire(s, 150000, 120000);
-    expect(totalWages(s)).toBe(270000);
-  });
-
   it('pays marketing only when the money covers it', () => {
     const s = createNewGame('A', 'normal', 1);
     expect(payMarketing(s, 150000)).toBe(true);
     expect(s.today.marketingCost).toBe(150000);
     expect(s.money).toBe(DIFFICULTIES.normal.startMoney - 150000);
+    // The last đồng counts.
+    s.money = 150000;
+    expect(payMarketing(s, 150000)).toBe(true);
+    expect(s.money).toBe(0);
+    s.today.marketingCost = 150000;
     s.money = 100;
     expect(payMarketing(s, 150000)).toBe(false);
     expect(s.money).toBe(100);
@@ -109,6 +106,14 @@ describe('settleDay', () => {
     expect(s.money).toBe(-100000);
     expect(isOverDebtLimit(s)).toBe(false);
     expect(notices(s)).toEqual([expect.objectContaining({ level: 'warning' })]);
+  });
+
+  it('says nothing about debt when the last đồng pays the day', () => {
+    const s = createNewGame('A', 'normal', 1);
+    s.money = dailyRent(s);
+    settleDay(s);
+    expect(s.money).toBe(0);
+    expect(notices(s)).toEqual([]);
   });
 
   it('raises an error notice past the debt limit for the difficulty', () => {

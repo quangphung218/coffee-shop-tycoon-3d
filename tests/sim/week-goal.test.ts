@@ -247,6 +247,18 @@ describe('week score formula', () => {
     expect(hard(5)).toBe(0);
   });
 
+  it('charges nothing for a week without an archive row, nor for a day after the week', () => {
+    // An older save: week 1 left no row, so nothing says its upgrades were spread.
+    const old = atWeekEnd(2, { 3: 2_000_000, 10: 4_000_000 });
+    delete old.week!.archive;
+    expect(weekUpgradeCharge(old)).toBe(2_000_000);
+    // Bought on the first day after the last one: the next week pays it.
+    const next = atWeekEnd(1, { 3: 2_000_000 });
+    next.history.push(next.today);
+    next.today = Object.assign(createDayStats(WEEK_LENGTH + 1, 4), { upgradeCost: 6_000_000 });
+    expect(weekUpgradeCharge(next)).toBe(1_000_000);
+  });
+
   it('still scores spending beyond what the shop earns low, in the week bought and the next', () => {
     const daily = { revenue: 6_000_000, ingredientCost: 1_000_000 };
     const quiet = atWeekEnd(2, {}, daily);

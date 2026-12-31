@@ -136,6 +136,9 @@ describe('E-29 sizeGoalExtra / nextWeekGoal', () => {
     expect(totalUpgradeLevels(s)).toBe(12);
     expect(sizeGoalExtra(s)).toEqual({ trainingLevels: 3, nonDecorLevels: 9 });
     expect(sizeGoalExtra(lastDayOf(20, [], {}))).toEqual({ trainingLevels: 0, nonDecorLevels: 0 });
+    // Staff of an older save have no level: they count as untrained.
+    for (const m of s.staff) delete m.level;
+    expect(sizeGoalExtra(s).trainingLevels).toBe(0);
   });
 
   it('the next week goal and challenge read the same row; training scales the goal only', () => {

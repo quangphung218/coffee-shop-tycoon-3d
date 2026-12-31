@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { MENU } from '../../src/sim/data/menu';
 import { UPGRADES } from '../../src/sim/data/upgrades';

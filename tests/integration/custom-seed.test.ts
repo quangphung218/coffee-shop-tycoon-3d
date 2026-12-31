@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { customFromChoice, parseSeed, runLabel } from '../../src/sim/custom';
 import { dispatch } from '../../src/sim/index';

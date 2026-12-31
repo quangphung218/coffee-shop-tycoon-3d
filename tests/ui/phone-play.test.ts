@@ -159,6 +159,8 @@ describe('#162 status bar', () => {
     expect(formatMoneyTight(999_000)).toBe(formatMoneyShort(999_000));
     expect(formatMoneyTight(-2_500_000)).toBe(formatMoneyShort(-2_500_000));
     expect(formatMoneyTight(110_000_000)).toBe('110 tr');
+    // Rounds at the half: 1_000_000 is the unit, not one đồng more.
+    expect(formatMoneyTight(3_150_000)).toBe('3,2 tr');
     stubMedia(true);
     const state = game();
     state.money = 3_049_000;

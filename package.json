@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:changed": "node scripts/test-changed.mjs",
     "sim:long": "vitest run --configLoader runner --config tests/longsim/vitest.config.ts",
     "sim:long:s2": "vitest run --configLoader runner --config tests/longsim/vitest.s2.config.ts",
     "sim:long:s3": "vitest run --configLoader runner --config tests/longsim/vitest.s3.config.ts",

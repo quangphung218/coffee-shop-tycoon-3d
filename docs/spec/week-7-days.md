@@ -123,8 +123,8 @@ Mục tiêu tuần 1 cũ được chọn bằng các chiến lược sau. Số �
 | Chiến lược | Mỗi sáng | Test | Seed |
 | --- | --- | --- | --- |
 | Cơ bản | Nhập theo gợi ý, giữ menu ngày 1; tự phục vụ, không thuê, không nâng cấp | `a_basic` của `tests/integration/p22-strategies.test.ts`, 1 tuần | 1, 42, 777, 2024, 31337, 9001 |
-| Cơ bản bật món | Bật mọi món đã mở khoá, rồi làm như Cơ bản | `a_basic` của `tests/integration/p23-long-run.test.ts`, 8 tuần | 1, 42, 777 |
-| Nâng cấp | Như Cơ bản bật món, thêm thuê 1 barista ngày 1 và mua nâng cấp rẻ nhất khi còn đủ tiền | `c_spend` của `tests/integration/p23-long-run.test.ts`, 8 tuần | 1, 42, 777 |
+| Cơ bản bật món | Bật mọi món đã mở khoá, rồi làm như Cơ bản | `a_basic` của `tests/integration/p23-long-run*.test.ts`, 8 tuần | 1, 42, 777 |
+| Nâng cấp | Như Cơ bản bật món, thêm thuê 1 barista ngày 1 và mua nâng cấp rẻ nhất khi còn đủ tiền | `c_spend` của `tests/integration/p23-long-run*.test.ts`, 8 tuần | 1, 42, 777 |
 
 Kết quả:
 

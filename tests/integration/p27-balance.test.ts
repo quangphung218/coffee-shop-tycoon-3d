@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { FULL_UNLOCK_LEVEL } from '../../src/sim/data/levels';
 import { UPGRADES } from '../../src/sim/data/upgrades';

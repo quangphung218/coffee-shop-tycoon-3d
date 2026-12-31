@@ -10,6 +10,8 @@ Lõi mô phỏng (`src/sim`) tất định và tách khỏi phần vẽ; chữ t
 | `npm run check` | **Cổng kiểm bắt buộc trước khi commit**: `tsc --noEmit` → `vitest run` → `vite build`. |
 | `npm test` | Chỉ chạy test (`vitest run`, gom `tests/**/*.test.ts`). |
 | `npx vitest run tests/sim/day.test.ts` | Chạy một file test. |
+| `npm run test:changed` | Khi đang code: chạy test có nhắc tên file đã đổi so với `origin/main`, bỏ qua ván dài (`// @long-game`). Không thay `npm run check`. |
+| `node scripts/mutate.mjs --files … --tests …` | Đột biến: đổi từng chỗ nhỏ trong code, ghi test nào đỏ. Chạy trước khi xoá test. Tối đa 2 worker, không đưa vào CI. |
 | `npm run layout` | Build rồi kiểm tràn ngang, HUD, các bảng ở 390–2560 px (khoảng 5 phút; `LAYOUT_JOBS=3` còn khoảng 2 phút, tốn thêm khoảng 0,8 GB RAM). Mặc định `LAYOUT_JOBS=1` vì máy chạy chung nhiều agent. Chạy khi sửa `src/ui`. Giữ chung lockfile đo hiệu năng với `perf:frames`, `measure-startup`: chờ lượt đo đang chạy xong. |
 | `npm run layout -- --locale en` | Như trên, mọi trang mở bằng tiếng Anh (`LAYOUT_LOCALE=en`). Chạy khi đổi chữ trong danh mục `en`. |
 | `npm run perf:frames` | Build rồi đo frame time; `-- --base <commit>` để so bản cũ, `-- --scene dusk-rain` hoặc `noon-sunny` để đo cảnh P29. Giữ lockfile chung cả máy: hai lượt đo (kể cả ở hai worktree) không chạy song song. |
@@ -40,7 +42,7 @@ Lõi mô phỏng (`src/sim`) tất định và tách khỏi phần vẽ; chữ t
 | `src/ui/` | HUD, bảng, màn hình HTML/CSS. | Gửi `Command` qua `dispatch`, không sửa state trực tiếp. |
 | `src/i18n/` | Danh mục chuỗi `vi.ts` (nguồn khoá), `en.ts`, `formatMessage` (#134). | Thiếu khoá ở `en` là lỗi `tsc`; sim phát thông báo chỉ qua `src/sim/notify.ts`. |
 | `src/audio/`, `src/save/` | Web Audio theo `GameEvent`; save `localStorage` + nâng save cũ. | Đổi schema save thì thêm migration và test trong `tests/save/`. |
-| `tests/` | Cùng cấu trúc `src/`, cộng `integration/` (chạy cả ngày chơi) và `scripts/`. | |
+| `tests/` | Cùng cấu trúc `src/`, cộng `integration/` (chạy cả ngày chơi) và `scripts/`. `setup/` chia file test thành hai nhóm. | Test chơi nhiều ngày thì mở đầu file bằng dòng `// @long-game`; file đó không dùng `vi.mock`, `import.meta`. |
 | `scripts/` | Deploy, release, chụp media, dựng icon, đo hiệu năng. | |
 | `docs/` | `architecture.md`, `deploy.md`, `media.md`, `spec/`, `reports/`. | |
 

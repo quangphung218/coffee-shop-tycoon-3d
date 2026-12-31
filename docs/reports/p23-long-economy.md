@@ -5,7 +5,7 @@ Mô phỏng 56 ngày (8 tuần) ở 3 độ khó × 3 chiến lược × 3 seed.
 ## Chạy lại
 
 ```sh
-npx vitest run tests/integration/p23-long-run.test.ts --reporter=verbose
+npx vitest run tests/integration/p23-long-run --reporter=verbose
 ```
 
 Test chạy khoảng 60–125 giây (giới hạn 3 phút; trước E-12 là 69 giây), in bảng trung bình theo tuần và bảng từng seed, rồi kiểm:
