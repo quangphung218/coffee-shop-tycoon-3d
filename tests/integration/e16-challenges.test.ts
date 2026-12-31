@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { CHALLENGE_FIRST_WEEK, WEEK_CHALLENGE_IDS } from '../../src/sim/data/challenges';
 import { MARKETING } from '../../src/sim/data/marketing';
 import { getMenuItem } from '../../src/sim/data/menu';
@@ -14,15 +14,14 @@ import { nextUpgradeTicketCost, upgradeBlockedReason } from '../../src/sim/upgra
 import type { GameState, UpgradeId, WeekChallengeId } from '../../src/sim/types';
 import { playDay } from './helpers';
 
-// The goals and policies of a game without street stories (#268).
-vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
-
 /**
  * E-16 week challenges over a long game: plays 20 weeks on Normal, seeds 1 and
  * 42, with the P23 strategies (a_basic, c_spend, b_steady: same hiring and
  * upgrade buying) plus the way each plays the week's challenge, and prints the
  * completion per strategy and template. Targets live in
  * src/sim/data/challenges.ts; scoring and goals are not touched for them.
+ * Played with the street stories (#268) off and on: the bands are the same. No
+ * strategy picks a way to sell.
  *
  * Challenge play (`chase`), done each morning while the week's challenge is active:
  * - 'none' (a_basic): ignores it.
@@ -180,8 +179,9 @@ function measure(id: WeekChallengeId, days: DayValues[]): number {
   }
 }
 
-function playWeeks(seed: number, s: Strategy): { rows: ChallengeRow[]; bankrupt: boolean; minMoney: number } {
+function playWeeks(seed: number, s: Strategy, stories: boolean): { rows: ChallengeRow[]; bankrupt: boolean; minMoney: number } {
   const state = createNewGame('Quán E16', 'normal', seed);
+  state.streetStories = stories;
   const rows: ChallengeRow[] = [];
   let minMoney = state.money;
   narrowed.clear();
@@ -217,9 +217,9 @@ function markdownTable(head: string[], body: string[][]): string {
 
 const pct = (done: number, all: number) => (all ? `${Math.round((100 * done) / all)}%` : '-');
 
-describe('E-16 week challenges: 20 weeks on Normal, seeds 1 and 42, a_basic/c_spend/b_steady', { timeout: 600_000 }, () => {
+describe.each([['off', false], ['on', true]] as const)('E-16 week challenges, street stories %s: 20 weeks on Normal, seeds 1 and 42, a_basic/c_spend/b_steady', { timeout: 600_000 }, (_, stories) => {
   const runs = new Map<string, ReturnType<typeof playWeeks>[]>();
-  for (const [name, s] of Object.entries(STRATEGIES)) runs.set(name, SEEDS.map((seed) => playWeeks(seed, s)));
+  for (const [name, s] of Object.entries(STRATEGIES)) runs.set(name, SEEDS.map((seed) => playWeeks(seed, s, stories)));
   const all = (name: string) => runs.get(name)!.flatMap((r) => r.rows);
   const share = (rows: ChallengeRow[]) => rows.filter((r) => r.completed).length / rows.length;
 

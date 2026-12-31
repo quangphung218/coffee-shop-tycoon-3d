@@ -34,7 +34,7 @@ export const WEEK_CHALLENGES: Readonly<Record<WeekChallengeId, WeekChallengeDef>
   },
   sell_item: {
     id: 'sell_item',
-    target: 300,
+    target: 330,
     reward: { tickets: 6 },
   },
   calm_day: {

@@ -6,10 +6,10 @@ import {
   CAPACITY_PER_SEAT,
   CAPACITY_PER_SERVER,
   GOAL_DEMAND_MULT,
+  HANDS_ALONE_CAPACITY_MULT,
   HANDS_CAPACITY_MULT,
   HOUR_CARRY_GUESTS,
   HOUR_MIN_POWER,
-  MEAN_DAY,
   SELL_WAYS,
   SELL_WAY_DEFS,
   SOFT_MIN_POWER,
@@ -27,7 +27,7 @@ import {
   type DayDemand,
   type WayOrUsual,
 } from './data/street';
-import { WEEK_LENGTH, weekGoal } from './data/week';
+import { DAY_EVENTS, WEEK_LENGTH, weekGoal } from './data/week';
 import { staffOnFloor } from './dayEvents';
 import { expectedArrivals, openHours, serviceCapacity, servingsPerGuest } from './demand';
 import { dailyRent, totalWages } from './economy';
@@ -37,8 +37,8 @@ import { DEFAULT_POLICIES, upgradePriceMult } from './policies';
 import { isUnlocked, weekDay, weekIndex } from './progression';
 import { growthSpeedMult } from './staffGrowth';
 import { streetOf, streetStoriesOn, weekStories } from './street';
-import { dayArrivalMult, dayIngredientPriceMult } from './week';
-import type { DayStats, GameState, MenuItemId, SellWay, StreetPart, StreetReasonCode, StreetResult, StreetStoryId, StreetWeek, WeekGoal, WeekResult } from './types';
+import { rollWeekPlan } from './week';
+import type { DayPlan, DayStats, GameState, MenuItemId, SellWay, StreetPart, StreetReasonCode, StreetResult, StreetStoryId, StreetWeek, WeekGoal, WeekResult } from './types';
 
 /**
  * The model of a week with stories (#268): what the shop can serve, what each
@@ -101,6 +101,8 @@ function strongestCampaign(): { customerMult: number; costPerDay: number } {
 /** What the shop is worth on a neutral day, before stories and ways. */
 interface ShopSize {
   capacity: number;
+  /** Capacity × with 'hands': less without a server. */
+  hands: number;
   /** Guests who would come in at the usual price with no story, the strongest campaign on. */
   guests: number;
   /** Takings and ingredient cost of one guest at the usual price, đồng. */
@@ -132,6 +134,7 @@ function sizeOf(state: GameState): ShopSize {
   const campaign = strongestCampaign();
   return {
     capacity: softMin([CAPACITY_BREW_SHARE * crew, CAPACITY_PER_SEAT * totalSeats(s)], SOFT_MIN_POWER),
+    hands: HANDS_ALONE_CAPACITY_MULT + (HANDS_CAPACITY_MULT - HANDS_ALONE_CAPACITY_MULT) * Math.min(1, servers),
     guests: (expectedArrivals(s) / WEATHER_ARRIVALS.sunny) * campaign.customerMult,
     price,
     cost,
@@ -149,11 +152,11 @@ export function shopCapacity(state: GameState): number {
 /** One way to sell in a week with some stories, for the shop as it is now. */
 export interface SellWayOption {
   way: WayOrUsual;
-  /** Guests a day who want to come in, with the strongest campaign on. */
+  /** Guests a day who want to come in over the days given, with the strongest campaign on. */
   guests: number;
   /** Guests a day the shop can serve this way: more with 'hands'. */
   capacity: number;
-  /** Guests a day served: those of the two that meet hour by hour (servedOf), on a mean day. */
+  /** Guests a day served: those of the two that meet hour by hour (servedOf), as a mean of the days given. */
   served: number;
   /**
    * What the day leaves before the usual wages, the rent and the campaign, over the smaller
@@ -168,16 +171,31 @@ export interface SellWayOption {
   profit: number;
 }
 
-/** What `way` brings on a day with this demand; on a mean day unless one is given. */
-function optionOf(size: ShopSize, stories: readonly StreetStoryId[], way: WayOrUsual, day: DayDemand = MEAN_DAY): SellWayOption {
+/** What the calendar does to the guests and to the price of the ingredients on a day; a day without a plan is a plain one. */
+function demandOf(day: DayPlan | undefined): DayDemand {
+  if (!day) return { arrivals: 1, ingredients: 1 };
+  const event = DAY_EVENTS[day.event];
+  return { arrivals: WEATHER_ARRIVALS[day.weather] * event.arrivalMult, ingredients: event.ingredientPriceMult };
+}
+
+/** The seven days of a plan. Day by day and not as one mean day: a full shop gains nothing from a fair, one short of guests does. */
+function demandsOf(plan: readonly DayPlan[]): DayDemand[] {
+  return Array.from({ length: WEEK_LENGTH }, (_, i) => demandOf(plan.find((p) => p.day === i + 1)));
+}
+
+/** What `way` brings a day, as a mean of `days`. */
+function optionOf(size: ShopSize, stories: readonly StreetStoryId[], way: WayOrUsual, days: readonly DayDemand[]): SellWayOption {
   const def = SELL_WAY_DEFS[way];
-  const guests = size.guests * wayArrivalMult(way, stories);
-  const capacity = size.capacity * (way === 'hands' ? HANDS_CAPACITY_MULT : 1);
-  const served = day.arrivals.reduce((sum, { mult, share }) => sum + share * servedOf(guests * GOAL_DEMAND_MULT * mult, capacity), 0);
-  const price = size.price * wayPriceMult(way, stories);
+  const mean = (of: (day: DayDemand) => number): number => days.reduce((sum, day) => sum + of(day), 0) / days.length;
+  const plain = size.guests * wayArrivalMult(way, stories);
+  const capacity = size.capacity * (way === 'hands' ? size.hands : 1);
+  const servedOn = days.map((day) => servedOf(plain * GOAL_DEMAND_MULT * day.arrivals, capacity));
+  const served = servedOn.reduce((sum, n) => sum + n, 0) / days.length;
+  const ingredients = (days.reduce((sum, day, i) => sum + servedOn[i]! * day.ingredients, 0) / days.length) * size.cost;
+  const guests = plain * mean((day) => day.arrivals);
   const extraWages = size.wages * (def.wageMult - 1);
-  const revenue = served * price;
-  const left = revenue - served * size.cost * day.ingredients - extraWages;
+  const revenue = served * size.price * wayPriceMult(way, stories);
+  const left = revenue - ingredients - extraWages;
   const heads = Math.min(guests, capacity);
   return {
     way,
@@ -190,8 +208,8 @@ function optionOf(size: ShopSize, stories: readonly StreetStoryId[], way: WayOrU
   };
 }
 
-function optionsOf(size: ShopSize, stories: readonly StreetStoryId[]): Record<WayOrUsual, SellWayOption> {
-  return Object.fromEntries(WAYS_AND_USUAL.map((way) => [way, optionOf(size, stories, way)])) as Record<WayOrUsual, SellWayOption>;
+function optionsOf(size: ShopSize, stories: readonly StreetStoryId[], days: readonly DayDemand[]): Record<WayOrUsual, SellWayOption> {
+  return Object.fromEntries(WAYS_AND_USUAL.map((way) => [way, optionOf(size, stories, way, days)])) as Record<WayOrUsual, SellWayOption>;
 }
 
 /** The way with the most profit; the first of SELL_WAYS wins a tie. */
@@ -199,45 +217,40 @@ function bestOf(ways: Readonly<Record<SellWay, { profit: number }>>): SellWay {
   return SELL_WAYS.reduce((best, way) => (ways[way].profit > ways[best].profit ? way : best), SELL_WAYS[0]!);
 }
 
-/** The three ways for the Monday screen, in the order of SELL_WAYS, for the running week's stories or those given. Empty without stories. */
+/** The three ways for the Monday screen over the seven days of the week as its calendar has them, in the order of SELL_WAYS, for the running week's stories or those given. Empty without stories. */
 export function sellWayOptions(state: GameState, stories: readonly StreetStoryId[] = streetOf(state)?.stories ?? []): SellWayOption[] {
   if (stories.length === 0) return [];
-  const options = optionsOf(sizeOf(state), stories);
+  const options = optionsOf(sizeOf(state), stories, demandsOf(state.week?.plan ?? []));
   return SELL_WAYS.map((way) => options[way]);
 }
 
 /** The way the model counts as the best for the shop as it is now, which sets the goal; null without stories. */
 export function bestSellWay(state: GameState, stories: readonly StreetStoryId[] = streetOf(state)?.stories ?? []): SellWay | null {
-  return stories.length === 0 ? null : bestOf(optionsOf(sizeOf(state), stories));
-}
-
-/** Today's weather and event, as the arrivals and the ingredient prices read them. */
-function demandToday(state: GameState): DayDemand {
-  return { arrivals: [{ mult: WEATHER_ARRIVALS[state.weather] * dayArrivalMult(state), share: 1 }], ingredients: dayIngredientPriceMult(state) };
+  return stories.length === 0 ? null : bestOf(optionsOf(sizeOf(state), stories, demandsOf(state.week?.plan ?? [])));
 }
 
 /**
- * One day's part of the week's goal for the shop as it is now. The
- * best way is that of a mean day, the one the Monday numbers show, and so are
- * the numbers kept for the report. What the goal asks of it follows `day`: a
+ * Parts of the week's goal for the shop as it is now: what each of the days
+ * `asked` (from 0) asks for, added up, and the ways over the whole
+ * week, the numbers of the Monday screen. The best way is that of the week and
+ * not of the day; what the goal asks of it follows each day of the calendar: a
  * week of rain asked as much as a week of fairs, and the weather decided the
  * third cup.
  */
-function partOf(state: GameState, stories: readonly StreetStoryId[], day: DayDemand = MEAN_DAY): StreetPart {
+function partsOf(state: GameState, stories: readonly StreetStoryId[], week: readonly DayDemand[]): (from: number, to: number) => StreetPart {
   const size = sizeOf(state);
-  const options = optionsOf(size, stories);
+  const options = optionsOf(size, stories, week);
   const best = options[bestOf(options)];
-  const asked = optionOf(size, stories, best.way, day);
   const share = STREET_GOAL_SHARES[storySet(stories)] * STREET_GOAL_DIFFICULTY[state.difficulty] * streetSizeMult(best.revenue * WEEK_LENGTH, stories);
-  const revenue = Math.round(asked.revenue * share);
-  return {
-    capacity: Math.round(size.capacity),
-    revenue,
-    profit: Math.max(Math.round(asked.profit * share), Math.round(revenue * STREET_GOAL_MIN_PROFIT_SHARE)),
-    ways: Object.fromEntries(
-      WAYS_AND_USUAL.map((way) => [way, { guests: Math.round(options[way].guests), profit: Math.round(options[way].profit) }]),
-    ) as StreetPart['ways'],
+  const ways = Object.fromEntries(
+    WAYS_AND_USUAL.map((way) => [way, { guests: Math.round(options[way].guests), profit: Math.round(options[way].profit) }]),
+  ) as StreetPart['ways'];
+  const partOn = (day: DayDemand): StreetPart => {
+    const asked = optionOf(size, stories, best.way, [day]);
+    const revenue = Math.round(asked.revenue * share);
+    return { capacity: Math.round(size.capacity), revenue, profit: Math.max(Math.round(asked.profit * share), Math.round(revenue * STREET_GOAL_MIN_PROFIT_SHARE)), ways };
   };
+  return (from, to) => week.slice(from, to).map(partOn).reduce(addPart, emptyStreetPart());
 }
 
 export function emptyStreetPart(): StreetPart {
@@ -257,22 +270,18 @@ function addPart(a: StreetPart, b: StreetPart): StreetPart {
 
 const toGoalStep = (dong: number) => Math.round(dong / 100_000) * 100_000;
 
-/** Targets of the week from its finished days and today, each with its own weather, and the days after today as mean days at today's size. */
-function goalOf(state: GameState, index: number, booked: StreetPart, today: StreetPart, later: StreetPart, laterDays: number): WeekGoal {
-  return {
-    revenue: toGoalStep(booked.revenue + today.revenue + laterDays * later.revenue),
-    stars: weekGoal(state.difficulty, index).stars,
-    profit: toGoalStep(booked.profit + today.profit + laterDays * later.profit),
-  };
+/** Targets of the week: its finished days as booked and the days left, each with its own weather. */
+function goalOf(state: GameState, index: number, booked: StreetPart, left: StreetPart): WeekGoal {
+  return { revenue: toGoalStep(booked.revenue + left.revenue), stars: weekGoal(state.difficulty, index).stars, profit: toGoalStep(booked.profit + left.profit) };
 }
 
 /** Stories block and goal of week `index` starting with the shop as it is now; null when the week has no stories. */
 export function openStreetWeek(state: GameState, index: number): { street: StreetWeek; goal: WeekGoal } | null {
   const stories = streetStoriesOn(state) ? weekStories(state.seed, index) : [];
   if (stories.length === 0) return null;
-  const part = partOf(state, stories);
+  const parts = partsOf(state, stories, demandsOf(rollWeekPlan(state.seed, index)));
   const booked = emptyStreetPart();
-  return { street: { stories, way: null, booked }, goal: goalOf(state, index, booked, part, part, WEEK_LENGTH - 1) };
+  return { street: { stories, way: null, booked }, goal: goalOf(state, index, booked, parts(0, WEEK_LENGTH)) };
 }
 
 /**
@@ -298,10 +307,12 @@ export function refreshStreetGoal(state: GameState): void {
   const street = streetOf(state);
   if (!street || state.week!.result || state.phase === 'report') return;
   const index = weekIndex(state);
-  const now = partOf(state, street.stories, demandToday(state));
+  const today = weekDay(state);
+  const parts = partsOf(state, street.stories, demandsOf(state.week!.plan));
+  const now = parts(today - 1, today);
   // openShop looks once more before it leaves 'preparation': the crew at the opening is where the day starts.
   street.peak = state.phase === 'preparation' ? now : largest(street, now);
-  state.week!.goal = goalOf(state, index, street.booked, street.peak, partOf(state, street.stories), Math.max(0, WEEK_LENGTH - weekDay(state)));
+  state.week!.goal = goalOf(state, index, street.booked, addPart(street.peak, parts(today, WEEK_LENGTH)));
 }
 
 /** Books today at the largest shop seen; call once a day, as it closes and before the week is scored. */
@@ -309,9 +320,11 @@ export function bookStreetDay(state: GameState): void {
   const street = streetOf(state);
   if (!street || state.week!.result) return;
   const index = weekIndex(state);
-  street.booked = addPart(street.booked, largest(street, partOf(state, street.stories, demandToday(state))));
+  const today = weekDay(state);
+  const parts = partsOf(state, street.stories, demandsOf(state.week!.plan));
+  street.booked = addPart(street.booked, largest(street, parts(today - 1, today)));
   delete street.peak;
-  state.week!.goal = goalOf(state, index, street.booked, emptyStreetPart(), partOf(state, street.stories), Math.max(0, WEEK_LENGTH - weekDay(state)));
+  state.week!.goal = goalOf(state, index, street.booked, parts(today, WEEK_LENGTH));
 }
 
 /** Books the finished days of the week at the shop's size of now, for a save whose bookings cannot be read. */
@@ -321,9 +334,7 @@ export function rebookStreetDays(state: GameState): void {
   // A closed day is booked already; before that, today is not.
   const closed = state.phase === 'report' ? 1 : 0;
   const days = Math.min(WEEK_LENGTH, Math.max(0, weekDay(state) - 1 + closed));
-  const now = partOf(state, street.stories);
-  street.booked = emptyStreetPart();
-  for (let d = 0; d < days; d++) street.booked = addPart(street.booked, now);
+  street.booked = partsOf(state, street.stories, demandsOf(state.week!.plan))(0, days);
 }
 
 /** Guests of these days who met an empty item: they left, or took another one. */
@@ -356,7 +367,7 @@ export function streetResult(state: GameState, result: Omit<WeekResult, 'street'
   const { booked, stories, way } = street;
   const best = bestOf(booked.ways);
   const mine = booked.ways[way ?? 'usual'];
-  const capacity = Math.round((booked.capacity / n) * (way === 'hands' ? HANDS_CAPACITY_MULT : 1));
+  const capacity = Math.round((booked.capacity / n) * (way === 'hands' ? sizeOf(state).hands : 1));
   const wanted = Math.round(mine.guests / n);
   const servedTotal = days.reduce((s, d) => s + d.customersServed, 0);
   const served = Math.round(servedTotal / n);

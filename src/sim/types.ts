@@ -857,7 +857,7 @@ export interface StreetWeek {
   way: SellWay | null;
   /** The finished days of the week, added up. */
   booked: StreetPart;
-  /** Today at the largest shop seen, by revenue; absent until the day's first look. */
+  /** Today at the largest shop seen since the doors opened, by revenue; before that, at the shop as it is. Absent until the day's first look. */
   peak?: StreetPart;
 }
 
