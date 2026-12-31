@@ -37,8 +37,8 @@ export interface WeekGoalView {
   /** True when the week's goal follows the shop's recent revenue (isWeekGoalScaled, shop level 10+). */
   scaled?: boolean;
   /**
-   * True in a week with stories (#268), whose goal moves with each day's weather, fair and ingredient prices.
-   * Not while the way is still to pick: the box of the three ways on the same panel says it then.
+   * True in a week with stories (#268): the goal counts the week's weather, fairs and ingredient prices, and moves with the size and the stars of the shop only.
+   * Not while the way is still to pick: the box of the three ways on the same panel says what its numbers count.
    */
   moves?: true;
   /** Set when the week's goal is a SIZE_GOAL row (goal.profit, E-21): its total upgrade levels, profit target and the shop's hint (sizeGoalHint; null when nothing is left to change). */
@@ -159,7 +159,7 @@ export function weekGoalView(state: GameState): WeekGoalView | null {
     cups: r.cups,
     upgradeCharge: weekUpgradeCharge(state),
     scaled: isWeekGoalScaled(state),
-    ...(streetOf(state) && !wayMissing(state) ? { moves: true as const } : {}),
+    ...(streetOf(state) && !wayMissing(state) && !state.week?.result ? { moves: true as const } : {}),
     ...(size ? { size } : {}),
   };
 }

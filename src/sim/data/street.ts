@@ -13,7 +13,7 @@ import type { Difficulty, SellWay, StreetReasonCode, StreetStoryId } from '../ty
  * a week starts (streetStoriesOn), so a week already under way keeps its rules.
  * `GameState.streetStories` overrides it for one game (tests and previews).
  */
-export const STREET_STORIES = false;
+export const STREET_STORIES = true;
 
 /** First week with a story. */
 export const STREET_FIRST_WEEK = 3;
@@ -53,6 +53,13 @@ export const SELL_WAY_DEFS: Readonly<Record<WayOrUsual, SellWayDef>> = {
 
 /** Price multiplier of 'high' in a week with `feast`, in place of its own. */
 export const FEAST_HIGH_PRICE_MULT = 1.6;
+/**
+ * The same in a week with `feast` and `rush`: the stalls of the festival sell
+ * too. At 1.6 'high' was the best way of a small shop as well, and of all six
+ * shops in 80% of these weeks. The button shows the number and a line in the
+ * box the reason ('street.feastRush').
+ */
+export const FEAST_RUSH_HIGH_PRICE_MULT = 1.5;
 
 /** Arrivals × in a week with the story. */
 export const STORY_ARRIVALS: Readonly<Record<StreetStoryId, number>> = { rival: 1, rush: 1.8, feast: 1 };
@@ -106,36 +113,23 @@ export const HOUR_MIN_POWER = 10;
 /** Guests the shop had no time for in an hour who are still there in the next one, at most: the line at the counter. */
 export const HOUR_CARRY_GUESTS = 4;
 /**
- * Capacity × with 'hands'. Below the ×1.3 of speedMult: walking, drinking and
- * freeing a table take as long as before.
+ * Capacity × with 'hands' in a shop with a server of speed 1 or more, and in
+ * one without; in between by that speed. Below the ×1.3 of
+ * speedMult: walking, drinking and freeing a table take as long as before, and
+ * a barista who also carries walks more. With one number for both, the goal
+ * of a shop without a server asked for guests it could not serve: 3 cups in
+ * 2% of its `rush` weeks.
  */
 export const HANDS_CAPACITY_MULT = 1.195;
+export const HANDS_ALONE_CAPACITY_MULT = 1.15;
 /** Guests served over those of the arrival model in a shop with room for all: friends and groups come on top, and a few leave without a drink. */
 export const GOAL_DEMAND_MULT = 0.994;
 
-/** What a day does to the guests and to the price of the ingredients, over a neutral one. */
+/** What a day of the week's calendar does to the guests and to the price of the ingredients, over a plain sunny one. */
 export interface DayDemand {
-  /** Arrivals × with the share of the days that have it. */
-  arrivals: readonly { mult: number; share: number }[];
+  arrivals: number;
   ingredients: number;
 }
-/**
- * The days of rollWeekPlan from STREET_FIRST_WEEK on, as they fall over many
- * games: sun, heat and rain, each without and with a fair, and a supplier who
- * puts the prices up on one day in three. Averaged day by day and not as one
- * mean day: a full shop gains nothing from a fair, one short of guests does.
- */
-export const MEAN_DAY: DayDemand = {
-  arrivals: [
-    { mult: 1, share: 0.296 },
-    { mult: 1.1, share: 0.17 },
-    { mult: 0.75, share: 0.193 },
-    { mult: 1.4, share: 0.148 },
-    { mult: 1.54, share: 0.091 },
-    { mult: 1.05, share: 0.102 },
-  ],
-  ingredients: 1.085,
-};
 
 /**
  * Share of the best way's week the goal asks for, by the week's story or pair
@@ -144,12 +138,12 @@ export const MEAN_DAY: DayDemand = {
  * 3-cup weeks, so keep the third digit.
  */
 export const STREET_GOAL_SHARES: Readonly<Record<StorySet, number>> = {
-  feast: 1.118,
-  rival: 1.117,
-  rush: 1.131,
-  'feast+rival': 1.108,
-  'feast+rush': 1.124,
-  'rival+rush': 1.132,
+  feast: 1.117,
+  rival: 1.121,
+  rush: 1.13,
+  'feast+rival': 1.106,
+  'feast+rush': 1.121,
+  'rival+rush': 1.131,
 };
 /** Hard asks for a little more: its guests and prices already take up to 3% off what the good player earns for the same size. */
 export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.02 };
@@ -185,7 +179,8 @@ export function streetSizeMult(weekRevenue: number, stories: readonly StreetStor
 
 /** Price multiplier of a way in a week with these stories. */
 export function wayPriceMult(way: WayOrUsual, stories: readonly StreetStoryId[]): number {
-  return way === 'high' && stories.includes('feast') ? FEAST_HIGH_PRICE_MULT : SELL_WAY_DEFS[way].priceMult;
+  if (way !== 'high' || !stories.includes('feast')) return SELL_WAY_DEFS[way].priceMult;
+  return stories.includes('rush') ? FEAST_RUSH_HIGH_PRICE_MULT : FEAST_HIGH_PRICE_MULT;
 }
 
 /**

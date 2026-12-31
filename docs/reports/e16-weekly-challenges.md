@@ -10,7 +10,7 @@ Từ tuần 5, mỗi tuần có thêm một thử thách phụ cạnh Mục tiê
 | --- | --- | --- |
 | `regular_visits` | 55 lượt khách quen trong tuần (trước: 15) | 6 |
 | `stars_week` | cuối cả 7 ngày giữ từ 4.9 sao (trước: 4.6) | 8 |
-| `sell_item` | bán 300 ly món được bốc (trước: 80) | 6 |
+| `sell_item` | bán 330 ly món được bốc (trước #268: 300; trước nữa: 80) | 6 |
 | `calm_day` | một ngày phục vụ từ 300 khách, không ai bỏ đi (trước: 40) | 5 |
 | `served_week` | phục vụ 1700 khách trong tuần (trước: 700) | 6 |
 | `perfect_days` | hoàn thành cả 3 nhiệm vụ ngày trong 4 ngày (trước: 3) | 6 |
