@@ -4408,11 +4408,15 @@ function streetSaves(mods) {
   s.regulars = { chi_hoa: { visits: 220, firstDay: 1, lastDay: 1, keptMilestones: 0 } };
   s.events = [];
   const monday = saveText(mods.save, s, FIXED_NOW);
+  // The pair with one line more in the box: why High adds less.
+  const pair = structuredClone(s);
+  pair.week.street.stories = ['feast', 'rush'];
+  const highLess = saveText(mods.save, pair, FIXED_NOW);
   mods.sim.dispatch(s, { type: 'set_sell_way', way: 'hands' });
   playDay(mods, s);
   playToReport(mods, s, 35);
   if (!s.week.result?.street) throw new Error('week 5 has no story result');
-  return { monday, end: saveText(mods.save, s, FIXED_NOW) };
+  return { monday, highLess, end: saveText(mods.save, s, FIXED_NOW) };
 }
 
 /** Runs in the page: each story and each name of a way takes one line, and no picture is wider than its button. */
@@ -4480,6 +4484,17 @@ async function checkStreet(browser, viewport, saves, results) {
     }
   } finally {
     await monday.context.close();
+  }
+  const less = await resumeSave(browser, viewport, saves.highLess, 'nav.dock');
+  try {
+    const { page } = less;
+    if (!(await page.locator(`${panel} [data-block="street"]`).isVisible())) await openPanel(page, 'tasks');
+    await page.locator(`${panel} [data-line="high-less"]`).waitFor();
+    await checkScreen(page, results, size, 'Việc: ba cách bán, Giá cao +50%', PANEL_FRAME);
+    await lines(page, 'Việc: Giá cao +50%, mỗi thứ một dòng', `${panel} [data-block="street"]`, 8);
+    await shot(page, `street-less-${LOCALE}-${TEXT_SIZE}-${viewport.width}`);
+  } finally {
+    await less.context.close();
   }
   const end = await resumeSave(browser, viewport, saves.end, '.rpt-layer:not([hidden]) [data-action="week-end"]');
   try {
