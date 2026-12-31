@@ -4,7 +4,7 @@
 // element says where it is: data-box="left,top,width,height", and its text is
 // drawn from there, 10 × 20 px a character, a new line every data-cols characters.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { textFaults } from '../../scripts/lib/text-faults.mjs';
+import { linuxWidths, textFaults } from '../../scripts/lib/text-faults.mjs';
 
 const FS_MODULE = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readFileSync(path: string, enc: 'utf8'): string };
@@ -143,5 +143,62 @@ describe('check-layout', () => {
   it('measures the head of a panel too, to one pixel', () => {
     expect(SCRIPT).toMatch(/const PANEL_FRAME = \{[^}]*text: '#ui > \.panel:not\(\[hidden\]\)' \}/);
     expect(SCRIPT).toMatch(/^const TEXT_EPS = 1;$/m);
+  });
+});
+
+// LAYOUT_FONTS=linux: CI draws each glyph a whole number of px wide, a Mac does not.
+describe('linuxWidths', () => {
+  const WIDTH: Record<string, number> = { a: 6.4, b: 6.6, A: 7.75 };
+  const page = window as unknown as Record<string, unknown>;
+  const spacing = (id: string) => document.getElementById(id)!.style.letterSpacing;
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ font: '', measureText: (c: string) => ({ width: WIDTH[c] ?? 5 }) } as never);
+  });
+  afterEach(() => {
+    delete page.__linuxWidths;
+    delete page.__shiftObserver;
+  });
+
+  it('gives each text the sum of its rounded glyphs, on top of its own letter-spacing', () => {
+    document.body.innerHTML = '<p id="down">aa</p><p id="up">ab b</p><p id="caps" style="text-transform:uppercase">a</p>';
+    linuxWidths();
+    // 6.4 → 6; 6.4, 6.6, a space of 5 and 6.6 → 6 + 7 + 5 + 7; "A" 7.75 → 8.
+    expect([spacing('down'), spacing('up'), spacing('caps')]).toEqual(['-0.4px', '0.1px', '0.25px']);
+  });
+
+  it('rounds to CSS px on a 2x phone page too, as CI does', () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    document.body.innerHTML = '<p id="t">aa</p>';
+    linuxWidths();
+    vi.unstubAllGlobals();
+    expect(spacing('t')).toBe('-0.4px');
+  });
+
+  it('starts from the text of the page each time', () => {
+    document.body.innerHTML = '<p id="t">aa</p>';
+    linuxWidths();
+    linuxWidths();
+    expect(spacing('t')).toBe('-0.4px');
+    document.getElementById('t')!.textContent = 'bb';
+    linuxWidths();
+    expect(spacing('t')).toBe('0.4px');
+  });
+
+  it('changes nothing while layout shifts are recorded', () => {
+    document.body.innerHTML = '<p id="t">aa</p>';
+    page.__shiftObserver = {};
+    linuxWidths();
+    expect(spacing('t')).toBe('');
+  });
+
+  it('is on again once the Kho panel is scored: the panels after it are measured too', () => {
+    const kho = SCRIPT.slice(SCRIPT.indexOf('async function checkKhoShift('), SCRIPT.indexOf("screen: 'Kho: đổi số gói'"));
+    expect(kho.indexOf('window.__shiftObserver.disconnect();')).toBeGreaterThan(kho.lastIndexOf('takeShifts(page)'));
+    expect(kho).toContain('delete window.__shiftObserver;');
+  });
+
+  it('is on by default on a Mac and runs before each measurement', () => {
+    expect(SCRIPT).toMatch(/process\.env\.LAYOUT_FONTS \?\? \(process\.platform === 'darwin' && !LETTER_SPACING \? 'linux' : 'native'\)/);
+    expect(SCRIPT).toMatch(/async function settle\(page\) \{\n  if \(FONTS === 'linux'\) await page\.evaluate\(linuxWidths\);/);
   });
 });

@@ -131,7 +131,7 @@ describe('LAYOUT_JOBS and LAYOUT_ONLY', () => {
 
 describe('check-layout.mjs', () => {
   it('runs the picked parts with the LAYOUT_JOBS limit', () => {
-    expect(SCRIPT).toMatch(/const LIMIT = jobLimit\(process\.env\.LAYOUT_JOBS\);/);
+    expect(SCRIPT).toMatch(/const LIMIT = jobLimit\(process\.env\.LAYOUT_JOBS \?\? \(CHANGED \? '3' : undefined\)\);/);
     expect(SCRIPT).toMatch(/const jobs = pickJobs\(JOBS, ONLY\);/);
     expect(SCRIPT).toMatch(/runJobs\(jobs, \{ limit: LIMIT,/);
   });

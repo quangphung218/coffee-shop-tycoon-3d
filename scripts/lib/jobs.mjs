@@ -13,13 +13,13 @@ export function jobLimit(value, fallback = 1) {
 /** The part a job belongs to: 'menu' for the jobs 'menu:main' and 'menu:load'. */
 export const partOf = (name) => name.split(':')[0];
 
-/** The jobs of the parts in `only` (all when undefined). Throws on a part no job has: a typo would run nothing and pass. */
+/** The jobs named in `only`, by part ('menu') or by job ('menu:load'); all when undefined. Throws on a name no job has: a typo would run nothing and pass. */
 export function pickJobs(jobs, only) {
   if (!only) return jobs;
   const parts = [...new Set(jobs.map((j) => partOf(j.name)))];
-  const unknown = only.filter((p) => !parts.includes(p));
+  const unknown = only.filter((p) => !parts.includes(p) && !jobs.some((j) => j.name === p));
   if (unknown.length > 0) throw new Error(`LAYOUT_ONLY: no part "${unknown.join('", "')}". Parts: ${parts.join(', ')}`);
-  return jobs.filter((j) => only.includes(partOf(j.name)));
+  return jobs.filter((j) => only.includes(partOf(j.name)) || only.includes(j.name));
 }
 
 /**

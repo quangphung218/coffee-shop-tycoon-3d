@@ -107,3 +107,45 @@ export function spaceLetters(browser, spacing) {
     return context;
   };
 }
+
+/**
+ * Runs in the page (LAYOUT_FONTS=linux, the default on a Mac), before a measurement: gives each text
+ * the width it has on the CI runner. Chrome there hints fully, so each glyph's
+ * advance is a whole number of CSS px (also on a page with deviceScaleFactor 2); macOS keeps the fraction and has
+ * no flag for it. The sum of those roundings, over the characters, becomes the
+ * letter-spacing of the element. Nothing changes while layout shifts are recorded.
+ */
+export function linuxWidths() {
+  if (window.__shiftObserver) return;
+  const state = (window.__linuxWidths ??= { ctx: document.createElement('canvas').getContext('2d'), off: new Map(), set: new Set() });
+  for (const el of state.set) el.style.letterSpacing = '';
+  state.set.clear();
+  const texts = new Map();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (n.data.trim() && !el.closest('script, style, svg')) texts.set(el, (texts.get(el) ?? '') + n.data.trim().replace(/\s+/g, ' '));
+  }
+  const add = [];
+  for (const [el, text] of texts) {
+    const css = getComputedStyle(el);
+    const font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    let sum = 0;
+    let count = 0;
+    for (const c of css.textTransform === 'uppercase' ? text.toUpperCase() : text) {
+      const key = `${font}|${c}`;
+      if (!state.off.has(key)) {
+        state.ctx.font = font;
+        const w = state.ctx.measureText(c).width;
+        state.off.set(key, Math.round(w) - w);
+      }
+      sum += state.off.get(key);
+      count++;
+    }
+    add.push([el, (parseFloat(css.letterSpacing) || 0) + sum / count]);
+  }
+  for (const [el, px] of add) {
+    el.style.letterSpacing = `${px.toFixed(3)}px`;
+    state.set.add(el);
+  }
+}
