@@ -13,7 +13,7 @@ Trang này ghi số đo của bốn kiểu tóc và máy pha espresso làm bằn
 | Mục | Trước | Sau | Trần |
 | --- | --- | --- | --- |
 | Cả file, thô | 12.300 byte | 84.004 byte | 126.000 byte |
-| Cả file, gzip | 6.305 byte | 46.065 byte | 64.000 byte |
+| Cả file, gzip | 6.305 byte | 48.089 byte | 64.000 byte |
 | Tóc short, bob, bun, curly: tam giác | 274, 418, 322, 850 | 459, 460, 480, 559 | 700 mỗi kiểu |
 | Máy pha: tam giác, mọi phần trong file | 448–622 từ code | 2.184 | 3.400 |
 
