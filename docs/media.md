@@ -1268,7 +1268,7 @@ Trên cùng một máy và cùng phiên bản `bpy`, hai lần chạy ra hai fil
 | Mục | Hiện tại | Trần |
 | --- | --- | --- |
 | Cả file, thô | 84.004 byte | 126.000 byte |
-| Cả file, gzip | 46.065 byte | 64.000 byte |
+| Cả file, gzip | 48.089 byte | 64.000 byte |
 | Ghế: tam giác | 430 + 118 đệm + 60 hình thô = 608 | 1.400 |
 | Mỗi kiểu tóc: tam giác | 459–559 | 700, và 560 để giữ trần cảnh trưa |
 | Máy pha: tam giác | 1.616 + 204 cốc + 302 phễu + 10 sao + 52 hình thô = 2.184 | 3.400 |

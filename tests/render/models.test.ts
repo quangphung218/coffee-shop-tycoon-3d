@@ -286,6 +286,29 @@ describe('the espresso machine', () => {
     expect(sharedFaces(cup).length).toBeGreaterThan(5);
   });
 
+  it('shows the outside of each part: no ray from the front or from the camera meets the back of a face first', () => {
+    const back = (geo: BufferGeometry, from: Vector3, along: Vector3): boolean => {
+      const h = new Raycaster(from, along.clone().normalize()).intersectObject(mesh(geo))[0];
+      return h !== undefined && h.face!.normal.dot(along) > 1e-6;
+    };
+    for (const level of LEVELS) {
+      const geo = models.espresso(level, tierAt(level));
+      // The two group heads, from the front.
+      for (const x of [-0.22, 0.16]) for (const side of [-0.04, 0, 0.04]) for (const y of [0.24, 0.3, 0.33]) {
+        expect(back(geo, new Vector3(x + side, BACK_COUNTER_HEIGHT + y, 2), new Vector3(0, 0, -1)), `head ${level} ${x + side} ${y}`).toBe(false);
+      }
+      // The lid of each hopper all round, down the 35 degrees of the camera.
+      for (const turn of [-45, 0, 45, 135, 180, 225]) {
+        const along = new Vector3(-Math.sin((turn * Math.PI) / 180), -Math.tan((35 * Math.PI) / 180), -Math.cos((turn * Math.PI) / 180));
+        for (let i = 0; i < 72; i++) for (const r of [0.143, 0.146, 0.149]) {
+          const a = (i * Math.PI) / 36;
+          const at = new Vector3(-0.25 + r * Math.sin(a), BACK_COUNTER_HEIGHT + 0.944, -0.02 + r * Math.cos(a));
+          expect(back(geo, at.addScaledVector(along, -2), along), `lid ${level} ${turn} ${i} ${r}`).toBe(false);
+        }
+      }
+    }
+  });
+
   it('casts its shadow from a rough shape inside the real one, hoppers too', () => {
     for (const level of LEVELS) {
       const geo = models.espresso(level, tierAt(level));

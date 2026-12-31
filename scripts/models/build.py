@@ -566,7 +566,7 @@ def crate(part, centre, size, edge, steps=1):
 
 
 def turned(part, centre, profile, sides, axis="y", closed=True):
-    """Turned piece: `profile` is (radius, distance along `axis`) from its far end to its near one; `closed` puts a lid on the last ring."""
+    """Turned piece: `profile` is (radius, distance along `axis`) from one end to the other, either way; `closed` puts a lid on the last ring."""
     bm = bmesh.new()
     rings = []
     for r, d in profile:
@@ -577,8 +577,8 @@ def turned(part, centre, profile, sides, axis="y", closed=True):
             x, y, z = (u, d, v) if axis == "y" else (u, v, d)
             ring.append(bm.verts.new(to_blender(centre[0] + x, centre[1] + y, centre[2] + z)))
         rings.append(ring)
-    # The sides go round the other way when the piece points to the front.
-    flip = axis == "z"
+    # The sides go round the other way when the piece points to the front, and again when it goes down its axis.
+    flip = (axis == "z") != (profile[-1][1] < profile[0][1])
     for a, b in zip(rings, rings[1:]):
         for i in range(sides):
             j = (i + 1) % sides
@@ -695,7 +695,7 @@ def machine():
         "machine_hopper",
         [
             turned(HOPPER, (0, y, -0.02), [(0.060, 0.61), (0.060, 0.665), (0.150, 0.89), (0.160, 0.915), (0.160, 0.935), (0.146, 0.945)], 16, closed=False),
-            turned(DARK, (0, y, -0.02), [(0.150, 0.938), (0.120, 0.965), (0.030, 0.975), (0.026, 0.995), (0.014, 1.0)], 16),
+            turned(DARK, (0, y, -0.02), [(0.146, 0.945), (0.120, 0.965), (0.030, 0.975), (0.026, 0.995), (0.014, 1.0)], 16),
         ],
     )
     star = join("machine_star", [star_badge((-0.27, y + 0.485, front + 0.0125), 0.040)])
