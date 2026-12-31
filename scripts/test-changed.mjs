@@ -45,7 +45,11 @@ function main() {
   const files = readdirSync('tests', { recursive: true }).map((file) => `tests/${file.replaceAll('\\', '/')}`).filter((file) => file.endsWith('.test.ts') && existsSync(file));
   const { run, skipped } = nearTests(changed, new Map(files.sort().map((file) => [file, readFileSync(file, 'utf8')])));
   console.log(`${changed.length} file đã đổi so với ${base}: chạy ${run.length} file test, bỏ qua ${skipped.length} file ván dài. Chạy \`npm run check\` trước khi commit.`);
-  if (!run.length) return 0;
+  for (const file of skipped) console.log(`  bỏ qua: ${file}`);
+  if (!run.length) {
+    console.log('!! Không test nào nhắc tới file đã đổi: chưa kiểm gì cả.');
+    return 0;
+  }
   return spawnSync('npx', ['vitest', 'run', ...run], { stdio: 'inherit' }).status ?? 1;
 }
 
