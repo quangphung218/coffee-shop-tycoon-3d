@@ -111,7 +111,7 @@ export function spaceLetters(browser, spacing) {
 /**
  * Runs in the page (LAYOUT_FONTS=linux, the default on a Mac), before a measurement: gives each text
  * the width it has on the CI runner. Chrome there hints fully, so each glyph's
- * advance is a whole number of device pixels; macOS keeps the fraction and has
+ * advance is a whole number of CSS px (also on a page with deviceScaleFactor 2); macOS keeps the fraction and has
  * no flag for it. The sum of those roundings, over the characters, becomes the
  * letter-spacing of the element. Nothing changes while layout shifts are recorded.
  */
@@ -136,8 +136,8 @@ export function linuxWidths() {
       const key = `${font}|${c}`;
       if (!state.off.has(key)) {
         state.ctx.font = font;
-        const w = state.ctx.measureText(c).width * devicePixelRatio;
-        state.off.set(key, (Math.round(w) - w) / devicePixelRatio);
+        const w = state.ctx.measureText(c).width;
+        state.off.set(key, Math.round(w) - w);
       }
       sum += state.off.get(key);
       count++;

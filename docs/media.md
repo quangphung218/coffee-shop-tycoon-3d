@@ -1083,16 +1083,16 @@ Phần `styles` (#114) quét tab ô Phong cách quán ở cùng các bề ngang.
 
 ### Kiểm khoảng dư cho Linux
 
-Chrome trên Linux (CI) làm tròn bề rộng mỗi chữ cái tới 1 px. Chrome trên Mac giữ phần lẻ và không có cờ để làm tròn. Vì vậy, cùng một dòng chữ có bề rộng khác nhau trên hai máy.
+Chrome trên Linux (CI) làm tròn bề rộng mỗi chữ cái tới 1 CSS px, kể cả ở trang có `deviceScaleFactor` 2. Chrome trên Mac giữ phần lẻ và không có cờ để làm tròn. Vì vậy, cùng một dòng chữ có bề rộng khác nhau trên hai máy.
 
-Trên Mac, script tự chỉnh mỗi đoạn chữ về bề rộng trên CI trước khi đo (`linuxWidths` trong `scripts/lib/text-faults.mjs`). Sai số so với CI, đo trên 99 cụm HUD:
+Trên Mac, script tự chỉnh mỗi đoạn chữ về bề rộng trên CI trước khi đo (`linuxWidths` trong `scripts/lib/text-faults.mjs`). Sai số so với CI, đo trên 123 cụm HUD ở `deviceScaleFactor` 1 và 2:
 
 | `LAYOUT_FONTS` | Lệch trung bình | Lệch lớn nhất | Cụm trùng khớp |
 | --- | --- | --- | --- |
-| `linux` (mặc định trên Mac) | 0,21 px | 1 px | 74 |
-| `native` (bề rộng của Mac) | −1,70 px | 30 px | 15 |
+| `linux` (mặc định trên Mac) | 0,19 px | 1 px | 100 |
+| `native` (bề rộng của Mac) | −1,34 px | 30 px | 15 |
 
-Ví dụ: ở commit `6a99f28`, CI báo lỗi Daily Report phải cuộn ở 1920×1080. Trên Mac, `linux` báo cùng lỗi với cùng số 66 px. `native` báo đạt.
+Ví dụ: ở commit `6a99f28`, CI báo lỗi Daily Report phải cuộn ở 1920×1080. Trên Mac, `linux` báo cùng lỗi với cùng số 66 px. `native` báo đạt ở khổ này.
 
 Script không chỉnh chữ trong lúc ghi CLS của bảng Kho.
 
@@ -1138,6 +1138,9 @@ Script so worktree với `origin/main`, kể cả file chưa commit, rồi chỉ
 | `src/ui/screens/loadGame.ts` | 202 | 48 giây |
 | `src/ui/report/report.css` | 239 | 72 giây |
 | `src/ui/panels/tasks.ts` | 418 | 132 giây |
+| `src/ui/hud/hud.ts` | 158 | 65 giây |
+| `src/ui/panels/panels.css` | 516 | 141 giây |
+| `src/ui/styles/ui.css` (cả bộ, `LAYOUT_JOBS=4`) | 1.246 | 240 giây |
 
 - Nếu file dùng cho mọi màn đã đổi, script đo cả bộ. Ví dụ: `ui.css`, `tokens.css`, `index.html`.
 - Nếu không file giao diện nào đổi, script không đo gì và báo như vậy.

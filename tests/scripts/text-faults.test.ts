@@ -166,6 +166,14 @@ describe('linuxWidths', () => {
     expect([spacing('down'), spacing('up'), spacing('caps')]).toEqual(['-0.4px', '0.1px', '0.25px']);
   });
 
+  it('rounds to CSS px on a 2x phone page too, as CI does', () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    document.body.innerHTML = '<p id="t">aa</p>';
+    linuxWidths();
+    vi.unstubAllGlobals();
+    expect(spacing('t')).toBe('-0.4px');
+  });
+
   it('starts from the text of the page each time', () => {
     document.body.innerHTML = '<p id="t">aa</p>';
     linuxWidths();
