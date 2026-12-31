@@ -2,7 +2,8 @@
 // the ones from code (--base), at Vừa, at 12:00 and 18:45, in four sizes.
 // `whole` has the shop as people play it, `hair` guests with the four styles
 // from near, `machine` the machine while it makes a hot drink, `levels` an
-// empty shop with each level of the machine. Run through
+// empty shop with each level of the machine, `others` the fast machine next
+// to it, at Vừa and at Thấp. Run through
 //   npm run media -- --scenario r266b --base <commit> --out /tmp/blender2-shots
 // Files (JPEG): <tag>-<HHMM or level>-<w>x<h>-<before|after>.jpg
 // The triangles of a frame are in r266.mjs (`--only cost`).
@@ -61,11 +62,11 @@ function brewing(mods, scene) {
 }
 
 const steps = [];
-const add = (tag, name, viewport, save, shot, opts) => {
+const add = (tag, name, viewport, save, shot, opts, quality = 'medium') => {
   for (const [build, when] of BUILDS) {
     const file = `${tag}-${name}-${viewport.width}x${viewport.height}-${when}.jpg`;
-    const models = build === 'cur';
-    steps.push({ kind: 'shot', id: file, build, save, viewport, dpr: viewport === DESKTOP ? 1 : 2, quality: 'medium', tags: [tag], shot, opts: () => ({ file, models, settleMs: 1500, ...opts() }) });
+    const models = build === 'cur' && quality !== 'low';
+    steps.push({ kind: 'shot', id: file, build, save, viewport, dpr: viewport === DESKTOP ? 1 : 2, quality, tags: [tag], shot, opts: () => ({ file, models, settleMs: 1500, ...opts() }) });
   }
 };
 const near = (viewport) => (viewport.width < 500 ? 130 : 230);
@@ -77,12 +78,14 @@ for (const viewport of [SMALL, PHONE, TABLET, DESKTOP]) {
   }
 }
 for (const level of LEVELS) for (const viewport of [PHONE, DESKTOP]) add('levels', `level${level}`, viewport, `level${level}`, 'close', () => ({ focus: spots.machine, ppm: near(viewport) * 1.6 }));
+// The fast machine has the red of level 1 too, and at Thấp every shape is from code.
+for (const quality of ['medium', 'low']) add('others', quality, DESKTOP, 'fast', 'close', () => ({ focus: spots.machine, ppm: 200 }), quality);
 
 export default {
   id: 'r266b',
   out: 'docs/media/r266b',
   base: null,
-  tags: ['whole', 'hair', 'machine', 'levels'],
+  tags: ['whole', 'hair', 'machine', 'levels', 'others'],
   saves(mods) {
     const saves = {};
     spots.machine = { x: -1, y: 1.25, z: -3.3 };
@@ -92,12 +95,14 @@ export default {
       saves[t.name] = saveText(mods.save, s);
       saves[`brew-${t.name}`] = saveText(mods.save, brewing(mods, { weather: 'sunny', minute: t.minute, shopLevel: 8, money: 1_000_000_000, tickets: 400, buy: { better_machine: 1 } }));
     }
-    for (const level of LEVELS) {
-      const s = sceneState(mods, { weather: 'sunny', minute: 12 * 60, shopLevel: 8, money: 1_000_000_000, tickets: 400, buy: { better_machine: level } }, SEED);
+    const empty = (buy) => {
+      const s = sceneState(mods, { weather: 'sunny', minute: 12 * 60, shopLevel: 8, money: 1_000_000_000, tickets: 400, buy }, SEED);
       // Nobody in front of it.
       Object.assign(s, { customers: [], orders: [], staff: [], playerTasks: [] });
-      saves[`level${level}`] = saveText(mods.save, s);
-    }
+      return saveText(mods.save, s);
+    };
+    for (const level of LEVELS) saves[`level${level}`] = empty({ better_machine: level });
+    saves.fast = empty({ better_machine: 1, fast_machine: 1 });
     return { saves, info: Object.entries(spots).map(([k, p]) => `${k} at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}`).join('; ') };
   },
   steps,

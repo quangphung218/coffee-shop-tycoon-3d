@@ -738,11 +738,12 @@ Bản hiện tại chỉ được chụp sau mark `cst:models`, tức khi ghế 
 npm run media -- --scenario r266b --base 76456dd --out /tmp/blender2-shots
 ```
 
-Kịch bản: `scripts/scenarios/r266b.mjs`. Lệnh chụp bản gốc và bản hiện tại ở mức Vừa, ở 360×800, 390×844, 768×1024 và 1440×900. Cả lệnh chạy khoảng 4 phút.
+Kịch bản: `scripts/scenarios/r266b.mjs`. Lệnh chụp bản gốc và bản hiện tại ở 360×800, 390×844, 768×1024 và 1440×900. Cả lệnh chạy khoảng 4 phút.
 
 - `whole`: cả quán, khoảng cách chơi bình thường, lúc 12:00 và 18:45.
 - `hair`: khung gần ở hai bàn có đủ bốn kiểu tóc.
 - `machine`: khung gần ở máy pha đang chạy.
+- `others`: máy pha cạnh máy pha nhanh, ở mức Vừa và mức Thấp, chỉ ở 1440×900.
 - `levels`: máy pha ở bốn bậc, không có người, chỉ ở 390×844 và 1440×900.
 
 Để đếm tam giác và draw call, chạy kịch bản `r266` với `--only cost`.
