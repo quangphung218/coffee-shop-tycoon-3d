@@ -347,7 +347,7 @@ Mọi ván mới chơi liên tục từng tuần 7 ngày. Mỗi tuần có sự 
 
 ### Chuyện của phố (#268)
 
-> **Ghi chú:** công tắc `STREET_STORIES` (`src/sim/data/street.ts`) đang **tắt**. Khi tắt, mọi ván chạy đúng như trước. `GameState.streetStories` bật hoặc tắt luật cho một ván, dùng cho test và bản xem trước.
+> **Ghi chú:** công tắc `STREET_STORIES` (`src/sim/data/street.ts`) đang **bật**. `GameState.streetStories` bật hoặc tắt luật cho một ván, dùng cho test. Ván tắt luật chạy như trước #268.
 
 Từ tuần 3, mỗi tuần có một chuyện của phố. Từ tuần 5, tuần lẻ có hai chuyện. Người chơi chọn một cách bán cho cả tuần. Cách bán lời nhất phụ thuộc cỡ quán, không chỉ phụ thuộc chuyện.
 
@@ -403,7 +403,7 @@ Một tuần có luật mới khi và chỉ khi `state.week.street` tồn tại.
 - **Tuần ngay trước tuần có chuyện:** sáng thứ Hai cả hai mức về Chuẩn. Vì vậy `highDaysLeft` không đếm qua Chủ nhật. Bảng Menu, Nhân viên và gợi ý mục tiêu (`sizeGoalHint`) đều đọc hàm này.
 - **Khách đoàn sáng thứ Hai:** khi chưa chọn cách bán, lời mời đoàn nhắc chọn trước. Trả lời đoàn xong (Nhận hay Bỏ qua) thì câu nhắc mất.
 - **Chân bảng Việc:** khi `wayMissing` đúng, chân bảng ghi "Chưa chọn cách bán tuần này." Người chơi vẫn mở cửa được.
-- **Mẹo ở màn chờ tải:** công tắc `STREET_STORIES` bật thì `tipKeys` bỏ mẹo về Mức giá Cao.
+- **Mẹo ở màn chờ tải:** `tipKeys` bỏ mẹo về Mức giá Cao khi công tắc `STREET_STORIES` bật.
 - **Tổng kết tuần:** `streetSection` ghi chuyện, cách bán, một câu lý do (`reasonText`) và hai dòng số. Khối tuần sau ghi chuyện của tuần sau.
 - **Chữ:** `src/i18n/vi/street.ts` không nằm trong `vi.ts`. `src/i18n/viStreet.ts` thêm các chuỗi này lúc chunk game nạp, nên chunk menu không nặng thêm.
 

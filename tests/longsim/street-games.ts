@@ -24,7 +24,7 @@ const fs = (await import(/* @vite-ignore */ FS_MODULE!)) as {
 const { createHash } = (await import(/* @vite-ignore */ CRYPTO_MODULE!)) as {
   createHash(kind: 'sha256'): { update(text: string): void; digest(encoding: 'hex'): string };
 };
-declare const process: { pid: number };
+declare const process: { pid: number; env: Record<string, string | undefined> };
 
 function codeHash(): string {
   const hash = createHash('sha256');
@@ -33,7 +33,8 @@ function codeHash(): string {
   return hash.digest('hex').slice(0, 12);
 }
 
-const FOLDER = `node_modules/.cache/street-games/${codeHash()}`;
+/** Outside the worktree: the games of the round before went with its worktree, and an hour of play with them. */
+const FOLDER = `${process.env.STREET_GAMES ?? `${process.env.HOME}/.cache/coffee-street-games`}/${codeHash()}`;
 
 /** This game, from disk when it was played with the same code. */
 export function playedGame(name: string, bot: StreetBot, difficulty: Difficulty, seed: number, mode: GameMode): StreetRun {

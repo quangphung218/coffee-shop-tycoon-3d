@@ -8,6 +8,7 @@ export const viStreet = {
   'street.story.rival': 'Quán đối diện giảm giá',
   'street.story.rush': 'Phố có hội, rất đông khách',
   'street.story.feast': 'Khách vừa lĩnh thưởng',
+  'street.feastRush': 'Hội có nhiều hàng quán, nên Giá cao tuần này là {pct}, không phải {usual}.',
   'street.way.soft': 'Giá mềm',
   'street.way.high': 'Giá cao',
   'street.way.hands': 'Thêm người phụ',
@@ -17,7 +18,8 @@ export const viStreet = {
   // The Monday box
   'street.pick': 'Chọn cách bán của tuần',
   'street.ads': 'Khi có quảng cáo',
-  'street.goalMoves': 'Mục tiêu tuần đổi theo thời tiết, hội chợ và giá nguyên liệu của từng ngày.',
+  'street.counted': 'Số khách và lãi đã tính thời tiết, sự kiện tuần này.',
+  'street.goalMoves': 'Mục tiêu đã tính thời tiết, sự kiện tuần này, và chỉ đổi theo cỡ quán.',
   'street.change': 'Đổi',
   'street.changeSr': 'Đổi cách bán của tuần',
   'street.booked': 'Khách đoàn đã trả trước {item}, mai mới chọn được cách bán.',
@@ -29,7 +31,7 @@ export const viStreet = {
   'street.room.free': '{n} nhóm khách vào, quán còn chỗ',
   'street.room.full': '{n} nhóm khách vào, quán kín',
   'street.room.queue': '{n} nhóm khách vào, quán kín, có khách đứng ngoài',
-  'street.coins': '{n}/{max} xu mỗi khách',
+  'street.coins': '{n}/{max} xu mỗi nhóm khách',
   // Menu, Nhân viên, Kho
   'street.wayTitle': 'Cách bán tuần này',
   'street.openTasks': 'Mở Việc',
@@ -56,6 +58,9 @@ export const viStreet = {
   'street.reason.underserved': 'Chọn đúng cách bán, nhưng quán chỉ phục vụ {served} khách mỗi ngày, dưới sức của quán là {capacity}.',
   'street.reason.profit_short': 'Chọn đúng cách bán, chỉ còn thiếu {short:money} lãi so với mục tiêu.',
   'street.reason.revenue_short': 'Chọn đúng cách bán, chỉ còn thiếu {short:money} doanh thu so với mục tiêu.',
+  // More than a tenth of the target missing (reasonText)
+  'street.reason.profit_short.far': 'Chọn đúng cách bán, còn thiếu {short:money} lãi so với mục tiêu.',
+  'street.reason.revenue_short.far': 'Chọn đúng cách bán, còn thiếu {short:money} doanh thu so với mục tiêu.',
   // The same for a player who picked no way
   'street.reason.stockout.noWay': 'Quán hết hàng {n} lần.',
   'street.reason.underserved.noWay': 'Quán chỉ phục vụ {served} khách mỗi ngày, dưới sức của quán là {capacity}.',

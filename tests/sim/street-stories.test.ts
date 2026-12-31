@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WEATHER_ARRIVALS, arrivalRate } from '../../src/sim/customers';
-import { MEAN_DAY, SELL_WAYS, STREET_GOAL_DIFFICULTY, STREET_GOAL_SHARES, STREET_STORIES, guestShare, storySet, streetSizeMult, wayArrivalMult, wayPriceMult, type StorySet, type WayOrUsual } from '../../src/sim/data/street';
+import { SELL_WAYS, STREET_GOAL_DIFFICULTY, STREET_GOAL_SHARES, STREET_STORIES, guestShare, storySet, streetSizeMult, wayArrivalMult, wayPriceMult, type StorySet, type WayOrUsual } from '../../src/sim/data/street';
 import { MARKETING } from '../../src/sim/data/marketing';
 import { DAY_EVENTS } from '../../src/sim/data/week';
 import { openHours, serviceCapacity } from '../../src/sim/demand';
@@ -12,7 +12,7 @@ import { policyLevel, priceArrivalMult, priceStarBonus, priceWalkoutChance, sell
 import { createNewGame } from '../../src/sim/state';
 import { streetResult } from '../../src/sim/streetWeek';
 import type { Command, DayEventId, DayStats, Difficulty, GameState, SellWay, StreetStoryId, StreetWeek, WeekResult } from '../../src/sim/types';
-import { nextWeekGoal, rollWeekPlan, scoreWeek, weekUpgradeCharge } from '../../src/sim/week';
+import { nextWeekGoal, scoreWeek, weekUpgradeCharge } from '../../src/sim/week';
 import { playDay, runOpenDay } from '../integration/helpers';
 
 /** The Monday of week `index`, reached without playing: the evening before, then next_day. */
@@ -85,16 +85,16 @@ describe('the stories of a week', () => {
 });
 
 describe('the switch', () => {
-  it('is off, and a game without its own setting gets no story', () => {
-    expect(STREET_STORIES).toBe(false);
+  it('a game without its own setting gets stories from week 3 when it is on, and none when it is off', () => {
     const s = monday(2, { on: false });
     delete s.streetStories;
+    expect(s.week!.street).toBeUndefined();
     s.phase = 'report';
     s.day = s.today.day = 14;
     s.week!.result = { revenue: 0, revenueTarget: 1, stars: 4, starsTarget: 4, score: 0, cups: 0, days: [] };
     expect(dispatch(s, { type: 'next_day' })).toBe(true);
     expect(s.week!.index).toBe(3);
-    expect(s.week!.street).toBeUndefined();
+    expect(s.week!.street?.stories).toEqual(STREET_STORIES ? weekStories(s.seed, 3) : undefined);
   });
 
   it('a game with the rule off gets no story', () => {
@@ -146,9 +146,12 @@ describe('share of guests who come in (#268)', () => {
     expect(arrivalRate(withStories(['rush'], 'high')) / usual).toBeCloseTo(0.12);
   });
 
-  it('sells at +60% with a feast only', () => {
+  it('sells at +60% with a feast, at +50% with a feast and a rush', () => {
     expect(wayPriceMult('high', ['rush'])).toBe(1.15);
-    expect(wayPriceMult('high', ['rush', 'feast'])).toBe(1.6);
+    expect(wayPriceMult('high', ['feast'])).toBe(1.6);
+    expect(wayPriceMult('high', ['rival', 'feast'])).toBe(1.6);
+    expect(wayPriceMult('high', ['rush', 'feast'])).toBe(1.5);
+    expect(wayPriceMult('high', ['feast', 'rush'])).toBe(1.5);
     expect(wayPriceMult('soft', ['feast'])).toBe(0.9);
   });
 });
@@ -325,8 +328,8 @@ describe('the numbers of the Monday screen', () => {
       expect(now.guests / now.capacity).toBeCloseTo(ratio, 1);
       return now.served / Math.min(now.guests, now.capacity);
     };
-    // Few guests: all of them, and the 10% a mean day brings over a neutral one.
-    expect(at(0.3)).toBeCloseTo(1.1, 1);
+    // Few guests: all of them.
+    expect(at(0.3)).toBeCloseTo(1, 1);
     expect(at(1)).toBeLessThan(0.85);
     expect(at(1)).toBeGreaterThan(0.7);
     expect(at(3)).toBeCloseTo(1, 1);
@@ -345,13 +348,15 @@ describe('the numbers of the Monday screen', () => {
     const day = (mult: number, carry: number) => {
       let waiting = 0;
       return hours.reduce((sum, h) => {
-        const wanted = (now.guests * 0.994 * mult * h.weight) / weights + waiting;
+        const wanted = (plain * 0.994 * mult * h.weight) / weights + waiting;
         const served = min(wanted, room);
         waiting = Math.min(wanted - served, carry);
         return sum + served;
       }, 0);
     };
-    const mean = (carry: number) => MEAN_DAY.arrivals.reduce((sum, d) => sum + d.share * day(d.mult, carry), 0);
+    const mults = s.week!.plan.map((p) => WEATHER_ARRIVALS[p.weather] * DAY_EVENTS[p.event].arrivalMult);
+    const plain = now.guests / (mults.reduce((a, b) => a + b, 0) / 7);
+    const mean = (carry: number) => mults.reduce((sum, m) => sum + day(m, carry), 0) / 7;
     expect(now.served).toBeCloseTo(mean(4), 3);
     expect(mean(4)).toBeGreaterThan(mean(0) * 1.01);
   });
@@ -476,10 +481,10 @@ describe('the goal by the size of the shop', () => {
     expect(street(s).peak!.capacity).toBe(shopCapacity(s));
   });
 
-  /** What the goal of a Monday asks of the revenue of the best way, over the six mean days after it. */
+  /** What the goal of a Monday asks of the revenue of the best way over the week. */
   function asked(s: GameState): number {
     const best = sellWayOptions(s).find((o) => o.way === bestSellWay(s))!;
-    return (s.week!.goal.revenue - street(s).peak!.revenue) / (6 * best.revenue);
+    return s.week!.goal.revenue / (7 * best.revenue);
   }
   /** Sets the week's goal again, as any command that changes the size of the shop does. */
   const look = (s: GameState, afresh = true) => {
@@ -519,35 +524,99 @@ describe('the goal by the size of the shop', () => {
     }
   });
 
-  it('follows the weather and the prices of the days already come, and leaves the Monday numbers alone', () => {
+  /** The days of the week's calendar, from its first one. */
+  const plan = (s: GameState, ...days: [GameState['weather'], DayEventId][]) => {
+    s.week!.plan = s.week!.plan.map((p, i) => (days[i] ? { ...p, weather: days[i][0], event: days[i][1] } : p));
+    s.weather = s.week!.plan[0]!.weather;
+  };
+  const allWeek = (weather: GameState['weather'], event: DayEventId = 'none') => Array.from({ length: 7 }, (): [GameState['weather'], DayEventId] => [weather, event]);
+
+  it('follows the weather and the prices of every day of the calendar, also of those to come', () => {
     // Few guests, so what the day brings is what the shop sells.
     const s = withStories(['feast']);
     s.rating = 3;
-    const goalOn = (weather: GameState['weather'], event: DayEventId) => {
-      s.weather = weather;
-      s.week!.plan![0] = { ...s.week!.plan![0]!, weather, event };
-      look(s);
-      return { ...s.week!.goal };
-    };
-    const before = sellWayOptions(s);
-    const sunny = goalOn('sunny', 'none');
-    const rainy = goalOn('rainy', 'none');
-    const dear = goalOn('sunny', 'supplier_hike');
-    const fair = goalOn('sunny', 'fair');
-    expect(sellWayOptions(s)).toEqual(before);
-    // Rain takes a quarter of today's guests, about 1/7 of a quarter of the week.
-    expect(rainy.revenue / sunny.revenue).toBeGreaterThan(0.95);
-    expect(rainy.revenue / sunny.revenue).toBeLessThan(0.98);
-    expect(rainy.profit!).toBeLessThan(sunny.profit!);
-    // Dear ingredients take from the profit only.
-    expect(dear.revenue).toBe(sunny.revenue);
-    expect(dear.profit!).toBeLessThan(sunny.profit!);
-    // A fair brings more, up to 1/7 of the 40% it adds: at noon the shop is full.
-    expect(fair.revenue / sunny.revenue).toBeGreaterThan(1.02);
-    expect(fair.profit!).toBeGreaterThan(sunny.profit!);
+    for (const day of [0, 4]) {
+      const goalOn = (weather: GameState['weather'], event: DayEventId) => {
+        const days = allWeek('sunny');
+        days[day] = [weather, event];
+        plan(s, ...days);
+        look(s);
+        return { ...s.week!.goal };
+      };
+      const sunny = goalOn('sunny', 'none');
+      const rainy = goalOn('rainy', 'none');
+      const dear = goalOn('sunny', 'supplier_hike');
+      const fair = goalOn('sunny', 'fair');
+      // Rain takes a quarter of one day's guests, about 1/7 of a quarter of the week.
+      expect(rainy.revenue / sunny.revenue).toBeGreaterThan(0.95);
+      expect(rainy.revenue / sunny.revenue).toBeLessThan(0.98);
+      expect(rainy.profit!).toBeLessThan(sunny.profit!);
+      // Dear ingredients take from the profit only.
+      expect(dear.revenue).toBe(sunny.revenue);
+      expect(dear.profit!).toBeLessThan(sunny.profit!);
+      // A fair brings more, up to 1/7 of the 40% it adds: at noon the shop is full.
+      expect(fair.revenue / sunny.revenue).toBeGreaterThan(1.02);
+      expect(fair.profit!).toBeGreaterThan(sunny.profit!);
+    }
   });
 
-  it('books a rainy day and the day of a fair as they were, not as a mean day', () => {
+  it('the Monday numbers count the weather, the fairs and the prices of this week', () => {
+    // High has room left, so it earns by the weather; Soft is full whatever it brings (#268, the two-staff shop).
+    const s = withStories(['rival', 'feast']);
+    const on = (weather: GameState['weather'], event: DayEventId = 'none') => {
+      plan(s, ...allWeek(weather, event));
+      const [soft, high] = sellWayOptions(s);
+      return { soft: soft!, high: high! };
+    };
+    const [rain, sun, fair, dear] = [on('rainy'), on('sunny'), on('sunny', 'fair'), on('sunny', 'supplier_hike')];
+    expect(rain.high.guests / sun.high.guests).toBeCloseTo(0.75, 6);
+    expect(fair.high.guests / sun.high.guests).toBeCloseTo(1.4, 6);
+    expect(rain.high.profit).toBeLessThan(sun.high.profit);
+    expect(sun.high.profit).toBeLessThan(fair.high.profit);
+    expect(dear.high.profit).toBeLessThan(sun.high.profit);
+    expect(rain.high.capacity).toBe(sun.high.capacity);
+    expect(rain.high.revenue / sun.high.revenue).toBeLessThan(rain.soft.revenue / sun.soft.revenue);
+  });
+
+  it('a week of rain and a week of fairs can have another best way, and the goal follows it', () => {
+    const s = withStories(['rival', 'feast']);
+    const bests = new Set<string>();
+    // As the shop grows it goes from one way to the other; on that edge the weather decides.
+    for (let rating = 2; rating <= 5 && bests.size < 2; rating += 0.05) {
+      s.rating = rating;
+      bests.clear();
+      for (const [weather, event] of [['rainy', 'none'], ['hot', 'fair']] as const) {
+        plan(s, ...allWeek(weather, event));
+        look(s);
+        const best = bestSellWay(s)!;
+        bests.add(best);
+        const profit = sellWayOptions(s).find((o) => o.way === best)!.profit;
+        expect(street(s).peak!.ways[best].profit).toBe(Math.round(profit));
+      }
+    }
+    expect(bests.size).toBe(2);
+  });
+
+  it('is the same on the evening before and on Monday, and does not move with a day that goes as the calendar said', () => {
+    const s = monday(3);
+    const eve = structuredClone(s.week!.goal);
+    s.week!.goal = { ...s.week!.goal, revenue: 0, profit: 0 };
+    look(s);
+    expect(s.week!.goal).toEqual(eve);
+    // The shop stays as it is: a closed day is booked as it was counted on Monday.
+    plan(s, ['rainy', 'none']);
+    look(s);
+    const goal = s.week!.goal.revenue;
+    const [rating, upgrades] = [s.rating, structuredClone(s.upgrades)];
+    dispatch(s, { type: 'apply_restock' });
+    playDay(s);
+    s.rating = rating;
+    s.upgrades = upgrades;
+    expect(dispatch(s, { type: 'next_day' })).toBe(true);
+    expect(s.week!.goal.revenue / goal).toBeCloseTo(1, 1);
+  });
+
+  it('books a rainy day and the day of a fair as they were', () => {
     const bookedOn = (weather: GameState['weather'], event: DayEventId) => {
       const s = withStories(['feast']);
       // Room for more guests than come, and a rating that cannot rise: the last look sees the shop of the morning.
@@ -569,26 +638,6 @@ describe('the goal by the size of the shop', () => {
     for (const day of [rain, sun, fair]) expect(day.booked / day.peak).toBeCloseTo(1, 2);
     expect(rain.booked).toBeLessThan(0.85 * sun.booked);
     expect(fair.booked).toBeGreaterThan(1.1 * sun.booked);
-  });
-
-  it('counts on the days a week really brings: weather, fairs and supplier prices', () => {
-    const seen = new Map<number, number>();
-    let ingredients = 0;
-    let days = 0;
-    for (let seed = 1; seed <= 1000; seed++) {
-      for (let week = 3; week <= 12; week++) {
-        for (const p of rollWeekPlan(seed, week)) {
-          const mult = Math.round(100 * WEATHER_ARRIVALS[p.weather] * DAY_EVENTS[p.event].arrivalMult);
-          seen.set(mult, (seen.get(mult) ?? 0) + 1);
-          ingredients += DAY_EVENTS[p.event].ingredientPriceMult;
-          days++;
-        }
-      }
-    }
-    expect(MEAN_DAY.arrivals.map((a) => Math.round(100 * a.mult)).sort()).toEqual([...seen.keys()].sort());
-    for (const { mult, share } of MEAN_DAY.arrivals) expect(seen.get(Math.round(100 * mult))! / days, `days with x${mult}`).toBeCloseTo(share, 1.7);
-    expect(MEAN_DAY.arrivals.reduce((sum, a) => sum + a.share, 0)).toBeCloseTo(1, 6);
-    expect(ingredients / days).toBeCloseTo(MEAN_DAY.ingredients, 1.7);
   });
 
   it('asks for a profit of a tenth of the revenue at least, for a shop whose every way loses money', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { UPGRADES } from '../../src/sim/data/upgrades';
 import { WEEK_LENGTH, dayUnlockDay, weekReward } from '../../src/sim/data/week';
 import { dailyRent, totalWages } from '../../src/sim/economy';
@@ -6,13 +6,12 @@ import { LEVELS, MAX_SHOP_LEVEL, maxLevelBonus } from '../../src/sim/data/levels
 import { dispatch, nextUpgradeCost } from '../../src/sim/index';
 import { nextUpgradeTicketCost, upgradeBlockedReason, upgradeLevel } from '../../src/sim/upgrades';
 import { autoRestockSuggestion } from '../../src/sim/inventory';
-import { isUnlocked, weekIndex } from '../../src/sim/progression';
+import { isUnlocked, weekDay, weekIndex } from '../../src/sim/progression';
 import { createNewGame } from '../../src/sim/state';
+import { streetOf } from '../../src/sim/street';
 import type { Difficulty, GameState, UpgradeId } from '../../src/sim/types';
+import { readWay } from '../longsim/street';
 import { playDay } from './helpers';
-
-// The goals and policies of a game without street stories (#268).
-vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<typeof import('../../src/sim/data/street')>()), STREET_STORIES: false }));
 
 /**
  * P23 long-run economy: plays 8 weeks (56 days) per difficulty × strategy ×
@@ -27,7 +26,8 @@ vi.mock('../../src/sim/data/street', async (original) => ({ ...(await original<t
  * strategy keeps a cup through week 8, and the spender reaches 3 cups in
  * weeks 5–8. E-12 makes b_steady a relaxed player who spends at most half the
  * spender and does not take 3 cups every week 5–8. Read in
- * docs/reports/p23-long-economy.md.
+ * docs/reports/p23-long-economy.md. These run without street stories (#268);
+ * the last block plays the same strategies with them.
  */
 
 const SEEDS = [1, 42, 777];
@@ -41,6 +41,8 @@ interface Strategy {
   spend: boolean;
   /** Every STEADY_VISIT_EVERY days open Nâng cấp once and buy at most one item: the cheapest steadyPick allows that keeps tonight's wages and tomorrow's restock. */
   steady: boolean;
+  /** Picks the week's way to sell from the Monday numbers (#268); a strategy without it never picks. */
+  reads?: boolean;
 }
 
 /** b_steady opens Nâng cấp on days 3, 6, 9, … */
@@ -163,6 +165,7 @@ function left(state: GameState): number {
 
 /** Plays the morning; returns the Tem spent on upgrades. */
 function morning(state: GameState, s: Strategy, track: () => void): number {
+  if (s.reads && streetOf(state) && weekDay(state) === 1) expect(dispatch(state, { type: 'set_sell_way', way: readWay(state) })).toBe(true);
   enableUnlocked(state);
   dispatch(state, { type: 'apply_restock' });
   track();
@@ -176,8 +179,9 @@ function morning(state: GameState, s: Strategy, track: () => void): number {
   return tickets;
 }
 
-function playWeeks(difficulty: Difficulty, seed: number, s: Strategy): WeekRow[] {
+function playWeeks(difficulty: Difficulty, seed: number, s: Strategy, stories = false): WeekRow[] {
   const state = createNewGame('Quán P23', difficulty, seed);
+  state.streetStories = stories;
   const rows: WeekRow[] = [];
   let minMoney = state.money;
   const track = () => {
@@ -443,4 +447,42 @@ describe('P23 long run: 56 days × 3 difficulties × strategies a/c/b_steady', {
       perSeed.forEach((rows, i) => expect(rows.some((r) => r.bankrupt), `${key} seed ${SEEDS[i]}`).toBe(false));
     }
   });
+});
+
+/**
+ * The same strategies with the street stories on (#268). The curve above
+ * belongs to goals fixed by the week number: a score that never falls by more
+ * than 10 points, cups that never rise, a big shop ahead of a small one. With
+ * stories the goal follows the shop and the week, so the score of a player who
+ * picks no way goes up in a week with a crowd and down in one with a rival.
+ * What has to hold is that such a player lives on, and that picking pays.
+ */
+describe('P23 long run with street stories: 56 days, no way to sell picked, and one read from the Monday numbers', { timeout: 600_000 }, () => {
+  const play = (d: Difficulty, name: string, reads: boolean) => SEEDS.map((seed) => playWeeks(d, seed, { ...STRATEGIES[name]!, reads }, true));
+  const cups = (perSeed: WeekRow[][]) => perSeed.flatMap((rows) => rows.slice(2)).reduce((sum, r) => sum + r.cups, 0);
+
+  for (const d of DIFFICULTIES) {
+    it(`${d}: a player who picks no way keeps the shop, earns every week and gets a cup in each`, () => {
+      for (const name of ['a_basic', 'b_steady']) {
+        play(d, name, false).forEach((rows, i) => {
+          const label = `${name} seed ${SEEDS[i]}`;
+          expect(rows, label).toHaveLength(WEEKS);
+          for (const [w, row] of rows.entries()) {
+            expect(row.bankrupt, `${label} week ${row.week}`).toBe(false);
+            expect(row.minMoney, `${label} week ${row.week}`).toBeGreaterThanOrEqual(0);
+            expect(row.profit, `${label} week ${row.week}`).toBeGreaterThan(0);
+            if (w > 0) expect(row.endMoney, `${label} week ${row.week}`).toBeGreaterThan(rows[w - 1]!.endMoney);
+            expect(row.cups, `${label} week ${row.week}`).toBeGreaterThanOrEqual(1);
+          }
+        });
+      }
+    });
+
+    it(`${d}: reading the Monday numbers gives steady play more cups and more money`, () => {
+      const [none, reads] = [play(d, 'b_steady', false), play(d, 'b_steady', true)];
+      console.log(`${d}: b_steady cups in weeks 3-8, ${cups(none)} without a way, ${cups(reads)} reading the numbers, of ${3 * 6 * SEEDS.length}`);
+      expect(cups(reads)).toBeGreaterThan(cups(none));
+      reads.forEach((rows, i) => expect(rows.at(-1)!.endMoney, `seed ${SEEDS[i]}`).toBeGreaterThan(none[i]!.at(-1)!.endMoney));
+    });
+  }
 });

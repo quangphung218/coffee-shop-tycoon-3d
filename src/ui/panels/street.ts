@@ -1,6 +1,5 @@
 import { canSetSellWay, nextWeekStories, sellWayOptions, streetOf, type SellWayOption } from '../../sim';
 import { planSource, restockedFor } from '../../sim/inventory';
-import { isSandbox } from '../../sim/custom';
 import { WEEK_LENGTH } from '../../sim/data/week';
 import { bookedGroupItem, highPriceDaysLeft, highWageDaysLeft } from '../../sim/policies';
 import { weekDay } from '../../sim/progression';
@@ -10,7 +9,7 @@ import { h, isAriaDisabled, setAriaDisabled, setChildren, uid, type Watcher } fr
 import { AVATAR_CELLS, icon } from '../core/icons';
 import { t } from '../core/i18n';
 import { itemName } from '../core/names';
-import { storyLine, WAY_ICONS, wayEffect, wayName } from '../core/streetText';
+import { highLessText, storyLine, WAY_ICONS, wayEffect, wayName } from '../core/streetText';
 import { linkBtn, withIcon } from './widgets';
 
 /**
@@ -24,7 +23,7 @@ export const WAY_COLUMNS = 16;
 export const WAY_DOOR_COLUMN = 13;
 export const WAY_COINS = 10;
 
-/** One way as drawn: whole columns and whole coins, on the scale all three share. */
+/** One way as drawn: whole columns, and coins to a tenth, on the scale all three share. */
 export interface WayRow {
   way: SellWay;
   /** Columns before the door: what the shop can serve. */
@@ -60,7 +59,7 @@ export function wayRows(options: readonly SellWayOption[]): WayRow[] {
   }));
 }
 
-/** The picture in words, on the same scale: "Giá mềm. Bán −10%. 9 nhóm khách vào, quán kín, có khách đứng ngoài. 7/10 xu mỗi khách." */
+/** The picture in words, on the same scale: "Giá mềm. Bán −10%. 9 nhóm khách vào, quán kín, có khách đứng ngoài. 7/10 xu mỗi nhóm khách." */
 export function wayLabel(row: WayRow, effect: string): string {
   const room = row.inside === 0 ? 'none' : row.outside > 0 ? 'queue' : row.inside >= row.door ? 'full' : 'free';
   return [wayName(row.way), effect, t(`street.room.${room}`, { n: row.inside }), ...(row.inside > 0 ? [t('street.coins', { n: row.coins, max: WAY_COINS })] : [])].map((s) => `${s}.`).join(' ');
@@ -145,14 +144,15 @@ export function streetBox(w: Watcher<GameState>, send: (cmd: Command) => boolean
       });
       return btn;
     });
+    const less = highLessText(street.stories);
     setChildren(
       el,
       ...street.stories.map((id) => storyLine(id)),
+      less ? h('p', { class: 'item-meta', attrs: { 'data-line': 'high-less' }, text: less }) : null,
       booked ? h('p', { class: 'reason', id: whyId }, ...withIcon('i-lock', t('street.booked', { item: itemName(booked) }))) : null,
       h('div', { class: 'way-list', attrs: { role: 'group', 'aria-label': t('street.pick') } }, ...rows),
       h('p', { class: 'item-meta street-ads' }, icon('i-marketing', { size: 16 }), h('span', { text: t('street.ads') })),
-      // Once a way is picked the Mục tiêu tuần block says it (weekGoalView); Chơi tự do has no week goal.
-      street.way === null && !isSandbox(s) ? h('p', { class: 'item-meta', attrs: { 'data-line': 'goal-moves' }, text: t('street.goalMoves') }) : null,
+      h('p', { class: 'item-meta', attrs: { 'data-line': 'counted' }, text: t('street.counted') }),
     );
     refocus();
   }

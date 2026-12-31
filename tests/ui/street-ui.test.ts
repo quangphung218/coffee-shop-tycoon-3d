@@ -78,9 +78,9 @@ describe('the picture of the three ways', () => {
 
   it('reads out whether the shop is full: heads up to the door, or room left', () => {
     const row = (inside: number, outside: number): string => wayLabel({ way: 'soft', door: 10, inside, outside, coins: 7 }, 'Bán −10%');
-    expect(row(9, 0)).toBe('Giá mềm. Bán −10%. 9 nhóm khách vào, quán còn chỗ. 7/10 xu mỗi khách.');
-    expect(row(10, 0)).toBe('Giá mềm. Bán −10%. 10 nhóm khách vào, quán kín. 7/10 xu mỗi khách.');
-    expect(row(10, 3)).toBe('Giá mềm. Bán −10%. 10 nhóm khách vào, quán kín, có khách đứng ngoài. 7/10 xu mỗi khách.');
+    expect(row(9, 0)).toBe('Giá mềm. Bán −10%. 9 nhóm khách vào, quán còn chỗ. 7/10 xu mỗi nhóm khách.');
+    expect(row(10, 0)).toBe('Giá mềm. Bán −10%. 10 nhóm khách vào, quán kín. 7/10 xu mỗi nhóm khách.');
+    expect(row(10, 3)).toBe('Giá mềm. Bán −10%. 10 nhóm khách vào, quán kín, có khách đứng ngoài. 7/10 xu mỗi nhóm khách.');
   });
 
   it('draws nothing it cannot measure', () => {
@@ -148,14 +148,14 @@ describe('Monday on Việc', () => {
     expect([...body.querySelectorAll('[data-story]')].map((e) => e.textContent)).toEqual(['Quán đối diện giảm giá', 'Phố có hội, rất đông khách']);
     expect(ways(body).map((b) => b.dataset.way)).toEqual([...SELL_WAYS]);
     expect(ways(body).map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
-    expect(ways(body)[0]!.getAttribute('aria-label')).toMatch(/^Giá mềm\. Bán −10%\. \d+ nhóm khách vào, quán kín, có khách đứng ngoài\. \d+(,\d)?\/10 xu mỗi khách\.$/);
+    expect(ways(body)[0]!.getAttribute('aria-label')).toMatch(/^Giá mềm\. Bán −10%\. \d+ nhóm khách vào, quán kín, có khách đứng ngoài\. \d+(,\d)?\/10 xu mỗi nhóm khách\.$/);
     expect(ways(body)[1]!.getAttribute('aria-label')).toBe('Giá cao. Bán +15%. Gần như không có khách vào.');
     expect(ways(body)[2]!.getAttribute('aria-label')).toMatch(/^Thêm người phụ\. Lương \+50%\. /);
     expect(new Set(ways(body).map((b) => b.className)).size).toBe(1);
     expect(q(body, '.street-ads').textContent).toBe('Khi có quảng cáo');
   });
 
-  it('draws the heads and coins of the model, and High at +60% with feast', () => {
+  it('draws the heads and coins of the model, and High at +50% with feast and rush, +60% with feast', () => {
     const s = mondayWith(['feast', 'rush']);
     const { body } = mount(s);
     const rows = wayRows(sellWayOptions(s));
@@ -164,23 +164,41 @@ describe('Monday on Việc', () => {
       expect(btn.querySelectorAll('.way-head.is-out')).toHaveLength(rows[i]!.outside);
       expect(q(btn, '.way-pic').style.getPropertyValue('--coins')).toBe(String(rows[i]!.coins));
     }
-    expect(q(ways(body)[1]!, '.way-effect').textContent).toBe('Bán +60%');
+    expect(q(ways(body)[1]!, '.way-effect').textContent).toBe('Bán +50%');
+    for (const stories of [['feast'], ['feast', 'rival']] as const) expect(q(ways(mount(mondayWith([...stories])).body)[1]!, '.way-effect').textContent).toBe('Bán +60%');
   });
 
-  it('Việc says once that the goal moves with the day, and not in Chơi tự do, which has no week goal', () => {
-    const line = 'Mục tiêu tuần đổi theo thời tiết, hội chợ và giá nguyên liệu của từng ngày.';
-    const times = (state: GameState) => mount(state).body.textContent!.split(line).length - 1;
+  it('says why High adds less with feast and rush, while the way can be picked, and in no other week', () => {
+    const line = (stories: StreetStoryId[]) => mount(mondayWith(stories)).body.querySelector('[data-line="high-less"]')?.textContent;
+    const why = 'Hội có nhiều hàng quán, nên Giá cao tuần này là +50%, không phải +60%.';
+    expect(line(['feast', 'rush'])).toBe(why);
+    expect(line(['rush', 'feast'])).toBe(why);
+    for (const stories of [['feast'], ['rush'], ['rival'], ['feast', 'rival'], ['rival', 'rush']] as StreetStoryId[][]) expect(line(stories)).toBeUndefined();
+  });
+
+  it('says that the picture counts the weather of the week, then that the goal does, and nothing of a goal in Chơi tự do', () => {
+    const picture = 'Số khách và lãi đã tính thời tiết, sự kiện tuần này.';
+    const goal = 'Mục tiêu đã tính thời tiết, sự kiện tuần này, và chỉ đổi theo cỡ quán.';
+    const times = (state: GameState) => {
+      const text = mount(state).body.textContent!;
+      return [picture, goal].map((line) => text.split(line).length - 1);
+    };
     const s = mondayWith(['rival']);
-    expect(times(s)).toBe(1);
-    expect(document.querySelectorAll('[data-line="goal-moves"]')).toHaveLength(1);
+    expect(times(s)).toEqual([1, 0]);
     simDispatch(s, { type: 'set_sell_way', way: 'soft' });
-    expect(times(s)).toBe(1);
-    expect(document.querySelectorAll('[data-goal="moves"]')).toHaveLength(1);
-    expect(times(monday(3, { on: false }))).toBe(0);
+    expect(times(s)).toEqual([0, 1]);
+    expect(times(monday(3, { on: false }))).toEqual([0, 0]);
     const free = mondayWith(['rival']);
     free.mode = 'sandbox';
-    expect(times(free)).toBe(0);
-    expect(ways(mount(free).body)).toHaveLength(3);
+    expect(times(free)).toEqual([1, 0]);
+  });
+
+  it('the goal block has no such line once the week is scored', () => {
+    const s = mondayWith(['rival']);
+    simDispatch(s, { type: 'set_sell_way', way: 'soft' });
+    expect(weekGoalView(s)!.moves).toBe(true);
+    s.week!.result = { revenue: 0, revenueTarget: 1, stars: 4, starsTarget: 4, score: 0, cups: 0, days: [] };
+    expect(weekGoalView(s)!.moves).toBeUndefined();
   });
 
   it('closes to the stories and the way, moves the focus to Đổi, and can change on day 1', () => {
@@ -453,6 +471,21 @@ describe('the week summary', () => {
     expect(say({ reason: 'profit_short' })).toContain('3.200.000đ lãi');
     // The profit is there and the revenue is not: never "thiếu 0đ lãi".
     expect(say({ reason: 'profit_short', profitShort: 0 })).toContain('5.000.000đ doanh thu');
+  });
+
+  it('says "chỉ còn thiếu" only up to a tenth of the target', () => {
+    const say = (profitShort: number, week: Parameters<typeof reasonText>[1]) => reasonText({ ...RESULT, reason: 'profit_short', profitShort }, week);
+    const near = { ...WEEK, profitTarget: 32_000_000 };
+    const far = { ...WEEK, profitTarget: 31_900_000 };
+    for (const [locale, only] of [['vi', 'chỉ còn thiếu'], ['en', 'by only']] as const) {
+      setLocale(locale);
+      expect(say(3_200_000, near)).toContain(only);
+      expect(say(3_200_000, far)).not.toContain(only);
+      expect(say(0, near)).toContain(only);
+      expect(say(0, { ...near, revenue: 85_000_000 })).not.toContain(only);
+    }
+    setLocale('vi');
+    expect(say(3_200_000, far)).toBe('Chọn đúng cách bán, còn thiếu 3.200.000đ lãi so với mục tiêu.');
   });
 
   it('shows the reason, the two figures and next week’s stories, no upgrade line, and one main button', () => {

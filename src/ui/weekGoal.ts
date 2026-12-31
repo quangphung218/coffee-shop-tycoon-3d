@@ -159,7 +159,7 @@ export function weekGoalView(state: GameState): WeekGoalView | null {
     cups: r.cups,
     upgradeCharge: weekUpgradeCharge(state),
     scaled: isWeekGoalScaled(state),
-    ...(streetOf(state) && !wayMissing(state) ? { moves: true as const } : {}),
+    ...(streetOf(state) && !wayMissing(state) && !state.week?.result ? { moves: true as const } : {}),
     ...(size ? { size } : {}),
   };
 }
