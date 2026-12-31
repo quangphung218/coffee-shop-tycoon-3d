@@ -62,3 +62,4 @@ Màn làm mới 60 lần mỗi giây, nên 16,7 ms là mức thấp nhất đo �
 
 - Quán đã mở rộng dài hơn màn mở đầu, nên phần bên phải nằm ngoài màn. Ảnh tĩnh luôn vẽ quán nhỏ. Bản trước cũng vậy.
 - Service Worker lưu trước cả bốn ảnh, thêm 81 KB so với bản trước. Lần mở đầu tiên chỉ chờ một ảnh.
+- Ở cỡ chữ Lớn trên màn từ 1920 px, thẻ **Ngày mai** của báo cáo ngày cần cuộn. Nút **Sang ngày mới** luôn hiện.
