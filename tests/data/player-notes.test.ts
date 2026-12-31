@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import notes from '../../src/data/player-notes.json';
 import pkg from '../../package.json';
+import { STREET_STORIES } from '../../src/sim/data/street';
 import { newestLines, NOTES_SHOWN } from '../../src/ui/core/playerNotes';
 
 // #265: the lines a player reads before taking a new version.
@@ -35,6 +36,14 @@ describe('src/data/player-notes.json', () => {
     for (const v of released) expect(v).toMatch(/^\d+\.\d+\.\d+$/);
     released.slice(1).forEach((v, i) => expect(newer(released[i]!, v), `${released[i]} before ${v}`).toBe(true));
     expect(newer(released[0]!, pkg.version)).toBe(false);
+  });
+
+  it('"next" tells of the street stories only while their switch is on (#268)', () => {
+    const aboutStories = (line: string): boolean => /phố.*chuyện|chuyện.*phố/i.test(line) || /street.*stor(y|ies)|stor(y|ies).*street/i.test(line);
+    // The lines of 0.62.0 and 0.63.0 have one of the two words each.
+    expect(notes.filter((n) => n.version !== 'next' && [...n.vi, ...n.en].some(aboutStories)).map((n) => n.version)).toEqual([]);
+    const next = notes.find((n) => n.version === 'next');
+    if ([...(next?.vi ?? []), ...(next?.en ?? [])].some(aboutStories)) expect(STREET_STORIES).toBe(true);
   });
 });
 

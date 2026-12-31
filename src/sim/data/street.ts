@@ -9,9 +9,11 @@ import type { Difficulty, SellWay, StreetReasonCode, StreetStoryId } from '../ty
 
 /**
  * The switch of the whole rule: stories, ways to sell and the goal by the size
- * of the shop. Off, every game plays exactly as before. It is read once, when
- * a week starts (streetStoriesOn), so a week already under way keeps its rules.
- * `GameState.streetStories` overrides it for one game (tests and previews).
+ * of the shop. Off, every game plays as before, with one exception: the target
+ * of the sell_item challenge stays at 330, up from 300 (challenges.ts). The
+ * switch is read once, when a week starts (streetStoriesOn), so a week already
+ * under way keeps its rules. `GameState.streetStories` overrides it for one game
+ * (tests and previews).
  */
 export const STREET_STORIES = true;
 
