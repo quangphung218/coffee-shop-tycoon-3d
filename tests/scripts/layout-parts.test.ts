@@ -99,3 +99,20 @@ describe('withPreview', () => {
     expect(SCRIPT.match(/startPreview\b/g)).toHaveLength(2);
   });
 });
+
+describe('guest tags', () => {
+  const body = SCRIPT.slice(SCRIPT.indexOf('async function checkGuestTags('), SCRIPT.indexOf('async function checkGuestLine('));
+
+  it('turns the camera by frames, not by the clock of the machine', () => {
+    expect(body).toContain('(${steadyFrames})();');
+    expect(body.match(/holdKey\(page, 'Key[QE]', \d+\)/g)).toHaveLength(2);
+    expect(body).not.toMatch(/delay:|sleep\(/);
+  });
+
+  it('measures once the final font is in and the game has read the tags again', () => {
+    const font = body.indexOf(".matches('.has-nunito, .nunito-late')");
+    expect(font).toBeGreaterThan(0);
+    expect(body.indexOf('await rereadTags(page);')).toBeGreaterThan(font);
+    expect(body.indexOf('guestTagFaults')).toBeGreaterThan(body.indexOf('await rereadTags(page);'));
+  });
+});

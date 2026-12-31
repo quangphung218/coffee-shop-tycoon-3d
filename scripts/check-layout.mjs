@@ -331,7 +331,15 @@ async function startPreview() {
 async function linuxText(page) {
   if (FONTS !== 'linux') return;
   await page.evaluate(linuxWidths);
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await rereadTags(page);
+}
+
+/** guestTags.ts keeps the size of a tag until its class or its text changes: a class that comes or goes makes it read the size again. */
+function rereadTags(page) {
+  return page.evaluate(() => {
+    for (const el of document.querySelectorAll('#ui > :is(.guest-tag, .guest-line)')) el.classList.toggle('is-measured');
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
 }
 
 /** Waits for the finite CSS animations (panel slide-in, report drop) to end, then two frames. */
@@ -1455,6 +1463,36 @@ function guestTagFaults(eps) {
   return { fails, tags: tags.map((t) => `${t.name} ${Math.round(t.r.right)},${Math.round(t.r.bottom)}`), sprites };
 }
 
+/**
+ * Runs in the page before its scripts: each frame is 1/60 s for the game, however
+ * long it takes, and holdKey() holds a key for a number of frames. A key held
+ * for 600 ms of the machine's clock turned the camera further on a busy one,
+ * and moved the tags by up to 77 px from run to run.
+ */
+function steadyFrames() {
+  const raf = window.requestAnimationFrame.bind(window);
+  let now = 0;
+  const tick = () => {
+    now += 1000 / 60;
+    raf(tick);
+  };
+  raf(tick);
+  performance.now = () => now;
+  window.requestAnimationFrame = (cb) => raf(() => cb(now));
+  window.__holdKey = (code, frames) =>
+    new Promise((done) => {
+      const send = (type) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase(), bubbles: true, cancelable: true }));
+      const step = (left) => {
+        if (left === frames) send('keydown');
+        if (left > 0) return raf(() => step(left - 1));
+        send('keyup');
+        done();
+      };
+      raf(() => step(frames));
+    });
+}
+const holdKey = (page, code, frames) => page.evaluate(([code, frames]) => window.__holdKey(code, frames), [code, frames]);
+
 /** Waits until the camera, which eases to its place, has stood still for 12 frames; its context has observeThree. */
 async function cameraStill(page) {
   await page.waitForFunction(() => {
@@ -1470,17 +1508,20 @@ async function cameraStill(page) {
 /** #246: the name tags of two guests side by side, as the camera zooms and turns. */
 async function checkGuestTags(browser, viewport, name, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
-  const { context, page } = await resumeSave(browser, viewport, save, '#ui > .guest-tag:not([hidden])', observeThree);
+  const { context, page } = await resumeSave(browser, viewport, save, '#ui > .guest-tag:not([hidden])', `() => { (${observeThree})(); (${steadyFrames})(); }`);
   try {
+    // Nunito comes in after the first frames (nunitoInShop), and the game may keep a tag's size of before: 1 to 4 px off, by chance.
+    await page.waitForFunction(() => document.documentElement.matches('.has-nunito, .nunito-late'));
+    await rereadTags(page);
     // Space would open Tạm dừng over the tags; nobody serves, so the line stands still by itself.
     const middle = { x: viewport.width / 2, y: viewport.height / 2 };
     const views = [
       ['mặc định', async () => {}, true],
-      ['xoay', async () => page.keyboard.press('KeyQ', { delay: 600 }), true],
+      ['xoay', async () => holdKey(page, 'KeyQ', 36), true],
       ['zoom gần', async () => { await page.mouse.move(middle.x, middle.y); await page.mouse.wheel(0, -500); }, false],
       ['zoom xa', async () => page.mouse.wheel(0, 3000), true],
       // The other way round in small turns: a move off the bubbles once put one tag on the other (#246).
-      ...[1, 2, 3, 4].map((n) => [`xoay E ${n}`, async () => page.keyboard.press('KeyE', { delay: 350 }), false]),
+      ...[1, 2, 3, 4].map((n) => [`xoay E ${n}`, async () => holdKey(page, 'KeyE', 21), false]),
     ];
     for (const [view, move, both] of views) {
       await move();

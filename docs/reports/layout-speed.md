@@ -34,6 +34,8 @@ Hai phép đo giờ luôn đo một trạng thái cố định. Trước đây t
 - "Rail: mở cửa" luôn đo lúc có cả thông báo và gợi ý phục vụ.
 - "Việc P27" luôn đo lúc sắp hết ly, là lúc bước nhập hàng có chữ dài nhất. Bước nhập hàng khi đủ ly do phần `prep` đo.
 
+Phép đo nhãn khách có tên từng phụ thuộc đồng hồ của máy, ở cả bộ cũ. Script giữ phím xoay trong 600 ms, nên camera xoay nhiều hơn khi máy bận. Nhãn lệch tới 77 px giữa hai lượt, và một lượt CI đã đỏ vì lệch 1 px. Giờ mỗi khung hình là 1/60 giây và phím được giữ theo số khung hình. Hai lượt liên tiếp cho cùng 72 vị trí.
+
 ## 4. Quyết định
 
 | Hướng | Quyết định | Lý do |
