@@ -191,6 +191,12 @@ describe('linuxWidths', () => {
     expect(spacing('t')).toBe('');
   });
 
+  it('is on again once the Kho panel is scored: the panels after it are measured too', () => {
+    const kho = SCRIPT.slice(SCRIPT.indexOf('async function checkKhoShift('), SCRIPT.indexOf("screen: 'Kho: đổi số gói'"));
+    expect(kho.indexOf('window.__shiftObserver.disconnect();')).toBeGreaterThan(kho.lastIndexOf('takeShifts(page)'));
+    expect(kho).toContain('delete window.__shiftObserver;');
+  });
+
   it('is on by default on a Mac and runs before each measurement', () => {
     expect(SCRIPT).toMatch(/process\.env\.LAYOUT_FONTS \?\? \(process\.platform === 'darwin' && !LETTER_SPACING \? 'linux' : 'native'\)/);
     expect(SCRIPT).toMatch(/async function settle\(page\) \{\n  if \(FONTS === 'linux'\) await page\.evaluate\(linuxWidths\);/);
