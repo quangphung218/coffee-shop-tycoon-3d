@@ -1,3 +1,4 @@
+// @long-game
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dispatch, step } from '../../src/sim';
 import {

@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { getMenuItem } from '../../src/sim/data/menu';
 import { WEEK_LENGTH } from '../../src/sim/data/week';

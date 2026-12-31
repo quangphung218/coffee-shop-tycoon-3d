@@ -15,7 +15,6 @@ const FILES = readdirSync('tests', { recursive: true })
 describe('files that share modules', () => {
   it('keeps a file apart when it leaves something behind for the next one', () => {
     for (const line of [
-      '// @vitest-environment jsdom',
       "vi.mock('../../src/sim/week');",
       'vi\n  .useFakeTimers();',
       "vi.spyOn(console, 'log');",
@@ -26,6 +25,7 @@ describe('files that share modules', () => {
     ]) {
       expect(sharesModules(`import { it } from 'vitest';\n${line}\n`), line).toBe(false);
     }
+    expect(sharesModules("// @vitest-environment jsdom\nimport { it, vi } from 'vitest';\nconst onBuy = vi.fn();\n")).toBe(true);
     expect(sharesModules("import { step } from '../../src/sim/index';\nit('steps', () => step(state, 1));\n")).toBe(true);
   });
 

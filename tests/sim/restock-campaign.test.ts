@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { SAVE_VERSION, migrate } from '../../src/save/save';
 import { MARKETING, getCampaign } from '../../src/sim/data/marketing';

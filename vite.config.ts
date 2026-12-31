@@ -190,7 +190,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     projects: [
-      { extends: true, test: { name: 'shared', isolate: false, include: SHARED_TESTS } },
+      { extends: true, test: { name: 'shared', isolate: false, include: SHARED_TESTS, setupFiles: ['tests/setup/page.ts'] } },
       { extends: true, test: { name: 'isolated', include: ['tests/**/*.test.ts'], exclude: SHARED_TESTS } },
     ],
     // English is a lazy chunk (#191): load it once so tests can setLocale('en') at once.
