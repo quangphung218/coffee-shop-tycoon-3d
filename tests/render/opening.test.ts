@@ -115,6 +115,20 @@ describe('one string of bulbs, on the wall (QA-001)', () => {
     view.dispose();
   });
 
+  it('sinks the trees behind the shop into the lawn whole, instead of pressing them flat on it', () => {
+    const view = new OpeningView(new Scene());
+    const { trees } = view;
+    for (const k of [0, 0.4, 0.6, 0.79]) {
+      view.update(layout, { k, door: 1, grow: 1 }, 12 * 60);
+      expect([trees.visible, trees.scale.y], `k ${k}`).toEqual([true, 1]);
+    }
+    trees.geometry.computeBoundingBox();
+    expect(trees.position.y + trees.geometry.boundingBox!.max.y).toBeLessThan(0.3);
+    view.update(layout, { k: 0.8, door: 1, grow: 1 }, 12 * 60);
+    expect(trees.visible).toBe(false);
+    view.dispose();
+  });
+
   it('has the bulbs of the page where the scene has its own', () => {
     // The boot script, run on 18 circles that keep what it sets.
     const set: Record<string, string>[] = Array.from({ length: BULBS }, () => ({}));

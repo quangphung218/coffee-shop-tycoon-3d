@@ -105,6 +105,9 @@ export function roofParts(layout: ShopLayout): { solid: BufferGeometry; glass: B
   return { solid: merge(parts), glass: merge([part(box(0.62, 0.58, 0.08), 0xffd9a0, dx, dy + 0.3, dz + 0.01)]) };
 }
 
+/** Above every crown of treeParts, m. */
+const TREES_TOP = 7.2;
+
 function treeParts(x: number): BufferGeometry {
   const parts: BufferGeometry[] = [];
   const blob = (dx: number, y: number, r: number, color: number): void => void parts.push(part(new IcosahedronGeometry(r, 1), color, x + dx, y, -9.5));
@@ -135,7 +138,7 @@ export class OpeningView {
   private readonly root = new Group();
   private readonly roof = new Group();
   private readonly backdrop = new Group();
-  private readonly trees = new Mesh(new BufferGeometry(), SHARED_MATERIAL);
+  readonly trees = new Mesh(new BufferGeometry(), SHARED_MATERIAL);
   private readonly roofMesh = new Mesh(new BufferGeometry(), SHARED_MATERIAL);
   private readonly roofGlass = new Mesh(new BufferGeometry(), GLASS_MATERIAL);
   private readonly bulbs = new Mesh(new BufferGeometry(), GLOW_MATERIAL);
@@ -189,7 +192,10 @@ export class OpeningView {
     const { geometry } = this.bulbs;
     geometry.setDrawRange(0, pose.lit === undefined ? Infinity : (geometry.getAttribute('position').count / BULBS) * pose.lit);
     this.backdrop.position.z = SKY_Z - 90 * k * k;
-    this.trees.scale.y = Math.max(0.001, 1 - smooth(k * 2 - 0.6));
+    // Down through the lawn: pressed flat they would lie on it as green discs.
+    const down = smooth(k * 2 - 0.6);
+    this.trees.position.y = -TREES_TOP * down;
+    this.trees.visible = down < 1;
     const evening = eveningFactor(minute);
     this.warm.opacity = 0.97 * evening * (1 - smooth(k * 2 - 1));
     this.stars.material.opacity = evening;
