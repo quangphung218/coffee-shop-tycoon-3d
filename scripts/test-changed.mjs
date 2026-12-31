@@ -4,7 +4,8 @@
  *
  * It runs a test file that was changed itself, or whose text names a changed
  * file ('sim/week', 'panels.css', 'index.html'). A changed helper in tests/
- * runs every test that imports it, also through another helper. `vitest --changed` follows
+ * runs every test that imports it, also through another helper; one in
+ * tests/setup/ loads before every test, so it runs them all. `vitest --changed` follows
  * every import instead, and almost every test imports the simulation: one
  * change in src/sim runs the whole suite. The long games (`// @long-game`) are
  * left out unless changed. `npm run check` before the commit runs everything.
@@ -43,6 +44,7 @@ function helperUsers(changed, tests) {
  * helpers too, to its text. `skipped` holds the long games that name a changed file.
  */
 export function nearTests(changed, tests) {
+  const all = changed.some((file) => /^tests\/setup\/.*(?<!\.test)\.ts$/.test(file));
   const users = helperUsers(changed, tests);
   const names = changed.filter((file) => !file.startsWith('tests/') && !file.endsWith('.md')).map(nameInTests);
   // 'sim/week' must not match 'sim/weekly': the name ends at a quote, a dot, a space…
@@ -52,7 +54,7 @@ export function nearTests(changed, tests) {
   for (const [file, text] of tests) {
     if (!file.endsWith('.test.ts')) continue;
     if (changed.includes(file)) run.push(file);
-    else if (users.has(file.replace(/\.ts$/, '')) || named.some((pattern) => pattern.test(text))) (text.startsWith('// @long-game') ? skipped : run).push(file);
+    else if (all || users.has(file.replace(/\.ts$/, '')) || named.some((pattern) => pattern.test(text))) (text.startsWith('// @long-game') ? skipped : run).push(file);
   }
   return { run, skipped };
 }

@@ -81,5 +81,8 @@ describe('npm run test:changed', () => {
     expect(nearTests(['src/sim/week.ts', 'docs/deploy.md'], tests)).toEqual({ run: ['tests/sim/week.test.ts'], skipped: ['tests/integration/long.test.ts'] });
     expect(nearTests(['tests/integration/long2.test.ts'], tests)).toEqual({ run: ['tests/integration/long2.test.ts'], skipped: [] });
     expect(nearTests([], tests)).toEqual({ run: [], skipped: [] });
+    // What loads before every test runs them all; its own test does not.
+    expect(nearTests(['tests/setup/locales.ts'], tests).run).toEqual(['tests/sim/week.test.ts', 'tests/sim/weekly.test.ts', 'tests/ui/other.test.ts']);
+    expect(nearTests(['tests/setup/page.test.ts'], tests).run).toEqual([]);
   });
 });

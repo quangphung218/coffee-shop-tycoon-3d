@@ -196,11 +196,12 @@ export function createServeHints(
 
   // #184: a long label (English at Lớn, with the walkout count) anchored near
   // the edge ran past the screen. The centre stays HINT_EDGE inside each side.
-  // The width is read again only when the label or the text size changes.
+  // The width is read again only when the label, the text size or
+  // the font (a class of <html>, as in guestTags.ts) changes.
   let widthKey = '';
   let width = 0;
   const clampX = (x: number): number => {
-    const key = `${el.textContent}|${document.documentElement.dataset.textSize ?? ''}`;
+    const key = `${el.textContent}|${document.documentElement.dataset.textSize ?? ''}|${document.documentElement.className}`;
     if (key !== widthKey) {
       widthKey = key;
       width = el.offsetWidth;

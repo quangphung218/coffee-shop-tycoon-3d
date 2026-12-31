@@ -36,7 +36,7 @@ describe('CI workflow (.github/workflows/check.yml)', () => {
     expect(runsOf('test')).toEqual(['npm ci', 'npx vitest run --shard=${{ matrix.part }}/4']);
     // Each part once, and as many parts as the command divides by: no test is left out.
     expect(jobOf('test')).toMatch(/^ {8}part: \[1, 2, 3, 4\]$/m);
-    expect(jobOf('build') + jobOf('test')).not.toMatch(/continue-on-error|^ {4}if:/m);
+    expect(jobOf('build') + jobOf('test')).not.toMatch(/continue-on-error|\bif:|exclude:/);
   });
 
   it('is red as `check`, the name main requires, unless the build and every test part passed', () => {

@@ -29,7 +29,7 @@ describe('the parts of a changed file', () => {
   });
 
   it('joins the parts of several files and leaves out what draws no UI', () => {
-    expect(partsFor(['src/ui/screens/sceneLost.ts', 'src/ui/highExpiry.ts', 'src/sim/day.ts', 'docs/media.md'])).toEqual(['lost', 'reset']);
+    expect(partsFor(['src/ui/screens/sceneLost.ts', 'src/ui/hud/guestTags.ts', 'src/sim/day.ts', 'docs/media.md'])).toEqual(['lost', 'guests']);
     expect(partsFor(['src/sim/day.ts'])).toEqual([]);
     expect(partsFor(['src/ui/report/report.css'])).toEqual(expect.arrayContaining(['report', 'guests:report', 'landscape:report']));
   });
@@ -46,6 +46,50 @@ describe('the parts of a changed file', () => {
   ])('%s runs %s', (file, part) => {
     expect(FILES).toContain(file);
     expect(partsFor([file])).toContain(part);
+  });
+
+  /** Left out on purpose: what the importer takes is no more than this. CI measures it. */
+  const SHORT = {
+    'src/ui/hud/hud.ts': 'names of events and weather, one line about debt',
+    'src/ui/hud/events.ts': 'names of unlocked things',
+    'src/ui/hud/panels.ts': 'registerPanel, which draws nothing',
+    'src/ui/panels/menu.ts': 'one-line messages and the New badge',
+    'src/ui/panels/staff.ts': 'one line: the high wage ended',
+    'src/ui/panels/styles.ts': 'the id of the panel',
+    'src/ui/panels/tasks.ts': 'the name and value of a mission',
+    'src/ui/panels/street.ts': 'a number of days and a yes or no',
+    'src/ui/screens/sceneLost.ts': 'a screen of its own, measured by lost',
+  } as Record<string, string>;
+  /** They import every screen to open it. */
+  const OPENERS = ['src/ui/panels/index.ts', 'src/ui/screens/game.ts'];
+
+  it('has the parts of every screen that draws with the file', () => {
+    const missing: string[] = [];
+    const used = new Set<string>();
+    let pairs = 0;
+    for (const user of FILES.filter((f) => f.startsWith('src/ui/') && f.endsWith('.ts') && !OPENERS.includes(f))) {
+      const parts = partsFor([user]);
+      if (!parts) continue;
+      for (const [, path] of read(user).matchAll(/^(?:import|export) (?!type )[^;]*?from '(\.[^']+)';/gm)) {
+        const file = `${new URL(path!, `http://x/${user}`).pathname.slice(1)}.ts`;
+        if (!file.startsWith('src/ui/')) continue;
+        expect(FILES, `${user} imports ${file}`).toContain(file);
+        pairs += 1;
+        const own = partsFor([file]);
+        const left = own ? parts.filter((p) => !own.includes(p)) : [];
+        if (!left.length) continue;
+        if (SHORT[file]) used.add(file);
+        else missing.push(`${file} is drawn by ${user}: add ${left.join(', ')}`);
+      }
+    }
+    expect(missing).toEqual([]);
+    expect(pairs).toBeGreaterThan(50);
+    expect([...used].sort(), 'an exception nothing needs').toEqual(Object.keys(SHORT).sort());
+  });
+
+  it('measures the restock step before and after the restock, in the language it picked', () => {
+    expect(SCRIPT).toContain("'Việc: Chuẩn bị ngày 1, đã nhập đủ'");
+    expect(SCRIPT).toMatch(/^const LOCALE = ASKED_LOCALE \?\? TEXTS\.locale;$/m);
   });
 
   it('measures in the language of the changed texts, and says when the other one needs a run', () => {
