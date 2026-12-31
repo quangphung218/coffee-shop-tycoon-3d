@@ -26,6 +26,9 @@ export const PALETTE = {
   glass: 0xbfe0e8,
   stone: 0xcfc4b3,
   chalkboard: 0x2e3a35,
+  /** Espresso machine of level 1: its body and its light parts (#266). */
+  machineRed: 0xd9483c,
+  machineCream: 0xf4efe6,
   // Objects guests gave the shop (gifts.ts): new and faded sign paint, cat glaze.
   blue: 0x3d80b0,
   blueFaded: 0x7f979c,

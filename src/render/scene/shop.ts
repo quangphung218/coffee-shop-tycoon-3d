@@ -40,7 +40,7 @@ import {
   backCounterSpan,
   wallSpans,
 } from '../../sim/nav/footprints';
-import { getShopLayout, type Area, type DecorKind, type MachineKind, type ShopLayout } from '../../sim/upgrades';
+import { getShopLayout, type Area, type DecorKind, type LayoutMachine, type MachineKind, type ShopLayout } from '../../sim/upgrades';
 import type { GameState, StyleSlot, UpgradeId } from '../../sim/types';
 import { STYLE_SLOTS, styleById, type StyleDef } from '../../sim/data/styles';
 import { chosenStyles } from '../../sim/styles';
@@ -673,7 +673,7 @@ export function layoutKey(state: GameState): number {
 }
 
 /** The models of Blender (models.ts) carry a rough shape for the shadow map, which draws it instead of the real one; other geometry draws as it is. */
-function drawRoughShadow(mesh: InstancedMesh): void {
+function drawRoughShadow(mesh: Mesh): void {
   let drawn = 0;
   mesh.onBeforeShadow = (_renderer, _object, _camera, _light, geometry) => {
     const shadow = geometry.userData.shadow as ShadowRange | undefined;
@@ -1059,7 +1059,15 @@ export class ShopView {
    */
   useModels(models: ShopModels): void {
     this.models = models;
-    if (this.layout) this.setTier(this.chairs, 'chair', this.layout.furnitureTier);
+    if (!this.layout) return;
+    this.setTier(this.chairs, 'chair', this.layout.furnitureTier);
+    // On the same meshes, so a machine that still bounces after its purchase goes on.
+    this.layout.machines.forEach((m, i) => {
+      if (m.kind !== 'espresso') return;
+      const mesh = this.machines.children[i] as Mesh;
+      mesh.geometry.dispose();
+      mesh.geometry = this.machineShape(m);
+    });
   }
 
   /** Maps a raycast hit back to the shop element it belongs to. */
@@ -1123,16 +1131,24 @@ export class ShopView {
 
   // ---------- layout ----------
 
-  /** The back of the Blender chair is open: a tap in the gap still takes the chair, as with the closed back of the one from code. */
-  private pickWholeChair(chairs: InstancedMesh): void {
-    chairs.raycast = (raycaster, hits) => {
-      InstancedMesh.prototype.raycast.call(chairs, raycaster, hits);
-      const drawn = chairs.geometry;
-      if (!drawn.userData.shadow || !this.layout) return;
-      chairs.geometry = this.tiered('chair', lookTier(this.layout.furnitureTier), null);
-      InstancedMesh.prototype.raycast.call(chairs, raycaster, hits);
-      chairs.geometry = drawn;
+  /** The models of Blender have gaps (the back of the chair, under the machine): a tap there still takes the piece, as with the closed shape from code that `whole` gives. */
+  private pickWhole(mesh: Mesh, whole: () => BufferGeometry | null): void {
+    const { raycast } = mesh;
+    mesh.raycast = (raycaster, hits) => {
+      raycast.call(mesh, raycaster, hits);
+      const drawn = mesh.geometry;
+      const closed = drawn.userData.shadow ? whole() : null;
+      if (!closed) return;
+      mesh.geometry = closed;
+      raycast.call(mesh, raycaster, hits);
+      mesh.geometry = drawn;
     };
+  }
+
+  /** Geometry of a machine: the Blender one for the espresso machine once it is in, not at low quality. */
+  private machineShape(m: LayoutMachine): BufferGeometry {
+    if (m.kind === 'espresso' && this.models && this.kit !== PLAIN) return this.models.espresso(m.quality, lookTier(m.tier));
+    return machineGeometry(m, this.kit);
   }
 
   /** Cached geometry of a piece at a look tier; `models` null: the one from code. */
@@ -1249,7 +1265,13 @@ export class ShopView {
     this.machineSig = sig;
     this.clearMachines();
     for (const m of layout.machines) {
-      const mesh = new Mesh(machineGeometry(m, this.kit), SHARED_MATERIAL);
+      const mesh = new Mesh(this.machineShape(m), SHARED_MATERIAL);
+      if (m.kind === 'espresso') {
+        drawRoughShadow(mesh);
+        // Only for the picker: built on the first tap, never on the GPU.
+        let whole: BufferGeometry | null = null;
+        this.pickWhole(mesh, () => (whole ??= machineGeometry(m, this.kit)));
+      }
       mesh.position.set(m.pos.x, 0, m.pos.z);
       mesh.castShadow = true;
       mesh.userData.pick = 'machine';
@@ -1281,7 +1303,7 @@ export class ShopView {
     this.tables = instanced(this.tiered('table', 1), WOOD_MATERIAL, capacity, true);
     this.chairs = instanced(this.tiered('chair', 1), WOOD_MATERIAL, capacity * 2, true);
     drawRoughShadow(this.chairs);
-    this.pickWholeChair(this.chairs);
+    this.pickWhole(this.chairs, () => this.layout && this.tiered('chair', lookTier(this.layout.furnitureTier), null));
     this.parasols = instanced(this.tiered('parasol', 1), SHARED_MATERIAL, capacity, true);
     this.coins = instanced(this.geo.coin, SHARED_MATERIAL, capacity, false);
     this.cups = instanced(this.geo.cup, SHARED_MATERIAL, capacity * MAX_CUPS_PER_TABLE, false);

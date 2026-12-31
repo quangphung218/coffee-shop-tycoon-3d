@@ -1,20 +1,39 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { MACHINE_TIERS } from './equipment';
 import { PALETTE } from './palette';
 import { CHAIR, type LookTier } from './shop';
 import MODELS_URL from './models/shop-models.glb?url&no-inline';
 
 /**
- * The models made in Blender (#266, scripts/models): the chair. index.ts
- * loads this module and its one file when the page is idle after the scene
- * shows, and gives the result to ShopView.useModels(). Without them (no
- * network, a damaged file) the shapes of shop.ts stay.
+ * The models made in Blender (#266, scripts/models): the chair, four styles
+ * of hair and the espresso machine. index.ts loads this module and its one
+ * file when the page is idle after the scene shows, and gives the result to
+ * ShopView.useModels() and useHairModels() of rig.ts. Without them (no
+ * network, a damaged file) the shapes from code stay.
  *
  * readModels() reads what scripts/models/pack.mjs writes and nothing else of
  * glTF: it is 1 kB, where GLTFLoader is 14 kB (gzip).
  */
 
 /** Part numbers in the red channel, times PARTS; the same as in scripts/models/build.py. */
-export const PART = { seat: 1, legs: 2, cushion: 3 } as const;
+export const PART = {
+  seat: 1,
+  legs: 2,
+  cushion: 3,
+  hair: 4,
+  body: 5,
+  trim: 6,
+  steel: 7,
+  dark: 8,
+  knob: 9,
+  handle: 10,
+  cup: 11,
+  coffee: 12,
+  foot: 13,
+  hopper: 14,
+  needle: 15,
+  star: 16,
+} as const;
 const PARTS = 32;
 /** What a baked shade of 0 leaves of a colour: warm, not grey. */
 const DARK = [0.4, 0.27, 0.25] as const;
@@ -77,15 +96,41 @@ const CHAIR_COLORS: Record<LookTier, Record<number, number>> = {
   3: { [PART.seat]: PALETTE.mint, [PART.legs]: PALETTE.gold, [PART.cushion]: PALETTE.cream },
 };
 
+/** Hair takes its colour from the material of the person (rig.ts): the vertices hold only the shade. */
+const HAIR_COLORS: Record<number, number> = { [PART.hair]: 0xffffff };
+
+/** Colours of the espresso machine per better_machine level; the foot shows the look tier, as the plinth of equipment.ts. */
+function machineColors(quality: number, tier: number): Record<number, number> {
+  const [body, accent] = MACHINE_TIERS[Math.min(quality, MACHINE_TIERS.length - 1)]!;
+  return {
+    [PART.body]: body,
+    [PART.trim]: accent,
+    [PART.hopper]: accent,
+    // Gold does not show on a gold body.
+    [PART.knob]: body === PALETTE.gold ? accent : PALETTE.gold,
+    [PART.foot]: tier >= 3 ? PALETTE.gold : tier === 2 ? PALETTE.steel : PALETTE.steelDark,
+    [PART.steel]: PALETTE.steel,
+    [PART.dark]: PALETTE.steelDark,
+    [PART.handle]: PALETTE.woodDark,
+    [PART.cup]: PALETTE.cup,
+    [PART.coffee]: PALETTE.coffee,
+    [PART.needle]: PALETTE.coral,
+    [PART.star]: PALETTE.gold,
+  };
+}
+
+/** Where the cups and the bean hoppers stand on the machine, left to right: a hopper takes the place of three cups. */
+const ON_TOP = [-0.25, 0, 0.25] as const;
+
 /** Triangles of a geometry that the shadow map draws instead of `drawRange`; ShopView switches between the two. */
 export interface ShadowRange {
   start: number;
   count: number;
 }
 
-/** One geometry of `drawn`, painted, and of the rough `shadow`, whose triangles come last and only draw in the shadow map. */
-function build(drawn: readonly Model[], shadow: Model, colors: Record<number, number>): BufferGeometry {
-  const all = [...drawn, shadow];
+/** One geometry of `drawn`, painted, and of the rough `shadow`, whose triangles come last and only draw in the shadow map; without one the geometry casts as it is. */
+function build(drawn: readonly Model[], shadow: readonly Model[], colors: Record<number, number>): BufferGeometry {
+  const all = [...drawn, ...shadow];
   const vertices = all.reduce((n, m) => n + m.part.length, 0);
   const position = new Float32Array(vertices * 3);
   const normal = new Float32Array(vertices * 3);
@@ -99,7 +144,7 @@ function build(drawn: readonly Model[], shadow: Model, colors: Record<number, nu
     normal.set(m.normal, v * 3);
     for (const at of m.index) index[i++] = v + at;
     for (let k = 0; k < m.part.length; k++, v++) {
-      if (m === shadow) continue;
+      if (shadow.includes(m)) continue;
       const hex = colors[m.part[k]!];
       if (hex === undefined) throw new Error(`models: no colour for part ${m.part[k]}`);
       paint.set(hex).toArray(color, v * 3);
@@ -111,9 +156,12 @@ function build(drawn: readonly Model[], shadow: Model, colors: Record<number, nu
   geo.setAttribute('normal', new BufferAttribute(normal, 3));
   geo.setAttribute('color', new BufferAttribute(color, 3));
   geo.setIndex(new BufferAttribute(index, 1));
-  const start = index.length - shadow.index.length;
-  geo.setDrawRange(0, start);
-  geo.userData.shadow = { start, count: shadow.index.length } satisfies ShadowRange;
+  if (shadow.length > 0) {
+    const count = shadow.reduce((n, m) => n + m.index.length, 0);
+    const start = index.length - count;
+    geo.setDrawRange(0, start);
+    geo.userData.shadow = { start, count } satisfies ShadowRange;
+  }
   geo.computeBoundingSphere();
   return geo;
 }
@@ -133,10 +181,21 @@ function stretch(m: Model, k: number): Model {
   return { ...m, position, normal };
 }
 
-/** The pieces ShopView takes from the file instead of its own. */
+/** `m` moved by `x`. */
+function shifted(m: Model, x: number): Model {
+  return { ...m, position: m.position.map((v, i) => (i % 3 === 0 ? v + x : v)) };
+}
+
+/** The styles of hair in the file, in the order of the styles of rig.ts; the pony tail after them is from code. */
+const HAIR = ['hair_short', 'hair_bob', 'hair_bun', 'hair_curly'] as const;
+
+/** The pieces the game takes from the file instead of its own. Each call gives a new geometry, which the caller keeps. */
 export interface ShopModels {
-  /** A new geometry for each call; the caller keeps it. */
   chair(tier: LookTier): BufferGeometry;
+  /** Espresso machine at a better_machine level and its look tier, as machineGeometry() of equipment.ts. */
+  espresso(quality: number, tier: LookTier): BufferGeometry;
+  /** Hair styles 0, 1, 2… of rig.ts, local to the head bone; white, darker where the shade is. */
+  hair(): BufferGeometry[];
 }
 
 /** The pieces of a file of pack.mjs. Builds each one once, so a file that lacks something throws here and not in the middle of the game. */
@@ -148,16 +207,29 @@ export function shopModels(file: ArrayBuffer): ShopModels {
     return m;
   };
   const [chair, cushion, shadow] = [get('chair'), get('chair_cushion'), get('chair_shadow')];
+  const [machine, cups, hopper, star, machineShadow, hopperShadow] = (['machine', 'machine_cups', 'machine_hopper', 'machine_star', 'machine_shadow', 'machine_hopper_shadow'] as const).map(get) as [Model, Model, Model, Model, Model, Model];
+  const hair = HAIR.map(get);
   let top = 0;
   for (let i = 1; i < chair.position.length; i += 3) top = Math.max(top, chair.position[i]!);
   const k = (CHAIR.backTop - CHAIR.seatTop) / (top - CHAIR.seatTop);
   const pieces: ShopModels = {
     chair: (tier) => {
       const at = tier === 3 ? (m: Model) => stretch(m, k) : (m: Model) => m;
-      return build(tier === 1 ? [chair] : [at(chair), cushion], at(shadow), CHAIR_COLORS[tier]);
+      return build(tier === 1 ? [chair] : [at(chair), cushion], [at(shadow)], CHAIR_COLORS[tier]);
     },
+    espresso: (quality, tier) => {
+      const hoppers = ON_TOP.filter((x) => (x < 0 && quality >= 2) || (x > 0 && quality >= 3));
+      const cupsAt = ON_TOP.filter((x) => !hoppers.includes(x));
+      const drawn = [machine, ...cupsAt.map((x) => shifted(cups, x)), ...hoppers.map((x) => shifted(hopper, x)), ...(tier === 3 ? [star] : [])];
+      return build(drawn, [machineShadow, ...hoppers.map((x) => shifted(hopperShadow, x))], machineColors(quality, tier));
+    },
+    hair: () => hair.map((m) => build([m], [], HAIR_COLORS)),
   };
-  for (const tier of [1, 2, 3] as const) pieces.chair(tier).dispose();
+  for (const tier of [1, 2, 3] as const) {
+    pieces.chair(tier).dispose();
+    pieces.espresso(tier, tier).dispose();
+  }
+  for (const g of pieces.hair()) g.dispose();
   return pieces;
 }
 

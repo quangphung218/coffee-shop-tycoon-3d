@@ -1,30 +1,46 @@
 // The Blender models (#266): the file in the repo against its limits and the
 // measures of CHAIR, how the shop changes to it, and what a bad file does.
-import { type BufferGeometry, Color, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, Vector3 } from 'three';
+import { type BufferGeometry, Color, DoubleSide, type Group, InstancedMesh, Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { readModels, shopModels } from '../../src/render/scene/models';
-import { PALETTE, WOOD_MATERIAL } from '../../src/render/scene/parts';
+import { BACK_COUNTER_HEIGHT, MACHINE_TIERS, machineGeometry } from '../../src/render/scene/equipment';
+import { FINE, PALETTE, SHARED_MATERIAL, WOOD_MATERIAL } from '../../src/render/scene/parts';
 import { commandForHit, Picker } from '../../src/render/scene/picking';
 import { CHAIR, ShopView, type LookTier } from '../../src/render/scene/shop';
-import { CHAIR_SIZE } from '../../src/sim/nav/footprints';
+import { CHAIR_SIZE, MACHINE_SIZE } from '../../src/sim/nav/footprints';
 import { createNewGame } from '../../src/sim/state';
 import { buyUpgrade, getShopLayout } from '../../src/sim/upgrades';
 import { ensureRetention } from '../../src/sim/retention';
 import { modelsFile, nodeZlib } from './models-file';
 
-/** Limits of issue #266, for the chair with its cushion and the rough shape of its shadow. */
-const LIMIT = { raw: 20_000, gzip: 10_000, triangles: 1_400 };
+/** Limits of issue #266 for the whole file, in bytes, and for each item with all of its meshes and the rough shape of its shadow. */
+const FILE_LIMIT = { raw: 126_000, gzip: 64_000 };
+const HAIR_LIMIT = { raw: 14_000, gzip: 7_000, triangles: 700 };
+const LIMITS: Record<string, { raw: number; gzip: number; triangles: number }> = {
+  chair: { raw: 20_000, gzip: 10_000, triangles: 1_400 },
+  machine: { raw: 50_000, gzip: 26_000, triangles: 3_400 },
+  hair_short: HAIR_LIMIT,
+  hair_bob: HAIR_LIMIT,
+  hair_bun: HAIR_LIMIT,
+  hair_curly: HAIR_LIMIT,
+};
 /**
  * Triangles of one chair in a frame at Cao, drawn once and once more for the
  * shadow map. The chairs from code take 272 to 384, and the noon scene has
  * about 4,500 left under its 150,000.
  */
 const FRAME_LIMIT = 640;
+/** The same for the espresso machine, which code draws twice with 448 to 622: 1,500 more at most, of the 6,000 that were left after the chairs. */
+const MACHINE_FRAME_LIMIT = 2_750;
+/** One pass, as hair casts no shadow. The styles from code take 274, 418, 322 and 850, so eleven people at noon take no more than 1,500 above them. */
+const HAIR_TRIANGLES = 560;
 const TIERS: readonly LookTier[] = [1, 2, 3];
 
 const file = modelsFile();
 const models = shopModels(file);
 
+/** Look tier of the espresso machine at a better_machine level. */
+const tierAt = (level: number): LookTier => Math.max(1, Math.min(3, level)) as LookTier;
 const drawn = (geo: BufferGeometry): number => Math.min(geo.index!.count, geo.drawRange.count) / 3;
 const mesh = (geo: BufferGeometry): Mesh => new Mesh(geo, new MeshBasicMaterial({ side: DoubleSide }));
 /** First point of `geo` on a ray from `from` along `along`. */
@@ -35,11 +51,11 @@ function box(geo: BufferGeometry): { min: Vector3; max: Vector3 } {
   return geo.boundingBox!;
 }
 
-type Internals = { chairs: InstancedMesh; tiered(piece: 'chair', tier: LookTier): BufferGeometry };
+type Internals = { chairs: InstancedMesh; machines: Group; tiered(piece: 'chair', tier: LookTier): BufferGeometry };
 const internals = (shop: ShopView): Internals => shop as unknown as Internals;
 
 /** What three calls round the draw of a caster in the shadow map; triangles drawn there. */
-function inShadow(chairs: InstancedMesh): number {
+function inShadow(chairs: Mesh): number {
   const call = (fn: 'onBeforeShadow' | 'onAfterShadow'): void => (chairs[fn] as unknown as (...a: unknown[]) => void).call(chairs, null, chairs, null, null, chairs.geometry, null, null);
   call('onBeforeShadow');
   const n = chairs.geometry.index ? drawn(chairs.geometry) : chairs.geometry.getAttribute('position').count / 3;
@@ -49,12 +65,47 @@ function inShadow(chairs: InstancedMesh): number {
 
 describe('shop-models.glb', () => {
   it('stays under the limits of size and triangles', () => {
-    expect(file.byteLength).toBeLessThanOrEqual(LIMIT.raw);
-    expect(nodeZlib.gzipSync(new Uint8Array(file), { level: 9 }).length).toBeLessThanOrEqual(LIMIT.gzip);
-    const all = [...readModels(file).values()].reduce((n, m) => n + m.index.length / 3, 0);
-    expect(all).toBeLessThanOrEqual(LIMIT.triangles);
-    const chair = models.chair(1);
-    expect(drawn(chair) + chair.userData.shadow.count / 3).toBeLessThanOrEqual(FRAME_LIMIT);
+    expect(file.byteLength).toBeLessThanOrEqual(FILE_LIMIT.raw);
+    const gzip = (data: Uint8Array): number => nodeZlib.gzipSync(data, { level: 9 }).length;
+    expect(gzip(new Uint8Array(file))).toBeLessThanOrEqual(FILE_LIMIT.gzip);
+    const all = readModels(file);
+    const seen = new Set<string>();
+    for (const [item, limit] of Object.entries(LIMITS)) {
+      const own = [...all].filter(([name]) => name === item || (!item.startsWith('hair') && name.startsWith(`${item}_`)));
+      for (const [name] of own) seen.add(name);
+      expect(own.reduce((n, [, m]) => n + m.index.length / 3, 0), item).toBeLessThanOrEqual(limit.triangles);
+      // As pack.mjs writes them: 16 bytes for a vertex, 2 for a corner.
+      const bytes = own.map(([, m]) => {
+        const out = new DataView(new ArrayBuffer(m.part.length * 16 + m.index.length * 2));
+        m.part.forEach((part, i) => {
+          for (let c = 0; c < 3; c++) {
+            out.setInt16(i * 8 + c * 2, Math.round((m.position[i * 3 + c]! / 4) * 32767), true);
+            out.setInt8(m.part.length * 8 + i * 4 + c, Math.round(m.normal[i * 3 + c]! * 127));
+          }
+          out.setUint8(m.part.length * 12 + i * 4, part * 8);
+          out.setUint8(m.part.length * 12 + i * 4 + 1, Math.round(m.shade[i]! * 255));
+        });
+        m.index.forEach((v, i) => out.setUint16(m.part.length * 16 + i * 2, v, true));
+        return new Uint8Array(out.buffer);
+      });
+      const packed = new Uint8Array(bytes.reduce((n, b) => n + b.length, 0));
+      bytes.reduce((at, b) => (packed.set(b, at), at + b.length), 0);
+      expect(packed.length, item).toBeGreaterThan(1000);
+      expect(packed.length, item).toBeLessThanOrEqual(limit.raw);
+      expect(gzip(packed), item).toBeLessThanOrEqual(limit.gzip);
+    }
+    // Every mesh of the file belongs to an item with a limit.
+    expect([...all.keys()].filter((name) => !seen.has(name))).toEqual([]);
+  });
+
+  it('leaves the noon scene at Cao under its 150,000 triangles', () => {
+    const inFrame = (geo: BufferGeometry): number => drawn(geo) + geo.userData.shadow.count / 3;
+    expect(inFrame(models.chair(1))).toBeLessThanOrEqual(FRAME_LIMIT);
+    for (let level = 0; level <= 6; level++) expect(inFrame(models.espresso(level, tierAt(level))), `machine ${level}`).toBeLessThanOrEqual(MACHINE_FRAME_LIMIT);
+    for (const geo of models.hair()) {
+      expect(drawn(geo)).toBeLessThanOrEqual(HAIR_TRIANGLES);
+      expect(geo.userData.shadow).toBeUndefined();
+    }
   });
 
   it('has the measures of CHAIR at every tier (after a change of CHAIR, run `npm run models`)', () => {
@@ -165,6 +216,127 @@ describe('what the colours and the shadow of tier 3 are made of', () => {
   });
 });
 
+describe('the espresso machine', () => {
+  const LEVELS = [0, 1, 2, 3] as const;
+  const code = (level: number): BufferGeometry => machineGeometry({ kind: 'espresso', quality: level, tier: tierAt(level), pos: { x: 0, z: 0 } }, FINE);
+  const paints = (geo: BufferGeometry): Set<string> => {
+    const c = geo.getAttribute('color');
+    const out = new Set<string>();
+    for (let i = 0; i < geo.drawRange.count; i++) {
+      const v = geo.index!.getX(i);
+      out.add(new Color(c.getX(v), c.getY(v), c.getZ(v)).getHexString());
+    }
+    return out;
+  };
+  const has = (geo: BufferGeometry, hex: number): boolean => paints(geo).has(new Color(hex).getHexString());
+
+  it('keeps the place and the size of the one from code at every level, on its foot of the back counter', () => {
+    for (const level of LEVELS) {
+      const [real, from] = [box(models.espresso(level, tierAt(level))), box(code(level))];
+      for (const side of ['min', 'max'] as const) for (const axis of ['x', 'y', 'z'] as const) {
+        // Only the wooden handles came further out before.
+        expect(Math.abs(real[side][axis] - from[side][axis]), `${level} ${side} ${axis}`).toBeLessThan(side === 'max' && axis === 'z' ? 0.12 : 0.03);
+      }
+      expect(real.min.y, `${level}`).toBeCloseTo(BACK_COUNTER_HEIGHT, 3);
+      expect(real.max.x - real.min.x, `${level}`).toBeLessThanOrEqual(MACHINE_SIZE.espresso.width);
+    }
+  });
+
+  it('looks different at every level: body, hoppers instead of cups, steel then gold foot, and the star', () => {
+    const at = LEVELS.map((level) => models.espresso(level, tierAt(level)));
+    expect(new Set(at.map((g) => [...paints(g)].sort().join())).size).toBe(4);
+    LEVELS.forEach((level) => expect(has(at[level]!, MACHINE_TIERS[level]![0]), `body ${level}`).toBe(true));
+    expect(has(at[1]!, PALETTE.machineRed) && has(at[1]!, PALETTE.machineCream)).toBe(true);
+    /** What stands at `x` on top: the height a ray from above meets. */
+    const over = (geo: BufferGeometry, x: number): number => hit(geo, [x, 3, -0.02], [0, -1, 0])!.y - BACK_COUNTER_HEIGHT;
+    expect(LEVELS.map((level) => over(at[level]!, -0.25) > 0.9)).toEqual([false, false, true, true]);
+    expect(LEVELS.map((level) => over(at[level]!, 0.25) > 0.9)).toEqual([false, false, false, true]);
+    const foot = (geo: BufferGeometry): string => {
+      const h = new Raycaster(new Vector3(0.44, 3, 0.24), new Vector3(0, -1, 0)).intersectObject(mesh(geo))[0]!;
+      const c = geo.getAttribute('color');
+      return new Color(c.getX(h.face!.a), c.getY(h.face!.a), c.getZ(h.face!.a)).getHexString();
+    };
+    expect(new Set(at.slice(1).map(foot)).size).toBe(3);
+    // The star is flat gold on the dark plate of level 3 only.
+    expect(drawn(at[3]!) - drawn(models.espresso(3, 2))).toBe(10);
+    // better_machine goes on to level 6 (extraLevels); past the last look it keeps it.
+    for (const level of [4, 5, 6]) {
+      expect(paints(models.espresso(level, 3)), `${level}`).toEqual(paints(at[3]!));
+      expect(drawn(models.espresso(level, 3)), `${level}`).toBe(drawn(at[3]!));
+    }
+  });
+
+  it('has no two faces in the same place, the coffee and the cups too (#261)', () => {
+    for (const level of LEVELS) {
+      const geo = models.espresso(level, tierAt(level));
+      expect(sharedFaces(geo), `level ${level}`).toEqual([]);
+      const coffee = new Color(PALETTE.coffee);
+      const c = geo.getAttribute('color');
+      const down = new Raycaster(new Vector3(-0.21, BACK_COUNTER_HEIGHT + 0.178, 0.14), new Vector3(0, -1, 0)).intersectObject(mesh(geo));
+      const top = down[0]!.face!.a;
+      // Red over green over blue of coffee, whatever its shade.
+      expect(c.getX(top) / c.getY(top), `level ${level}`).toBeGreaterThan(coffee.r / coffee.g - 0.01);
+      expect(down[1]!.distance - down[0]!.distance, `gap under the coffee ${level}`).toBeGreaterThan(0.004);
+    }
+    // The check finds one: a cup set on the same spot twice.
+    const cup = models.espresso(0, 1);
+    const twice = cup.index!.clone();
+    cup.setIndex([...Array.from(twice.array).slice(0, 30), ...Array.from(twice.array).slice(0, 30)]);
+    cup.setDrawRange(0, 60);
+    expect(sharedFaces(cup).length).toBeGreaterThan(5);
+  });
+
+  it('casts its shadow from a rough shape inside the real one, hoppers too', () => {
+    for (const level of LEVELS) {
+      const geo = models.espresso(level, tierAt(level));
+      const { min, max } = box(geo);
+      const { start, count } = geo.userData.shadow;
+      expect(count / 3).toBeLessThanOrEqual(72);
+      let high = 0;
+      for (let i = start; i < start + count; i++) {
+        const p = new Vector3().fromBufferAttribute(geo.getAttribute('position'), geo.index!.getX(i));
+        high = Math.max(high, p.y);
+        expect(p.clone().clamp(min, max).distanceTo(p)).toBeLessThan(1e-4);
+      }
+      expect(high > BACK_COUNTER_HEIGHT + 0.85, `hopper ${level}`).toBe(level >= 2);
+    }
+  });
+});
+
+/** Pairs of drawn triangles of `geo` that face the same way in the same plane over the same spot: they flicker. */
+function sharedFaces(geo: BufferGeometry): string[] {
+  const [pos, index] = [geo.getAttribute('position'), geo.index!];
+  const faces = Array.from({ length: drawn(geo) }, (_, f) => {
+    const p = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(pos, index.getX(f * 3 + k))) as [Vector3, Vector3, Vector3];
+    const n = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0])).normalize();
+    return { p, n, d: n.dot(p[0]), low: Math.min(...p.map((v) => v.x)), high: Math.max(...p.map((v) => v.x)) };
+  }).sort((a, b) => a.low - b.low);
+  const out: string[] = [];
+  for (let i = 0; i < faces.length; i++) {
+    const a = faces[i]!;
+    for (let j = i + 1; j < faces.length && faces[j]!.low < a.high - 1e-5; j++) {
+      const b = faces[j]!;
+      if (a.n.dot(b.n) < 0.9995 || Math.abs(a.d - b.d) > 5e-4) continue;
+      // Clip b by the three sides of a; what is left is the shared part.
+      let poly = [...b.p];
+      for (let k = 0; k < 3 && poly.length > 0; k++) {
+        const from = a.p[k]!;
+        const inward = a.n.clone().cross(a.p[(k + 1) % 3]!.clone().sub(from)).normalize();
+        const side = (v: Vector3): number => inward.dot(v.clone().sub(from));
+        poly = poly.flatMap((v, m) => {
+          const w = poly[(m + 1) % poly.length]!;
+          const [s, t] = [side(v), side(w)];
+          return [...(s >= 0 ? [v] : []), ...(s >= 0 !== t >= 0 ? [v.clone().lerp(w, s / (s - t))] : [])];
+        });
+      }
+      let area = 0;
+      for (let m = 1; m + 1 < poly.length; m++) area += poly[m]!.clone().sub(poly[0]!).cross(poly[m + 1]!.clone().sub(poly[0]!)).length() / 2;
+      if (area > 1e-6) out.push(`${a.p[0].toArray().map((v) => v.toFixed(3))}: ${(area * 1e6).toFixed(1)} mm2`);
+    }
+  }
+  return out;
+}
+
 describe('a full shop', () => {
   it('spends no more than 36,000 triangles on 56 chairs at Cao, their shadows included', () => {
     const worst = Math.max(...TIERS.map((t) => drawn(models.chair(t)) + models.chair(t).userData.shadow.count / 3));
@@ -198,11 +370,13 @@ describe('a file that is not right', () => {
     expect(() => shopModels(file.slice(0, file.byteLength - 400))).toThrow(/not a whole/);
   });
 
-  it('throws when a model is missing', () => {
-    const copy = new Uint8Array(file.slice(0));
-    const at = new TextDecoder('latin1').decode(copy).indexOf('"name":"chair_cushion"');
-    copy[at + 8] = 'x'.charCodeAt(0);
-    expect(() => shopModels(copy.buffer)).toThrow(/chair_cushion/);
+  it('throws when any model is missing', () => {
+    for (const name of readModels(file).keys()) {
+      const copy = new Uint8Array(file.slice(0));
+      const at = new TextDecoder('latin1').decode(copy).indexOf(`"name":"${name}"`);
+      copy[at + 8] = '!'.charCodeAt(0);
+      expect(() => shopModels(copy.buffer), name).toThrow(new RegExp(`no ${name} in`));
+    }
   });
 });
 
@@ -290,6 +464,65 @@ describe('ShopView.useModels', () => {
     expect(commandForHit(state, { kind: 'table', tableId: table.id })).toMatchObject({ type: 'collect_cash' });
     Object.assign(table, { cash: 0, trash: 1 });
     expect(commandForHit(state, { kind: 'table', tableId: table.id })).toMatchObject({ type: 'clean_table' });
+    shop.dispose();
+  });
+
+  it('changes the espresso machine on its mesh, through its levels and the quality, and no other machine', () => {
+    const state = furnished();
+    for (const id of ['grinder', 'fast_machine'] as const) buyUpgrade(state, id);
+    const shop = new ShopView(new Scene(), 'high');
+    shop.update(state, 0, 0, 0);
+    const meshes = [...internals(shop).machines.children] as Mesh[];
+    const before = meshes.map((m) => m.geometry);
+    expect(meshes.length).toBe(getShopLayout(state).machines.length);
+    shop.useModels(models);
+    expect(internals(shop).machines.children).toEqual(meshes);
+    meshes.forEach((m, i) => {
+      expect(m.material).toBe(SHARED_MATERIAL);
+      expect(m.geometry === before[i], `machine ${i}`).toBe(i > 0);
+    });
+    expect(getShopLayout(state).machines[0]!.kind).toBe('espresso');
+    const triangles = new Set<number>();
+    for (let level = 1; level <= 3; level++) {
+      expect(buyUpgrade(state, 'better_machine').ok).toBe(true);
+      shop.update(state, level, 0.016, 0);
+      const now = internals(shop).machines.children[0] as Mesh;
+      triangles.add(drawn(now.geometry));
+      expect(inShadow(now), `level ${level}`).toBeLessThan(80);
+      expect(drawn(now.geometry), `level ${level}`).toBeGreaterThan(1500);
+    }
+    expect(triangles.size).toBe(3);
+    shop.setQuality('low');
+    expect((internals(shop).machines.children[0] as Mesh).geometry.userData.shadow).toBeUndefined();
+    shop.setQuality('medium');
+    expect((internals(shop).machines.children[0] as Mesh).geometry.userData.shadow).toBeDefined();
+    shop.dispose();
+  });
+
+  it('a tap takes every spot of the machine it took before', () => {
+    const state = furnished();
+    const shop = new ShopView(new Scene(), 'medium');
+    shop.update(state, 0, 0, 0);
+    const { x, z } = getShopLayout(state).machines[0]!.pos;
+    const camera = new OrthographicCamera(-0.9, 0.9, 0.9, -0.9, 0.1, 100);
+    camera.position.set(x + 20, 21.2, z + 20);
+    camera.lookAt(x, 1.2, z);
+    camera.updateMatrixWorld();
+    const picker = new Picker(camera, shop);
+    const taps = (): boolean[] => {
+      shop.root.updateMatrixWorld(true);
+      return Array.from({ length: 80 * 80 }, (_, i) => picker.hitAt((i % 80) + 0.5, Math.floor(i / 80) + 0.5, 80, 80)?.kind === 'machine');
+    };
+    const before = taps();
+    shop.useModels(models);
+    const after = taps();
+    expect(before.filter(Boolean).length).toBeGreaterThan(800);
+    expect(before.filter((b, i) => b && !after[i]).length).toBe(0);
+    // Without the closed shape some are lost, so the check can fail.
+    const espresso = internals(shop).machines.children[0] as Mesh;
+    espresso.raycast = Mesh.prototype.raycast;
+    const bare = taps();
+    expect(before.filter((b, i) => b && !bare[i]).length).toBeGreaterThan(0);
     shop.dispose();
   });
 

@@ -1,4 +1,4 @@
-import { Scene } from 'three';
+import { Scene, type Sprite, type SpriteMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createActors } from '../../src/render/actors';
 import { LabelAssets, popScale } from '../../src/render/actors/labels';
@@ -134,6 +134,20 @@ describe('steam', () => {
     steam.update(false, 0.8);
     expect(steam.active).toBe(false);
     expect(steam.shown).toBe(0);
+    steam.dispose();
+    setSteamQuality('medium');
+  });
+
+  it('stays thin enough to see the dark machine through it (#266)', () => {
+    setSteamQuality('high');
+    const steam = new Steam(null);
+    let most = 0;
+    for (let t = 0; t < 1.6; t += 0.05) {
+      steam.update(true, t);
+      for (const s of steam.group.children) most = Math.max(most, ((s as Sprite).material as SpriteMaterial).opacity);
+    }
+    expect(most).toBeGreaterThan(0.3);
+    expect(most).toBeLessThanOrEqual(0.5);
     steam.dispose();
     setSteamQuality('medium');
   });

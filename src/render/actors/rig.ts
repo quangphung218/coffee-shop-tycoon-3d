@@ -160,6 +160,18 @@ export function materialFor(color: number): MeshLambertMaterial {
   return mat;
 }
 
+const hairMaterials = new Map<number, MeshLambertMaterial>();
+
+/** Shared material for hair of Blender in a colour: its vertices hold the shade. */
+function hairMaterialFor(color: number): MeshLambertMaterial {
+  let mat = hairMaterials.get(color);
+  if (!mat) {
+    mat = peopleMaterial({ color, vertexColors: true });
+    hairMaterials.set(color, mat);
+  }
+  return mat;
+}
+
 /** The one material of every body; colours come from the vertices. */
 const BODY_MATERIAL = peopleMaterial({ vertexColors: true });
 
@@ -321,6 +333,20 @@ const EYE_Y = 0.185;
 const BROW_Y = 0.25;
 const MOUTH_Y = 0.098;
 
+/** The hair of Blender per style (#266), once the scene has loaded it; a style without one, and all hair under a hat, is from code. */
+let hairModels: readonly BufferGeometry[] = [];
+
+/** Gives everyone the hair of Blender from the next Character.dressLoose() on. */
+export function useHairModels(models: readonly BufferGeometry[]): void {
+  for (const g of hairModels) g.dispose();
+  hairModels = models;
+}
+
+/** A head of that hair for the shader compiler, before anyone wears it. */
+export function hairSample(models: readonly BufferGeometry[]): Mesh {
+  return new Mesh(models[0], hairMaterialFor(HAIRS[0]!));
+}
+
 /** How many styles of hair there are. */
 export const HAIR_STYLES = 5;
 /** How far a hat is outside the shape of the head: over the hair under it, also where few segments cut the corners. */
@@ -409,6 +435,9 @@ export function disposeSharedRig(): void {
   bodies.clear();
   for (const m of materials.values()) m.dispose();
   materials.clear();
+  useHairModels([]);
+  for (const m of hairMaterials.values()) m.dispose();
+  hairMaterials.clear();
   BODY_MATERIAL.dispose();
   HITBOX_MATERIAL.dispose();
 }
@@ -595,15 +624,19 @@ export class Character {
     this.dressLoose();
   }
 
-  /** Points the face, the hair, the hat and the accessory at their shared geometry of the current detail. */
-  private dressLoose(): void {
+  /** Points the face, the hair, the hat and the accessory at their shared geometry of the current detail; call it after useHairModels(). */
+  dressLoose(): void {
     const g = looseParts(this.low);
     this.face.geometry = g[`face_${this.mood}`]!;
     this.eyes.geometry = g.eyes!;
     const covered = this.hatKind !== 'none' || (this.persona !== undefined && ACCESSORIES[this.persona].spot === 'head');
     // Low quality has no more meshes than before (#264): there a hat still hides the hair.
     this.hair.visible = !covered || !this.low;
-    this.hair.geometry = g[`hair_${covered ? 'hat' : ((this.look % HAIR_STYLES) + HAIR_STYLES) % HAIR_STYLES}`]!;
+    const style = ((this.look % HAIR_STYLES) + HAIR_STYLES) % HAIR_STYLES;
+    const model = covered || this.low ? undefined : hairModels[style];
+    const color = pick(HAIRS, this.look * 5 + 2);
+    this.hair.geometry = model ?? g[`hair_${covered ? 'hat' : style}`]!;
+    this.hair.material = model ? hairMaterialFor(color) : materialFor(color);
     if (this.hatKind !== 'none') this.hat.geometry = g[`hat_${this.hatKind}`]!;
     if (this.persona) this.accessory.geometry = g[ACCESSORIES[this.persona].geo]!;
   }
@@ -637,7 +670,6 @@ export class Character {
     // For tools that look for a uniform on the page (scripts/lib/probes.mjs).
     this.skin.userData.shirt = c[SLOT.shirt];
 
-    this.hair.material = materialFor(pick(HAIRS, look * 5 + 2));
     // The player keeps the red cap with 'classic'; any other uniform puts its own hat on everyone.
     this.hatKind = customer ? 'none' : uniform.hat;
     let hatColor = uniform.hatColor;
