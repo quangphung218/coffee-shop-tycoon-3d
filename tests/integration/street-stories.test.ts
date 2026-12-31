@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import type { Difficulty, GameState } from '../../src/sim/types';
 import { GOOD, playStreet } from '../longsim/street';

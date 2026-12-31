@@ -5,6 +5,8 @@ import { writeServiceWorker } from './scripts/lib/service-worker.mjs';
 import { LOCALES, loadLocale } from './src/i18n/format';
 import { GOATCOUNTER_ENDPOINT, GOATCOUNTER_SCRIPT } from './src/ui/analytics';
 import { bootTexts } from './src/ui/core/tips';
+import { longGames } from './tests/setup/longGames';
+import { sharedTestFiles } from './tests/setup/projects';
 
 type AssetList = [string, number][];
 
@@ -155,6 +157,9 @@ function serviceWorker(): Plugin {
   };
 }
 
+/** Test files that load their modules once per worker; the rest load them once per file (tests/setup/projects.ts). */
+const SHARED_TESTS = hostEnv.VITEST ? sharedTestFiles() : [];
+
 export default defineConfig({
   // Relative base so the build works under any GitHub Pages sub-path.
   base: './',
@@ -162,7 +167,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __SERVICE_WORKER__: JSON.stringify(swOn),
   },
-  plugins: [loadingScreen(), serviceWorker()],
+  plugins: [loadingScreen(), serviceWorker(), ...(hostEnv.VITEST ? [longGames()] : [])],
   build: {
     outDir: 'dist',
     target: 'es2022',
@@ -184,7 +189,10 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    projects: [
+      { extends: true, test: { name: 'shared', isolate: false, include: SHARED_TESTS } },
+      { extends: true, test: { name: 'isolated', include: ['tests/**/*.test.ts'], exclude: SHARED_TESTS } },
+    ],
     // English is a lazy chunk (#191): load it once so tests can setLocale('en') at once.
     setupFiles: ['tests/setup/locales.ts'],
     // Sim tests are CPU-bound: one that takes 1 s alone took 10 s at load 50 and

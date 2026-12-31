@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES as DIFFICULTY_DEFS } from '../../src/sim/data/difficulty';
 import { WEEK_GOALS } from '../../src/sim/data/week';

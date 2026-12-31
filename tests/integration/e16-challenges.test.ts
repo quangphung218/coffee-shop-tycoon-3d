@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { CHALLENGE_FIRST_WEEK, WEEK_CHALLENGE_IDS } from '../../src/sim/data/challenges';
 import { MARKETING } from '../../src/sim/data/marketing';

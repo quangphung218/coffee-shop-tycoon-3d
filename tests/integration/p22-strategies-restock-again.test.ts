@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import type { Difficulty } from '../../src/sim/types';
 import { BAD, DIFFICULTIES, HIRING, NORMAL_SHARE, SHARE_SEEDS, SPENDERS, SPENDER_THREE_CUPS, STRATEGIES, k, mean, playWeek, type WeekRow } from './p22-week';

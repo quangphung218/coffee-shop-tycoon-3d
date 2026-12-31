@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { GOOD, playWays } from '../longsim/street';
 

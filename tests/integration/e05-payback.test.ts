@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { upgradeUnlockLevel } from '../../src/sim/data/levels';
 import { regularBook } from '../../src/sim/data/regularMilestones';

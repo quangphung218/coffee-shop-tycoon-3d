@@ -1,3 +1,4 @@
+// @long-game
 import { describe, expect, it } from 'vitest';
 import { bestSellWay, dispatch, sellWayOptions } from '../../src/sim/index';
 import { CASUAL, GOOD, playStreet, readWay } from '../longsim/street';
