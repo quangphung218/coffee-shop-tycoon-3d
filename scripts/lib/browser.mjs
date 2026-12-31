@@ -134,3 +134,24 @@ export async function launchBrowser({ headless = true, args = [], ignoreDefaultA
   }
   return browser;
 }
+
+/** Runs in the page before its scripts: WebGL draws nothing. three.js still updates its scene, camera and matrices. */
+export function noDraw() {
+  const gl = globalThis.WebGL2RenderingContext?.prototype;
+  if (!gl) return;
+  for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) gl[call] = () => {};
+}
+
+/**
+ * Every context `browser` opens from now on draws no 3D (noDraw), for checks
+ * that read boxes and not pixels. On a CPU renderer (CI) a page then opens in
+ * a quarter of the time (2.07 s to 0.48 s) and a frame takes 16 ms, not 75.
+ */
+export function skipDrawing(browser) {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await newContext(options);
+    await context.addInitScript(noDraw);
+    return context;
+  };
+}

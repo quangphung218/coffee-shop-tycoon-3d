@@ -1,0 +1,118 @@
+// `npm run layout -- --changed` (scripts/lib/layout-parts.mjs), the 3D drawing the layout check skips, and its end without a browser.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { noDraw, skipDrawing } from '../../scripts/lib/browser.mjs';
+import { pickJobs } from '../../scripts/lib/jobs.mjs';
+import { PARTS_OF, UI_FILES, partsFor } from '../../scripts/lib/layout-parts.mjs';
+import { withPreview } from '../../scripts/lib/preview.mjs';
+
+const FS_MODULE = 'node:fs';
+const { readFileSync } = (await import(/* @vite-ignore */ FS_MODULE)) as { readFileSync(path: string, enc: 'utf8'): string };
+const read = (path: string) => readFileSync(decodeURIComponent(new URL(`../../${path}`, import.meta.url).pathname), 'utf8');
+const SCRIPT = read('scripts/check-layout.mjs');
+const JOBS = [...SCRIPT.slice(SCRIPT.indexOf('\nconst JOBS = [')).matchAll(/^ {2}job\('([^']+)'/gm)].map((m) => ({ name: m[1]! }));
+const FILES = Object.keys(import.meta.glob('../../src/{ui,i18n}/**/*.{ts,css}')).map((p) => p.replace('../../', ''));
+
+describe('the parts of a changed file', () => {
+  it('names parts and jobs that exist', () => {
+    for (const [, names] of PARTS_OF) expect(() => pickJobs(JOBS, names)).not.toThrow();
+  });
+
+  it('every pattern still matches a file: a renamed screen must not fall out of the list', () => {
+    for (const [pattern] of PARTS_OF) expect(FILES.filter((f) => pattern.test(f)), String(pattern)).not.toEqual([]);
+  });
+
+  it('runs every part for a file that may change any screen, also beside one that may not', () => {
+    for (const f of ['src/ui/styles/ui.css', 'src/ui/styles/tokens.css', 'src/ui/core/toast.ts', 'src/ui/screens/game.ts', 'src/ui/new.ts', 'index.html', 'scripts/check-layout.mjs']) {
+      expect(partsFor([f]), f).toBeUndefined();
+      expect(partsFor(['src/ui/screens/sceneLost.ts', f]), f).toBeUndefined();
+    }
+  });
+
+  it('joins the parts of several files and leaves out what draws no UI', () => {
+    expect(partsFor(['src/ui/screens/sceneLost.ts', 'src/ui/highExpiry.ts', 'src/sim/day.ts', 'docs/media.md'])).toEqual(['lost', 'reset']);
+    expect(partsFor(['src/sim/day.ts'])).toEqual([]);
+    expect(partsFor(['src/ui/report/report.css'])).toEqual(expect.arrayContaining(['report', 'guests:report', 'landscape:report']));
+  });
+
+  it('counts the same files as CI does', () => {
+    const inCi = /grep -qE '([^']+)'/.exec(read('.github/workflows/check.yml'))?.[1];
+    expect(inCi?.replaceAll('/', '\\/')).toBe(UI_FILES.source);
+  });
+});
+
+describe('no 3D drawing', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is what every context gets, unless LAYOUT_DRAW or LAYOUT_SHOTS asks for the scene', async () => {
+    const scripts: unknown[] = [];
+    const browser = { newContext: async () => ({ addInitScript: async (s: unknown) => void scripts.push(s) }) };
+    skipDrawing(browser as never);
+    await browser.newContext();
+    await browser.newContext();
+    expect(scripts).toEqual([noDraw, noDraw]);
+    expect(SCRIPT).toMatch(/const DRAW = process\.env\.LAYOUT_DRAW === '1' \|\| Boolean\(SHOTS\);/);
+    expect(SCRIPT).toMatch(/if \(!DRAW\) skipDrawing\(browser\);/);
+  });
+
+  it('stops each draw call of WebGL2 and nothing else', () => {
+    const calls: string[] = [];
+    const draws = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'];
+    class Gl {}
+    for (const name of [...draws, 'clear', 'bufferData']) (Gl.prototype as Record<string, unknown>)[name] = () => void calls.push(name);
+    vi.stubGlobal('WebGL2RenderingContext', Gl);
+    noDraw();
+    const gl = new Gl() as Record<string, () => void>;
+    for (const name of [...draws, 'clear', 'bufferData']) gl[name]!();
+    expect(calls).toEqual(['clear', 'bufferData']);
+  });
+});
+
+describe('withPreview', () => {
+  const setup = () => {
+    const log: string[] = [];
+    const serve = async () => ({ kill: () => void log.push('server stopped') });
+    const open = async () => ({ close: async () => void log.push('browser closed') });
+    return { log, serve, open };
+  };
+
+  it('stops the server when there is no browser, and passes the error on', async () => {
+    const { log, serve } = setup();
+    await expect(withPreview(serve, () => Promise.reject(new Error("Executable doesn't exist")), async () => 1)).rejects.toThrow("Executable doesn't exist");
+    expect(log).toEqual(['server stopped']);
+  });
+
+  it('stops the server when the browser does not close', async () => {
+    const { log, serve } = setup();
+    await expect(withPreview(serve, async () => ({ close: () => Promise.reject(new Error('gone')) }), async () => 1)).rejects.toThrow('gone');
+    expect(log).toEqual(['server stopped']);
+  });
+
+  it('stops both after the run, also after one that throws', async () => {
+    const { log, serve, open } = setup();
+    expect(await withPreview(serve, open, async () => 7)).toBe(7);
+    await expect(withPreview(serve, open, () => Promise.reject(new Error('x')))).rejects.toThrow('x');
+    expect(log).toEqual(['browser closed', 'server stopped', 'browser closed', 'server stopped']);
+  });
+
+  it('is how check-layout.mjs opens its server and its browser', () => {
+    expect(SCRIPT).toMatch(/await withPreview\(startPreview, open, /);
+    expect(SCRIPT.match(/startPreview\b/g)).toHaveLength(2);
+  });
+});
+
+describe('guest tags', () => {
+  const body = SCRIPT.slice(SCRIPT.indexOf('async function checkGuestTags('), SCRIPT.indexOf('async function checkGuestLine('));
+
+  it('turns the camera by frames, not by the clock of the machine', () => {
+    expect(body).toContain('(${steadyFrames})();');
+    expect(body.match(/holdKey\(page, 'Key[QE]', \d+\)/g)).toHaveLength(2);
+    expect(body).not.toMatch(/delay:|sleep\(/);
+  });
+
+  it('measures once the final font is in and the game has read the tags again', () => {
+    const font = body.indexOf(".matches('.has-nunito, .nunito-late')");
+    expect(font).toBeGreaterThan(0);
+    expect(body.indexOf('await rereadTags(page);')).toBeGreaterThan(font);
+    expect(body.indexOf('guestTagFaults')).toBeGreaterThan(body.indexOf('await rereadTags(page);'));
+  });
+});

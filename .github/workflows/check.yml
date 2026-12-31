@@ -40,14 +40,14 @@ jobs:
   # Required on main since 2026-12-23: in the first week each of the 3 FAILs was a
   # real layout bug (PRs #185, #187, #210).
   # vi and en: #196 and #204 broke in English only.
-  # #184: the suite runs once per "Cỡ chữ", Nhỏ and Lớn, as two jobs side by
-  # side: one pass takes 16 to 36 minutes here, depending on the runner.
-  # #192: LAYOUT_JOBS=3 takes 27 % less time than 1 on the same runner (4 cores,
-  # 16 GB). Compare values on one runner only: two runners differ by more.
+  # #184: the suite runs once per "Cỡ chữ", Nhỏ and Lớn.
+  # Every push runs the whole suite. The pages draw no 3D (skipDrawing in
+  # scripts/lib/browser.mjs), so a job takes minutes; it took 30 to 47 when the
+  # CPU drew every frame. Most of a part is waiting, so 6 run at a time on 4 cores.
   layout:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -86,4 +86,4 @@ jobs:
           MEDIA_GPU: any
           LAYOUT_LOCALE: ${{ matrix.locale }}
           LAYOUT_TEXT_SIZE: ${{ matrix.text-size }}
-          LAYOUT_JOBS: '3'
+          LAYOUT_JOBS: '6'

@@ -2,3 +2,4 @@
 export function textFaults(args: { root: string; eps: number }): { out: string[]; count: number };
 /** LAYOUT_LETTER_SPACING: adds `spacing` to all text of every context `browser` opens. */
 export function spaceLetters(browser: { newContext(options?: unknown): Promise<unknown> }, spacing: string): void;
+export function linuxWidths(): void;

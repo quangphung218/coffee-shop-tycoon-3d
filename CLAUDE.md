@@ -12,7 +12,8 @@ Lõi mô phỏng (`src/sim`) tất định và tách khỏi phần vẽ; chữ t
 | `npx vitest run tests/sim/day.test.ts` | Chạy một file test. |
 | `npm run test:changed` | Khi đang code: chạy test có nhắc tên file đã đổi so với `origin/main`, bỏ qua ván dài (`// @long-game`). Không thay `npm run check`. |
 | `node scripts/mutate.mjs --files … --tests …` | Đột biến: đổi từng chỗ nhỏ trong code, ghi test nào đỏ. Chạy trước khi xoá test. Tối đa 2 worker, không đưa vào CI. |
-| `npm run layout` | Build rồi kiểm tràn ngang, HUD, các bảng ở 390–2560 px (khoảng 5 phút; `LAYOUT_JOBS=3` còn khoảng 2 phút, tốn thêm khoảng 0,8 GB RAM). Mặc định `LAYOUT_JOBS=1` vì máy chạy chung nhiều agent. Chạy khi sửa `src/ui`. Giữ chung lockfile đo hiệu năng với `perf:frames`, `measure-startup`: chờ lượt đo đang chạy xong. |
+| `npm run layout` | Build rồi kiểm tràn ngang, HUD, các bảng ở 390–2560 px (1.246 phép đo; `LAYOUT_JOBS=4` hết khoảng 4 phút). Mặc định `LAYOUT_JOBS=1` vì máy chạy chung nhiều agent. Chạy khi sửa `src/ui`. Giữ chung lockfile đo hiệu năng với `perf:frames`, `measure-startup`: chờ lượt đo đang chạy xong. |
+| `npm run layout -- --changed` | Chỉ đo phần liên quan tới file giao diện đã đổi so với `origin/main`, khoảng 1–2 phút. Chạy trong lúc sửa `src/ui`; CI đo cả bộ. |
 | `npm run layout -- --locale en` | Như trên, mọi trang mở bằng tiếng Anh (`LAYOUT_LOCALE=en`). Chạy khi đổi chữ trong danh mục `en`. |
 | `npm run perf:frames` | Build rồi đo frame time; `-- --base <commit>` để so bản cũ, `-- --scene dusk-rain` hoặc `noon-sunny` để đo cảnh P29. Giữ lockfile chung cả máy: hai lượt đo (kể cả ở hai worktree) không chạy song song. |
 | `npm run media -- --scenario <id>` | Build rồi chụp theo kịch bản `scripts/scenarios/<id>.mjs` (`p29`, `p30`…); `media:p29`, `media:p30` là tên tắt. Xem `docs/media.md` mục Kịch bản chụp. |
