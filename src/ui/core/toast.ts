@@ -80,6 +80,11 @@ interface Live {
   visibleMs?: number;
 }
 
+const keyOf = (input: ToastInput): string => input.key ?? `${input.level}:${input.title}:${input.text ?? ''}`;
+
+/** What `t` says now, to show again later. */
+const asShown = (t: Live): ToastInput => (t.merged ? { ...t.input, merge: undefined, title: t.title.textContent ?? t.base, text: t.text?.textContent ?? undefined } : t.input);
+
 /** "Đã nhập Cam, Bột bánh" and "−819.375đ · Còn 19.062.724đ". */
 function mergedLines(m: Merged): { title: string; text: string } {
   const shown = m.labels.slice(0, MERGE_NAMES).join(', ');
@@ -94,13 +99,14 @@ function mergedLines(m: Merged): { title: string; text: string } {
  * Toast stack in the bottom-left corner, above the dock; toasts never take
  * focus, so they cannot move it off what the player is doing. Info and success hide after 4 s
  * (the countdown stops while hovered or focused); warning and error stay
- * until closed. At most 3 are shown (1 while the Daily Report is open); the
- * oldest goes first.
+ * until closed. At most 3 are shown; the oldest goes first. While the day is
+ * over (`hold`) none shows: they wait and come up with the next morning.
  */
 export class Toasts {
   readonly el: HTMLElement;
   private readonly live: Live[] = [];
-  private max = MAX_TOASTS;
+  /** Toasts of the time since `hold` was set, oldest first; null when they show at once. */
+  private held: ToastInput[] | null = null;
   /**
    * A toast with a button ("Đặt lại lương Cao", "Xem ứng viên") that a newer
    * one pushes out waits here and comes back, newest first, when there is
@@ -125,7 +131,7 @@ export class Toasts {
 
   /** Toasts shown at once now: the limit, or one on a phone held upright. */
   private get cap(): number {
-    return this.oneLine?.matches ? 1 : this.max;
+    return this.oneLine?.matches ? 1 : MAX_TOASTS;
   }
 
   private trim(): void {
@@ -136,7 +142,7 @@ export class Toasts {
   private evict(t: Live): void {
     // A button (such as "Đặt lại lương Cao") always waits; a warning or an error waits unless it closes by itself.
     if (t.input.action || (this.oneLine?.matches && t.input.visibleMs === undefined && (t.level === 'warning' || t.level === 'error'))) {
-      this.waiting.push(t.merged ? { ...t.input, merge: undefined, title: t.title.textContent ?? t.base, text: t.text?.textContent ?? undefined } : t.input);
+      this.waiting.push(asShown(t));
       if (this.waiting.length > MAX_WAITING) this.waiting.shift();
     }
     this.close(t, false);
@@ -146,21 +152,36 @@ export class Toasts {
     return this.live.length;
   }
 
-  /** Most toasts shown at once (1 to MAX_TOASTS); lowering it closes the oldest. */
-  get limit(): number {
-    return this.max;
+  /** While true every toast, the ones on the screen too, waits; then they come up, the oldest first (QA-004). */
+  get hold(): boolean {
+    return this.held !== null;
   }
 
-  set limit(n: number) {
-    this.max = Math.max(1, Math.min(MAX_TOASTS, n));
-    this.trim();
+  set hold(on: boolean) {
+    if (on === this.hold) return;
+    if (on) {
+      this.held = this.live.map(asShown);
+      for (const t of [...this.live]) this.close(t, false);
+      return;
+    }
+    const held = this.held ?? [];
+    this.held = null;
+    // What does not fit comes up as the ones before it close: `waiting` gives its last first.
+    this.waiting.push(...held.splice(this.cap).reverse());
+    for (const input of held) this.show(input);
   }
 
   show(input: ToastInput): void {
-    const key = input.key ?? `${input.level}:${input.title}:${input.text ?? ''}`;
+    const key = keyOf(input);
     // A newer toast of a waiting key takes its place.
-    const at = this.waiting.findIndex((w) => (w.key ?? `${w.level}:${w.title}:${w.text ?? ''}`) === key);
+    const at = this.waiting.findIndex((w) => keyOf(w) === key);
     if (at >= 0) this.waiting.splice(at, 1);
+    if (this.held) {
+      const same = this.held.findIndex((w) => keyOf(w) === key);
+      if (same >= 0) this.held.splice(same, 1);
+      this.held.push(input);
+      return;
+    }
     const same = this.live.find((t) => t.key === key);
     if (same) {
       if (same.merged && input.merge) {
@@ -261,15 +282,13 @@ export class Toasts {
 
   clear(): void {
     this.waiting.length = 0;
+    if (this.held) this.held.length = 0;
     for (const t of [...this.live]) this.close(t, false);
   }
 
   /** Closes the live toast with this key, if any. */
   dismiss(key: string): void {
-    for (let i = this.waiting.length - 1; i >= 0; i--) {
-      const w = this.waiting[i]!;
-      if ((w.key ?? `${w.level}:${w.title}:${w.text ?? ''}`) === key) this.waiting.splice(i, 1);
-    }
+    for (const list of [this.waiting, this.held ?? []]) for (let i = list.length - 1; i >= 0; i--) if (keyOf(list[i]!) === key) list.splice(i, 1);
     const t = this.live.find((x) => x.key === key);
     if (t) this.close(t);
   }

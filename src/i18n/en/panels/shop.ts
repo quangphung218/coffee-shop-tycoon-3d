@@ -62,7 +62,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.menu.toolReason': '{needs} to sell this item; buy it in Upgrades.',
 
   // inventory.ts
-  'panels.inventory.pickHint': 'Pick the packs to buy, or tap Auto-restock.',
+  'panels.inventory.pickHint': 'Pick the packs to buy, or select Auto-restock.',
   'panels.inventory.nothingToBuy': 'Stock covers the next day; nothing to buy.',
   'panels.inventory.nothingToBuySolo': 'Suggested stock is in for one person serving.',
   'panels.inventory.nothingToBuyCrew': 'Suggested stock is in for today’s team.',
@@ -90,7 +90,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.inventory.short': '{short:money} short. Buy less {name} to fit your money.',
   'panels.inventory.shortAll': 'You are {short:money} short of the suggested order.',
   'panels.inventory.credit': 'One pack of each low item goes on credit; {left:money} left.',
-  'panels.inventory.check': 'Check the packs, then tap Buy stock.',
+  'panels.inventory.check': 'Check the packs, then select Buy stock.',
   'panels.inventory.total': 'Order total',
   'panels.inventory.after': 'Left after buying',
 
@@ -194,7 +194,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.styles.seasonTitle': 'This season: {name}',
   'panels.styles.seasonLeft': '{n, plural, one {# week} other {# weeks}} left to buy',
   'panels.styles.tickets': 'Stamps: {n} · {sources}',
-  'panels.styles.intro': 'Tap a style to preview it on the shop. Buy it once with money and Stamps, then switch for free.',
+  'panels.styles.intro': 'Select a style to preview it on the shop. Buy it once with money and Stamps, then switch for free.',
   'panels.styles.showList': 'Show list',
   'panels.styles.previewing': 'Previewing',
 
@@ -226,7 +226,7 @@ export const enPanelsShop: Record<keyof typeof viPanelsShop, string> = {
   'panels.upgrades.ticketGoalNext': 'Stamps: {have} · {name} needs {need} · {sources}',
   'panels.upgrades.bonus': 'Upgrades add: {parts}',
   'panels.upgrades.bonusGuests': 'customers +{pct}',
-  'panels.upgrades.removeArmed': 'Tap again to remove',
+  'panels.upgrades.removeArmed': 'Select again to remove',
   'panels.upgrades.remove': 'Remove (+{refund})',
   'panels.upgrades.buy': 'Buy',
   'panels.upgrades.confirm': 'Buy {name} level {level} for {price}? You keep {left}.',

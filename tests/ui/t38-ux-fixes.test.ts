@@ -9,7 +9,7 @@ import { buildDailyReport } from '../../src/sim/report';
 import { createDayStats, createNewGame } from '../../src/sim/state';
 import type { DayStats, GameState } from '../../src/sim/types';
 import { rollWeekPlan, scoreWeek, summarizeWeek } from '../../src/sim/week';
-import { MAX_TOASTS, Toasts } from '../../src/ui/core/toast';
+import { Toasts } from '../../src/ui/core/toast';
 import { createHud } from '../../src/ui/hud/hud';
 import { registerPrepPanels } from '../../src/ui/panels';
 import { renderUpgradesPanel } from '../../src/ui/panels/upgrades';
@@ -122,7 +122,7 @@ function onReport(days: number): GameState {
 }
 
 describe('UX-102 toasts while the Daily Report is open', () => {
-  it('shows at most 1 toast over the report and says "Đã tự lưu" as a footer line, not a toast', () => {
+  it('shows no toast over the report (QA-004) and says "Đã tự lưu" as a footer line, not a toast', () => {
     const state = onReport(2);
     const root = mountShell(state);
     expect(shell!.report.visible).toBe(true);
@@ -133,24 +133,45 @@ describe('UX-102 toasts while the Daily Report is open', () => {
       { type: 'dayEnded', day: 2 },
     ]);
     shell!.update();
-    expect(shell!.toasts.count).toBeLessThanOrEqual(1);
+    expect(shell!.toasts.count).toBe(0);
+    // One that comes while the report is up waits for the morning.
+    shell!.handleEvents([{ type: 'notify', level: 'warning', key: 'staff.hired', params: { person: 'Bốn' }, text: 'Đã tuyển Bốn' }]);
+    shell!.update();
+    expect(shell!.toasts.count).toBe(0);
     expect(root.querySelector('.toasts')!.textContent).not.toContain('Đã tự lưu');
     expect(shell!.report.el.querySelector('.rpt-foot [data-save]')!.textContent).toContain('Đã tự lưu ngày 2');
 
-    // Report closed: the stack holds 3 again.
+    // Report closed: what waited comes up.
     shell!.report.el.querySelector<HTMLButtonElement>('[data-action="next-day"]')!.click();
     expect(shell!.report.visible).toBe(false);
-    expect(shell!.toasts.limit).toBe(MAX_TOASTS);
+    expect(shell!.toasts.hold).toBe(false);
+    expect(shell!.toasts.el.textContent).toContain('Bốn');
   });
 
-  it('closes the oldest toasts when the limit drops', () => {
+  it('holds back what shows and what comes, then gives all of it, the oldest first', () => {
     const t = new Toasts();
-    for (const title of ['A', 'B', 'C']) t.show({ level: 'warning', title });
-    t.limit = 1;
-    expect(t.count).toBe(1);
-    expect(t.el.textContent).toContain('C');
-    t.show({ level: 'warning', title: 'D' });
-    expect(t.count).toBe(1);
+    const titles = (): string[] => [...t.el.querySelectorAll('.toast-title')].map((e) => e.textContent ?? '');
+    const close = (): void => t.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
+    for (const title of ['A', 'B']) t.show({ level: 'warning', title });
+    t.hold = true;
+    expect(titles()).toEqual([]);
+    for (const title of ['C', 'D', 'E']) t.show({ level: 'error', title });
+    t.show({ level: 'info', title: 'X', key: 'x' });
+    t.dismiss('x');
+    expect(titles()).toEqual([]);
+    t.hold = false;
+    expect(titles()).toEqual(['A', 'B', 'C']);
+    close();
+    expect(titles()).toEqual(['B', 'C', 'D']);
+    close();
+    expect(titles()).toEqual(['C', 'D', 'E']);
+    for (let i = 0; i < 3; i++) close();
+    expect(titles()).toEqual([]);
+    t.hold = true;
+    t.show({ level: 'info', title: 'Y' });
+    t.clear();
+    t.hold = false;
+    expect(titles()).toEqual([]);
   });
 });
 
@@ -185,7 +206,7 @@ describe('UX-103 week-end footer at 480 px', () => {
 
 describe('UX-105 Tiêu chí–Điểm table', () => {
   it('is at most 360 px wide', () => {
-    expect(rule(REPORT_CSS, '.rpt-margins.wk-points')).toMatch(/max-width:\s*360px/);
+    expect(rule(REPORT_CSS, '.rpt-margins.wk-points')).toMatch(/max-width:\s*calc\(360 \* var\(--px\)\)/);
     const el = openWeekEnd(atWeek2Report());
     const table = el.querySelector('[data-block="score-table"] table')!;
     expect(table.classList.contains('rpt-margins')).toBe(true);

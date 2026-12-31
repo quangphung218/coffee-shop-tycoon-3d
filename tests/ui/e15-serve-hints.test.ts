@@ -122,7 +122,7 @@ describe('E-15 day-1 serving hints', () => {
     until(s, () => s.state!.customers.some((c) => c.state === 'queueing'));
     const inLine = s.state!.minute;
 
-    // 1. "Chạm để nhận order" over the first customer in line, within 5 s of real time at 1x.
+    // 1. "Bấm để nhận order" over the first customer in line, within 5 s of real time at 1x.
     until(s, () => shownHint(root) !== null);
     expect((s.state!.minute - inLine) / MINUTES_PER_SECOND).toBeLessThanOrEqual(5);
     expect(shownHint(root)).toBe(SERVE_HINT_TEXT.order);
@@ -134,7 +134,7 @@ describe('E-15 day-1 serving hints', () => {
     s.update();
     expect(shownHint(root)).toBeNull();
 
-    // 2. "Chạm để pha" on the counter once the order is taken.
+    // 2. "Bấm để pha" on the counter once the order is taken.
     until(s, () => shownHint(root) !== null);
     expect(shownHint(root)).toBe(SERVE_HINT_TEXT.brew);
     expect(located.at(-1)).toEqual({ kind: 'machine' });
@@ -142,7 +142,7 @@ describe('E-15 day-1 serving hints', () => {
     s.update();
     expect(shownHint(root)).toBeNull();
 
-    // 3. "Chạm để bưng" over the customer once the drink is ready.
+    // 3. "Bấm để bưng" over the customer once the drink is ready.
     until(s, () => shownHint(root) !== null);
     expect(shownHint(root)).toBe(SERVE_HINT_TEXT.serve);
     expect(located.at(-1)).toEqual({ kind: 'customer', id: first.id });

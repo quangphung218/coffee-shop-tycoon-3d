@@ -7,11 +7,13 @@ import { DEFAULT_SETTINGS } from '../../src/save/settings';
 import { createMemoryStorage } from '../../src/save/storage';
 import { dispatch as simDispatch, step } from '../../src/sim';
 import { createNewGame as createGameState } from '../../src/sim/state';
-import { setLocale } from '../../src/ui/core/i18n';
+import { CATALOGUES, loadLocale } from '../../src/i18n/format';
+import { setLocale, t } from '../../src/ui/core/i18n';
+import { tapWords } from '../../src/ui/core/keyHint';
 import { SceneGate } from '../../src/ui/core/sceneGate';
 import * as tips from '../../src/ui/core/tips';
 import { createServeNext } from '../../src/ui/hud/serveNext';
-import { createServeHints } from '../../src/ui/hud/serveHints';
+import { SERVE_HINT_TEXT, createServeHints } from '../../src/ui/hud/serveHints';
 import { createLoadGame } from '../../src/ui/screens/loadGame';
 import { createMainMenu } from '../../src/ui/screens/mainMenu';
 import { createNewGame } from '../../src/ui/screens/newGame';
@@ -261,5 +263,34 @@ describe('#201 the boot screen tip', () => {
       }
       expect([...seen].sort()).toEqual([...texts.tips, ...texts.keyTips].sort());
     }
+  });
+});
+
+describe('"Bấm" with a mouse, "Chạm" on a touch screen (QA-008)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setLocale('vi');
+  });
+
+  it.each([
+    [false, 'vi', 'Bấm để pha', /^Khách bỏ đi: 3 · bấm khách/, 'Bấm vào khách đang chờ'],
+    [true, 'vi', 'Chạm để pha', /^Khách bỏ đi: 3 · chạm khách/, 'Chạm vào khách đang chờ'],
+    [false, 'en', 'Click to brew', /^Walkouts: 3 · click a customer/, 'Click a waiting customer'],
+    [true, 'en', 'Tap to brew', /^Walkouts: 3 · tap a customer/, 'Tap a waiting customer'],
+  ] as const)('touch %s, %s', async (touch, locale, brew, walkouts, angry) => {
+    await loadLocale(locale);
+    setLocale(locale);
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: touch && q === TOUCH_MEDIA, addEventListener() {}, removeEventListener() {} }));
+    expect(SERVE_HINT_TEXT.brew).toBe(brew);
+    expect(t('hud.serveHint.walkouts', { n: 3, ...tapWords() })).toMatch(walkouts);
+    expect(t('screens.game.angryHintDay1', tapWords())).toContain(angry);
+    expect(t('hud.carryHint', tapWords())).toContain(brew.split(' ')[0]!.toLowerCase());
+  });
+
+  it('no other text of the catalogues names one of the two', async () => {
+    await loadLocale('en');
+    const named = (c: Readonly<Record<string, string>>, words: RegExp): string[] => Object.entries(c).filter(([k, v]) => !k.startsWith('hud.tap.') && words.test(v)).map(([k]) => k);
+    expect(named(viCatalogue, /(?<!\p{L})chạm (?:để|vào|khách|một|lần)/iu)).toEqual([]);
+    expect(named(CATALOGUES.en!, /(?<!\{)\btap\b/i)).toEqual([]);
   });
 });

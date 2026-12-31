@@ -231,15 +231,14 @@ describe('#239 a toast with a button waits on a wide screen too', () => {
   const act = (title: string): ToastInput => ({ level: 'info', title, action: { label: 'Nút', run: () => {} } });
   const titles = (x: Toasts): string[] => [...x.el.querySelectorAll('.toast-title')].map((e) => e.textContent ?? '');
 
-  it('comes back after the report took the limit to one, and clear() drops the waiting ones', () => {
+  it('comes back once the newer ones close, and clear() drops the waiting ones', () => {
     const x = new Toasts();
     x.show(act('Chuyển 2x'));
-    x.show({ level: 'info', title: 'Thường' });
-    x.limit = 1;
-    expect(titles(x)).toEqual(['Thường']);
+    for (const title of ['A', 'B', 'C']) x.show({ level: 'info', title });
+    expect(titles(x)).toEqual(['A', 'B', 'C']);
     x.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
-    expect(titles(x)).toEqual(['Chuyển 2x']);
-    x.show(act('Có bản mới'));
+    expect(titles(x)).toEqual(['B', 'C', 'Chuyển 2x']);
+    for (const title of ['D', 'E', 'F']) x.show({ level: 'info', title });
     x.clear();
     x.show({ level: 'info', title: 'Sau' });
     x.el.querySelector<HTMLButtonElement>('.toast-close')!.click();
