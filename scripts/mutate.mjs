@@ -25,7 +25,7 @@ const files = list(arg('files'));
 const tests = list(arg('tests'));
 const max = Number(arg('max', 60));
 const minutes = Number(arg('minutes', 10));
-const out = arg('out', 'mutants.json');
+const out = arg('out', join(tmpdir(), 'mutants.json'));
 const only = arg('only');
 /** One run past this is a loop that never ends: the change was noticed. */
 const RUN_LIMIT_MS = 120_000;
@@ -139,7 +139,7 @@ if (only) {
 const started = Date.now();
 const clean = await runTests();
 if (clean.failed.length || !clean.ran) {
-  console.error('Test đỏ khi chưa đổi gì:', clean.failed.slice(0, 5));
+  console.error(clean.ran ? `Test đỏ khi chưa đổi gì: ${clean.failed.slice(0, 5).join(', ')}` : 'Không có test nào chạy. Xem lại đường dẫn --tests.');
   process.exit(1);
 }
 console.log(`${changes.length} trong ${all} thay đổi, ${clean.ran} test, mỗi lượt khoảng ${Math.round((Date.now() - started) / 1000)} giây`);
