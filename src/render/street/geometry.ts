@@ -72,7 +72,9 @@ function merge(parts: BufferGeometry[]): BufferGeometry {
 }
 
 const box = (w: number, h: number, d: number): BufferGeometry => new BoxGeometry(w, h, d);
-const wheel = (r: number, w: number): BufferGeometry => new CylinderGeometry(r, r, w, 10);
+const wheel = (r: number, w: number, sides = 10): BufferGeometry => new CylinderGeometry(r, r, w, sides);
+/** Sides of a wheel seen from near by, in the street view of the menu. */
+const ROUND = 18;
 
 /** Road, kerbs, sidewalks, lane markings and a zebra crossing in front of the shop: one static mesh. */
 export function roadGeometry(): BufferGeometry {
@@ -183,8 +185,10 @@ export function vehicleBodyGeometry(kind: VehicleKind): BufferGeometry {
   }
 }
 
-export function vehicleDetailGeometry(kind: VehicleKind): BufferGeometry {
+/** With `low` the plain shapes of low quality; else round wheels, and a rider with a round helmet and body. */
+export function vehicleDetailGeometry(kind: VehicleKind, low = false): BufferGeometry {
   const P = STREET_PALETTE;
+  const sides = low ? 10 : ROUND;
   switch (kind) {
     case 'car': {
       const parts = [
@@ -195,19 +199,29 @@ export function vehicleDetailGeometry(kind: VehicleKind): BufferGeometry {
         part(box(0.04, 0.12, 0.3), P.tail, -1.61, 0.7, 0.5),
         part(box(0.04, 0.12, 0.3), P.tail, -1.61, 0.7, -0.5),
       ];
-      for (const x of [-1.05, 1.05]) for (const z of [-0.74, 0.74]) parts.push(part(wheel(0.32, 0.24), P.tyre, x, 0.32, z, Math.PI / 2));
+      for (const x of [-1.05, 1.05]) for (const z of [-0.74, 0.74]) parts.push(part(wheel(0.32, 0.24, sides), P.tyre, x, 0.32, z, Math.PI / 2));
       return merge(parts);
     }
     case 'bike':
       return merge([
-        part(wheel(0.28, 0.1), P.tyre, -0.5, 0.28, 0, Math.PI / 2),
-        part(wheel(0.28, 0.1), P.tyre, 0.55, 0.28, 0, Math.PI / 2),
+        part(wheel(0.28, 0.1, sides), P.tyre, -0.5, 0.28, 0, Math.PI / 2),
+        part(wheel(0.28, 0.1, sides), P.tyre, 0.55, 0.28, 0, Math.PI / 2),
         part(box(0.5, 0.1, 0.3), P.tyre, -0.15, 0.78, 0),
         // Rider: legs, torso, arms to the handlebar and a helmet.
         part(box(0.36, 0.14, 0.34), P.rider, 0, 0.88, 0),
-        part(box(0.3, 0.55, 0.4), P.rider, -0.1, 1.2, 0),
-        part(box(0.5, 0.1, 0.5), P.rider, 0.18, 1.3, 0),
-        part(new IcosahedronGeometry(0.17, 0), P.helmet, -0.05, 1.62, 0),
+        ...(low
+          ? [
+              part(box(0.3, 0.55, 0.4), P.rider, -0.1, 1.2, 0),
+              part(box(0.5, 0.1, 0.5), P.rider, 0.18, 1.3, 0),
+              part(new IcosahedronGeometry(0.17, 0), P.helmet, -0.05, 1.62, 0),
+            ]
+          : [
+              part(tube(0.15, 0.19, 0.5, 12), P.rider, -0.1, 1.18, 0),
+              part(ball(0.155, 1), P.rider, -0.1, 1.42, 0),
+              ...[-0.17, 0.17].map((z) => part(tube(0.05, 0.05, 0.56, 8), P.rider, 0.17, 1.25, z, 0, 1.25)),
+              part(ball(0.17, 1), P.helmet, -0.05, 1.66, 0),
+              part(ball(0.09, 1), P.tyre, 0.06, 1.65, 0),
+            ]),
         part(box(0.04, 0.1, 0.12), P.headlight, 0.66, 0.85, 0),
       ]);
     case 'bus': {
@@ -218,7 +232,7 @@ export function vehicleDetailGeometry(kind: VehicleKind): BufferGeometry {
         part(box(0.04, 0.16, 0.36), P.headlight, 3.11, 0.75, 0.7),
         part(box(0.04, 0.16, 0.36), P.headlight, 3.11, 0.75, -0.7),
       ];
-      for (const x of [-2, 2.1]) for (const z of [-0.95, 0.95]) parts.push(part(wheel(0.45, 0.3), P.tyre, x, 0.45, z, Math.PI / 2));
+      for (const x of [-2, 2.1]) for (const z of [-0.95, 0.95]) parts.push(part(wheel(0.45, 0.3, sides), P.tyre, x, 0.45, z, Math.PI / 2));
       return merge(parts);
     }
   }

@@ -33,15 +33,18 @@ import {
   VEHICLE_KINDS,
   WALK_LINES,
   buildingLots,
+  clearHeight,
   createLighting,
   densityFor,
   hash01,
+  inStreetView,
   lightingAt,
   propSpots,
   travelX,
   vehicleCount,
   vehicleSlots,
   walkerSlots,
+  type GroundRect,
   type StreetDensity,
   type VehicleKind,
   type VehicleSlot,
@@ -62,8 +65,13 @@ export interface Street {
   setQuality(quality: Quality): void;
   /** Dresses the walkers again, after useHairModels() (actors/rig.ts). */
   dress(): void;
-  /** The way in from the street (#263): the houses across the road, which stand before the camera, grow in its second half, and no traffic passes the door. Null in play. With `still` (#265) nobody walks by either: they would stand frozen before the door. */
+  /** The way in from the street (#263): the houses across the road, which stand before the camera, and the lamp before the door grow in its second half, and no traffic passes the door; no bus before it either. Null in play. With `still` (#265) nobody walks by either: they would stand frozen before the door. */
   setOpening(k: number | null, still?: boolean): void;
+  /**
+   * Lowers each house that stands between a camera at `yaw`, `pitch` and `shop` until it hides nothing of it, and lets
+   * the others up again, eased over `dt` seconds. True while a house moves.
+   */
+  clearView(yaw: number, pitch: number, shop: Readonly<GroundRect>, dt: number): boolean;
   /** What must stay out of the still shadow map of medium quality (scene/ground.ts): the traffic, the people and the buildings. */
   readonly uncast: readonly Object3D[];
   /** Visible counts (tests, debugging). */
@@ -92,6 +100,8 @@ export interface StreetOptions {
 const STRIDE = 0.9;
 /** Walk poses baked once, so the frame loop does not build pose objects. */
 const WALK_FRAMES = 16;
+/** Rate at which a house goes down and comes up, 1/s. */
+const LOT_EASE = 9;
 const WALK_POSES: readonly Pose[] = Array.from({ length: WALK_FRAMES }, (_, k) => poseFor('walk', (k / WALK_FRAMES) * ANIM_PERIOD.walk));
 /** Each kind gets this many instances so changing quality never reallocates. */
 function maxOf(kind: VehicleKind): number {
@@ -144,6 +154,8 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
     mesh.computeBoundingSphere();
     root.add(mesh);
   }
+  /** How far each house stands in the ground, m. */
+  const sunk = lots.map(() => 0);
 
   // Kerb trees and lamps; low quality keeps a prefix (every other one).
   const spots = propSpots();
@@ -175,6 +187,21 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
     lamps.setMatrixAt(i, m4);
     bulbs.setMatrixAt(i, m4);
   });
+  const lampInView = lampSpots.findIndex(inStreetView);
+  /** How much of the lamp that stands before the shop on the street view is there, 0..1. */
+  let lampGrown = 1;
+  const growLamp = (grown: number): void => {
+    if (grown === lampGrown || lampInView < 0) return;
+    lampGrown = grown;
+    const s = lampSpots[lampInView]!;
+    m4.makeRotationY(s.facesPlusZ ? 0 : Math.PI).scale(scale.set(1, Math.max(0.001, grown), 1));
+    // Under the lawn at first.
+    m4.setPosition(s.x, grown > 0 ? 0 : -9, s.z);
+    for (const mesh of [lamps, bulbs]) {
+      mesh.setMatrixAt(lampInView, m4);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
   dressTrees();
   for (const mesh of [trees, lamps, bulbs]) {
     mesh.castShadow = mesh !== bulbs;
@@ -186,7 +213,7 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
   const vehicles = {} as Record<VehicleKind, VehicleMeshes>;
   for (const kind of VEHICLE_KINDS) {
     const body = new InstancedMesh(keep(vehicleBodyGeometry(kind)), SHARED_MATERIAL, maxOf(kind));
-    const detail = new InstancedMesh(keep(vehicleDetailGeometry(kind)), SHARED_MATERIAL, maxOf(kind));
+    const detail = new InstancedMesh(keep(vehicleDetailGeometry(kind, quality === 'low')), SHARED_MATERIAL, maxOf(kind));
     for (const mesh of [body, detail]) {
       mesh.castShadow = true;
       // Instances move every frame, so a cached bounding sphere would cull them wrongly.
@@ -211,6 +238,16 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
 
   let density: Readonly<StreetDensity> = densityFor(options.quality);
   let time = 0;
+
+  function dressVehicles(): void {
+    for (const kind of VEHICLE_KINDS) {
+      const { detail } = vehicles[kind];
+      const old = detail.geometry;
+      detail.geometry = keep(vehicleDetailGeometry(kind, quality === 'low'));
+      geometries.splice(geometries.indexOf(old), 1);
+      old.dispose();
+    }
+  }
 
   function applyDensity(): void {
     for (const kind of VEHICLE_KINDS) vehicles[kind].slots = [];
@@ -304,7 +341,9 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
       const next = densityFor(q);
       if (next === density) return;
       density = next;
+      const redress = (quality === 'low') !== (q === 'low');
       quality = q;
+      if (redress) dressVehicles();
       for (const w of walkers) w.char.setDetail(q === 'low');
       rain.setQuality(q);
       dressTrees();
@@ -313,13 +352,35 @@ export function createStreet(scene: Scene, options: StreetOptions): Street {
       placeWalkers();
     },
 
+    clearView(yaw, pitch, shop, dt): boolean {
+      let moving = false;
+      lots.forEach((lot, i) => {
+        const to = lot.height - clearHeight(lot, shop, yaw, pitch);
+        const from = sunk[i]!;
+        if (from === to) return;
+        const next = to + (from - to) * Math.exp(-LOT_EASE * dt);
+        sunk[i] = Math.abs(next - to) < 0.01 ? to : next;
+        moving = true;
+        for (const mesh of [buildingBody, buildingDetail]) {
+          mesh.getMatrixAt(i, m4);
+          // Into the ground, not flatter: its windows keep their shape.
+          m4.elements[13] = -sunk[i]!;
+          mesh.setMatrixAt(i, m4);
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      });
+      return moving;
+    },
+
     setOpening(k, still = false): void {
       const grown = k === null ? 1 : Math.max(0, k * 2 - 1);
       for (const mesh of [buildingBody, buildingDetail]) {
         mesh.visible = grown > 0;
         mesh.scale.y = Math.max(0.001, grown);
       }
-      for (const kind of VEHICLE_KINDS) vehicles[kind].body.visible = vehicles[kind].detail.visible = k === null || (k === 0 && !still);
+      growLamp(grown);
+      // No bus: it is as high as the door and would hide it for longer than a second.
+      for (const kind of VEHICLE_KINDS) vehicles[kind].body.visible = vehicles[kind].detail.visible = k === null || (k === 0 && !still && kind !== 'bus');
       walkerRoot.visible = !still;
     },
 

@@ -390,7 +390,7 @@ export function lightInfo() {
     if (!shown(o)) return;
     if (o.isHemisphereLight) out.hemi += o.intensity;
     if (o.isPointLight && o.intensity > 0) out.points++;
-    if (o.name === 'light-pool' && (o.material?.opacity ?? 1) > 0.01) out.pools++;
+    if (o.name === 'light-pool' && (o.material?.opacity ?? 1) > 0.01) out.pools += o.isInstancedMesh ? o.count : 1;
     if (o.isDirectionalLight) {
       out.sun += o.intensity;
       const d = o.position.clone().sub(o.target.position).normalize();

@@ -153,7 +153,7 @@ describe('World.update with the game paused (#111)', () => {
     vi.stubGlobal('window', win);
     vi.stubGlobal('document', { createElement: () => fakeCanvas() });
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    const canvas = target({ clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left: 0, top: 0, width, height }) });
+    const canvas = target({ style: { cursor: '' }, clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left: 0, top: 0, width, height }) });
     const { createWorld } = await import('../../src/render/scene');
     const w = createWorld(canvas as unknown as HTMLCanvasElement, { quality });
     return { w, render, scene, sun, compileAsync, shadowDraws: () => shadowDraws, peopleCast: () => peopleCast, streetCast: () => streetCast, canvas, win, resize: (width: number, height: number) => onResize?.(width, height) };
@@ -188,6 +188,54 @@ describe('World.update with the game paused (#111)', () => {
       expect(frames(w, render, state, 600)).toBe(0);
       dispatch(state, { type: 'set_paused', paused: false });
       expect(frames(w, render, state, 3)).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the hand and a ring where the mouse can serve someone, and neither elsewhere, for a finger or off the scene (QA-008)', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const { w, render, scene, canvas } = await world();
+      w.onCommand(() => undefined);
+      const state = game();
+      const table = state.tables[0]!;
+      table.cash = 25000;
+      frames(w, render, state, 120);
+      const camera = render.mock.calls.at(-1)![1] as OrthographicCamera;
+      const p = new Vector3(table.pos.x, 0.7, table.pos.z).project(camera);
+      const at = { clientX: ((p.x + 1) / 2) * 800, clientY: ((1 - p.y) / 2) * 600 };
+      const ring = scene.getObjectByName('hover-ring')!;
+      const cursor = (): string => (canvas as unknown as { style: { cursor: string } }).style.cursor;
+      const move = (to: { clientX: number; clientY: number }, pointerType = 'mouse'): void => {
+        canvas.send('pointermove', { ...to, pointerType, pointerId: 1 });
+        frames(w, render, state, 40);
+      };
+      expect([cursor(), ring.visible]).toEqual(['', false]);
+      move(at, 'touch');
+      expect([cursor(), ring.visible]).toEqual(['', false]);
+      move(at);
+      expect([cursor(), ring.visible]).toEqual(['pointer', true]);
+      expect([ring.position.x, ring.position.z]).toEqual([table.pos.x, table.pos.z]);
+      // The money is taken while the mouse rests there: nothing left to do.
+      table.cash = 0;
+      frames(w, render, state, 40);
+      expect([cursor(), ring.visible]).toEqual(['', false]);
+      table.cash = 25000;
+      frames(w, render, state, 40);
+      expect(cursor()).toBe('pointer');
+      // The lawn, clear of the edge, where the camera pans.
+      move({ clientX: 60, clientY: 60 });
+      expect([cursor(), ring.visible]).toEqual(['', false]);
+      move(at);
+      expect(cursor()).toBe('pointer');
+      canvas.send('pointerleave', { pointerType: 'mouse', pointerId: 1 });
+      frames(w, render, state, 40);
+      expect([cursor(), ring.visible]).toEqual(['', false]);
+      // The ring takes no click and, at rest, no frame.
+      dispatch(state, { type: 'set_paused', paused: true });
+      frames(w, render, state, 200);
+      expect(frames(w, render, state, 200)).toBe(0);
     } finally {
       vi.useRealTimers();
     }

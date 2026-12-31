@@ -23,7 +23,8 @@ export const EDGE_PAN_MARGIN_PX = 24;
 /** World units visible vertically at zoom 1. */
 const VIEW_HEIGHT = 22;
 const ORBIT_DISTANCE = 40;
-const NEAR = 0.1;
+/** Behind the camera: at a turned view the front of a house near the edge of the picture lies there, and was cut off. */
+const NEAR = -60;
 /** World units per second at zoom 1. */
 const PAN_SPEED = 12;
 /** Radians per second while a rotate key is held, at the 'normal' speed. */
@@ -430,6 +431,7 @@ export class CameraController {
   private pointerX = -1;
   private pointerY = -1;
   private pointerInside = false;
+  private pointerIsMouse = false;
   private aspect = 1;
   /** homeZoom of the current view size: what reset() returns to (UX-502). */
   private homeLevel = DEFAULT_ZOOM;
@@ -610,6 +612,11 @@ export class CameraController {
     return this.current.yaw;
   }
 
+  /** Current pitch of the rendered camera (radians). */
+  get pitch(): number {
+    return this.current.pitch;
+  }
+
   /** Ground point the rendered camera orbits (world x, z). */
   get center(): { x: number; z: number } {
     return { x: this.current.x, z: this.current.z };
@@ -719,8 +726,6 @@ export class CameraController {
     cam.top = v.y / v.perMetre;
     cam.bottom = -(height - v.y) / v.perMetre;
     cam.zoom = 1;
-    // Seen this flat, the ground at the lower edge lies behind the camera.
-    cam.near = -60;
     this.lookAt.set(v.target.x, v.target.y, v.target.z);
     orbitOffset(v.yaw, v.pitch, this.offset).multiplyScalar(ORBIT_DISTANCE);
     cam.position.copy(this.lookAt).add(this.offset);
@@ -732,7 +737,6 @@ export class CameraController {
     if (this.opening) return this.applyOpening(this.opening);
     const c = this.current;
     const cam = this.camera;
-    cam.near = NEAR;
     const halfH = VIEW_HEIGHT / 2;
     cam.left = -halfH * this.aspect;
     cam.right = halfH * this.aspect;
@@ -756,7 +760,13 @@ export class CameraController {
     this.removers.push(() => el.removeEventListener(type, fn as EventListener, opts));
   }
 
-  private trackPointer(e: PointerEvent): void {
+  /** Where a mouse rests on the scene (canvas CSS px); null for a finger, during a press and off the scene. */
+  get hover(): { x: number; y: number } | null {
+    return this.pointerInside && this.pointerIsMouse && this.pressed.size === 0 && !this.opening ? { x: this.pointerX, y: this.pointerY } : null;
+  }
+
+  private trackPointer(e: PointerEvent | WheelEvent): void {
+    this.pointerIsMouse = !('pointerType' in e) || e.pointerType === 'mouse';
     const rect = this.canvas.getBoundingClientRect();
     this.pointerX = e.clientX - rect.left;
     this.pointerY = e.clientY - rect.top;
@@ -874,7 +884,16 @@ export class CameraController {
     e.preventDefault();
     // Line-mode wheels (Firefox) report deltas in lines, not px.
     const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-    this.target.zoom = zoomFromWheel(this.target.zoom, delta, this.zoomMin);
+    const t = this.target;
+    const before = t.zoom;
+    t.zoom = zoomFromWheel(before, delta, this.zoomMin);
+    this.trackPointer(e);
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (!(h > 0)) return;
+    // The ground under the pointer stays there: the centre goes toward it by what each px is worth less.
+    pinchPanDelta(t.yaw, t.pitch, w / 2 - this.pointerX, h / 2 - this.pointerY, (VIEW_HEIGHT / h) * (1 / before - 1 / t.zoom), this.pan);
+    t.x = clamp(t.x + this.pan.x, this.bounds.minX, this.bounds.maxX);
+    t.z = clamp(t.z + this.pan.z, this.bounds.minZ, this.bounds.maxZ);
   };
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {

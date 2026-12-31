@@ -8,11 +8,13 @@ import {
   LIGHTS_ON_RAMP,
   MAX_POINT_LIGHTS,
   POINT_INTENSITY,
+  MAX_POOLS,
   POOL_OPACITY,
   RAIN_DAY_GLOW,
   RAIN_LEAD,
   ambientFor,
   fanAngle,
+  floorPools,
   isBrewing,
   shopLightsOn,
   swayAngle,
@@ -46,10 +48,9 @@ function game(): GameState {
   return s;
 }
 
-function setup(quality: Quality, reduced = false): { scene: Scene; shop: ShopView; ambient: AmbientView; state: GameState } {
+function setup(quality: Quality, reduced = false, state = game()): { scene: Scene; shop: ShopView; ambient: AmbientView; state: GameState } {
   const scene = new Scene();
   const shop = new ShopView(scene, quality);
-  const state = game();
   shop.update(state, 0, 0, 0);
   const ambient = new AmbientView(scene, shop, { quality, reducedMotion: () => reduced });
   return { scene, shop, ambient, state };
@@ -224,6 +225,43 @@ describe('shop lights by time of day', () => {
   });
 });
 
+describe('light on the rows of tables in the evening (QA-009)', () => {
+  /** A shop with everything bought: `expand_area` and the terrace, and the tables that come with them. */
+  function largest(): GameState {
+    const state = createNewGame('Quán lớn', 'normal', 1);
+    state.money = 1e9;
+    state.shopLevel = 20;
+    while (buyUpgrade(state, 'expand_area').ok);
+    while (buyUpgrade(state, 'outdoor_seating').ok);
+    return state;
+  }
+
+  it('reaches every table indoors, in the smallest shop and in the largest, and none outdoors', () => {
+    for (const [state, least] of [[createNewGame('Quán', 'normal', 1), 3], [largest(), 12]] as const) {
+      const layout = getShopLayout(state);
+      const pools = floorPools(layout);
+      expect(pools.length).toBeLessThanOrEqual(MAX_POOLS);
+      const lit = (t: { x: number; z: number }): boolean => pools.some((p) => Math.abs(t.x - p.x) <= p.width / 2 - 1 && Math.abs(t.z - p.z) <= 0.7);
+      const indoor = layout.tables.filter((t) => t.zone !== 'outdoor');
+      expect(indoor.length).toBeGreaterThanOrEqual(least);
+      expect(indoor.filter((t) => !lit(t.pos)).map((t) => t.pos)).toEqual([]);
+      expect(layout.tables.filter((t) => t.zone === 'outdoor' && lit(t.pos))).toEqual([]);
+    }
+  });
+
+  it('draws them all with one mesh and adds no point light', () => {
+    const state = largest();
+    const { scene, ambient } = setup('high', false, state);
+    state.minute = 20 * 60;
+    ambient.update(state, 0, 0.016);
+    expect(ambient.stats().pools).toBe(floorPools(getShopLayout(state)).length);
+    expect(ambient.stats().pools).toBeGreaterThan(3);
+    expect(lightPools(scene)).toHaveLength(1);
+    expect(pointLights(scene)).toHaveLength(2);
+    ambient.dispose();
+  });
+});
+
 describe('ambient by quality', () => {
   it('turns motion and point lights on per quality', () => {
     expect(ambientFor('low')).toEqual({ motion: false, pointLights: 0, pools: false });
@@ -266,7 +304,7 @@ describe('ambient by quality', () => {
     expect(after).not.toEqual(before);
     expect(shop.facade.fans[0]!.rotation.y).not.toBe(before[0]);
     expect(pointLights(scene)).toHaveLength(2);
-    expect(lightPools(scene)).toHaveLength(2);
+    expect(ambient.stats().pools).toBe(floorPools(shop.current!).length);
     // The strength #264 asks for: weaker, the evening shop is violet and not warm.
     expect(POINT_INTENSITY).toBe(9);
     ambient.dispose();
@@ -287,17 +325,19 @@ describe('ambient by quality', () => {
   it('adds and drops the point lights and pools when the quality changes, and stats follow', () => {
     const { scene, shop, ambient, state } = setup('high');
     state.minute = 20 * 60;
+    const pools = floorPools(shop.current!).length;
     const expected: Record<Quality, { pointLights: number; pools: number }> = {
       low: { pointLights: 0, pools: 0 },
-      medium: { pointLights: 2, pools: 2 },
-      high: { pointLights: 2, pools: 2 },
+      medium: { pointLights: 2, pools },
+      high: { pointLights: 2, pools },
     };
     for (const q of ['low', 'high', 'medium', 'low', 'medium', 'high'] as const) {
       shop.setQuality(q);
       ambient.setQuality(q);
       ambient.update(state, 0, 0.016);
       expect(pointLights(scene)).toHaveLength(expected[q].pointLights);
-      expect(lightPools(scene)).toHaveLength(expected[q].pools);
+      // One mesh, whatever the number of pools.
+      expect(lightPools(scene)).toHaveLength(expected[q].pools ? 1 : 0);
       const stats = ambient.stats();
       expect(stats).toMatchObject(expected[q]);
       // Stats stay put frame to frame at a fixed quality and time.

@@ -12,12 +12,17 @@ import type { ShopView } from './shop';
  * lawn of ShopView, which low quality keeps.
  */
 
-export const TUFTS = 120;
-export const FLOWERS = 46;
+export const TUFTS = 330;
+export const FLOWERS = 120;
+/** Of them, so many grow near the shop; the others all the way to the edge of the furthest zoom-out, fewer the further out. */
+const NEAR_TUFTS = 120;
+const NEAR_FLOWERS = 46;
 const TUFT_COLORS = [0x7fbd62, 0x94cf74];
 const FLOWER_COLORS = [0xffe08a, 0xffffff, 0xf7a8b8];
-/** Where they grow: from the houses on the left to those on the right, up to the pavement. */
+/** Where they grow near the shop: from the houses on the left to those on the right, up to the pavement. */
 const MEADOW: Area = { minX: -14, maxX: 17, minZ: -20, maxZ: 9 };
+/** And past it: the grass that shows at the furthest zoom-out, whatever the angle (QA small item 6). */
+export const FIELD: Area = { minX: -44, maxX: 46, minZ: -48, maxZ: 9 };
 /** Grass kept short round the house and the terrace, and half the width of the way to the door. */
 const MARGIN = 0.4;
 const PATH_HALF = 2;
@@ -35,6 +40,10 @@ const random = (n: number): number => {
   const s = Math.sin(n * 91.7 + 13.1) * 43758.5453;
   return s - Math.floor(s);
 };
+
+/** 0 in the meadow, 1 at the edge of the field. */
+const edgeShare = (x: number, z: number): number =>
+  Math.max(0, (MEADOW.minX - x) / (MEADOW.minX - FIELD.minX), (x - MEADOW.maxX) / (FIELD.maxX - MEADOW.maxX), (MEADOW.minZ - z) / (MEADOW.minZ - FIELD.minZ));
 
 function tuftGeometry() {
   return merge([0, 1, 2, 3, 4].map((i) => part(tube(0, 0.018, 0.2 - 0.02 * i, 3), 0xffffff, Math.sin(i * 2.5) * 0.045, 0.08, Math.cos(i * 2.5) * 0.045, i * 2.5, 0.35)));
@@ -119,15 +128,18 @@ export class Lawn {
     const d = new Object3D();
     const color = new Color();
     let n = 0;
-    for (const [mesh, colors] of [
-      [this.tufts, TUFT_COLORS],
-      [this.flowers, FLOWER_COLORS],
+    for (const [mesh, colors, near] of [
+      [this.tufts, TUFT_COLORS, NEAR_TUFTS],
+      [this.flowers, FLOWER_COLORS, NEAR_FLOWERS],
     ] as const) {
       for (let i = 0; i < mesh.count; ) {
         n += 3;
-        const x = MEADOW.minX + (MEADOW.maxX - MEADOW.minX) * random(n);
-        const z = MEADOW.minZ + (MEADOW.maxZ - MEADOW.minZ) * random(n + 1);
+        const area = i < near ? MEADOW : FIELD;
+        const x = area.minX + (area.maxX - area.minX) * random(n);
+        const z = area.minZ + (area.maxZ - area.minZ) * random(n + 1);
         if (!growsAt(layout, x, z)) continue;
+        // Thins out over the field, so that it has no edge.
+        if (area === FIELD && random(n + 1.5) < edgeShare(x, z)) continue;
         d.position.set(x, 0, z);
         d.rotation.y = n;
         d.scale.setScalar(0.75 + 0.6 * random(n + 2));
