@@ -40,7 +40,8 @@ export function steamPuffCount(): number {
 export const STEAM_SECONDS = 1.6;
 const STEAM_RISE = 0.6;
 const STEAM_SIZE = 0.14;
-const STEAM_OPACITY = 0.8;
+/** Thin enough to see the machine through it (#266). */
+const STEAM_OPACITY = 0.5;
 const STEAM_SWAY = 0.05;
 
 /** Lifetime of a coin popup: the arc, then the burst into small coins. */

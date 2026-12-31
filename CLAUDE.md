@@ -18,7 +18,7 @@ Lõi mô phỏng (`src/sim`) tất định và tách khỏi phần vẽ; chữ t
 | `npm run opening` | Build rồi kiểm mấy giây mở game trên Chrome thật, khoảng 1 phút: CLS, font, bóng đèn, chạm sớm, mất mạng, mạng chậm, ảnh hoặc cảnh lỗi, safe area. Chạy khi sửa `index.html`, `sceneGate.ts` hoặc màn menu. |
 | `npm run perf:delivery` | Đo từ lúc bấm **Nhận hàng** tới sáng hôm sau trên Chrome thật, khoảng 1 phút; lỗi khi quá 2,0 giây hoặc có khung trống. `-- --film <thư mục>` giữ các khung đã quay. Chạy khi sửa `index.html`, `src/sw`, `appUpdate.ts` hoặc lượt vào quán. |
 | `npm run audio` | Đo âm thanh từ code thật bằng OfflineAudioContext, khoảng 10 giây: tiếng mỗi giây, tỉ lệ lặp, LUFS, true peak; `-- --base <commit>` để so bản cũ. Chạy khi sửa `src/audio`. |
-| `npm run models` | Dựng lại mẫu Blender `src/render/scene/models/shop-models.glb`, khoảng 5 giây. Chạy khi sửa `scripts/models` hoặc `CHAIR`. Cần `bpy` ngoài repo: `docs/media.md` mục Mẫu Blender. |
+| `npm run models` | Dựng lại mẫu Blender `src/render/scene/models/shop-models.glb`, khoảng 5 giây. Chạy khi sửa `scripts/models`, `CHAIR`, số đo đầu trong `rig.ts` (`HEAD_*`) hoặc `BACK_COUNTER_HEIGHT`. Cần `bpy` ngoài repo: `docs/media.md` mục Mẫu Blender. |
 | `npm run dev` | Dev server; `/?preview=actors` xem nhân vật riêng. |
 | `node scripts/release.mjs --dry-run` | Xem version kế tiếp, không sửa gì. |
 

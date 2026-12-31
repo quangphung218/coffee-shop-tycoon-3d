@@ -732,6 +732,22 @@ Kịch bản: `scripts/scenarios/r266.mjs`. Lệnh chụp bản gốc và bản 
 
 Bản hiện tại chỉ được chụp sau mark `cst:models`, tức khi ghế Blender đã vào cảnh. Ảnh không nằm trong repo.
 
+## Ảnh #266: tóc và máy pha Blender
+
+```sh
+npm run media -- --scenario r266b --base 76456dd --out /tmp/blender2-shots
+```
+
+Kịch bản: `scripts/scenarios/r266b.mjs`. Lệnh chụp bản gốc và bản hiện tại ở 360×800, 390×844, 768×1024 và 1440×900. Cả lệnh chạy khoảng 4 phút.
+
+- `whole`: cả quán, khoảng cách chơi bình thường, lúc 12:00 và 18:45.
+- `hair`: khung gần ở hai bàn có đủ bốn kiểu tóc.
+- `machine`: khung gần ở máy pha đang chạy.
+- `others`: máy pha cạnh máy pha nhanh, ở mức Vừa và mức Thấp, chỉ ở 1440×900.
+- `levels`: máy pha ở bốn bậc, không có người, chỉ ở 390×844 và 1440×900.
+
+Để đếm tam giác và draw call, chạy kịch bản `r266` với `--only cost`.
+
 ## Ảnh P29
 
 ```sh
@@ -1185,7 +1201,7 @@ Cuối cùng lệnh in số icon, ô 24 px yếu nhất theo từng số đo đ�
 
 ## Mẫu Blender
 
-Ghế trong quán là mẫu 3D làm bằng Blender (#266). Script dựng mẫu, không ai mở Blender. `npm run build` không cần Blender, vì file `.glb` đã nằm trong repo.
+Ghế, bốn kiểu tóc và máy pha espresso là mẫu 3D làm bằng Blender (#266). Script dựng mẫu, không ai mở Blender. `npm run build` không cần Blender, vì file `.glb` đã nằm trong repo.
 
 | File | Việc |
 | --- | --- |
@@ -1229,25 +1245,35 @@ Phiên bản đang dùng là `bpy` 5.3.1. SHA-256 của gói cho Mac Apple Silic
 
 1. Chạy `npm run models`. Nếu môi trường ở chỗ khác, đặt `COFFEE_BPY` là đường dẫn tới `python` của nó.
 2. Kiểm bảng số tam giác và dung lượng mà lệnh in ra.
-3. Chạy `npx vitest run tests/render/models.test.ts`.
+3. Chạy `npx vitest run tests/render/models.test.ts tests/render/hair-models.test.ts`.
 4. Commit script và file `.glb` cùng nhau.
 
-`build.py` đọc số đo ghế từ `CHAIR` trong `src/render/scene/shop.ts`. Sau khi sửa `CHAIR`, dựng lại mẫu. Nếu quên, `tests/render/models.test.ts` báo lỗi.
+`build.py` đọc số đo từ code của game. Sau khi sửa một số đo trong bảng này, dựng lại mẫu. Nếu quên, test ở cột cuối báo lỗi.
+
+| Mẫu | Số đo | Test |
+| --- | --- | --- |
+| Ghế | `CHAIR` trong `src/render/scene/shop.ts`, `CHAIR_SIZE` trong `src/sim/nav/footprints.ts` | `tests/render/models.test.ts` |
+| Tóc | `HEAD_HALF`, `HEAD_R`, `HEAD_MID` trong `src/render/actors/rig.ts` | `tests/render/hair-models.test.ts` |
+| Máy pha | `BACK_COUNTER_HEIGHT` trong `src/render/scene/equipment.ts` | `tests/render/models.test.ts` |
 
 Trên cùng một máy và cùng phiên bản `bpy`, hai lần chạy ra hai file giống nhau từng byte. `pack.mjs` sắp xếp đỉnh và tam giác, nên thứ tự của Blender không ảnh hưởng.
 
 ### Luật của file mẫu
 
 - Không dùng Draco hay meshopt. Cả hai cần `wasm-unsafe-eval` trong CSP.
-- Không dùng texture. Kênh đỏ của màu đỉnh là số của phần chia 32: 1 mặt ghế và lưng, 2 chân, 3 đệm. Kênh xanh lá là bóng nướng, 1 là chỗ thoáng.
+- Không dùng texture. Kênh đỏ của màu đỉnh là số của phần chia 32. Bảng số là `PART` trong `models.ts`. Kênh xanh lá là bóng nướng, 1 là chỗ thoáng.
 - Mẫu có tên kết thúc bằng `_shadow` là hình thô cho shadow map. Hình này nằm trong hình thật.
 - Test giữ các trần trong bảng dưới. Số lấy ở lần chạy cuối.
 
 | Mục | Hiện tại | Trần |
 | --- | --- | --- |
-| Dung lượng thô | 12.300 byte | 20.000 byte |
-| Dung lượng gzip | 6.305 byte | 10.000 byte |
-| Tam giác: ghế, đệm, hình thô cho bóng | 430 + 118 + 60 = 608 | 1.400 tổng cộng |
+| Cả file, thô | 84.004 byte | 126.000 byte |
+| Cả file, gzip | 48.089 byte | 64.000 byte |
+| Ghế: tam giác | 430 + 118 đệm + 60 hình thô = 608 | 1.400 |
+| Mỗi kiểu tóc: tam giác | 459–559 | 700, và 560 để giữ trần cảnh trưa |
+| Máy pha: tam giác | 1.616 + 204 cốc + 302 phễu + 10 sao + 52 hình thô = 2.184 | 3.400 |
+
+Mỗi món còn có trần dung lượng riêng theo issue. Trần là số thô / gzip: ghế 20/10 KB, mỗi kiểu tóc 14/7 KB, máy pha 50/26 KB.
 
 Bộ đọc trong `models.ts` cùng phần tô màu nặng 1,6 kB gzip. `GLTFLoader` của three.js nặng 14,3 kB gzip. Vì vậy game dùng bộ đọc riêng. File vẫn là `.glb` hợp lệ, nên phần mềm xem mẫu 3D mở được.
 

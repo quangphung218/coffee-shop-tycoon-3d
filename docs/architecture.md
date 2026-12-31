@@ -1105,7 +1105,7 @@ Chunk JS, CSS và font do `npm run build` sinh trong `dist/assets/`. Số đo d�
 | `serveCommands-*.js` (chunk dùng chung của chunk game và `src/render`: phần `src/sim` cả hai cần, `src/ui/core/iconMap.ts`, `src/ui/core/serveCommands.ts`; trước #87 tên là `iconMap-*.js`, Rollup đặt tên theo một module trong chunk) | 146,9 kB | 49,4 kB | Sau khi Main Menu đã vẽ |
 | `index-*.js` (`src/render`) | 123,4 kB | 44,3 kB | Sau khi Main Menu đã vẽ |
 | `three-*.js` | 505,4 kB | 125,8 kB | Sau khi Main Menu đã vẽ; tách riêng để giữ cache giữa các lần deploy. Lớn hơn mức cảnh báo mặc định 500 kB của Vite, nên `build.chunkSizeWarningLimit` là 520 kB |
-| `models-*.js` (`src/render/scene/models.ts`, #266) + `shop-models-*.glb` | 3,2 kB + 12,3 kB | 1,6 kB + 6,3 kB | Khi trang rảnh sau `cst:world`, từ mức Vừa |
+| `models-*.js` (`src/render/scene/models.ts`, #266) + `shop-models-*.glb` | 4,3 kB + 84,0 kB | 2,1 kB + 46,1 kB | Khi trang rảnh sau `cst:world`, từ mức Vừa |
 | `confetti-*.js` (`src/ui/fx/confetti.ts`) | 2,3 kB | 1,2 kB | Daily Report đầu tiên có lên cấp, khi không giảm chuyển động |
 | `weekCard-*.js` (`src/ui/share/weekCard.ts`) | 5,7 kB | 2,6 kB | Lần đầu bấm **Chia sẻ** ở màn Tổng kết tuần |
 | `nunito-*.woff2` (4 file: latin, vietnamese × 400, 700) | 44,6 kB | (đã nén) | Khi trang dùng tới chữ; không chặn Main Menu |
@@ -1355,17 +1355,22 @@ Giảm chuyển động giữ `RAIN_REDUCED_SHARE` (40%) vệt mưa, bỏ giọt
 
 #### Mẫu Blender (#266)
 
-Cảnh mở bằng ghế dựng từ code (`chairGeometry` trong `shop.ts`). Ghế Blender vào sau, theo thứ tự:
+Cảnh mở bằng ghế, tóc và máy pha dựng từ code. Mẫu Blender vào sau, theo thứ tự:
 
 1. Sau `cst:world`, khi trang rảnh, `main.ts` gọi `world.loadModels()`.
 2. `askModels` trong `scene/index.ts` gọi `import('./models')`, rồi tải `shop-models.glb` một lần. Mức Thấp không tải. Khi người chơi đổi từ Thấp lên mức cao hơn, game mới tải.
-3. `shopModels` kiểm file và dựng thử ghế của cả ba bậc. File sai thì hàm báo lỗi ở bước này, trước khi cảnh đổi.
-4. `ShopView.useModels` thay geometry trên cùng `InstancedMesh` và cùng `WOOD_MATERIAL`. Vì vậy không có shader mới, không thêm draw call.
-5. Game đánh dấu `cst:models`. Script đo và chụp chờ mark này.
+3. `shopModels` kiểm file và dựng thử mọi món ở mọi bậc. File sai thì hàm báo lỗi ở bước này, trước khi cảnh đổi.
+4. `compileAsync` biên dịch shader của tóc. Tóc cần shader riêng, vì bóng nướng nằm trong màu đỉnh.
+5. `ShopView.useModels` thay geometry của ghế và máy pha trên cùng mesh và cùng vật liệu. Hai món này không có shader mới, không thêm draw call.
+6. `useHairModels` đổi tóc dùng chung. `Actors.dress` và `Street.dress` thay tóc của người đang có trong cảnh. Người đến sau tự lấy tóc mới.
+7. Game đánh dấu `cst:models`. Script đo và chụp chờ mark này.
 
-- Nếu file không tới hoặc bị hỏng, ghế từ code ở lại. Người chơi không thấy thông báo; console có một dòng `warn`.
+- Nếu file không tới hoặc bị hỏng, hình từ code ở lại. Người chơi không thấy thông báo; console có một dòng `warn`.
 - Ba bậc ghế dùng chung một mẫu. Bậc 1 có chân gỗ. Bậc 2 có chân thép và đệm. Bậc 3 có chân vàng, đệm và lưng được kéo cao tới `CHAIR.backTop`.
-- Mỗi geometry có thêm một hình thô 60 tam giác ở cuối. `drawRoughShadow` đổi `drawRange` để shadow map chỉ vẽ hình đó. Nhờ vậy, mức Cao không vẽ ghế thật hai lần.
+- Bốn kiểu tóc theo `look`: short, bob, bun, curly. Kiểu thứ năm (đuôi ngựa), tóc dưới mũ và mọi tóc ở mức Thấp vẫn từ code. Tóc không đổ bóng, nên chỉ có một lượt vẽ.
+- Máy pha có bốn hình theo cấp `better_machine`. Mỗi cấp có màu riêng (`MACHINE_TIERS`). Cấp 2 có một phễu và đế thép. Cấp 3 có hai phễu, đế vàng và sao vàng. Cấp 4–6 giữ hình cấp 3.
+- Vùng bấm của máy và ghế giữ như hình từ code (`pickWhole` trong `shop.ts`).
+- Geometry của ghế và máy pha có thêm hình thô ở cuối. `drawRoughShadow` đổi `drawRange` để shadow map chỉ vẽ hình đó. Nhờ vậy, mức Cao không vẽ mẫu thật hai lần.
 - Ba lô ẩn ngay khi khách bắt đầu ngồi (`BACKPACK_DOWN` trong `rig.ts`) và hiện lại khi khách đã đứng hẳn. Lưng ghế mới hở, nên ba lô sẽ xuyên qua nếu còn hiện.
 - Service Worker giữ `.glb` trong cache như mọi file của bản build, kể cả khi máy đặt mức Thấp. Trang ở mức Thấp thì không xin file này.
 - Cách dựng lại mẫu: [media.md](media.md#mẫu-blender).

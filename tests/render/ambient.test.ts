@@ -1,4 +1,4 @@
-import { AdditiveBlending, Matrix4, Mesh, MeshBasicMaterial, PointLight, Scene } from 'three';
+import { AdditiveBlending, type Group, Matrix4, Mesh, MeshBasicMaterial, PointLight, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Quality } from '../../src/save/settings';
 import {
@@ -18,15 +18,18 @@ import {
   swayAngle,
   warmGlow,
 } from '../../src/render/scene/ambient';
+import { DEFAULT_PITCH, DEFAULT_YAW } from '../../src/render/scene/camera';
+import { shopModels } from '../../src/render/scene/models';
 import { lightingAt } from '../../src/render/street/layout';
 import { environmentEnabled } from '../../src/render/scene/environment';
 import { GLASS_MATERIAL } from '../../src/render/scene/parts';
 import { fillOf, LIGHT_BUDGET, lightingFor, P19_LIGHTING, totalLightOf } from '../../src/render/scene/renderer';
 import { ShopView } from '../../src/render/scene/shop';
 import { createNewGame } from '../../src/sim/state';
-import { buyUpgrade, nextUpgradeCost } from '../../src/sim/upgrades';
+import { buyUpgrade, getShopLayout, nextUpgradeCost } from '../../src/sim/upgrades';
 import type { GameState, UpgradeId, Weather } from '../../src/sim/types';
 import { ensureRetention } from '../../src/sim/retention';
+import { modelsFile } from './models-file';
 
 const QUALITIES: readonly Quality[] = ['low', 'medium', 'high'];
 
@@ -337,6 +340,49 @@ describe('ambient by quality', () => {
     ambient.update(state, 0, 0.016);
     expect(ambient.stats().steam).toBe(false);
     ambient.dispose();
+  });
+
+  it('shows the whole plume in front of the machine at every level of it, from code and from Blender (#266)', () => {
+    const models = shopModels(modelsFile());
+    // Towards the camera at its home angle, and the axes of the screen there.
+    const view = new Vector3(Math.cos(DEFAULT_PITCH) * Math.sin(DEFAULT_YAW), Math.sin(DEFAULT_PITCH), Math.cos(DEFAULT_PITCH) * Math.cos(DEFAULT_YAW));
+    const right = new Vector3(Math.cos(DEFAULT_YAW), 0, -Math.sin(DEFAULT_YAW));
+    const up = view.clone().cross(right);
+    const ray = new Raycaster();
+    for (const blender of [false, true]) {
+      const { shop, ambient, state, scene } = setup('medium');
+      if (blender) shop.useModels(models);
+      state.orders.push({ id: 1, customerId: 1, itemId: 'espresso', status: 'brewing', remaining: 2, staffId: null });
+      for (let level = 0; level <= 6; level++) {
+        state.upgrades.better_machine = level;
+        // Past the hop of a machine that was just bought.
+        for (let i = 0; i < 40; i++) shop.update(state, level, 0.1, 0);
+        const plume = shop.root.getObjectByName('machine-steam')!;
+        expect(getShopLayout(state).machines[0]!.kind).toBe('espresso');
+        const machine = (shop as unknown as { machines: Group }).machines.children[0] as Mesh;
+        let seen = 0;
+        for (let i = 0; i < 16; i++) {
+          ambient.update(state, 0, 0.1);
+          scene.updateMatrixWorld(true);
+          for (const puff of plume.children) {
+            if (!puff.visible) continue;
+            seen++;
+            const [centre, size] = [puff.getWorldPosition(new Vector3()), puff.getWorldScale(new Vector3()).x];
+            // The puff is dense to about half its radius.
+            for (const [x, y] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+              const from = centre.clone().addScaledVector(right, (x * size) / 4).addScaledVector(up, (y * size) / 4);
+              // From the camera to the puff: a puff inside a part of the machine counts too.
+              ray.set(from.addScaledVector(view, 20), view.clone().negate());
+              ray.far = 20;
+              expect(ray.intersectObject(machine).length, `level ${level}, Blender ${blender}, puff at ${centre.toArray().map((v) => v.toFixed(2))}`).toBe(0);
+            }
+          }
+        }
+        expect(seen).toBeGreaterThan(16);
+      }
+      ambient.dispose();
+      shop.dispose();
+    }
   });
 
   it('holds the pose while the game is paused', () => {

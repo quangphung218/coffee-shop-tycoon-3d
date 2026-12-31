@@ -244,6 +244,49 @@ describe('World.update with the game paused (#111)', () => {
       }
     });
 
+    /** People in `group` in the hair of Blender: the only loose mesh with colours in its vertices and a Lambert material. */
+    const combed = (scene: Scene, group: 'actors' | 'street'): number => {
+      let n = 0;
+      scene.getObjectByName(group)!.traverse((o) => {
+        const m = o as Mesh & { isSkinnedMesh?: boolean };
+        const mat = m.material as { type?: string; vertexColors?: boolean } | undefined;
+        if (m.isMesh && !m.isSkinnedMesh && mat?.type === 'MeshLambertMaterial' && mat.vertexColors) n++;
+      });
+      return n;
+    };
+
+    it('gives guests, walkers and who comes later the new hair, once its shader is ready', async () => {
+      network(good);
+      const { w, scene, compileAsync } = await world();
+      const state = game();
+      // Guests by the first hour; more in the next.
+      for (let i = 0; i < 90; i++) step(state, 1);
+      expect(state.customers.length).toBeGreaterThan(0);
+      w.update(state, 0);
+      await groundLoaded();
+      await settled();
+      let ready!: () => void;
+      const calls = compileAsync.mock.calls.length;
+      compileAsync.mockImplementationOnce(() => new Promise<void>((r) => (ready = r)));
+      w.loadModels();
+      await settled();
+      expect(compileAsync.mock.calls.length).toBe(calls + 1);
+      expect([combed(scene, 'actors'), combed(scene, 'street')]).toEqual([0, 0]);
+      expect(chairs(scene)).toBeNull();
+      ready();
+      await settled();
+      const [guests, walkers] = [combed(scene, 'actors'), combed(scene, 'street')];
+      expect(guests).toBeGreaterThan(0);
+      expect(walkers).toBeGreaterThan(0);
+      for (let i = 0; i < 90; i++) step(state, 1);
+      w.update(state, 0);
+      expect(combed(scene, 'actors')).toBeGreaterThan(guests);
+      w.setQuality('low');
+      expect([combed(scene, 'actors'), combed(scene, 'street')]).toEqual([0, 0]);
+      w.setQuality('medium');
+      expect(combed(scene, 'street')).toBe(walkers);
+    });
+
     it('asks for no file at Thấp, and for it once the setting goes up', async () => {
       const fetch = network(good);
       const { w, scene } = await world(800, 600, 'low');
@@ -297,6 +340,7 @@ describe('World.update with the game paused (#111)', () => {
       expect(warn).toHaveBeenCalledWith('models did not load', expect.any(Error));
       expect(error).not.toHaveBeenCalled();
       expect(chairs(scene)).toBeNull();
+      expect(combed(scene, 'street')).toBe(0);
       const before = render.mock.calls.length;
       w.update(state, 0);
       expect(render.mock.calls.length).toBe(before + 1);
@@ -320,17 +364,42 @@ describe('World.update with the game paused (#111)', () => {
       vi.restoreAllMocks();
     });
 
+    it('leaves a world alone that goes while the shader of the hair compiles', async () => {
+      network(good);
+      const { w, scene, compileAsync } = await world();
+      w.update(game(), 0);
+      await groundLoaded();
+      await settled();
+      let ready!: () => void;
+      compileAsync.mockImplementationOnce(() => new Promise<void>((r) => (ready = r)));
+      const mark = vi.spyOn(performance, 'mark');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      w.loadModels();
+      await settled();
+      w.dispose();
+      ready();
+      await settled();
+      // Nothing touches what is gone, so nothing fails either.
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+      expect(mark).not.toHaveBeenCalledWith('cst:models');
+      expect(chairs(scene)).toBeNull();
+      mark.mockRestore();
+    });
+
     it('leaves a world that is gone alone', async () => {
       let give!: (r: unknown) => void;
       network(() => new Promise((r) => (give = r)));
-      const { w, scene } = await world();
+      const { w, scene, compileAsync } = await world();
       const mark = vi.spyOn(performance, 'mark');
       w.update(game(), 0);
       w.loadModels();
       await settled();
       w.dispose();
+      compileAsync.mockClear();
       give(await good());
       await settled();
+      expect(compileAsync).not.toHaveBeenCalled();
       expect(mark).not.toHaveBeenCalledWith('cst:models');
       expect(chairs(scene)).toBeNull();
       mark.mockRestore();

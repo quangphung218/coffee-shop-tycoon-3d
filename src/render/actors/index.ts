@@ -86,6 +86,8 @@ export interface Actors {
   eachPerson(visit: (x: number, z: number, heading: number, sit: number) => void): void;
   /** Low quality drops the steam, keeps coins still and softens the bounce; higher ones add steam puffs and burst coins. */
   setQuality(quality: Quality): void;
+  /** Dresses everyone again, after useHairModels() (rig.ts). */
+  dress(): void;
   /** Force reduced motion on (true) or leave it to the OS media query (false). */
   setReducedMotion(reduce: boolean): void;
   /** Steam, coin bounce, bubble pop and body bounce are toned down (low quality or reduced motion). */
@@ -629,6 +631,10 @@ export function createActors(scene: Scene, options: ActorsOptions = {}): Actors 
       // Shared with the machine steam in AmbientView.
       setSteamQuality(q);
       for (const body of pool.all()) body.char.setDetail(q === 'low');
+    },
+
+    dress(): void {
+      for (const body of pool.all()) body.char.dressLoose();
     },
 
     setReducedMotion(reduce: boolean): void {
