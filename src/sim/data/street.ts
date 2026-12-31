@@ -138,12 +138,12 @@ export interface DayDemand {
  * 3-cup weeks, so keep the third digit.
  */
 export const STREET_GOAL_SHARES: Readonly<Record<StorySet, number>> = {
-  feast: 1.118,
+  feast: 1.115,
   rival: 1.117,
-  rush: 1.131,
-  'feast+rival': 1.108,
-  'feast+rush': 1.124,
-  'rival+rush': 1.132,
+  rush: 1.13,
+  'feast+rival': 1.106,
+  'feast+rush': 1.121,
+  'rival+rush': 1.129,
 };
 /** Hard asks for a little more: its guests and prices already take up to 3% off what the good player earns for the same size. */
 export const STREET_GOAL_DIFFICULTY: Readonly<Record<Difficulty, number>> = { easy: 0.85, normal: 1, hard: 1.02 };
