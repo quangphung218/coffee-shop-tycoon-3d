@@ -27,7 +27,10 @@ export async function withPreview(serve, open, use) {
     browser = await open();
     return await use(browser);
   } finally {
-    await browser?.close();
-    server?.kill();
+    try {
+      await browser?.close();
+    } finally {
+      server?.kill();
+    }
   }
 }

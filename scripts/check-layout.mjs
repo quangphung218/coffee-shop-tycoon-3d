@@ -327,6 +327,13 @@ async function startPreview() {
   throw new Error('vite preview did not start');
 }
 
+/** For a measurement with no settle() before it: the text now shown gets CI's widths, and the HUD two frames to fit them. */
+async function linuxText(page) {
+  if (FONTS !== 'linux') return;
+  await page.evaluate(linuxWidths);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
 /** Waits for the finite CSS animations (panel slide-in, report drop) to end, then two frames. */
 async function settle(page) {
   if (FONTS === 'linux') await page.evaluate(linuxWidths);
@@ -1026,6 +1033,11 @@ async function checkKhoShift(page, results, viewport) {
     );
   }
   await hideToasts.evaluate((el) => el.remove());
+  // Recorded no more: the next panels get CI's widths again (linuxWidths).
+  await page.evaluate(() => {
+    window.__shiftObserver.disconnect();
+    delete window.__shiftObserver;
+  });
   const short = await page.locator('#ui > .panel:not([hidden]) .foot-hint.reason-danger').count();
   const fails = [];
   if (cls > 0) fails.push(`CLS ${cls.toFixed(6)} > 0`);
@@ -1474,6 +1486,7 @@ async function checkGuestTags(browser, viewport, name, save, results) {
       await move();
       await cameraStill(page);
       await shot(page, `guests-${name}-${view}-${size}`);
+      await linuxText(page);
       const m = await page.evaluate(guestTagFaults, EPS);
       const fails = [...m.fails];
       if (both && m.tags.length !== 2) fails.push(`${m.tags.length} tags shown, expected 2`);
@@ -1490,6 +1503,7 @@ async function checkGuestLine(browser, viewport, save, results) {
   const { context, page } = await resumeSave(browser, viewport, save, '#ui > .guest-line:not([hidden])');
   try {
     await shot(page, `guest-line-${size}`);
+    await linuxText(page);
     const m = await page.evaluate((eps) => {
       const el = document.querySelector('#ui > .guest-line');
       const r = el.getBoundingClientRect();
@@ -1577,6 +1591,7 @@ async function checkGuestGift(browser, viewport, guest, save, results) {
       look();
     }, { line, toast });
     await shot(page, `gift-line-${guest}-${size}`);
+    await linuxText(page);
     add('Câu nói lúc tặng', await page.evaluate(giftFaults, { sel: line, min: 0, eps: EPS }));
     await page.locator(toast).waitFor({ timeout: 15_000 });
     // The pointer on a toast keeps it up; without this a slow machine (CI) sees it leave before the click.
@@ -1584,6 +1599,7 @@ async function checkGuestGift(browser, viewport, guest, save, results) {
     // Its entry animation scales the card.
     await page.locator(toast).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await shot(page, `gift-toast-${guest}-${size}`);
+    await linuxText(page);
     const m = await page.evaluate(giftFaults, { sel: toast, min: 44, eps: EPS });
     if (await page.evaluate(() => window.__giftBoth)) m.fails.push('the line and the toast show at the same time');
     add('Thông báo có quà', m);
@@ -2659,13 +2675,13 @@ const menuButton = (action) => `nav.w-menu [data-action="${action}"]:visible`;
 
 /**
  * Waits until the camera is in the shop and the HUD has slid in (#263, src/ui/core/opening.ts).
- * The way in takes 1.2 s, 2.35 s in a new game, and nothing is measured on it: a key ends it, as it
- * does for a player (watchSkip). F8 has no other use; the sim stands still until the camera is in.
+ * The way in takes 1.2 s, 2.35 s in a new game, and nothing is measured on it: a tap ends it, as it
+ * does for a player (watchSkip). Not a key: the hints of day 1 would name keys. The sim stands still until the camera is in.
  */
 async function inShop(page) {
   await page.waitForFunction(() => {
     const html = document.documentElement;
-    if (html.matches('.is-opening')) for (const type of ['keydown', 'keyup']) html.dispatchEvent(new KeyboardEvent(type, { key: 'F8', code: 'F8', bubbles: true, cancelable: true }));
+    if (html.matches('.is-opening')) for (const type of ['pointerdown', 'pointerup', 'click']) html.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true }));
     return !html.matches('.is-opening, .hud-in') && document.querySelector('.hud:not([hidden])');
   }, null, { timeout: 15_000 });
 }
@@ -2749,6 +2765,7 @@ async function checkContinueWaiting(browser, viewport, save, results) {
     await btn.click();
     await page.locator('nav.w-menu .menu-list [data-tapped] > .btn-prep').waitFor();
     await sleep(300);
+    await linuxText(page);
     const m = await page.evaluate(waitingProbe, { eps: EPS, before });
     const fails = [...m.fails, ...dots, ...(lifted ? [] : [`the :hover lift was not over after ${HOVER_MS / 1000} s`])];
     results.push({ viewport: size, screen: 'Màn hình chính: Tiếp tục chờ cảnh 3D', pass: fails.length === 0, detail: m.detail, fails });
@@ -3028,6 +3045,7 @@ async function checkOverwriteAsk(browser, viewport, save, results) {
     await box.waitFor();
     const text = (await box.textContent()) ?? '';
     const root = '.ui-screen:not([hidden]) .w-pause';
+    await linuxText(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const small = await page.evaluate(smallButtons, { root, target, eps: EPS });
     const fails = [...small.out];
@@ -3088,6 +3106,7 @@ async function checkA11ySettings(browser, viewport, save, results) {
     const sheet = '.ui-screen:not([hidden]) .settings-sheet';
     await page.locator(`${sheet} .assist-row:not([hidden])`).waitFor();
     await page.locator(`${sheet} input[data-setting="textSize"]`).first().scrollIntoViewIfNeeded();
+    await linuxText(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const small = await page.evaluate(smallButtons, { root: sheet, target, eps: EPS });
     const fails = [...small.out];
@@ -3160,6 +3179,7 @@ async function checkNewGameCustom(browser, viewport, results) {
     await page.locator(`${root} details.ng-custom > summary`).click();
     await page.locator(`${root} label.choice`, { has: page.locator('input[value="sandbox"]') }).click();
     await page.locator(`${root} input[name="seed"]`).waitFor();
+    await linuxText(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const small = await page.evaluate(smallButtons, { root, target, eps: EPS });
     const fails = [...small.out];
@@ -3186,6 +3206,7 @@ async function checkSceneLost(browser, viewport, save, results) {
     const dialogs = () => page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.checkVisibility()).map((d) => d.dataset.screen ?? d.querySelector('h2')?.textContent?.trim() ?? '?'));
     const root = '[data-screen="scene-lost"]:not([hidden]) .card';
     const layout = async (screen) => {
+      await linuxText(page);
       const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
       const { out, count } = await page.evaluate(smallButtons, { root, target, eps: EPS });
       const wrapped = await page.evaluate(
@@ -3257,6 +3278,7 @@ async function checkSandboxPause(browser, viewport, save, results) {
     await page.locator('.hud [data-action="pause"]').click();
     const root = '.ui-screen:not([hidden]) .w-pause';
     await page.locator(`${root} [data-action="sandbox-money"]`).waitFor();
+    await linuxText(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const small = await page.evaluate(smallButtons, { root, target, eps: EPS });
     const starts = await page.evaluate(lineStarts, { sel: `${root} [data-run]` });
@@ -3345,6 +3367,7 @@ async function checkLoadScreen(browser, viewport, save, results) {
     await page.locator(menuButton('load')).click();
     const root = '.ui-screen:not([hidden]) .w-wide';
     await page.locator(`${root} [data-group="import"] [data-action="import"]`).waitFor();
+    await linuxText(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const steps = [
       ['Tải game: Tải, Xuất file, Xoá, Nhập file', 'load', async () => {}],
@@ -3499,6 +3522,7 @@ async function checkResetButtons(browser, viewport, save, results) {
     // A phone held upright shows one notice at a time (#162): the other waits
     // until this one closes, so each is measured in its turn.
     const oneLine = await page.evaluate(() => matchMedia('(max-width: 640px) and (min-height: 501px)').matches);
+    await linuxText(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const measureReset = ({ actions, target, eps, only }) => {
       const fails = [];
@@ -3535,6 +3559,7 @@ async function checkResetButtons(browser, viewport, save, results) {
       const w = await page.evaluate(wrappedText, { sel, eps: EPS });
       wrapped.out.push(...w.out);
       wrapped.count += w.count;
+      await linuxText(page);
       const r = await page.evaluate(measureReset, { actions, target, eps: EPS, only: oneLine });
       lines.push(await page.locator('#ui > .toasts > .toast').count());
       m.fails.push(...r.fails);
@@ -3922,6 +3947,7 @@ async function checkWalkoutHint(browser, results) {
     }, null, { timeout: WALKOUT_WAIT_MS });
     // A hint that shows within the next seconds (the next one in line) is measured too.
     await page.waitForFunction(() => document.querySelector('#ui > .serve-hint')?.checkVisibility(), null, { timeout: 20_000 }).catch(() => {});
+    await linuxText(page);
     const m = await page.evaluate(({ eps }) => {
       const fails = [];
       const hint = document.querySelector('#ui > .serve-hint');
@@ -3932,10 +3958,10 @@ async function checkWalkoutHint(browser, results) {
       if (a && b && a.left < b.right - eps && b.left < a.right - eps && a.top < b.bottom - eps && b.top < a.bottom - eps) fails.push(`walkout count ${b.left.toFixed(0)},${b.top.toFixed(0)} ${b.width.toFixed(0)}×${b.height.toFixed(0)} on the serve hint ${a.left.toFixed(0)},${a.top.toFixed(0)} ${a.width.toFixed(0)}×${a.height.toFixed(0)}`);
       if (a && b) fails.push('serve hint and walkout count shown together');
       if (a && (a.left < -eps || a.right > innerWidth + eps)) fails.push(`serve hint ${a.left.toFixed(0)}..${a.right.toFixed(0)} outside 0..${innerWidth}`);
-      return { fails, text: a ? hint.textContent : count?.textContent ?? '', both: Boolean(a) };
+      return { fails, text: a ? hint.textContent : count?.textContent ?? '', both: Boolean(a), width: (a ?? b)?.width ?? 0 };
     }, { eps: EPS });
     if (m.both && !LR('hud.serveHint.walkedOut', { n: '\\d+' }).test(m.text)) m.fails.push(`serve hint "${m.text}" has no walkout count`);
-    results.push({ viewport: size, screen: '#160: serve hint và số khách bỏ đi', pass: m.fails.length === 0, detail: `"${m.text}"`, fails: m.fails });
+    results.push({ viewport: size, screen: '#160: serve hint và số khách bỏ đi', pass: m.fails.length === 0, detail: `"${m.text}", rộng ${m.width.toFixed(1)} px`, fails: m.fails });
   } finally {
     await context.close();
   }
@@ -3961,6 +3987,7 @@ async function checkKeyHints(browser, { touch, ...viewport }, results) {
     const page = await context.newPage();
     const check = async (screen, root) => {
       await page.locator(root).waitFor();
+      await linuxText(page);
       const m = await page.evaluate((root) => {
         const hints = [...document.querySelector(root).querySelectorAll('.key-hint, kbd')];
         const name = (el) => (el.textContent ?? '').trim().slice(0, 40);
@@ -4188,8 +4215,10 @@ async function checkDelivery(browser, viewport, save, results, { lines, full }) 
     page.setDefaultTimeout(10_000);
     await page.goto(URL_BASE);
     await page.locator('#scene.is-ready').waitFor({ timeout: 60_000 });
+    await linuxText(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const probe = async (screen, sel, texts, clear) => {
+      await linuxText(page);
       const fails = await page.evaluate(noticeProbe, { sel, texts, clear, target, eps: EPS });
       results.push({ viewport: size, screen, pass: fails.length === 0, detail: `nút ≥ ${target} px, chữ đủ`, fails });
       await shot(page, `update-${screen.replace(/[^a-z0-9]+/gi, '-')}-${size}-${LOCALE}-${TEXT_SIZE}`);
@@ -4411,6 +4440,7 @@ async function checkDayOneHire(browser, viewport, save, results) {
   const size = `${viewport.width}×${viewport.height}`;
   const { context, page } = await resumeSave(browser, viewport, save, '.toast [data-action="hire-tip"]');
   try {
+    await linuxText(page);
     const target = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--size-target')) || 44);
     const add = async (screen, fails) => {
       results.push({ viewport: size, screen, pass: fails.length === 0, detail: `nút ≥ ${target} px, chữ đủ, không cần cuộn`, fails });

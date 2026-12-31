@@ -81,6 +81,12 @@ describe('withPreview', () => {
     expect(log).toEqual(['server stopped']);
   });
 
+  it('stops the server when the browser does not close', async () => {
+    const { log, serve } = setup();
+    await expect(withPreview(serve, async () => ({ close: () => Promise.reject(new Error('gone')) }), async () => 1)).rejects.toThrow('gone');
+    expect(log).toEqual(['server stopped']);
+  });
+
   it('stops both after the run, also after one that throws', async () => {
     const { log, serve, open } = setup();
     expect(await withPreview(serve, open, async () => 7)).toBe(7);
