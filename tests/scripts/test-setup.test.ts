@@ -22,6 +22,8 @@ describe('files that share modules', () => {
       'globalThis.localStorage = storage;',
       "const m = await import('../../src/save/save');",
       "Object.defineProperty(document, 'hidden', {});",
+      "process.env.TZ = 'UTC';",
+      'HTMLElement.prototype.animate = () => animation;',
     ]) {
       expect(sharesModules(`import { it } from 'vitest';\n${line}\n`), line).toBe(false);
     }
@@ -45,6 +47,22 @@ describe('files that share modules', () => {
 });
 
 describe('npm run test:changed', () => {
+  it('runs every test that imports a changed helper, from its own folder, another one or through a helper', () => {
+    const tests = new Map([
+      ['tests/ui/menuButton.ts', 'export const press = 1;'],
+      ['tests/ui/menuPage.ts', "import { press } from './menuButton';"],
+      ['tests/ui/near.test.ts', "import { press } from './menuButton';"],
+      ['tests/ui/far.test.ts', "import { open } from './menuPage';"],
+      ['tests/save/away.test.ts', "import { press } from '../ui/menuButton.ts';"],
+      ['tests/save/menuButton.test.ts', "import { x } from './menuButton';"],
+      ['tests/integration/long.test.ts', "// @long-game\nimport { press } from '../ui/menuButton';"],
+    ]);
+    expect(nearTests(['tests/ui/menuButton.ts'], tests)).toEqual({
+      run: ['tests/ui/near.test.ts', 'tests/ui/far.test.ts', 'tests/save/away.test.ts'],
+      skipped: ['tests/integration/long.test.ts'],
+    });
+  });
+
   it('names a file the way tests do', () => {
     expect(nameInTests('src/sim/week.ts')).toBe('sim/week');
     expect(nameInTests('src/ui/panels/panels.css')).toBe('panels.css');
@@ -63,5 +81,8 @@ describe('npm run test:changed', () => {
     expect(nearTests(['src/sim/week.ts', 'docs/deploy.md'], tests)).toEqual({ run: ['tests/sim/week.test.ts'], skipped: ['tests/integration/long.test.ts'] });
     expect(nearTests(['tests/integration/long2.test.ts'], tests)).toEqual({ run: ['tests/integration/long2.test.ts'], skipped: [] });
     expect(nearTests([], tests)).toEqual({ run: [], skipped: [] });
+    // What loads before every test runs them all; its own test does not.
+    expect(nearTests(['tests/setup/locales.ts'], tests).run).toEqual(['tests/sim/week.test.ts', 'tests/sim/weekly.test.ts', 'tests/ui/other.test.ts']);
+    expect(nearTests(['tests/setup/page.test.ts'], tests).run).toEqual([]);
   });
 });

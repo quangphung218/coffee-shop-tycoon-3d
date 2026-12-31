@@ -25,12 +25,25 @@ describe('CI workflow (.github/workflows/check.yml)', () => {
     expect(wf).not.toMatch(/pull_request_target|workflow_run/);
   });
 
-  it('installs from the lockfile and runs npm run check, the documented gate', () => {
-    const wf = code(read('.github/workflows/check.yml'));
-    const runs = [...wf.matchAll(/- run: (.+)$/gm)].map((m) => m[1]!.trim());
-    expect(runs).toEqual(['npm ci', 'npm run check']);
+  /** One job of the workflow, from its name to the next job. */
+  const jobOf = (name: string): string => new RegExp(`^ {2}${name}:\\n(?:(?: {4}.*)?\\n)+`, 'm').exec(`${code(read('.github/workflows/check.yml'))}\n`)?.[0] ?? '';
+  const runsOf = (name: string): string[] => [...jobOf(name).matchAll(/run: (.+)$/gm)].map((m) => m[1]!.trim());
+
+  it('installs from the lockfile and runs every step of npm run check, the documented gate', () => {
     const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
     expect(pkg.scripts.check).toBe('tsc --noEmit && vitest run && vite build && node scripts/check-dist.mjs');
+    expect(runsOf('build')).toEqual(['npm ci', 'npx tsc --noEmit', 'npx vite build', 'node scripts/check-dist.mjs']);
+    expect(runsOf('test')).toEqual(['npm ci', 'npx vitest run --shard=${{ matrix.part }}/4']);
+    // Each part once, and as many parts as the command divides by: no test is left out.
+    expect(jobOf('test')).toMatch(/^ {8}part: \[1, 2, 3, 4\]$/m);
+    expect(jobOf('build') + jobOf('test')).not.toMatch(/continue-on-error|\bif:|exclude:/);
+  });
+
+  it('is red as `check`, the name main requires, unless the build and every test part passed', () => {
+    const check = jobOf('check');
+    expect(check).toMatch(/^ {4}if: always\(\)\n {4}needs: \[build, test\]$/m);
+    expect(check).toMatch(/^ {6}- if: needs\.build\.result != 'success' \|\| needs\.test\.result != 'success'\n {8}run: exit 1$/m);
+    expect(check).not.toMatch(/continue-on-error/);
   });
 
   it('has a read-only token, no secrets, and actions pinned to a commit', () => {

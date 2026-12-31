@@ -4,7 +4,7 @@ Trang này ghi thời gian trước và sau, và cách kiểm bộ đo mới có
 
 ## 1. Thời gian trên CI
 
-Mỗi job đo 1.246 phép. Thời gian tính cả cài đặt và build.
+Mỗi job đo 1.246 phép (1.248 từ PR #297). Thời gian tính cả cài đặt và build.
 
 | Job | Bộ cũ (`2c68245`) | Không vẽ 3D (`4874d2d`) | 6 phần cùng lúc (`956394b`) | Bỏ đoạn đi vào quán (`972be77`) |
 | --- | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ Bốn lượt CI của bộ mới được so từng hàng với bộ cũ, ở c
 Hai phép đo giờ luôn đo một trạng thái cố định. Trước đây trạng thái phụ thuộc tốc độ máy:
 
 - "Rail: mở cửa" luôn đo lúc có cả thông báo và gợi ý phục vụ.
-- "Việc P27" luôn đo lúc sắp hết ly, là lúc bước nhập hàng có chữ dài nhất. Bước nhập hàng khi đủ ly do phần `prep` đo.
+- "Việc P27" luôn đo lúc sắp hết ly, là lúc bước nhập hàng có chữ dài nhất. Bước nhập hàng khi đủ ly do phần `prep` đo, sau khi bấm Nhập gợi ý (thêm ở PR #297).
 
 Phép đo nhãn khách có tên từng phụ thuộc đồng hồ của máy, ở cả bộ cũ. Script giữ phím xoay trong 600 ms, nên camera xoay nhiều hơn khi máy bận. Nhãn lệch tới 77 px giữa hai lượt, và một lượt CI đã đỏ vì lệch 1 px. Giờ mỗi khung hình là 1/60 giây và phím được giữ theo số khung hình. Hai lượt liên tiếp cho cùng 72 vị trí.
 

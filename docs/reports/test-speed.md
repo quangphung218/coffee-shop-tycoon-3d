@@ -11,7 +11,7 @@ Máy của GitHub Actions chênh nhau tới 1,9 lần. Vì vậy mỗi lượt �
 | Trước, 5 lượt CI | 303, 332, 403, 442, 643 giây | 303, 301, 302, 315, 343 giây |
 | Sau, 3 lượt CI | 426, 352, 446 giây | 253, 251, 255 giây |
 
-Thời gian giảm khoảng 17 %. Mục tiêu 3 phút chưa đạt. Muốn đạt phải chia shard trong `.github/workflows/check.yml`.
+Thời gian giảm khoảng 17 %. `check.yml` chạy bộ test thành bốn phần cùng lúc.
 
 ## Đã đổi gì
 

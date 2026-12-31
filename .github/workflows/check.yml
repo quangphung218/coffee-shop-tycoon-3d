@@ -1,5 +1,6 @@
 # The gate CLAUDE.md asks for before every commit, run on every PR and on main:
-# `npm run check` = tsc --noEmit → vitest run → vite build.
+# `npm run check` = tsc --noEmit → vitest run → vite build → check-dist, here on
+# five machines at a time (build, test 1–4) with one result, `check`.
 # Long or GPU runs (sim:long, perf:frames, media) stay local; layout runs on UI PRs (#175).
 name: check
 
@@ -17,9 +18,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  # Types, the build and the size of dist/: `npm run check` without its tests.
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       # Actions pinned to a commit; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,7 +33,39 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npx tsc --noEmit
+      - run: npx vite build
+      - run: node scripts/check-dist.mjs
+
+  # Every test runs in exactly one of the four parts; one machine took over 4 minutes.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --shard=${{ matrix.part }}/4
+
+  # The name main requires. Red unless the build and every test part passed:
+  # a part that failed, was cancelled or did not run is not a pass.
+  check:
+    if: always()
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: needs.build.result != 'success' || needs.test.result != 'success'
+        run: exit 1
 
   # #175: npm run layout on pull requests that touch the UI. Phone and tablet
   # layout bugs reached main 10 times because the suite ran only on the
@@ -63,7 +97,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --name-only "$BASE" HEAD | grep -qE '^(src/ui/|src/i18n/|index\.html$|scripts/check-layout\.mjs$|scripts/lib/)'; then
+          # On its own line: an error of git must stop the job, not read as "no UI change".
+          CHANGED=$(git diff --name-only "$BASE" HEAD)
+          if printf '%s\n' "$CHANGED" | grep -qE '^(src/ui/|src/i18n/|index\.html$|scripts/check-layout\.mjs$|scripts/lib/)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "No change under src/ui, src/i18n, index.html, scripts/check-layout.mjs or scripts/lib: layout skipped."

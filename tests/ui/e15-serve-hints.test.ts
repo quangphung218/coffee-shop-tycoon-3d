@@ -104,7 +104,14 @@ describe('E-15 day-1 serving hints', () => {
         until(s, () => shownHint(root) !== null && hintEl(root).style.left === `${left}px`, 30);
         expect(hintEl(root).style.left).toBe(`${left}px`);
       }
+      // The text is wider once Nunito takes over: the width is read again.
+      hintAt = { x: 380, y: 200 };
+      Object.defineProperty(hintEl(root), 'offsetWidth', { configurable: true, value: 338 });
+      document.documentElement.classList.add('nunito-late');
+      until(s, () => hintEl(root).style.left === `${390 - 169 - HINT_EDGE}px`, 30);
+      expect(hintEl(root).style.left).toBe(`${390 - 169 - HINT_EDGE}px`);
     } finally {
+      document.documentElement.classList.remove('nunito-late');
       hintAt = { x: 100, y: 200 };
     }
   });

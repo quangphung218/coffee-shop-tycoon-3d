@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { noDraw, skipDrawing } from '../../scripts/lib/browser.mjs';
 import { pickJobs } from '../../scripts/lib/jobs.mjs';
-import { PARTS_OF, UI_FILES, partsFor } from '../../scripts/lib/layout-parts.mjs';
+import { PARTS_OF, UI_FILES, localeFor, partsFor } from '../../scripts/lib/layout-parts.mjs';
 import { withPreview } from '../../scripts/lib/preview.mjs';
 
 const FS_MODULE = 'node:fs';
@@ -29,9 +29,85 @@ describe('the parts of a changed file', () => {
   });
 
   it('joins the parts of several files and leaves out what draws no UI', () => {
-    expect(partsFor(['src/ui/screens/sceneLost.ts', 'src/ui/highExpiry.ts', 'src/sim/day.ts', 'docs/media.md'])).toEqual(['lost', 'reset']);
+    expect(partsFor(['src/ui/screens/sceneLost.ts', 'src/ui/hud/guestTags.ts', 'src/sim/day.ts', 'docs/media.md'])).toEqual(['lost', 'guests']);
     expect(partsFor(['src/sim/day.ts'])).toEqual([]);
     expect(partsFor(['src/ui/report/report.css'])).toEqual(expect.arrayContaining(['report', 'guests:report', 'landscape:report']));
+  });
+
+  // Each of these left a red part out once (review of #295).
+  it.each([
+    ['src/i18n/vi/hud.ts', 'guests:gift'],
+    ['src/i18n/en/hud.ts', 'hire'],
+    ['src/ui/hud/hud.ts', 'guests:gift'],
+    ['src/ui/hud/panels.ts', 'hire'],
+    ['src/ui/panels/menu.ts', 'small:panels'],
+    ['src/ui/panels/widgets.ts', 'report'],
+    ['src/ui/panels/widgets.ts', 'p25'],
+  ])('%s runs %s', (file, part) => {
+    expect(FILES).toContain(file);
+    expect(partsFor([file])).toContain(part);
+  });
+
+  /** Left out on purpose: what the importer takes is no more than this. CI measures it. */
+  const SHORT = {
+    'src/ui/hud/hud.ts': 'names of events and weather, one line about debt',
+    'src/ui/hud/events.ts': 'names of unlocked things',
+    'src/ui/hud/panels.ts': 'registerPanel, which draws nothing',
+    'src/ui/panels/menu.ts': 'one-line messages and the New badge',
+    'src/ui/panels/staff.ts': 'one line: the high wage ended',
+    'src/ui/panels/styles.ts': 'the id of the panel',
+    'src/ui/panels/tasks.ts': 'the name and value of a mission',
+    'src/ui/panels/street.ts': 'a number of days and a yes or no',
+    'src/ui/screens/sceneLost.ts': 'a screen of its own, measured by lost',
+  } as Record<string, string>;
+  /** They import every screen to open it. */
+  const OPENERS = ['src/ui/panels/index.ts', 'src/ui/screens/game.ts'];
+
+  it('has the parts of every screen that draws with the file', () => {
+    const missing: string[] = [];
+    const used = new Set<string>();
+    let pairs = 0;
+    for (const user of FILES.filter((f) => f.startsWith('src/ui/') && f.endsWith('.ts') && !OPENERS.includes(f))) {
+      const parts = partsFor([user]);
+      if (!parts) continue;
+      for (const [, path] of read(user).matchAll(/^(?:import|export) (?!type )[^;]*?from '(\.[^']+)';/gm)) {
+        const file = `${new URL(path!, `http://x/${user}`).pathname.slice(1)}.ts`;
+        if (!file.startsWith('src/ui/')) continue;
+        expect(FILES, `${user} imports ${file}`).toContain(file);
+        pairs += 1;
+        const own = partsFor([file]);
+        const left = own ? parts.filter((p) => !own.includes(p)) : [];
+        if (!left.length) continue;
+        if (SHORT[file]) used.add(file);
+        else missing.push(`${file} is drawn by ${user}: add ${left.join(', ')}`);
+      }
+    }
+    expect(missing).toEqual([]);
+    expect(pairs).toBeGreaterThan(50);
+    expect([...used].sort(), 'an exception nothing needs').toEqual(Object.keys(SHORT).sort());
+  });
+
+  it('measures the restock step before and after the restock, in the language it picked', () => {
+    expect(SCRIPT).toContain("'Việc: Chuẩn bị ngày 1, đã nhập đủ'");
+    expect(SCRIPT).toMatch(/^const LOCALE = ASKED_LOCALE \?\? TEXTS\.locale;$/m);
+  });
+
+  it('measures in the language of the changed texts, and says when the other one needs a run', () => {
+    expect(localeFor(['src/i18n/en/report.ts', 'src/ui/report/report.ts'])).toEqual({ locale: 'en', both: false });
+    expect(localeFor(['src/i18n/en.ts'])).toEqual({ locale: 'en', both: false });
+    expect(localeFor(['src/i18n/vi/report.ts', 'src/i18n/en/report.ts'])).toEqual({ locale: 'vi', both: true });
+    expect(localeFor(['src/i18n/viStreet.ts'])).toEqual({ locale: 'vi', both: false });
+    expect(localeFor(['src/ui/report/report.ts'])).toEqual({ locale: 'vi', both: false });
+  });
+
+  it('stops the CI job when git cannot tell what changed', () => {
+    expect(read('.github/workflows/check.yml')).toMatch(/^ {10}CHANGED=\$\(git diff --name-only "\$BASE" HEAD\)$/m);
+  });
+
+  it('measures the guests at every size of GUEST_VIEWPORTS', () => {
+    const sizes = /const GUEST_VIEWPORTS = \[(.+)\];/.exec(SCRIPT)![1]!.match(/width:/g)!.length;
+    const used = [...SCRIPT.matchAll(/runGuests\(browser, GUEST_VIEWPORTS\[(\d)\]/g)].map((m) => Number(m[1]));
+    expect(used).toEqual(Array.from({ length: sizes }, (_, i) => i));
   });
 
   it('counts the same files as CI does', () => {
@@ -109,10 +185,11 @@ describe('guest tags', () => {
     expect(body).not.toMatch(/delay:|sleep\(/);
   });
 
-  it('measures once the final font is in and the game has read the tags again', () => {
+  it('measures once the final font is in, and leaves it to the game to read the tags again', () => {
     const font = body.indexOf(".matches('.has-nunito, .nunito-late')");
     expect(font).toBeGreaterThan(0);
-    expect(body.indexOf('await rereadTags(page);')).toBeGreaterThan(font);
-    expect(body.indexOf('guestTagFaults')).toBeGreaterThan(body.indexOf('await rereadTags(page);'));
+    expect(body.indexOf('guestTagFaults')).toBeGreaterThan(font);
+    // A nudge from the script would hide a tag that keeps the size of the first font.
+    expect(body).not.toContain('rereadTags');
   });
 });

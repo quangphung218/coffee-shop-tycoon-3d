@@ -155,9 +155,13 @@ export function createGuestTags(locate?: LocateGuest, now: () => number = () => 
   let lineKey = '';
   const sizes = new WeakMap<HTMLElement, { key: string; width: number; height: number }>();
 
-  /** Size of an element with this text, read again only when the text or the text size changes. */
+  /**
+   * Size of an element with this text, read again only when the text, the text
+   * size or the font changes. The class of <html> says when Nunito takes over
+   * (nunitoInShop); document.fonts is "loaded" before that.
+   */
   function sizeOf(el: HTMLElement): { width: number; height: number } {
-    const key = `${el.className}|${el.textContent}|${document.documentElement.dataset.textSize ?? ''}|${document.fonts?.status ?? ''}|${el.parentElement?.clientWidth ?? 0}`;
+    const key = `${el.className}|${el.textContent}|${document.documentElement.dataset.textSize ?? ''}|${document.documentElement.className}|${document.fonts?.status ?? ''}|${el.parentElement?.clientWidth ?? 0}`;
     let size = sizes.get(el);
     if (size?.key !== key) {
       size = { key, width: el.offsetWidth, height: el.offsetHeight };
