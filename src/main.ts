@@ -168,6 +168,7 @@ function start(canvas: HTMLCanvasElement, ui: HTMLElement, storage: StorageLike,
         audio.play('doorbell');
         return true;
       },
+      settled: () => document.getElementById('bulbs') === null,
       // The HUD could not take the focus while it was hidden.
       arrived: () => game?.focusShop(),
     });

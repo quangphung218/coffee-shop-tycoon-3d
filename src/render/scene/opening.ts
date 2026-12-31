@@ -36,7 +36,14 @@ const SKY_Z = -14;
 /** Metres over the ground at which the sky has its high colour. */
 const SKY_FADE = 9;
 const SKY = { day: [0xffd9b0, 0xa9d6e8], evening: [0xf29a7a, 0x3a3f78] } as const;
-const BULBS_EACH_SIDE = 9;
+export const BULBS = 18;
+/** Neighbour rows of the roof overlap; every other one lies this much higher, or both would be drawn in one plane, m. */
+const ROW_STEP = 0.012;
+
+/** Where bulb `i` hangs: metres to the right of the door and over the ground. From the door outwards, right and left in turn: index.html lights its bulbs in this order at these places. */
+export const bulbSpot = (i: number): { x: number; y: number } => ({ x: (i % 2 ? -1 : 1) * (1.45 + (i >> 1) * 0.38), y: 2.12 - ((i >> 1) % 2) * 0.05 });
+/** The bulbs hang this far out of the wall. */
+export const BULB_OUT = 0.3;
 
 export const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 export const smooth = (v: number): number => {
@@ -62,7 +69,7 @@ function gable(x: number, back: number, front: number): BufferGeometry {
 }
 
 /** The roof over the building, its front edge behind the sign, which it passes on the way up. */
-function roofParts(layout: ShopLayout): { solid: BufferGeometry; glass: BufferGeometry } {
+export function roofParts(layout: ShopLayout): { solid: BufferGeometry; glass: BufferGeometry } {
   const room = buildingArea(layout);
   const back = room.minZ - WALL_THICKNESS;
   const front = room.maxZ + WALL_THICKNESS - 0.4;
@@ -74,7 +81,7 @@ function roofParts(layout: ShopLayout): { solid: BufferGeometry; glass: BufferGe
   const parts: BufferGeometry[] = [];
   for (let i = 0; i < ROOF_ROWS; i++) {
     const t = (i + 0.5) / ROOF_ROWS;
-    const y = WALL_HEIGHT + t * ROOF_HEIGHT;
+    const y = WALL_HEIGHT + t * ROOF_HEIGHT + (i % 2) * ROW_STEP;
     const color = ROOF_COLORS[i % 2]!;
     parts.push(part(box(width, 0.08, row), color, cx, y, front - t * half, 0, tilt), part(box(width, 0.08, row), color, cx, y, back + t * half, 0, -tilt));
   }
@@ -215,8 +222,10 @@ export class OpeningView {
     set(this.box, boxParts(layout.door.x));
     const front = buildingArea(layout).maxZ + WALL_THICKNESS;
     const bulbs: BufferGeometry[] = [];
-    for (const side of [-1, 1])
-      for (let i = 0; i < BULBS_EACH_SIDE; i++) bulbs.push(part(new IcosahedronGeometry(0.055, 0), PALETTE.bulb, layout.door.x + side * (1.45 + i * 0.42), 2.12 - (i % 2) * 0.05, front + 0.3));
+    for (let i = 0; i < BULBS; i++) {
+      const { x, y } = bulbSpot(i);
+      bulbs.push(part(new IcosahedronGeometry(0.055, 1), PALETTE.bulb, layout.door.x + x, y, front + BULB_OUT));
+    }
     set(this.bulbs, merge(bulbs));
     const pool = (x: number, w: number): BufferGeometry => new PlaneGeometry(w, 2.6).rotateX(-Math.PI / 2).translate(x, 0.02, front + 1.4);
     set(this.glow, merge([pool(layout.door.x, 2.4), pool(layout.door.x - 3.2, 2), pool(layout.door.x + 3.2, 2)]));

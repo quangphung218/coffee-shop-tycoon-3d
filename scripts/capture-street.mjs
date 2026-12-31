@@ -1,30 +1,33 @@
 #!/usr/bin/env node
-// Draws the two still pictures behind the Main Menu (#263) from the real 3D
-// scene: public/street-day.webp (10:00) and public/street-evening.webp (19:00).
+// Draws the still pictures behind the Main Menu (#263) from the real 3D scene:
+// public/street-day.webp (10:00) and public/street-evening.webp (19:00) for a
+// screen held upright, and the same with -wide for one on its side.
 //
 //   npm run media:street            (builds first)
 //
 // Run it again after a change to the look of the shop or the street: it shoots
 // the street view behind the menu of a save (src/render/scene/opening.ts), so
 // the live scene takes the picture's place without a jump. Each file is the
-// best WebP quality that fits MAX_BYTES; the script fails when none does.
+// best WebP quality that fits its limit; the script fails when none does.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchBrowser } from './lib/browser.mjs';
 import { PORT, ROOT, newContext, openMenu, progress, sleep, startPreview, urlFor } from './lib/capture.mjs';
 import { loadSim, playToScene, saveText } from './lib/saves.mjs';
 
-/** Size of the files, px. The door is in the middle, which index.html counts on. */
-export const SIZE = { width: 900, height: 1200 };
-/** Most bytes of one file (#263). */
-export const MAX_BYTES = 20 * 1024;
 /** Drawn larger by this, then scaled down. */
 const SUPERSAMPLE = 2;
-/** Where the picture has the door (#street-door in index.html) and how large it is: px. */
-const FRAME = { x: 450, y: 588, perMetre: 98 };
+/**
+ * Size of a file (px), its most bytes, and where it has the door (#street-door in index.html) and how large a metre is
+ * (px). index.html places the files by these numbers.
+ */
+const UPRIGHT = { width: 900, height: 1200, maxBytes: 20 * 1024, door: { x: 450, y: 588, perMetre: 98 } };
+const WIDE = { width: 2060, height: 840, maxBytes: 40 * 1024, door: { x: 1300, y: 340, perMetre: 100 } };
 const PICTURES = [
-  { file: 'street-day.webp', minute: 10 * 60 },
-  { file: 'street-evening.webp', minute: 19 * 60 },
+  { file: 'street-day.webp', minute: 10 * 60, shape: UPRIGHT },
+  { file: 'street-evening.webp', minute: 19 * 60, shape: UPRIGHT },
+  { file: 'street-day-wide.webp', minute: 10 * 60, shape: WIDE },
+  { file: 'street-evening-wide.webp', minute: 19 * 60, shape: WIDE },
 ];
 
 /**
@@ -58,8 +61,8 @@ function hideMovers() {
   window.__THREE_DEVTOOLS__ = hook;
 }
 
-/** The PNG as a WebP of SIZE: the highest quality that fits MAX_BYTES. */
-async function encode(browser, png) {
+/** The PNG as a WebP of `shape`: the highest quality that fits its limit. */
+async function encode(browser, png, { width, height, maxBytes }) {
   const page = await browser.newPage();
   try {
     return await page.evaluate(
@@ -80,7 +83,7 @@ async function encode(browser, png) {
         }
         return null;
       },
-      { src: `data:image/png;base64,${png.toString('base64')}`, ...SIZE, max: MAX_BYTES },
+      { src: `data:image/png;base64,${png.toString('base64')}`, width, height, max: maxBytes },
     );
   } finally {
     await page.close();
@@ -91,21 +94,22 @@ const mods = await loadSim(ROOT);
 const server = await startPreview(ROOT, PORT);
 const browser = await launchBrowser({ log: progress, requireGpu: true });
 try {
-  for (const { file, minute } of PICTURES) {
+  for (const { file, minute, shape } of PICTURES) {
+    const { width, height, door } = shape;
     const state = playToScene(mods, { weather: 'sunny', minute });
     // The sign stays empty: the name goes on it in HTML (slice 4 of #263).
     state.shopName = '\u200b';
     // Nobody in the picture and nothing on the road: they move in the live scene.
     state.customers = [];
     const save = saveText(mods.save, state);
-    const context = await newContext(browser, { viewport: SIZE, deviceScaleFactor: SUPERSAMPLE, reducedMotion: 'reduce', settings: { quality: 'high' } });
+    const context = await newContext(browser, { viewport: { width, height }, deviceScaleFactor: SUPERSAMPLE, reducedMotion: 'reduce', settings: { quality: 'medium' } });
     await context.addInitScript(({ key, text }) => localStorage.setItem(key, text), save);
     await context.addInitScript(hideMovers);
     const page = await context.newPage();
     await openMenu(page, urlFor(PORT));
     await page.addStyleTag({
       content: `#ui, .street-art > :not(#street-door), .bulbs { display: none !important; } #scene { transition: none !important; }
-        #street-door { position: fixed !important; left: ${FRAME.x}px !important; top: ${FRAME.y}px !important; width: ${FRAME.perMetre}px !important; }
+        #street-door { position: fixed !important; left: ${door.x}px !important; top: ${door.y}px !important; width: ${door.perMetre}px !important; }
         .street-art { transform: none !important; translate: none !important; }`,
     });
     await page.locator('#scene.is-ready').waitFor();
@@ -113,8 +117,8 @@ try {
     const png = await page.screenshot();
     await context.close();
     if (process.env.STREET_PNG) writeFileSync(join(process.env.STREET_PNG, file.replace('webp', 'png')), png);
-    const out = await encode(browser, png);
-    if (!out) throw new Error(`${file}: over ${MAX_BYTES} bytes at the lowest quality`);
+    const out = await encode(browser, png, shape);
+    if (!out) throw new Error(`${file}: over ${shape.maxBytes} bytes at the lowest quality`);
     writeFileSync(join(ROOT, 'public', file), Buffer.from(out.data, 'base64'));
     progress(`ok public/${file} ${(out.bytes / 1024).toFixed(1)} kB, quality ${out.quality.toFixed(2)}`);
   }
