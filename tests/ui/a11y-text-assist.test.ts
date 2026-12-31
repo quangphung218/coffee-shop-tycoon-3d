@@ -64,8 +64,8 @@ describe('#137 Cỡ chữ', () => {
   it('scales every font size token by --font-scale (100 % without it)', () => {
     const tokens = readCss('../../src/ui/styles/tokens.css');
     const sizes = [...tokens.matchAll(/(--font-size-[\w-]+):\s*([^;]+);/g)];
-    // 13, and the eight that a large screen scales too (--px, QA-007).
-    expect(sizes.length).toBe(21);
+    // 13, and those again that a large screen scales too (--px, QA-007), aliases included for the HUD and the reports.
+    expect(sizes.length).toBe(26);
     for (const [, name, value] of sizes) {
       if (/^var\(--font-size-/.test(value!)) continue;
       expect(value, name).toMatch(/^calc\((\d+px|\d+ \* var\(--px\)) \* var\(--font-scale, 1\)\)$/);

@@ -131,7 +131,10 @@
 // top, also with the rows open; Menu, Nhân viên and Kho; then Tổng kết tuần.
 // QA-001 and QA-007 (part "menu"): on a wide screen the card leaves the door
 // free, and from 1920 px on its text is larger; menu, HUD and day report are
-// measured at LARGE_VIEWPORTS too.
+// measured at LARGE_VIEWPORTS too. At the rush of an event day the HUD hides
+// none of its words there and in a maximised browser (1920×945), where the
+// report does not scroll at Cỡ chữ Nhỏ; the lines over the menu card start on
+// the screen in a low window (MENU_STATUS_VIEWPORTS).
 // LAYOUT_ONLY (day, hud, event, p25, p27, prep, styles, challenge, consent, report, guests, menu, reset, small, landscape, rail, lost, update, hire, street, comma-separated) runs those parts
 // only and LAYOUT_DAY_WIDTHS (e.g. 390) narrows the day runs, so a long run
 // can be split; the default runs everything. A part name that does not exist
@@ -183,6 +186,8 @@ const LARGE_VIEWPORTS = [
   { width: 1920, height: 1080 },
   { width: 2560, height: 1440 },
 ];
+/** A maximised browser on a Full HD screen: the screen less the system's bars and the browser's own (1920×945). */
+const MAXIMISED = { width: 1920, height: 945 };
 /** Dock panels in dock order (src/ui/panels/index.ts PREP_PANELS). */
 const PANELS = [
   ['tasks', 'Việc'],
@@ -702,6 +707,7 @@ const loadTree = () =>
     challenges: '/src/sim/challenges.ts',
     week: '/src/sim/week.ts',
     weekData: '/src/sim/data/week.ts',
+    levels: '/src/sim/data/levels.ts',
   });
 
 /**
@@ -756,6 +762,44 @@ function secondBaristaSave(mods) {
   const key = peek.lastReport?.suggestions[0]?.message?.key;
   if (key !== 'report.tip.hireSecondBarista') throw new Error(`the report opens with ${key ?? 'no tip'}, expected report.tip.hireSecondBarista`);
   return saveText(mods.save, state, FIXED_NOW);
+}
+
+/** Desktops with the larger UI (QA-007), where the HUD still says every word it says at 1440 px. */
+const HUD_WORDS_VIEWPORTS = [...LARGE_VIEWPORTS, MAXIMISED];
+
+/** Autosave at 11:30 of an EVENT day in week 2 with the longest late-game values: the widest the HUD gets. */
+function rushSave(mods) {
+  const state = mods.stateMod.createNewGame('Quán Thử', 'easy', FIXED_NOW >>> 0);
+  state.day = state.today.day = 12;
+  state.week.index = 2;
+  state.week.startedDay = 8;
+  for (const p of state.week.plan) p.event = EVENT;
+  Object.assign(state, { money: LATE_GAME.money, shopLevel: 9, xp: mods.levels.LEVELS[8].xpToReach + 9999, phase: 'peak', minute: 11 * 60 + 30 });
+  mods.retention.ensureRetention(state).tickets = 22;
+  return saveText(mods.save, state, FIXED_NOW);
+}
+
+/** The words .is-compact hides (event, XP count, next change, Tua, Dừng) all show at the rush of an event day, and the HUD keeps one row. */
+async function checkHudWords(browser, viewport, save, results) {
+  const size = `${viewport.width}×${viewport.height}`;
+  const { context, page } = await resumeSave(browser, viewport, save, '.hud [data-chip="event"]:not([hidden])');
+  try {
+    await page.locator('.hud .speed:not([hidden])').waitFor();
+    await checkHud(page, results, size, 'HUD: cao điểm (ngày sự kiện, tuần 2)', 1);
+    const m = await page.evaluate(() => {
+      const hud = document.querySelector('.hud');
+      const words = ['.week-chip-label', '.hud-level .xp-num', '.ph-next', '[data-action="skip"] .lbl-long', '[data-action="pause"] .lbl-long'].map((sel) => {
+        const el = hud.querySelector(sel);
+        return { sel, text: el?.textContent.trim() ?? '', shown: Boolean(el?.checkVisibility()) && el.getBoundingClientRect().width > 1 };
+      });
+      return { words, cls: [...hud.classList].join('.') };
+    });
+    const fails = m.words.filter((w) => !w.shown || !w.text).map((w) => `${w.sel} "${w.text}" not shown (.${m.cls})`);
+    if (m.cls.includes('is-compact')) fails.push(`.${m.cls}: the HUD hides its words`);
+    results.push({ viewport: size, screen: 'HUD: cao điểm, đủ chữ', pass: fails.length === 0, detail: `${m.words.map((w) => w.text).join(' | ')} (.${m.cls})`, fails });
+  } finally {
+    await context.close();
+  }
 }
 
 /** HUD of an EVENT day (from eventDaySave) before opening, with the menu and while open. */
@@ -1125,6 +1169,7 @@ const PHONE_REPORT_VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 360, height: 640 },
   ...LARGE_VIEWPORTS,
+  MAXIMISED,
 ];
 
 /**
@@ -1186,7 +1231,7 @@ async function checkPhoneReport(browser, viewport, save, results) {
     await page.waitForFunction(() => !document.querySelector('.rpt-layer:not([hidden]) [data-block="busy"]') && document.querySelector('.rpt-layer:not([hidden]) .rpt-save[role]'));
     await settle(page);
     await shot(page, `report-first-${size}`);
-    const m = await page.evaluate(({ eps, wholeCard, tomorrow }) => {
+    const m = await page.evaluate(({ eps, wholeCard, tomorrow, noScroll }) => {
       const fails = [];
       const body = [...document.querySelectorAll('.rpt-layer:not([hidden]) .rpt-body')].find((el) => !el.hidden);
       if (!body) return { fails: ['no shown .rpt-body'] };
@@ -1210,12 +1255,13 @@ async function checkPhoneReport(browser, viewport, save, results) {
         if (!inBox(r, box)) fails.push(`${name} ${r.top.toFixed(1)}..${r.bottom.toFixed(1)} not inside ${box === b ? '.rpt-body' : 'the viewport'} ${box.top.toFixed(1)}..${box.bottom.toFixed(1)} without scrolling`);
       }
       if (body.scrollTop > 0) fails.push(`.rpt-body scrolled to ${body.scrollTop}`);
+      if (noScroll && body.scrollHeight > body.clientHeight) fails.push(`.rpt-body has ${body.scrollHeight - body.clientHeight} px below the fold`);
       for (const t of document.querySelectorAll('#ui > .toasts .toast')) {
         const r = t.getBoundingClientRect();
         if (r.width > 1 && r.left < b.right - eps && b.left < r.right - eps && r.top < b.bottom - eps && b.top < r.bottom - eps) fails.push(`toast "${t.textContent.trim().slice(0, 40)}" over .rpt-body`);
       }
       return { fails, out, body: `${body.clientHeight} / ${body.scrollHeight}` };
-    }, { eps: EPS, wholeCard: TEXT_SIZE !== 'large' || (viewport.height > 740 && !wide), tomorrow: TEXT_SIZE !== 'large' || !wide });
+    }, { eps: EPS, wholeCard: TEXT_SIZE !== 'large' || (viewport.height > 740 && !wide), tomorrow: TEXT_SIZE !== 'large' || !wide, noScroll: wide && TEXT_SIZE === 'small' });
     results.push({
       viewport: size,
       screen: 'Báo cáo ngày: kết quả, Ngày mai, Sang ngày mới không cuộn',
@@ -2786,6 +2832,62 @@ async function checkWideMenu(page, results, size, { width }) {
   if (m.under > (24 * least) / 14 / scale) fails.push(`${m.under.toFixed(0)} px free between the last button and the foot of the card`);
   if (m.text < least - 0.1) fails.push(`small text ${m.text} px, expected ${least.toFixed(1)}`);
   results.push({ viewport: size, screen: 'Màn hình chính: thẻ không che cửa, chữ theo khổ màn', pass: fails.length === 0, detail: `thẻ tới ${m.right.toFixed(0)}, lối vào từ ${m.entrance.toFixed(0)} px; chữ nhỏ ${m.text} px; nút cuối cách chân thẻ ${m.under.toFixed(0)} px`, fails });
+}
+
+/** Windows as wide as a desktop but low, and MAXIMISED: the lines over the menu card must not start above the screen. */
+const MENU_STATUS_VIEWPORTS = [{ width: 1000, height: 520 }, { width: 1024, height: 600 }, { width: 1366, height: 650 }, { width: 1280, height: 720 }, MAXIMISED];
+
+/** "Có hàng mới về" and the lines of a failed scene, each and together: whole on the screen or a scroll down away. */
+async function checkMenuStatus(browser, save, results) {
+  const context = await browser.newContext({ viewport: MENU_STATUS_VIEWPORTS[0], deviceScaleFactor: 1 });
+  await context.addInitScript(
+    ({ save, settings }) => {
+      localStorage.setItem('cst3d:settings', JSON.stringify(settings));
+      localStorage.setItem(save.key, save.text);
+    },
+    { save, settings: TEXT_SIZE_SETTINGS },
+  );
+  try {
+    const page = await context.newPage();
+    await page.goto(URL_BASE);
+    await page.locator('#boot').waitFor({ state: 'detached' });
+    await page.locator(menuButton('continue')).waitFor();
+    for (const viewport of MENU_STATUS_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await settle(page);
+      const cases = await page.evaluate(({ eps }) => {
+        const screen = document.querySelector('.ui-screen.is-menu:has(> .w-menu)');
+        const update = screen.querySelector('.menu-update');
+        const line = screen.querySelector('.scene-load');
+        const msg = line.querySelector('.scene-load-msg');
+        const parts = [...line.querySelectorAll('.scene-load-list, [data-component="code"], [data-component="code"] button')];
+        const was = [update, line, ...parts].map((el) => [el, el.hidden]);
+        const words = msg.textContent;
+        const out = [];
+        for (const [name, up, failed] of [['hàng mới', true, false], ['cảnh lỗi', false, true], ['cả hai', true, true]]) {
+          update.hidden = !up;
+          for (const el of [line, ...parts]) el.hidden = !failed;
+          line.classList.toggle('is-failed', failed);
+          msg.textContent = failed ? msg.dataset.text : '';
+          screen.scrollTop = 0;
+          const edge = screen.getBoundingClientRect();
+          for (const el of [up && update, failed && line].filter(Boolean)) {
+            const r = el.getBoundingClientRect();
+            const place = `${name} ${r.top.toFixed(0)}..${r.bottom.toFixed(0)}`;
+            out.push({ place, bad: r.height <= 1 || r.top < edge.top - eps || r.bottom > edge.top + screen.scrollHeight + eps });
+          }
+        }
+        for (const [el, hidden] of was) el.hidden = hidden;
+        line.classList.remove('is-failed');
+        msg.textContent = words;
+        return out;
+      }, { eps: EPS });
+      const fails = cases.filter((c) => c.bad).map((c) => `${c.place}: above the screen, and no scroll reaches it`);
+      results.push({ viewport: `${viewport.width}×${viewport.height}`, screen: 'Màn hình chính: đọc được dòng hàng mới, cảnh lỗi', pass: fails.length === 0, detail: cases.map((c) => c.place).join('; '), fails });
+    }
+  } finally {
+    await context.close();
+  }
 }
 
 /**
@@ -4680,6 +4782,18 @@ const JOBS = [
       }
     }
   }),
+  job('event:rush', async ({ browser, mods, overflow, out }) => {
+    const save = rushSave(mods);
+    for (const viewport of HUD_WORDS_VIEWPORTS) {
+      const size = `${viewport.width}×${viewport.height}`;
+      try {
+        await checkHudWords(browser, viewport, save, overflow);
+      } catch (err) {
+        out.error(`${size}: ${err.stack ?? err}`);
+        overflow.push({ viewport: size, screen: 'HUD: cao điểm, đủ chữ', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+      }
+    }
+  }),
   job('event:decision', async ({ browser, mods, overflow, out }) => {
     const decisionSave = eventDaySave(mods, false, DECISION_EVENT);
     for (const viewport of DECISION_DAY) {
@@ -4820,6 +4934,12 @@ const JOBS = [
     } catch (err) {
       out.error(`bulbs: ${err.stack ?? err}`);
       overflow.push({ viewport: '320–412 dọc', screen: 'Màn hình chính: thẻ không che bóng đèn', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
+    }
+    try {
+      await checkMenuStatus(browser, menu, overflow);
+    } catch (err) {
+      out.error(`menu status: ${err.stack ?? err}`);
+      overflow.push({ viewport: '1000–1920 ngang', screen: 'Màn hình chính: đọc được dòng hàng mới, cảnh lỗi', pass: false, detail: 'dừng giữa chừng', fails: [String(err.message ?? err).split('\n')[0]] });
     }
     for (const viewport of MENU_VIEWPORTS) {
       const size = `${viewport.width}×${viewport.height}`;

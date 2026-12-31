@@ -149,6 +149,20 @@
     display: none;
   }
 }
+/* A maximised browser on a Full HD screen (1920×945) is lower than the screen: the larger UI (QA-007) at 1.15
+   instead of 1.2 and with the design's own spacing, so the summary still fits without scrolling. */
+@media (min-width: 1920px) and (min-height: 900px) and (max-height: 1000px) {
+  .rpt-layer[data-screen='report'] {
+    --px: 1.15px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-6: 24px;
+    /* As wide as at 1.2: the English head keeps one row. */
+    --size-dialog: 924px;
+  }
+}
 .rpt-body[hidden] {
   display: none;
 }
@@ -625,9 +639,9 @@
 .rpt-guests .ic {
   flex: none;
 }
-/* #246: on a short desktop screen (1280×720, 1440×900) the band's height comes out of the
-   padding around it, so the day-1 summary still fits without scrolling. */
-@media (min-width: 1024px) and (max-height: 920px) {
+/* #246: on a short desktop screen (1280×720, 1440×900, and 1920×945 with its larger UI) the
+   band's height comes out of the padding around it, so the day-1 summary still fits without scrolling. */
+@media (min-width: 1024px) and (max-height: 920px), (min-width: 1920px) and (max-height: 1000px) {
   .rpt-body.is-summary > .rpt-guests {
     padding-block: calc(var(--space-1) / 2);
   }

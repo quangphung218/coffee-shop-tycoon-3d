@@ -16,10 +16,10 @@ Trang này ghi các lỗi desktop đã sửa trước bản phát hành gộp, c
 | QA-001 | Thẻ menu che cửa, ảnh tĩnh chỉ là khổ dọc | Hai ảnh khổ ngang. Chỗ của cửa tính từ bề ngang thẻ và màn. Đèn đường và cây tránh cửa, xe che cửa không quá 1 giây. |
 | QA-002 | Nhà gần mất tường, nhà che quán | Mặt cắt gần của camera lùi ra. `Street.clearView` hạ nhà che quán. |
 | QA-003 | Mép hàng ngói bị răng cưa vì hai mặt trùng nhau | Các hàng ngói và nóc không còn mặt trùng. |
-| QA-004 | Thông báo che báo cáo ngày | Thông báo chờ tới sáng hôm sau. |
+| QA-004 | Thông báo che báo cáo ngày | Thông báo chờ tới sáng hôm sau. Riêng thông báo trả lời thao tác của người chơi, như link ván vừa dán, hiện ngay. Đồng phục vừa mở nằm trong thẻ lên cấp của báo cáo. |
 | QA-005 | Hai dây bóng: một trên mái, một trên tường | Một dây trên tường. Bóng của cảnh sáng dần cùng bóng của trang. |
 | QA-006 | Vật ở gần lộ khối đa diện | Bánh xe, mũ và người đi xe máy tròn hơn. Bóng đèn cũng tròn hơn. |
-| QA-007 | Chữ và nút nhỏ trên màn lớn | Biến `--px`: 1,2 từ 1920×900, 1,4 từ 2400×1200. |
+| QA-007 | Chữ và nút nhỏ trên màn lớn | Biến `--px`: 1,2 từ 1920×900, 1,4 từ 2400×1200. Khi HUD không đủ một hàng, HUD nhỏ lại trước khi ẩn chữ. Trong cửa sổ cao 900–1000 px, báo cáo ngày dùng 1,15. |
 | QA-008 | Chuột không có phản hồi | Con trỏ hình tay, vòng sáng khi rê, zoom theo con trỏ, chữ "Bấm" và "Click". |
 | QA-009 | Quán lớn nhất tối ở các dãy bàn | Mỗi dãy bàn có một vùng sáng. Số đèn điểm vẫn là 2. |
 

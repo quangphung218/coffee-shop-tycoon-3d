@@ -3987,6 +3987,27 @@ html.reduce-motion #ui > .ui-screen.is-leaving {
   }
 }
 
+/* A low window has no room for those lines over the card, and nothing scrolls up to them: they go back into the
+   card, under the buttons. The short line of a slow download still fits over it. */
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 501px) and (max-height: 760px) {
+  .is-menu .menu-status:has(.scene-load.is-failed:not([hidden])) {
+    position: static;
+    margin-top: var(--space-3);
+  }
+  .is-menu .menu-status:has(.scene-load.is-failed:not([hidden])):not(:has(> .menu-update:not([hidden]))) > .menu-update {
+    display: none !important;
+  }
+}
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 501px) and (max-height: 600px) {
+  .is-menu .menu-status:has(> .menu-update:not([hidden])) {
+    position: static;
+    margin-top: var(--space-3);
+  }
+  .is-menu .menu-status:has(> .menu-update:not([hidden])):not(:has(.scene-load:not([hidden]))) > .scene-status {
+    display: none;
+  }
+}
+
 /* The camera is on its way in (#263, opening.ts): no HUD yet. Then it slides in,
    with `translate`, as the dock is placed with `transform`. */
 html.is-opening #ui > :not(.ui-screen) {

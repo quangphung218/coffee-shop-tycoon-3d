@@ -235,10 +235,19 @@
 
 /* QA-007: from 1920 × 900 px the whole UI is 1.2 times as large, from 2400 × 1200 px 1.4 times. --px is one
    pixel of the design: ui.css, panels.css and report.css use it for sizes with no token. Settings' --font-scale
-   goes on top. index.html (--card-w) has the same two queries. */
+   goes on top. index.html (--card-w) has the same two queries. The HUD and the reports have the tokens again, so
+   that a --px of their own reaches them: hud.ts takes the steps below while its words do not fit one row, and
+   report.css makes the Daily Report smaller in a low window. */
 @media (min-width: 1920px) and (min-height: 900px) {
   :root {
     --px: 1.2px;
+  }
+  .hud.is-snug {
+    --px: 1.1px;
+  }
+  :root,
+  .hud,
+  .rpt-layer {
     --font-size-xs: calc(12 * var(--px) * var(--font-scale, 1));
     --font-size-sm: calc(14 * var(--px) * var(--font-scale, 1));
     --font-size-md: calc(16 * var(--px) * var(--font-scale, 1));
@@ -247,6 +256,11 @@
     --font-size-2xl: calc(32 * var(--px) * var(--font-scale, 1));
     --font-size-3xl: calc(40 * var(--px) * var(--font-scale, 1));
     --font-size-4xl: calc(48 * var(--px) * var(--font-scale, 1));
+    --font-size-caption: var(--font-size-xs);
+    --font-size-label: var(--font-size-sm);
+    --font-size-value: var(--font-size-md);
+    --font-size-panel-title: var(--font-size-lg);
+    --font-size-screen-title: var(--font-size-xl);
     --space-1: calc(4 * var(--px));
     --space-2: calc(8 * var(--px));
     --space-3: calc(12 * var(--px));
@@ -280,6 +294,14 @@
 @media (min-width: 2400px) and (min-height: 1200px) {
   :root {
     --px: 1.4px;
+  }
+  .hud.is-snug {
+    --px: 1.2px;
+  }
+}
+@media (min-width: 1920px) and (min-height: 900px) {
+  .hud.is-plain {
+    --px: 1px;
   }
 }
 
