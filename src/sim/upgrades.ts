@@ -7,7 +7,8 @@ import { BOOKSHELF_SIZE, CHAIR_OFFSET, PIANO_SIZE, SOFA_SIZE } from './nav/footp
 import { upgradePriceMult } from './policies';
 import { isUnlocked } from './progression';
 import { ensureRetention } from './retention';
-import { SEATS_PER_TABLE, TABLE_PITCH, TABLE_ROW_PITCH, TABLE_ROW_Z, tablePosition } from './state';
+import { SEATS_PER_TABLE, TABLE_PITCH, TABLE_ROW_PITCH, TABLE_ROW_Z } from './data/floor';
+import { tablePosition } from './state';
 import { messageText, msg, notify, reasonText, type Message } from './notify';
 import type { GameState, MenuItemId, Table, ToolId, UpgradeId, Vec2 } from './types';
 
