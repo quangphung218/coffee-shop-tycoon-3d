@@ -2,12 +2,14 @@
  * Mutation check: which tests notice a small wrong change in the code.
  *
  *   node scripts/mutate.mjs --files src/sim/week.ts --tests tests/sim/week-goal.test.ts,tests/sim/economy.test.ts
- *     [--max 60] [--minutes 10] [--only out.json:survived] [--out out.json]
+ *     [--max 60] [--minutes 10] [--only out.json:survived] [--part 1/3]
+ *     [--out out.json]
  *
  * Makes one change at a time (an operator, a number, a condition, a dropped
  * call), runs the tests, writes down which failed and puts the file back.
  * --max takes that many changes, spread evenly over the files; --minutes stops
  * the run. --only runs again the changes of an earlier report with that status.
+ * --part 1/3 takes every third change: run each part in a checkout of its own.
  * Local tool, two workers at most, never part of `npm run check`.
  */
 import { spawn, execFileSync } from 'node:child_process';
@@ -27,6 +29,7 @@ const max = Number(arg('max', 60));
 const minutes = Number(arg('minutes', 10));
 const out = arg('out', join(tmpdir(), 'mutants.json'));
 const only = arg('only');
+const [part, parts] = arg('part', '1/1').split('/').map(Number);
 /** One run past this is a loop that never ends: the change was noticed. */
 const RUN_LIMIT_MS = 120_000;
 
@@ -135,6 +138,7 @@ if (only) {
 } else if (changes.length > max) {
   changes = Array.from({ length: max }, (_, i) => changes[Math.floor((i * all) / max)]);
 }
+changes = changes.filter((_, i) => i % parts === part - 1);
 
 const started = Date.now();
 const clean = await runTests();

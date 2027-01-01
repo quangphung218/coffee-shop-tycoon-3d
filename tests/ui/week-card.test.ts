@@ -441,6 +441,95 @@ describe('"Chia sẻ" button', () => {
     expect(share).toHaveBeenCalledTimes(1);
   });
 
+  it('says that the picture is being drawn, and the button reads as busy until the sheet closes', async () => {
+    let drawn!: (b: Blob) => void;
+    let sent!: () => void;
+    render.fn.mockReturnValue(new Promise<Blob>((r) => (drawn = r)));
+    const share = shareApi(() => new Promise<void>((r) => (sent = r)));
+    downloads();
+    const s = open(week1());
+    const busy = () => [button(s).getAttribute('aria-busy'), button(s).getAttribute('aria-disabled')];
+    button(s).click();
+    await flush();
+    expect(noteText(s)).toBe('Đang tạo ảnh…');
+    expect(busy()).toEqual(['true', 'true']);
+    drawn(png());
+    await flush();
+    // The sheet is open: another click must not open a second one.
+    expect(busy()).toEqual(['true', 'true']);
+    button(s).click();
+    await flush();
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(render.fn).toHaveBeenCalledTimes(1);
+    sent();
+    await flush();
+    expect(busy()).toEqual([null, null]);
+  });
+
+  it('does nothing without a scored week', async () => {
+    const s = open(week1());
+    delete game.week!.result;
+    button(s).click();
+    await flush();
+    expect(render.fn).not.toHaveBeenCalled();
+    expect(noteText(s)).toBe('');
+  });
+
+  it('downloads where canShare throws, and says so where nothing can be downloaded', async () => {
+    render.fn.mockResolvedValue(png());
+    const share = shareApi(async () => {});
+    (navigator as unknown as { canShare: () => boolean }).canShare = () => {
+      throw new TypeError('files');
+    };
+    const names = downloads();
+    const s = open(week1());
+    button(s).click();
+    await flush();
+    expect(names).toEqual(['tuan-1-quan-cuoi-tuan.png']);
+    (URL as unknown as { createObjectURL: () => string }).createObjectURL = () => {
+      throw new Error('blocked');
+    };
+    button(s).click();
+    await flush();
+    expect(names).toHaveLength(1);
+    expect(noteText(s)).toBe('Trình duyệt này chưa tải được ảnh.');
+    expect(q(s.el, '[data-line="share"]').classList.contains('is-error')).toBe(true);
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it('a card shared twice is drawn twice: a kept one is used once', async () => {
+    render.fn.mockResolvedValue(png());
+    let calls = 0;
+    shareApi(async () => {
+      if (++calls === 1) throw new DOMException('no activation', 'NotAllowedError');
+    });
+    downloads();
+    const s = open(week1());
+    for (const drawn of [1, 1, 2]) {
+      button(s).click();
+      await flush();
+      expect(render.fn).toHaveBeenCalledTimes(drawn);
+    }
+  });
+
+  for (const error of ['NotAllowedError', 'TypeError', 'AbortError']) {
+    it(`a share that ends with ${error} after the screen closed says nothing and downloads nothing`, async () => {
+      render.fn.mockResolvedValue(png());
+      let fail!: (e: unknown) => void;
+      shareApi(() => new Promise<void>((_, reject) => (fail = reject)));
+      const names = downloads();
+      const s = open(week1());
+      button(s).click();
+      await flush();
+      const before = noteText(s);
+      s.el.hidden = true;
+      fail(new DOMException('late', error));
+      await flush();
+      expect(names).toEqual([]);
+      expect(noteText(s)).toBe(before);
+    });
+  }
+
   for (const [how, leave] of [
     ['Sang tuần', (s: WeekEndScreen) => q<HTMLButtonElement>(s.el, '[data-action="next-week"]').click()],
     ['Esc', (s: WeekEndScreen) => s.onEscape!()],
