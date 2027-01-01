@@ -6,14 +6,14 @@ import { buildNavGrid, cellAt, nearestFree } from './nav';
 import { BARISTA_CARRY_WAIT, BARISTA_SERVE_MINUTES, TASK_MINUTES, cleanMinutes, finishTask, isClaimed, workMinute } from './orders';
 import { staffSpeedMult, wageMult } from './policies';
 import { DIRTY_HITS_MIN, QUIET_DAY_CUSTOMERS, WAIT_LOSS_MIN, WAIT_LOSS_SHARE } from './report';
-import { BASE_MAX_STAFF, growthSpeedMult, maxStaff, onStaffTick } from './staffGrowth';
+import { growthSpeedMult, maxStaff, onStaffTick } from './staffGrowth';
 import { CANDIDATE_COUNT, generateCandidates, withTraits } from './state';
 import { msg, notify } from './notify';
 import type { DayStats, GameState, Order, Staff, StaffRole, StaffTask, StaffTaskKind, Vec2 } from './types';
 import { getShopLayout, type ShopLayout } from './upgrades';
 
 /** Base team size cap; hireStaff checks maxStaff(state), which expansions can raise. */
-export const MAX_STAFF = BASE_MAX_STAFF;
+export { BASE_MAX_STAFF as MAX_STAFF } from './staffGrowth';
 /** A marketer's promote task restarts every this many minutes (only for display). */
 export const PROMOTE_MINUTES = 30;
 

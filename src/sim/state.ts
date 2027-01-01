@@ -1,6 +1,7 @@
 import { formatMessage } from '../i18n/format';
 import { SANDBOX_DIFFICULTY, normalizeCustom, startMoneyOf } from './custom';
 import { DIFFICULTIES } from './data/difficulty';
+import { SEATS_PER_TABLE, TABLE_PITCH, TABLE_ROW_PITCH, TABLE_ROW_Z } from './data/floor';
 import { INGREDIENTS } from './data/ingredients';
 import { MENU } from './data/menu';
 import { STAFF_NAMES } from './data/staffNames';
@@ -11,13 +12,15 @@ import { normalizeSeed, pick, randInt, randRange, type RngHolder } from './rng';
 import type { CustomGame, DayStats, Difficulty, GameState, IngredientId, MenuItemId, Staff, Table } from './types';
 import { rollWeekPlan } from './week';
 
+// scripts/capture-media.mjs reads them here, also from the older builds it compares with.
+export { TABLE_PITCH, TABLE_ROW_PITCH } from './data/floor';
+
 /** 07:00 */
 export const DAY_START_MINUTE = 7 * 60;
 /** 21:00 */
 export const DAY_END_MINUTE = 21 * 60;
 
 export const STARTING_TABLES = 3;
-export const SEATS_PER_TABLE = 2;
 export const CANDIDATE_COUNT = 3;
 const BASE_WAGE = 150000;
 /** Slowest and fastest candidate. */
@@ -67,13 +70,8 @@ export function createDayStats(day: number, rating: number, moneyStart?: number)
   };
 }
 
-/** Centre-to-centre distance of two neighbouring tables in a block. Table spots sit on the nav grid. */
-export const TABLE_PITCH = 2;
 /** Indoor table columns in fill order: inner then outer, left then right of the main aisle (x = 0) from the door to the counter. */
 const TABLE_COLUMN_X: readonly number[] = [-1.5, 1.5, -1.5 - TABLE_PITCH, 1.5 + TABLE_PITCH];
-/** Table rows from the counter toward the door, with a cross aisle between two rows. */
-export const TABLE_ROW_Z = 0.75;
-export const TABLE_ROW_PITCH = 2;
 
 export function tablePosition(index: number): { x: number; z: number } {
   // Two blocks of two columns on either side of the main aisle, filled row by row.

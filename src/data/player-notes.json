@@ -1,5 +1,14 @@
 [
   {
+    "version": "next",
+    "vi": [
+      "Tên khách và gợi ý phục vụ vừa khung chữ"
+    ],
+    "en": [
+      "Guest names and serving hints fit their tags"
+    ]
+  },
+  {
     "version": "0.64.0",
     "vi": [
       "Từ tuần 3, mỗi tuần phố có một chuyện mới",
