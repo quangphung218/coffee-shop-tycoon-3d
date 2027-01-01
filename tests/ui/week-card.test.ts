@@ -512,6 +512,23 @@ describe('"Chia sẻ" button', () => {
     }
   });
 
+  it('a card of last week that finishes after the next week opened is dropped', async () => {
+    let drawn!: (b: Blob) => void;
+    render.fn.mockReturnValue(new Promise<Blob>((r) => (drawn = r)));
+    const share = shareApi(async () => {});
+    const names = downloads();
+    const s = open(week1());
+    button(s).click();
+    await flush();
+    game = week2();
+    s.onShow!();
+    drawn(png());
+    await flush();
+    expect(share).not.toHaveBeenCalled();
+    expect(names).toEqual([]);
+    expect(noteText(s)).toBe('');
+  });
+
   for (const error of ['NotAllowedError', 'TypeError', 'AbortError']) {
     it(`a share that ends with ${error} after the screen closed says nothing and downloads nothing`, async () => {
       render.fn.mockResolvedValue(png());

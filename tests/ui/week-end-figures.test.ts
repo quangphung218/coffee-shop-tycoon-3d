@@ -4,6 +4,7 @@
 // stayed green when scripts/mutate.mjs changed the line it covers.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../../src/ui/core/i18n';
+import { CHALLENGE_FIRST_WEEK } from '../../src/sim/data/challenges';
 import { LEVELS, MAX_SHOP_LEVEL, xpToReach } from '../../src/sim/data/levels';
 import { UPGRADES } from '../../src/sim/data/upgrades';
 import { WEEK_LENGTH, weekGoal } from '../../src/sim/data/week';
@@ -14,6 +15,7 @@ import { nextUpgradeCost, nextUpgradeTicketCost, upgradeBlockedReason } from '..
 import { rollWeekPlan } from '../../src/sim/week';
 import { upgradeName } from '../../src/ui/core/names';
 import { formatMoney } from '../../src/ui/core/format';
+import { wayName } from '../../src/ui/core/streetText';
 import { REPLAY_CONFIRM_MS, createWeekEnd, gameUrl, scoreRows, weekCardData, weekOneHints, type WeekEndActions, type WeekEndScreen } from '../../src/ui/screens/weekEnd';
 
 const nb = (text: string | null | undefined): string => (text ?? '').replace(/\u00a0/g, ' ');
@@ -297,8 +299,8 @@ describe('the hire hint', () => {
 });
 
 describe('the line about the autosave', () => {
-  const ok = { ok: true, day: 7, savedAt: 1_700_000_000_000 };
-  const failed = { ok: false, day: 7, savedAt: 0 };
+  const ok = { ok: true as const, day: 7, savedAt: 1_700_000_000_000 };
+  const failed = { ok: false as const, day: 7 };
   const line = (s: WeekEndScreen) => q(s.el, '[data-save]');
 
   it('moves from the alert to a status and hands the focus on once the retry worked', () => {
@@ -402,5 +404,113 @@ describe('the address on the picture', () => {
     doc.head.append(meta);
     expect(gameUrl(doc)).toBe('https://example.test/cafe/');
     expect(gameUrl()).toBe(`${location.origin}${location.pathname}`);
+  });
+});
+
+describe('Chơi tự do', () => {
+  it('shows how the week went, and no points, goals, cups or next goal', () => {
+    const state = atWeek(2, {}, [summary(1), summary(2)]);
+    state.mode = 'sandbox';
+    const { el } = open(state);
+    expect(q(el, '[data-week-sandbox]').textContent).not.toBe('');
+    const blocks = [...el.querySelectorAll<HTMLElement>('.rpt-body [data-block]')].map((b) => b.dataset.block);
+    expect(blocks).toEqual(['compare', 'days']);
+    expect(el.textContent).toContain('Ngày8');
+    document.body.replaceChildren();
+    // No row of this week in the archive yet: last week's table would read as this week's.
+    const early = atWeek(3, {}, [summary(1), summary(2)]);
+    early.mode = 'sandbox';
+    expect(open(early).el.querySelector('[data-block="compare"]')).toBeNull();
+  });
+});
+
+describe('the story of the week', () => {
+  const street: NonNullable<WeekResult['street']> = {
+    stories: ['rival'], way: null, best: 'soft', reason: 'full_best', capacity: 50, wanted: 50, served: 40, profitPerGuest: 12_400, stockouts: 0, stockoutShare: 0, profitShort: 0,
+  };
+  const heads = (el: HTMLElement) => [...q(el, '[data-block="street"] thead').querySelectorAll('th')].map((th) => th.textContent);
+  const cells = (el: HTMLElement, id: string) => [...q(el, `[data-block="street"] [data-stat="${id}"]`).querySelectorAll('.is-num')].map((td) => td.textContent);
+
+  it('has one column when there is no week before to compare with, and says that no way was picked', () => {
+    const { el } = open(atWeek(3, { street }));
+    expect(heads(el)).toEqual(['Tuần này']);
+    expect(cells(el, 'guests')).toEqual(['40']);
+    expect(cells(el, 'profit-each')).toEqual([formatMoney(12_000)]);
+    expect(q(el, '[data-line="way"]').textContent).toBe('Quán không chọn cách bán nên bán giá thường.');
+    // Nothing is taken off the profit of such a week, so nothing explains it.
+    expect(el.querySelector('[data-line="profit-formula"], [data-block="profit-rule"]')).toBeNull();
+  });
+
+  it('sets last week beside it, a day and a guest at a time, and marks what fell', () => {
+    const { el } = open(atWeek(3, { street: { ...street, way: 'high' } }, [summary(2, { customersServed: 350, profit: 3_500_000 }), summary(3)]));
+    expect(heads(el)).toEqual(['Tuần này', 'Tuần trước']);
+    expect(q(el, '[data-line="way"]').textContent).toBe(`Quán chọn: ${wayName('high')}`);
+    expect(cells(el, 'guests')).toEqual(['40', '50']);
+    expect(cells(el, 'profit-each')).toEqual([formatMoney(12_000), formatMoney(10_000)]);
+    expect(q(el, '[data-stat="guests"] .rpt-strong').classList.contains('is-down')).toBe(true);
+    expect(q(el, '[data-stat="profit-each"] .rpt-strong').classList.contains('is-down')).toBe(false);
+  });
+
+  it('shows no profit for each guest after a week without a single guest', () => {
+    const { el } = open(atWeek(3, { street }, [summary(2, { customersServed: 0, profit: -700_000 }), summary(3)]));
+    expect(cells(el, 'guests')).toEqual(['40', '0']);
+    expect(cells(el, 'profit-each')).toEqual([formatMoney(12_000)]);
+  });
+});
+
+describe('what a day column says', () => {
+  it('names the event only on a day that had one, and the best day only once', () => {
+    const state = atWeek(1, { days: DAYS.map((d) => ({ ...d, event: d.day === 3 ? 'fair' : 'none' })) });
+    state.history[1]!.revenue = 5_000_000;
+    const labels = [...open(state).el.querySelectorAll('.wk-col')].map((c) => nb(c.getAttribute('aria-label')));
+    expect(labels.map((l) => l.split(' · ').length)).toEqual([4, 5, 5, 4, 4, 4, 4]);
+    expect(labels.map((l) => l.endsWith('ngày tốt nhất'))).toEqual([false, true, false, false, false, false, false]);
+    expect([...document.querySelectorAll('.wk-col-day')].map((c) => c.querySelectorAll('.ic').length)).toEqual([1, 1, 2, 1, 1, 1, 1]);
+    expect([...document.querySelectorAll('.wk-col-value')].map((c) => c.querySelectorAll('.ic').length)).toEqual([0, 1, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe('the block of next week', () => {
+  it('numbers the week it prepares, after week 1 and later', () => {
+    const title = (state: GameState, name: string) => q(open(state).el, `[data-block="${name}"]`).closest('section')!.querySelector('h4, h3, .rpt-section-title')!.textContent;
+    expect(title(atWeek(1), 'week-one')).toBe('Chuẩn bị tuần 2');
+    document.body.replaceChildren();
+    const later = atWeek(4);
+    later.staff = [];
+    expect(title(later, 'week-hints')).toBe('Chuẩn bị tuần 5');
+    expect(title(later, 'next-week')).toBe('Tuần 5');
+  });
+
+  it('announces the first challenge the week before it comes', () => {
+    const challenge = (week: number) => open(atWeek(week)).el.querySelector('[data-next="challenge"]')?.textContent ?? null;
+    expect(challenge(CHALLENGE_FIRST_WEEK - 2)).toBeNull();
+    document.body.replaceChildren();
+    expect(challenge(CHALLENGE_FIRST_WEEK - 1)).toContain(`Tuần ${CHALLENGE_FIRST_WEEK} có thử thách`);
+  });
+
+  it('does not write "mở Mở …" for a name that starts with the verb', () => {
+    const state = atWeek(1);
+    // On day 1 the calendar of week 1 has opened nothing yet: the level table names everything.
+    state.day = 1;
+    const texts: string[] = [];
+    for (let level = 1; level < MAX_SHOP_LEVEL; level++) {
+      state.shopLevel = level;
+      texts.push(nb(q(open(state).el, '[data-next="level"]').textContent));
+      document.body.replaceChildren();
+    }
+    expect(texts.some((text) => /có thêm .*Mở /.test(text))).toBe(true);
+    for (const text of texts) expect(text).not.toMatch(/mở (.*, )?Mở /);
+  });
+});
+
+describe('opening the summary again', () => {
+  it('drops the line about a save of another day', () => {
+    const state = atWeek(1);
+    const screen = open(state);
+    screen.setSaveStatus({ ok: false, day: 7 });
+    expect(q(screen.el, '[data-save]').textContent).not.toBe('');
+    Object.assign(state, atWeek(2));
+    screen.onShow!();
+    expect(q(screen.el, '[data-save]').textContent).toBe('');
   });
 });
