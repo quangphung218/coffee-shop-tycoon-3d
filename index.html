@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-TgvTWNGZSGtoEeMHyfzUVesG7GVD1IqmfaHXDDvE31E=' https://gc.zgo.at; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://coffeeshop-qp.goatcounter.com; font-src 'self'; connect-src 'self' https://coffeeshop-qp.goatcounter.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Coffee Shop Tycoon 3D</title>
+    <meta name="description" content="Game quản lý quán cà phê 3D low-poly: pha chế, thuê nhân viên, nâng cấp quán. Chơi ngay trên trình duyệt. A low-poly 3D coffee shop management game: brew drinks, hire staff and upgrade your shop, right in the browser." />
+    <meta name="theme-color" content="#f6e7d2" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <!-- Link previews need absolute URLs: the GitHub Pages address of the game. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:site_name" content="Coffee Shop Tycoon 3D" />
+    <meta property="og:title" content="Coffee Shop Tycoon 3D" />
+    <meta property="og:description" content="Game quản lý quán cà phê 3D low-poly: pha chế, thuê nhân viên, nâng cấp quán. Chơi ngay trên trình duyệt. A low-poly 3D coffee shop management game: brew drinks, hire staff and upgrade your shop, right in the browser." />
+    <meta property="og:url" content="https://quangphung218.github.io/coffee-shop-tycoon-3d/" />
+    <meta property="og:image" content="https://quangphung218.github.io/coffee-shop-tycoon-3d/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Quán cà phê 3D low-poly giờ cao điểm, khách xếp hàng trước quầy" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>html,body{overscroll-behavior:none;background:#f6e7d2;height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}#street{--card-h:282px;--art-w:max(100vw, var(--card-h) * 2.22, (100vh - var(--card-h)) * 1.14);background:linear-gradient(#a9d6e8,#f3dcc0 22%,#b2ce84 24%);position:fixed;inset:0;overflow:hidden}#street.is-evening{background:linear-gradient(#3a3f78,#c97b7a 22%,#5d6d6a 24%)}#street.is-gone{z-index:1;pointer-events:none}html[data-text-size=medium] #street{--card-h:306px}html[data-text-size=large] #street{--card-h:330px}.street-art{bottom:calc(var(--card-h) + env(safe-area-inset-bottom,0px) - var(--art-w) * .4513);width:var(--art-w);aspect-ratio:3/4;position:absolute;left:50%;transform:translate(-50%)}@media (orientation:portrait){.street-art{translate:0 calc(-1 * max(0px, var(--night-card,0px) + 18px + var(--box-in,0) * var(--art-w) * .03 - var(--card-h)));transition:translate .4s ease-out}}html.reduce-motion :is(#street,.street-art){transition:none}.street-pic{opacity:0;width:100%;height:100%;display:block}.street-pic.is-in{opacity:1}.street-dawn,.door-box{opacity:0;display:none;position:absolute}.is-dawn :is(.street-dawn,.door-box),.is-day .street-dawn{display:block}@property --dawn{syntax:"<number>";inherits:true;initial-value:0}#street.is-dawn{transition:--dawn .3s linear}.street-dawn{width:100%;height:100%;inset:0}.is-dawn .street-dawn.is-in{opacity:var(--dawn,0)}.is-day .street-dawn.is-in{opacity:1}.is-dawn .street-art:before,.is-dawn .street-art:after{content:"";background:#566b64;width:100%;height:40%;position:absolute;top:99.9%;left:0}.is-dawn .street-art:after{opacity:var(--dawn,0);background:#a9ca79}.door-box{width:8.06%;filter:brightness(calc(.74 + .26 * var(--dawn,0)));top:61.21%;left:61.76%}.is-dawn .street-pic.is-in~.door-box{opacity:1}#street.is-dawn .bulbs{opacity:0}#street-door{width:10.889%;position:absolute;top:49%;left:50%}.street-name{color:#6b3f24;width:22%;font-size:calc(var(--w,var(--art-w)) * .0245 * var(--fit,1));text-align:center;white-space:nowrap;opacity:0;font-weight:700;line-height:1.1;position:absolute;top:45.82%;left:49%;overflow:hidden;transform:translate(-50%,-50%)matrix(.955,.038,0,.99,0,0)}.street-pic.is-in+.street-name{opacity:1}.bulbs{bottom:min(var(--card-h) + env(safe-area-inset-bottom,0px) + var(--art-w) * .343, 100vh - env(safe-area-inset-top,0px) - 60px);width:min(92vw,400px);position:absolute;left:50%;transform:translate(-50%)}.bulbs svg{width:100%;display:block;overflow:visible}.bulbs path{fill:none;stroke:#3a2216;stroke-width:2.5px}.bulbs circle{fill:#8a7a66;stroke:#3a2216;stroke-width:2px;transition:fill .2s}.bulbs circle.is-lit{fill:#ffd27a;filter:drop-shadow(0 0 5px #ffc145)}@property --box-in{syntax:"<number>";inherits:true;initial-value:0}#street{transition:--box-in .4s ease-out}#street:is(.has-box,.is-dawn){--box-in:1}@media (orientation:landscape){html{--card-w:440px;--menu-x:8vw;--m:max(12vh, 70px, 100vw / 19.3)}#street{--art-w:calc(var(--m) * 9.1836);--door-y:40.5vh;--door-x:max(min(var(--menu-x) + var(--card-w) + var(--m) * 1.9, 100vw - var(--m)), 100vw - var(--m) * 7.5, min((100vw + var(--menu-x) + var(--card-w)) / 2, 100vw - var(--m) * 4.75, var(--m) * 12.9));--at-x:calc(var(--door-x) + var(--box-in,0) * min(0px, 100vw - 4px - var(--m) * 1.82 - var(--door-x)))}.street-art{top:calc(var(--door-y) - var(--art-w) * .65333);bottom:auto;left:var(--at-x)}.street-pic,.street-dawn{width:224.31%;height:68.6%;position:absolute;inset:21.233% auto auto -91.555%}.bulbs{top:max(12px, env(safe-area-inset-top,0px));bottom:auto;left:var(--door-x);width:min(92vw - 480px,560px)}}@media (min-width:1000px) and (min-height:501px) and (orientation:landscape){html{--menu-x:clamp(28px, 100vw - var(--card-w) - var(--m) * 9.6, 8vw)}}@media (min-width:1920px) and (min-height:900px) and (orientation:landscape){html{--card-w:528px}}@media (min-width:2400px) and (min-height:1200px) and (orientation:landscape){html{--card-w:616px}}@media (max-width:640px) and (orientation:landscape){.bulbs{top:calc(env(safe-area-inset-top,0px) + 10px);width:min(92vw,400px);left:50%}}@media (orientation:landscape) and (min-width:1000px) and (min-height:501px){html:not(.bulb-room) .bulbs{top:var(--door-y);left:var(--at-x);width:calc(var(--m) * 5);transform:none}html:not(.bulb-room) .bulbs path{display:none}html:not(.bulb-room) .bulbs circle{cx:var(--bx);cy:var(--by);r:5.6px;stroke-width:1.2px}}html.bulb-room .bulbs{top:calc(env(safe-area-inset-top,0px) + 10px);width:min(92vw,400px);bottom:auto;left:50%}#scene{touch-action:none;opacity:0;width:100%;height:100%;transition:opacity .6s;display:block;position:fixed;inset:0}#scene.is-ready{opacity:1}html.reduce-motion #scene{transition-duration:.2s}#ui{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);z-index:2;pointer-events:none;position:fixed}#ui>*{pointer-events:auto}#boot{z-index:1000;color:#3a2216;opacity:0;pointer-events:none;place-items:center;font-family:ui-rounded,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;transition:opacity .3s;display:grid;position:fixed;inset:0}#boot.is-slow,#boot.is-failed{opacity:1;pointer-events:auto}#boot.is-done{opacity:0;pointer-events:none}.boot-card{box-sizing:border-box;text-align:center;background:#fffaf2;border-radius:20px;width:min(360px,88vw);padding:20px}.boot-mark{transform-origin:50% 90%;width:104px;height:104px;margin:0 auto;animation:1.2s cubic-bezier(.34,1.56,.64,1) infinite boot-bob;display:block;overflow:visible}.boot-mark .ln{fill:none;stroke:#3a2216;stroke-width:3px;stroke-linecap:round;stroke-linejoin:round}.boot-mark .o{stroke:#3a2216;stroke-width:3px;stroke-linejoin:round}.boot-steam{animation:1.6s ease-in-out infinite boot-steam}.boot-title{margin:16px 0 20px;font-size:24px;font-weight:800;line-height:1.25}.boot-text{color:#6e4f3c;margin:12px 0 0;font-size:14px;font-weight:700}#boot.is-slow .boot-text{color:#7a4a00}.boot-tip{color:#6e4f3c;min-height:2.5em;margin:16px 0 0;font-size:14px;line-height:1.25}.boot-retry{color:#3a2216;min-height:44px;font:inherit;cursor:pointer;background:#ffc145;border:3px solid #3a2216;border-radius:12px;margin-top:16px;padding:0 24px;font-weight:800;box-shadow:0 4px #3a2216}.boot-retry:focus-visible{border-color:#7a3000;outline:none;box-shadow:inset 0 0 0 3px #7a3000,0 4px #3a2216}#boot.is-failed .boot-text{color:#b3261e}#boot.is-failed .boot-tip,#boot [hidden]{display:none}@keyframes boot-bob{0%,to{transform:translateY(0)scale(1)}40%{transform:translateY(-8px)scale(.97,1.03)}80%{transform:translateY(0)scale(1.04,.96)}}@keyframes boot-steam{0%,to{opacity:.35;transform:translateY(2px)}50%{opacity:1;transform:translateY(-2px)}}@media (prefers-reduced-motion:reduce){.boot-mark,.boot-steam,#street,.street-art,.bulbs circle{transition:none;animation:none}#scene{transition-duration:.2s}}</style>
+    <script type="module" crossorigin src="./assets/index-BGoVUzH9.js"></script>
+  </head>
+  <body>
+    <div id="street">
+      <div class="street-art">
+        <img id="street-pic" class="street-pic" alt="" decoding="async" fetchpriority="low" />
+        <div id="street-name" class="street-name" aria-hidden="true"></div>
+        <img id="street-dawn" class="street-dawn" alt="" decoding="async" />
+        <svg id="door-box" class="door-box" viewBox="108 149.5 74 81" aria-hidden="true" focusable="false">
+          <path fill="#c48f4f" d="M108.0 228.1 167.2 230.5 167.2 184.9 108.0 182.5z" /> <path fill="#d6a15f" d="M167.2 230.5 182.0 224.3 182.0 178.7 167.2 184.9z" /> <path fill="#e0b273" d="M108.0 182.5 167.2 184.9 182.0 178.7 122.8 176.3z" />
+          <path fill="#f6e7d2" d="M173.8 228.5 176.4 227.3 176.4 180.7 173.8 181.9z" /> <path fill="#f6e7d2" d="M113.6 179.4 173.8 181.9 176.4 180.7 116.3 178.3z" /> <path fill="#f76b5a" d="M145.5 214.4 161.7 215.0 161.7 202.1 145.5 201.5z" />
+          <path fill="#c48f4f" d="M117.3 181.2 151.7 182.6 151.7 154.9 117.3 153.5z" /> <path fill="#d6a15f" d="M151.7 182.6 161.1 178.7 161.1 150.9 151.7 154.9z" /> <path fill="#e0b273" d="M117.3 153.5 151.7 154.9 161.1 150.9 126.8 149.5z" />
+          <path fill="#3dbd8f" d="M155.9 181.6 157.9 180.7 157.9 152.0 155.9 152.8z" /> <path fill="#3dbd8f" d="M120.5 151.4 155.9 152.8 157.9 152.0 122.6 150.6z" />
+        </svg>
+        <i id="street-door"></i>
+      </div>
+      <!-- The only progress display (#263): 18 bulbs, all lit = 100 %. __cstBulbs in the
+           boot script lights them, then src/ui/core/bulbs.ts through it. -->
+      <div id="bulbs" class="bulbs" role="progressbar" aria-label="Tải quán 3D" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <svg viewBox="0 0 500 60" aria-hidden="true" focusable="false">
+          <path d="M8 8Q129 68 250 8Q371 68 492 8" />
+          <circle cx="21" cy="23" r="8" /> <circle cx="48" cy="34" r="8" /> <circle cx="75" cy="41" r="8" /> <circle cx="102" cy="46" r="8" /> <circle cx="129" cy="47" r="8" /> <circle cx="156" cy="46" r="8" />
+          <circle cx="183" cy="41" r="8" /> <circle cx="210" cy="34" r="8" /> <circle cx="237" cy="23" r="8" /> <circle cx="263" cy="23" r="8" /> <circle cx="290" cy="34" r="8" /> <circle cx="317" cy="41" r="8" />
+          <circle cx="344" cy="46" r="8" /> <circle cx="371" cy="47" r="8" /> <circle cx="398" cy="46" r="8" /> <circle cx="425" cy="41" r="8" /> <circle cx="452" cy="34" r="8" /> <circle cx="479" cy="23" r="8" />
+        </svg>
+      </div>
+    </div>
+    <div id="boot" role="status">
+      <div class="boot-card">
+        <!-- Cup mascot, same drawing as the Main Menu logo (design/t237-cartoon #mascot). -->
+        <svg class="boot-mark" viewBox="0 0 96 96" aria-hidden="true" focusable="false">
+          <path class="ln boot-steam" d="M34 24c-5-5 5-8 0-14M48 22c-5-5 5-8 0-14M62 24c-5-5 5-8 0-14" />
+          <ellipse class="o" fill="#ffc145" cx="46" cy="84" rx="38" ry="8" />
+          <path class="ln" d="M72 44h6a10 10 0 0 1 0 20h-8" />
+          <path class="o" fill="#fffaf2" d="M18 36h56v20a28 28 0 0 1-56 0z" />
+          <ellipse class="o" fill="#6b3f24" cx="46" cy="36" rx="28" ry="7" />
+          <circle fill="#3a2216" cx="36" cy="55" r="4" />
+          <circle fill="#3a2216" cx="56" cy="55" r="4" />
+          <circle fill="#ff8a7a" opacity="0.6" cx="28" cy="63" r="4.5" />
+          <circle fill="#ff8a7a" opacity="0.6" cx="64" cy="63" r="4.5" />
+          <path class="ln" d="M40 63q6 7 12 0" />
+        </svg>
+        <p class="boot-title">Coffee Shop Tycoon 3D</p>
+        <p class="boot-text">Đang mở quán…</p>
+        <p class="boot-tip"></p>
+        <button class="boot-retry" type="button" hidden>Thử lại</button>
+      </div>
+    </div>
+    <script>
+      // Boot progress from the files the page really loads, no timer. The
+      // build replaces the empty lists (vite.config.ts): window.__cstAssets
+      // holds [file, bytes] for the Main Menu (boot), the 3D scene (scene,
+      // read by src/ui/core/loadProgress.ts) and the English catalogue (en); the texts and tips in both
+      // languages come from the catalogue (bootTexts in src/ui/core/tips.ts).
+      // A failed script or stylesheet shows "Thử lại".
+      (function () {
+        var assets = (window.__cstAssets = {"boot":[["assets/index-BGoVUzH9.js",166998],["assets/index-BozgBiDC.css",89179]],"scene":[["assets/shopScene-DTA98nNE.js",21850],["assets/rolldown-runtime-P3Pd_6ND.js",220],["assets/uniforms-CLwde--b.js",159733],["assets/scene-CUCzvC3K.js",155156],["assets/three-Dej_tVDA.js",580122],["assets/equipment-C7uVytWR.js",14077],["assets/serveCommands-IT8N8Eom.js",3595],["assets/game-C7KGzzX6.js",303821],["assets/game-CSe8mBZy.css",71048]],"en":[["assets/en-w24lC2XJ.js",117051]],"fonts":["assets/nunito-latin-400-normal-r8SDr6Up.woff2","assets/nunito-latin-700-normal-Dort48En.woff2","assets/nunito-vietnamese-400-normal-BHkVbP3T.woff2","assets/nunito-vietnamese-700-normal-Ch8EUCfz.woff2"]});
+        var texts = {"vi":{"opening":"Đang mở quán…","retry":"Thử lại","failed":"Không tải được game. Kiểm tra mạng rồi bấm Thử lại.","slow":"Mạng đang chậm, quán vẫn đang mở.","bar":"Tải quán 3D","tips":["Mẹo: Nhập đủ nguyên liệu lúc chuẩn bị, hết hàng giữa giờ cao điểm là mất khách.","Mẹo: Thiếu người thì bấm thẳng vào khách, quầy hay bàn để tự phục vụ.","Mẹo: Khách chờ lâu sẽ bỏ về. Thêm nhân viên trước giờ cao điểm trưa và tối.","Mẹo: Trang trí làm quán hút khách và được thêm sao.","Mẹo: Tab Chỉ số trong Daily Report chỉ ra chỗ cần sửa cho ngày mai."],"keyTips":["Mẹo: Nhấn 1, 2, 3 để đổi tốc độ, Space để tạm dừng."]},"en":{"opening":"Opening the shop…","retry":"Retry","failed":"The game did not load. Check the network, then press Retry.","slow":"Slow network. The shop is still opening.","bar":"Loading the 3D shop","tips":["Tip: Stock up while preparing: running out at rush hour loses customers.","Tip: Short on staff? Select a customer, the counter or a table to serve yourself.","Tip: Customers leave if they wait too long. Add staff before the lunch and evening rush.","Tip: Decor draws more customers and earns stars.","Tip: The Stats tab of the Daily Report shows what to fix tomorrow."],"keyTips":["Tip: Press 1, 2, 3 to change speed and Space to pause."]}};
+        // The language (#134): the one saved in Settings, else the browser's
+        // first (detectLanguage in src/save/settings.ts); set before the first paint.
+        var lang = null;
+        var saved = null;
+        try {
+          saved = JSON.parse(localStorage.getItem('cst3d:settings') || 'null');
+          if (saved && (saved.language === 'vi' || saved.language === 'en')) lang = saved.language;
+          // As applyTextSize (menuShell.ts), so the bulbs do not move when the menu comes.
+          if (saved && (saved.textSize === 'medium' || saved.textSize === 'large')) document.documentElement.setAttribute('data-text-size', saved.textSize);
+        } catch (e) {}
+        if (!lang) {
+          var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).filter(function (l) {
+            return typeof l === 'string' && l.length > 0;
+          });
+          lang = langs.length && /^vi\b/i.test(langs[0]) ? 'vi' : 'en';
+        }
+        document.documentElement.lang = lang;
+        // #191: the menu of an English player waits for the English catalogue, so ask for
+        // it now, not once the game script has run. data-optional: the menu opens in
+        // Vietnamese without it, so a failure is not "Thử lại" (see 'error' below).
+        if (lang === 'en') {
+          assets.en.forEach(function (f) {
+            assets.boot.push(f);
+            var link = document.createElement('link');
+            link.rel = 'modulepreload';
+            link.href = './' + f[0];
+            link.setAttribute('data-optional', '');
+            document.head.appendChild(link);
+          });
+        }
+        // The street picture (#263): the hour of the shop when the newest save is of an open
+        // day (latestSave and OPEN_PHASES in mainMenu.ts), else the hour of the device.
+        var now = new Date();
+        var minute = now.getHours() * 60 + now.getMinutes();
+        try {
+          var newest = 0;
+          var inShop = null;
+          for (var i = 0; i < localStorage.length; i++) {
+            var key = localStorage.key(i);
+            if (key.indexOf('cst3d:save:') !== 0) continue;
+            try {
+              var file = JSON.parse(localStorage.getItem(key));
+              var s = file.state;
+              if (!(file.savedAt > newest) || !s) continue;
+              newest = file.savedAt;
+              inShop = /^(opening|peak|closing)$/.test(s.phase) && typeof s.minute === 'number' ? s.minute : null;
+            } catch (e) {} // a broken slot: the next one
+          }
+          if (inShop !== null) minute = inShop;
+        } catch (e) {}
+        // Dusk is half way at 17:45 (dayCycle.ts).
+        var evening = minute >= 1065 || minute < 300;
+        // "Nhận hàng" at the end of a day (#265, src/save/returnMark.ts): the street as the page before
+        // left it. Only read: main.ts takes the mark, and "Thử lại" needs it once more.
+        var night = null;
+        try {
+          var mark = JSON.parse(sessionStorage.getItem('cst3d:return') || 'null');
+          if (mark && mark.next === true) night = mark;
+        } catch (e) {}
+        var street = document.getElementById('street');
+        var dawn = document.getElementById('street-dawn');
+        if (night) {
+          evening = true;
+          street.classList.add('is-dawn');
+          if (typeof night.card === 'number') street.style.setProperty('--night-card', night.card + 'px');
+          // As showOnSign (shopName.ts), which comes with the menu's script.
+          if (typeof night.name === 'string' && night.name) {
+            var sign = document.getElementById('street-name');
+            sign.textContent = night.name;
+            sign.style.setProperty('--fit', String(Math.min(1, 14 / Array.from(night.name).length)));
+          }
+          dawn.addEventListener('load', function () {
+            dawn.classList.add('is-in');
+          });
+          // In the same frame as the box and the sign: until then the browser keeps the old page on the screen.
+          document.getElementById('street-pic').decoding = 'sync';
+        }
+        if (evening) street.classList.add('is-evening');
+        var pic = document.getElementById('street-pic');
+        pic.addEventListener('load', function () {
+          pic.classList.add('is-in');
+        });
+        // From the second visit on the Service Worker holds every file (#193). A first visit
+        // spends its network on the game: the picture waits until the menu is up, and the text
+        // stays in the device's font (tokens.css), so two of Nunito's files are not asked for.
+        var worker;
+        try {
+          worker = navigator.serviceWorker;
+        } catch (e) {} // an iframe with sandbox: no worker there
+        var cached = !!(worker && worker.controller);
+        // One file for a screen on its side, another for one held upright; the other only when it turns.
+        var sideways = window.matchMedia ? window.matchMedia('(orientation: landscape)') : null;
+        var showPicture = function () {
+          var end = sideways && sideways.matches ? '-wide.webp' : '.webp';
+          pic.src = (evening ? './street-evening' : './street-day') + end;
+          if (night) dawn.src = './street-day' + end;
+        };
+        if (sideways && sideways.addEventListener)
+          sideways.addEventListener('change', function () {
+            if (!pic.isConnected || !pic.src) return;
+            // The gradient shows until the other one is in: this one would be stretched.
+            pic.classList.remove('is-in');
+            dawn.classList.remove('is-in');
+            showPicture();
+          });
+        if (cached) {
+          showPicture();
+          // `optional` faces (fonts.css) are used only when they are there for the menu's first paint.
+          document.documentElement.classList.add('has-nunito');
+          (assets.fonts || []).forEach(function (file) {
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'font';
+            link.type = 'font/woff2';
+            link.crossOrigin = '';
+            link.setAttribute('data-optional', '');
+            link.href = './' + file;
+            document.head.appendChild(link);
+          });
+        } else window.addEventListener('DOMContentLoaded', showPicture); // after main.ts
+
+        var T = texts[lang] || {};
+        var tips = T.tips || [];
+        // Tips about keys only where there is a keyboard (#201): the query of TOUCH_MEDIA in src/ui/core/keyHint.ts.
+        var touch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+        if (!touch) tips = tips.concat(T.keyTips || []);
+        var boot = document.getElementById('boot');
+        var text = boot.querySelector('.boot-text');
+        var retry = boot.querySelector('.boot-retry');
+        var failed = false;
+        if (T.opening) text.textContent = T.opening;
+        if (T.retry) retry.textContent = T.retry;
+        var tip = Math.floor(Math.random() * tips.length) || 0;
+        if (tips.length) boot.querySelector('.boot-tip').textContent = tips[tip];
+
+        // Bulbs: share p (0–1) of the whole load, at `now` percent. All 18 only when the shop is ready.
+        var bulbs = document.getElementById('bulbs');
+        var bulb = bulbs ? bulbs.querySelectorAll('circle') : [];
+        // On the wall of a wide screen (.bulbs in the style above): from the door outwards, so that
+        // the ones the menu may cover light up last.
+        for (var b = 0; b < bulb.length; b++) {
+          var out = (b % 2 ? -1 : 1) * (1.45 + (b >> 1) * 0.38);
+          bulb[b].style.setProperty('--bx', (out * 95.53 - 14.8).toFixed(1) + 'px');
+          bulb[b].style.setProperty('--by', (out * 3.83 + 6.2 + ((b >> 1) % 2) * 4.96).toFixed(1) + 'px');
+        }
+        if (bulbs && T.bar) bulbs.setAttribute('aria-label', T.bar);
+        var still = (saved && saved.reducedMotion === 'reduce') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        var day = 0;
+        window.__cstBulbs = function (percent) {
+          // Only ever lighter: the percent starts over when the 3D part is loaded again.
+          if (night && !still && percent / 100 > day) street.style.setProperty('--dawn', String((day = percent / 100)));
+          if (!bulbs) return;
+          bulbs.setAttribute('aria-valuenow', String(percent));
+          for (var i = 0; i < bulb.length; i++) bulb[i].setAttribute('class', i < Math.floor((percent * bulb.length) / 100) ? 'is-lit' : '');
+        };
+
+        // Until the menu is up: the bytes of its files, as the 'code' part (55 of 100) of
+        // the whole list, the way codeAssets and LOAD_COMPONENTS in loadProgress.ts go on.
+        var CODE_WEIGHT = 0.55;
+        var total = 0;
+        var got = 0;
+        var done = {};
+        assets.boot.concat(assets.scene).forEach(function (f) {
+          total += f[1];
+        });
+        if (total && window.PerformanceObserver) {
+          try {
+            var watch = new PerformanceObserver(function (list) {
+              if (gone()) return watch.disconnect();
+              list.getEntries().forEach(function (e) {
+                var path = e.name.split(/[?#]/)[0];
+                assets.boot.forEach(function (f) {
+                  if (!done[f[0]] && path.slice(-f[0].length - 1) === '/' + f[0]) {
+                    done[f[0]] = true;
+                    got += f[1];
+                  }
+                });
+              });
+              window.__cstBulbs(Math.floor((got / total) * CODE_WEIGHT * 100));
+            });
+            watch.observe({ type: 'resource', buffered: true });
+          } catch (e) {}
+        }
+
+        // Once the menu is up (is-done) the menu says what goes wrong.
+        function gone() {
+          return !boot.isConnected || boot.classList.contains('is-done');
+        }
+        function fail() {
+          if (failed || gone()) return;
+          failed = true;
+          boot.classList.add('is-failed');
+          text.textContent = T.failed || 'Không tải được game. Kiểm tra mạng rồi bấm Thử lại.';
+          retry.hidden = false;
+          retry.focus();
+        }
+        retry.addEventListener('click', function () {
+          var reload = function () {
+            location.reload();
+          };
+          var sw;
+          try {
+            sw = navigator.serviceWorker;
+          } catch (e) {} // an iframe with sandbox: no worker there
+          if (!sw || !sw.controller) return reload();
+          // #193: this page came from the Service Worker, so a plain reload would show the
+          // same broken build. When the site answers, drop the worker and load from there;
+          // the game registers it again once it runs.
+          fetch('./', { method: 'HEAD', cache: 'no-store' })
+            .then(function (r) {
+              return r.ok ? sw.getRegistration() : null;
+            })
+            .then(function (r) {
+              return r && r.unregister();
+            })
+            .then(reload, reload);
+        });
+        // Resource errors do not bubble; catch them on the way down.
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e.target;
+            var file = t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK') && !t.hasAttribute('data-optional');
+            var ours = e.filename && e.filename.indexOf(location.origin) === 0;
+            if (file || ours) fail();
+          },
+          true,
+        );
+        setTimeout(function () {
+          if (failed || gone()) return;
+          boot.classList.add('is-slow');
+          text.textContent = T.slow || 'Mạng đang chậm, quán vẫn đang mở.';
+        }, 8000);
+      })();
+    </script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BozgBiDC.css">
+    <canvas id="scene"></canvas>
+    <div id="ui"></div>
+  </body>
+</html>
