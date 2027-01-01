@@ -33,6 +33,10 @@ const [part, parts] = arg('part', '1/1').split('/').map(Number);
 /** One run past this is a loop that never ends: the change was noticed. */
 const RUN_LIMIT_MS = 120_000;
 
+if (!(part >= 1 && part <= parts)) {
+  console.error('--part cần dạng 1/3: phần thứ mấy trên tổng số phần.');
+  process.exit(2);
+}
 if (!files.length || !tests.length) {
   console.error('Thiếu --files hoặc --tests. Xem đầu file scripts/mutate.mjs.');
   process.exit(2);

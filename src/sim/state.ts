@@ -12,6 +12,9 @@ import { normalizeSeed, pick, randInt, randRange, type RngHolder } from './rng';
 import type { CustomGame, DayStats, Difficulty, GameState, IngredientId, MenuItemId, Staff, Table } from './types';
 import { rollWeekPlan } from './week';
 
+// scripts/capture-media.mjs reads them here, also from the older builds it compares with.
+export { TABLE_PITCH, TABLE_ROW_PITCH } from './data/floor';
+
 /** 07:00 */
 export const DAY_START_MINUTE = 7 * 60;
 /** 21:00 */

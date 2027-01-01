@@ -130,7 +130,7 @@ describe('against the week before', () => {
   const cell = (el: HTMLElement, id: string) => q(el, `[data-block="compare"] [data-stat="${id}"] .wk-delta`);
 
   it('reads each change with its sign, its arrow, its colour and its unit', () => {
-    const now = summary(2, { revenue: 9_000_000, profit: 400_000, customersServed: 300, abandonRate: 12, stars: 4.3 } as Partial<WeekSummary>);
+    const now = summary(2, { revenue: 9_000_000, profit: 400_000, customersServed: 300, abandonRate: 12, stars: 4.8 } as Partial<WeekSummary>);
     const { el } = open(atWeek(2, {}, [summary(1, { abandonRate: 15 } as Partial<WeekSummary>), now]));
     const rows = Object.fromEntries(
       [...q(el, '[data-block="compare"]').querySelectorAll<HTMLElement>('tbody tr')].map((tr) => {
@@ -142,7 +142,7 @@ describe('against the week before', () => {
       revenue: [nb(`+${formatMoney(2_000_000)}`), 'up', 'up', nb(`Tăng ${formatMoney(2_000_000)}, tốt hơn`)],
       profit: [nb(`−${formatMoney(600_000)}`), 'down', 'down', nb(`Giảm ${formatMoney(600_000)}, kém hơn`)],
       customersServed: ['+20', 'up', 'up', 'Tăng 20, tốt hơn'],
-      stars: ['+0,3', 'up', 'up', 'Tăng 0,3, tốt hơn'],
+      stars: ['+0,8', 'up', 'up', 'Tăng 0,8, tốt hơn'],
     });
   });
 
